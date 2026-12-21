@@ -1,6 +1,6 @@
 # Improvement loop mechanics
 
-The hands-on steps for one improvement item, from duplicate check to live check. Use it inside poteto-mode's Bug fix, Feature, Eval and Shipping playbooks.
+The hands-on steps for one improvement item, from duplicate check to live check. It is the repo's mechanics for bug fix, feature, eval and shipping work done under the poteto-mode principles.
 
 **How to think** (autonomy, principles, when to stop) is the **poteto-mode** skill. **Who may release** is `CLAUDE.md` rule 15 and `docs/agents/release-trains.md`, and **who works** is `docs/agents/engineering-workflow.md`. All of those win over this file. Gate internals: `docs/agents/prepush-gate.md`. Worktrees and the stash: `docs/agents/release-and-worktrees.md`.
 

@@ -4,6 +4,8 @@ Work in poteto-mode: read `.claude/skills/poteto-mode/SKILL.md` before starting.
 
 ## Review guidelines
 
+Challenge the evidence; do not restate the author's conclusion. A claim that the customer workflow works needs reproducible proof in the PR, not green CI, a merge or a deploy. A check the PR could not run must be listed as not verified; one reported as passed without output is a finding. A bug fix without a regression check that fails on `main` is a finding.
+
 End every review with one line of its own, and the full 40-character head SHA:
 
 `Codex verdict: PASS <sha>`

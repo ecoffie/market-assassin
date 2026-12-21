@@ -21,14 +21,20 @@ self-check before you ask anyone to review.
 
 1. Run `node scripts/self-check.mjs`. It runs the same pre-push gate as `git push` (tsc, every static audit, the
    changed-scope unit tests), eslint on the files you changed, and lists the traps below that your diff touches,
-   with any added line that matches a trap pattern. Fix every finding.
-2. For each trap it lists, answer its questions in writing, in the PR body, under `## Self-review`. "Not applicable"
-   needs a reason.
-3. Break-it pass (R3 below): run the `/code-review` skill at `high` on the full diff, fix what it finds, and list the
-   inputs you tried in the Self-review block. For every branch you added, name the test that exercises it.
-4. Code that reads tool output: meet S1 below. A new or changed check: meet S2 and R1. A true/false matcher: meet R2.
-   Read EVERY finding of a review (all inline comments at that commit) before replying, and fix them in one push.
-5. Only then ask for review. Codex and Neon are the second pass, not the first.
+   with any added line that matches a trap pattern. Fix every finding. Note: `node scripts/self-check.mjs --traps-only --committed`
+   is also enforced automatically in `.githooks/pre-push` (step 7e) and CI `verify` (`Repeated-mistake guards`), so
+   trap hits, S1 state-matrix gaps, S3 untested branches, and S4 broken doc CLI commands hard-block pushes and PRs.
+2. For each trap and added branch it lists, answer its questions in writing, in the PR body, under `## Self-review`.
+   "Not applicable" needs a reason.
+3. Run a **fresh-context adversarial pre-review** using `.claude/agents/adversarial-reviewer.md` (pass ONLY the diff
+   and producer files, never your own reasoning) to attack partial-null rows, real corpus IDs, end-to-end CLI piping,
+   and every added branch. Same-session self-review has confirmation bias; a branch no test reaches is where reviewers
+   find bugs.
+4. Code that reads tool output: meet S1 below. A new or changed check: meet S2 below. New logic in `src/lib/` or
+   `scripts/eval/`: meet S3 below. Documented CLI commands: meet S4 below. After any review revision: meet S5 below.
+   Research plans or SQL: meet S6 below. A true/false/unknown matcher: meet S7 below. Read EVERY finding of a review
+   (all inline comments at that commit) before replying, and fix them in one push.
+5. Only then ask for cross-LLM review. Codex and Neon are the second pass, not the first.
 
 When a reviewer still finds something: fix it, add the counterexample as a test, and if it fits no trap here, add a
 trap (or a check) in the same PR so it cannot come back.
@@ -69,28 +75,46 @@ positives: narrow the pattern, or say why the count is expected. Also run the ch
 from a linked worktree, and through a symlinked path. Why: on #3539 Neon found `.catch(() => null)` (245 uses),
 `modules.sort()` and a 183,584-file sweep of `.worktrees/`, none of which a diff-only test exercised.
 
-### R1 Motivating-case fixtures (enforced by `scripts/self-check.mjs`)
+### S3 Changed-branch test check (enforced by `scripts/self-check.mjs`)
 
-A new check, lint, guard, classifier or matcher ships the real examples that prompted it, verbatim, as tests: a
-`motivating` set, `shouldFire` cases (paraphrases, two items in one sentence, multi-line lists) and `shouldNotFire`
-cases (negations, the nearest harmless text). The self-check fails a new file whose name says lint / check / guard /
-classif / detect / matcher / filter / rule / audit when its tests lack any of the three (waive: `fixtures-ok: <why>`).
-Why: #3547's report lint, built to catch "The gap is search.", let that exact sentence through (Neon).
+Every non-test file in `src/lib/` or `scripts/eval/` that adds decision branches (`if`, `case`, `catch`, ternary) is
+listed under `Added decision branches` in `## Self-review`, and fails the check if it has neither a sibling unit test
+nor a test in the same diff (a test named for that file, in its folder or `tests/unit/`). Waive per file, only with a
+`// branch-tests-ok: <why>` comment inside that file; a waiver elsewhere in the PR does not count. When writing tests for boolean/tri-state helpers,
+cover partially populated rows (`countryOnly`, `cityOnly`, `stateOnly`, empty array) — not just full objects and `{}`.
 
-### R2 Unknown-matrix tests (enforced by `scripts/self-check.mjs`)
+### S4 Documented CLI commands must actually run (enforced by `scripts/self-check.mjs`)
+
+Every CLI command added to docs or comments must be executed verbatim before review. `scripts/self-check.mjs` flags
+`node <path>.mts` whenever the target `.mts` file uses extensionless relative imports or `@/` aliases (which fail under
+bare `node` with `ERR_MODULE_NOT_FOUND` and require `npx tsx`). When one script's `--json` output feeds another, add a
+test that pipes the real producer output into the real consumer.
+
+### S5 Revision propagation sweep (every review revision)
+
+When a review fix introduces, narrows or renames a term, exclusion, tier or threshold (for example, narrowing "headline"
+to contracts only, adding `v1_overlap`, or adding an `n >= 10` median gate), grep the entire modified file(s) for every
+occurrence of the changed and related terms (`headline`, `median`, `excluded`, `unknown`, `decided`, `vehicle`, counts
+lists, cross-references like "next point") and re-read the whole changed document top-to-bottom once before replying ready
+for re-review. Why: on #3542 every item in review 2 came from local edits in review 1 that did not propagate to sibling
+sections of `plan-v2.md`.
+
+### S6 Research plans and SQL
+
+`scripts/self-check.mjs` does not check plan prose (it only scans `.md` for S4 CLI commands). Any PR adding or editing `docs/research/**/plan*.md` or `*.sql` must
+pass the Plan & SQL freeze gate in `.claude/skills/research-study/SKILL.md` (truth table, explicit metric tuples,
+deterministic tie-breakers and anti-join holdouts, code-before-data order of work) and include the 3-counterexample trace
+in `## Self-review`. Why: on #3542 the same traps (T2 wrong-population, T6 failure-read-as-none, T7 incomplete-guard,
+T8 twin-drift) recurred in prose and SQL outside the code scanner.
+
+### S7 Unknown-matrix tests (enforced by `scripts/self-check.mjs`)
 
 A reader, classifier or matcher that answers true / false tests missing fields, partial detail (state only, city
 only, country only, a city-only label) and unknown values, and those come back `null` / unknown, never `false` or 0.
-The self-check fails a function returning `boolean | null` whose tests never expect `null` (waive:
-`unknown-matrix-ok: <why>`). A function returning plain `boolean` over data that can be missing should return
-`boolean | null` instead. Why: #3547's `workIsIn` said "not in Florida" for a US award with no state reported (Neon).
-
-### R3 Break-it pass (in every Self-review block)
-
-Before asking Codex: run `/code-review` at `high` on your own diff, fix what it finds, then try to break the change
-yourself with the real motivating case, a paraphrase, a negation, two items in one sentence, a multi-line input, a
-missing field, partial detail and an unknown value. List the probes in the Self-review block (the self-check prints
-the line). Send a Neon prompt only after Codex is clean on that exact head.
+The self-check fails a function returning `boolean | null` whose tests never expect `null` (waive with a
+`// unknown-matrix-ok: <why>` comment in that file). A function returning plain `boolean` over data that can be missing
+should return `boolean | null` instead. Why: #3547's `workIsIn` said "not in Florida" for a US award with no state
+reported (Neon).
 
 ## T1 exemption-too-broad
 
@@ -109,13 +133,18 @@ Does it cross a `.`, `,`, `;`, `and`, a list item or a table cell?
 
 **What happens.** The rows are filtered after a cap (`limit`, page, top-N), so the cap was spent on rows the filter
 then removes (#3506, #3520). A metric counts the wrong rows: test-mode events, email clicks as product use, non-trial
-purchases in a trial rate, inferred values treated as customer-chosen (#3438, #3446, #3523, #3506).
+purchases in a trial rate, inferred values treated as customer-chosen (#3438, #3446, #3523, #3506), or two populations
+measuring different things pooled into one rate (#3542). In SQL on live tables, `OFFSET` across time or `DISTINCT ON`
+without a unique tie-breaker shifts the population between runs (#3542).
 
 **Rule.** Filter before you cap or rank (`scripts/audit-rank-then-filter.mjs` covers the SQL case). For every count,
-write down the population in one sentence and check every source of rows against it.
+write down the population in one sentence and check every source of rows against it. Never pool rows with different
+underlying measurement fields into one rate, never use time-separated `OFFSET` for disjoint samples, and end every
+`DISTINCT ON` / `ORDER BY` with a provably unique tie-breaker.
 
 **Ask yourself.** Is there a `limit` before my filter? Which rows can enter this count that are not the thing named?
-Which provenance (customer-chosen vs inferred) does this value have?
+Which provenance (customer-chosen vs inferred) does this value have? Does every `DISTINCT ON` / `ORDER BY` break ties on
+a unique key, and could live-table drift shift an `OFFSET`?
 
 **Place of work (#3544).** A place match read the company's address: a Florida company doing the work in Alabama was a
 "Florida lead", because `search_past_contracts` rows carry `recipientState` beside `popState` and a key-name pattern
@@ -221,10 +250,10 @@ from two tools. That share is the finding that decides what to build.
    rebuilding a search tool.
 
 **Enforced.** `npx tsx scripts/eval/report-lint.mts <summary.md> <data.json>` (data.json may be `coverage-diff.mts --json` output as is) fails a summary that:
-- calls a record never found when a run retrieved it;
-- names a main gap that is not the largest share;
+- calls a record never found when a run retrieved it, or when a cut result means it is unknown;
 - has no exclusions line or no "not worth building" line.
-`coverage-diff.mts --json` emits its `report_data`. The self-check flags eval code that adds up per-run fate labels, or
+`coverage-diff.mts --json` emits its `report_data`. Point 4 (the largest share) is not linted: read it from the
+table and the reviewer checks the sentence. The self-check flags eval code that adds up per-run fate labels, or
 that defines its own record-id regex.
 
 **Ask yourself.** If someone opens the per-run rows, does every sentence of my summary survive? Did I count records or

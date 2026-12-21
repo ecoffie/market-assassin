@@ -415,13 +415,28 @@ const AWARD_DETAIL_TOOL_DEF = {
       'description). Its amount is the value announced on the award date (often a maximum or ceiling), not money obligated. ' +
       'A multiple_award row\'s shared_ceiling_usd is one ceiling shared by every listed contractor, never one firm\'s amount. ' +
       'When parse_status is "partial", state which fields are not stated rather than asserting them as fact. ' +
+      'When award is present and it is a Defense award, dod_announcement shows the matching DoD contract announcement beside ' +
+      'the record: per field (description, work location, completion date, every firm on a multiple award) the record\'s ' +
+      'value first, the announcement\'s beside it with its source ("from DoD announcement, <date>"); a field the record ' +
+      'leaves empty is filled from the announcement and labelled. Never replace a record value; never take an amount from it. ' +
+      'If dod_announcement.shared or announced_awards_sharing_number lists more than one announcement, the contract number is ' +
+      'shared by different announced awards: show all, pick none. ' +
+      'An announced award may carry corrections (DoD CORRECTION notices, verbatim with their date): state them; a corrected ' +
+      'contract number is the one shown. ' +
       'related_announced_actions are orders or modifications referencing that contract: each amount is that action\'s value, ' +
-      'never the award\'s; never present them as the parent award.',
+      'never the award\'s; never present them as the parent award. ' +
+      'When one contract number names several awards (task-order PIIDs are reused under different vehicles), award is null and ' +
+      'candidates lists them (recipient, parentPiid, agency, dates, generatedId): never present one candidate as the award; ask which ' +
+      'one is meant, or call again with parent_piid, recipient, recipient_uei or agency, or the chosen generatedId as id.',
     parameters: {
       type: 'object',
       properties: {
         piid: { type: 'string', description: 'Contract number (PIID), e.g. "140F0822D0024".' },
         id: { type: 'string', description: 'USASpending generated_internal_id, if already known (skips the resolve).' },
+        parent_piid: { type: 'string', description: 'Parent vehicle PIID, to pick one award when the contract number is shared.' },
+        agency: { type: 'string', description: 'Awarding agency or sub-agency (name or acronym), to narrow a shared contract number.' },
+        recipient: { type: 'string', description: 'Recipient (vendor) name, to narrow a shared contract number.' },
+        recipient_uei: { type: 'string', description: 'Recipient UEI, to narrow a shared contract number exactly.' },
       },
     },
   },
@@ -2511,9 +2526,14 @@ async function dispatchMcpTool(
   }
 
   if (name === 'get_award_detail') {
+    const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
     const result = (await getAwardDetail({
-      piid: typeof args.piid === 'string' ? args.piid : undefined,
-      id: typeof args.id === 'string' ? args.id : undefined,
+      piid: str(args.piid),
+      id: str(args.id),
+      parent_piid: str(args.parent_piid),
+      agency: str(args.agency),
+      recipient: str(args.recipient),
+      recipient_uei: str(args.recipient_uei),
     })) as unknown as Record<string, unknown>;
     return { result, credits };
   }

@@ -73,6 +73,10 @@ describe('placeholders', () => {
     expect(isMaskedRecipient('MISCELLANEOUS FOREIGN AWARDEES')).toBe(true);
     expect(isMaskedRecipient('GPC FOREIGN CONTRACTOR CONSOLIDATED REPORTING')).toBe(true);
     expect(isMaskedRecipient('CONSOLIDATED SAFETY SERVICES INCORPORATED')).toBe(false);
+    // #3518: USAspending's withheld-foreign-vendor placeholder ranked as a competitor on the Army 484230 report.
+    expect(isMaskedRecipient('FOREIGN AWARDEES (UNDISCLOSED)')).toBe(true);
+    expect(isMaskedRecipient('MULTIPLE RECIPIENTS (UNDISCLOSED)')).toBe(true);
+    expect(isMaskedRecipient('FOREIGN TRADE SERVICES LLC')).toBe(false);
     expect(checkAwardRecord({ ...base, recipientName: 'MISCELLANEOUS FOREIGN AWARDEES' }).issues[0]).toMatchObject({ field: 'recipient', status: 'masked' });
   });
   it('treats 999-style offer counts as filler: unknown, never a count', () => {

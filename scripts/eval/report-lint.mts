@@ -3,8 +3,8 @@
  *
  *   npx tsx scripts/eval/report-lint.mts <summary.md> <data.json>
  *
- * data.json: `coverage-diff.mts --json` output as is (its report_data is used), or { "records": [{ "id", "fate" }],
- * "shares": { "<cause>": <count> } } with the cause table the summary draws from. Exits 1 on any issue.
+ * data.json: `coverage-diff.mts --json` output as is (its report_data is used), or { "records": [{ "id", "fate" }] }.
+ * Exits 1 on any issue.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -16,7 +16,7 @@ export function main(argv: string[]): number {
   if (!summaryPath || !dataPath) { console.error('usage: report-lint.mts <summary.md> <data.json>'); return 2; }
   // Accepts coverage-diff.mts --json output as is ({ report_data: { records } }) or a bare ReportData (Neon on #3547).
   const raw = JSON.parse(readFileSync(resolve(dataPath), 'utf8')) as { report_data?: ReportData } & Partial<ReportData>;
-  const data: ReportData = raw.report_data ? { ...raw.report_data, shares: raw.report_data.shares ?? raw.shares } : (raw as ReportData);
+  const data: ReportData = raw.report_data ?? (raw as ReportData);
   if (!Array.isArray(data.records)) { console.error('data.json has no records[] (or report_data.records[])'); return 2; }
   const issues = lintReport(readFileSync(resolve(summaryPath), 'utf8'), data);
   for (const i of issues) console.log(`✗ ${i.rule}: ${i.message}${i.sentence ? `\n    "${i.sentence}"` : ''}`);

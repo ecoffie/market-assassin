@@ -1,0 +1,651 @@
+{
+ "contract": {
+  "all": {
+   "counts": {
+    "already_running_past_plan": 84,
+    "ended_before_plan": 33,
+    "ended_then_extended": 4,
+    "kept_on": 12,
+    "ran_to_plan": 54
+   },
+   "headline1": {
+    "already_running_past_plan": {
+     "k": 84,
+     "n": 187,
+     "pct": 44.9,
+     "tier": "full_sample",
+     "wilson95": [
+      38.0,
+      52.1
+     ]
+    },
+    "decided": 187,
+    "ended_before_or_then_extended": {
+     "k": 37,
+     "n": 187,
+     "pct": 19.8,
+     "tier": "full_sample",
+     "wilson95": [
+      14.7,
+      26.1
+     ]
+    },
+    "median_months_e_to_q_ended": {
+     "median": 14.1,
+     "n": 37
+    },
+    "median_months_q_to_e_already_running": {
+     "median": 9.0,
+     "n": 84
+    },
+    "within_90_days": {
+     "k": 66,
+     "n": 187,
+     "pct": 35.3,
+     "tier": "full_sample",
+     "wilson95": [
+      28.8,
+      42.4
+     ]
+    }
+   },
+   "headline2": {
+    "kept_on": {
+     "k": 12,
+     "n": 66,
+     "pct": 18.2,
+     "tier": "small_sample",
+     "wilson95": [
+      10.7,
+      29.1
+     ]
+    },
+    "median_months_past_q_kept_on": {
+     "median": 9.3,
+     "n": 12
+    },
+    "option_exercise": {
+     "k": 7,
+     "n": 12,
+     "tier": "counts_only"
+    }
+   }
+  },
+  "by_publisher": {
+   "DOJ": {
+    "counts": {
+     "already_running_past_plan": 8,
+     "kept_on": 2,
+     "ran_to_plan": 1
+    },
+    "headline1": {
+     "already_running_past_plan": {
+      "k": 8,
+      "n": 11,
+      "tier": "counts_only"
+     },
+     "decided": 11,
+     "ended_before_or_then_extended": {
+      "k": 0,
+      "n": 11,
+      "tier": "counts_only"
+     },
+     "median_months_e_to_q_ended": {
+      "median": null,
+      "n": 0
+     },
+     "median_months_q_to_e_already_running": {
+      "median": null,
+      "n": 8
+     },
+     "within_90_days": {
+      "k": 3,
+      "n": 11,
+      "tier": "counts_only"
+     }
+    },
+    "headline2": {
+     "kept_on": {
+      "k": 2,
+      "n": 3,
+      "tier": "counts_only"
+     },
+     "median_months_past_q_kept_on": {
+      "median": null,
+      "n": 2
+     },
+     "option_exercise": {
+      "k": 1,
+      "n": 2,
+      "tier": "counts_only"
+     }
+    }
+   },
+   "HHS": {
+    "counts": {
+     "already_running_past_plan": 59,
+     "ended_before_plan": 19,
+     "ended_then_extended": 2,
+     "kept_on": 7,
+     "ran_to_plan": 23
+    },
+    "headline1": {
+     "already_running_past_plan": {
+      "k": 59,
+      "n": 110,
+      "pct": 53.6,
+      "tier": "full_sample",
+      "wilson95": [
+       44.4,
+       62.7
+      ]
+     },
+     "decided": 110,
+     "ended_before_or_then_extended": {
+      "k": 21,
+      "n": 110,
+      "pct": 19.1,
+      "tier": "full_sample",
+      "wilson95": [
+       12.8,
+       27.4
+      ]
+     },
+     "median_months_e_to_q_ended": {
+      "median": 14.0,
+      "n": 21
+     },
+     "median_months_q_to_e_already_running": {
+      "median": 9.9,
+      "n": 59
+     },
+     "within_90_days": {
+      "k": 30,
+      "n": 110,
+      "pct": 27.3,
+      "tier": "full_sample",
+      "wilson95": [
+       19.8,
+       36.3
+      ]
+     }
+    },
+    "headline2": {
+     "kept_on": {
+      "k": 7,
+      "n": 30,
+      "pct": 23.3,
+      "tier": "small_sample",
+      "wilson95": [
+       11.8,
+       40.9
+      ]
+     },
+     "median_months_past_q_kept_on": {
+      "median": null,
+      "n": 7
+     },
+     "option_exercise": {
+      "k": 5,
+      "n": 7,
+      "tier": "counts_only"
+     }
+    }
+   },
+   "NAVY": {
+    "counts": {
+     "already_running_past_plan": 17,
+     "ended_before_plan": 14,
+     "ended_then_extended": 2,
+     "kept_on": 3,
+     "ran_to_plan": 29
+    },
+    "headline1": {
+     "already_running_past_plan": {
+      "k": 17,
+      "n": 65,
+      "pct": 26.2,
+      "tier": "small_sample",
+      "wilson95": [
+       17.0,
+       38.0
+      ]
+     },
+     "decided": 65,
+     "ended_before_or_then_extended": {
+      "k": 16,
+      "n": 65,
+      "pct": 24.6,
+      "tier": "small_sample",
+      "wilson95": [
+       15.8,
+       36.3
+      ]
+     },
+     "median_months_e_to_q_ended": {
+      "median": 14.9,
+      "n": 16
+     },
+     "median_months_q_to_e_already_running": {
+      "median": 6.0,
+      "n": 17
+     },
+     "within_90_days": {
+      "k": 32,
+      "n": 65,
+      "pct": 49.2,
+      "tier": "small_sample",
+      "wilson95": [
+       37.5,
+       61.1
+      ]
+     }
+    },
+    "headline2": {
+     "kept_on": {
+      "k": 3,
+      "n": 32,
+      "pct": 9.4,
+      "tier": "small_sample",
+      "wilson95": [
+       3.2,
+       24.2
+      ]
+     },
+     "median_months_past_q_kept_on": {
+      "median": null,
+      "n": 3
+     },
+     "option_exercise": {
+      "k": 1,
+      "n": 3,
+      "tier": "counts_only"
+     }
+    }
+   },
+   "ONR": {
+    "counts": {
+     "ran_to_plan": 1
+    },
+    "headline1": {
+     "already_running_past_plan": {
+      "k": 0,
+      "n": 1,
+      "tier": "counts_only"
+     },
+     "decided": 1,
+     "ended_before_or_then_extended": {
+      "k": 0,
+      "n": 1,
+      "tier": "counts_only"
+     },
+     "median_months_e_to_q_ended": {
+      "median": null,
+      "n": 0
+     },
+     "median_months_q_to_e_already_running": {
+      "median": null,
+      "n": 0
+     },
+     "within_90_days": {
+      "k": 1,
+      "n": 1,
+      "tier": "counts_only"
+     }
+    },
+    "headline2": {
+     "kept_on": {
+      "k": 0,
+      "n": 1,
+      "tier": "counts_only"
+     },
+     "median_months_past_q_kept_on": {
+      "median": null,
+      "n": 0
+     },
+     "option_exercise": {
+      "k": 0,
+      "n": 0,
+      "tier": "counts_only"
+     }
+    }
+   }
+  }
+ },
+ "data_quality": {
+  "awards_shared_within_sample": 1,
+  "forecasts": 400,
+  "found_by": {
+   "as_given": 299,
+   "split_head": 3,
+   "split_tail": 23
+  },
+  "kind": {
+   "contract": 195,
+   "vehicle": 130
+  },
+  "outcomes": {
+   "already_running_past_plan": 168,
+   "ambiguous": 5,
+   "ended_before_plan": 61,
+   "ended_then_extended": 5,
+   "kept_on": 17,
+   "not_found": 42,
+   "placeholder": 28,
+   "ran_to_plan": 66,
+   "unknown": 8
+  }
+ },
+ "vehicle": {
+  "all": {
+   "counts": {
+    "already_running_past_plan": 84,
+    "ended_before_plan": 28,
+    "ended_then_extended": 1,
+    "kept_on": 5,
+    "ran_to_plan": 12
+   },
+   "headline1": {
+    "already_running_past_plan": {
+     "k": 84,
+     "n": 130,
+     "pct": 64.6,
+     "tier": "full_sample",
+     "wilson95": [
+      56.1,
+      72.3
+     ]
+    },
+    "decided": 130,
+    "ended_before_or_then_extended": {
+     "k": 29,
+     "n": 130,
+     "pct": 22.3,
+     "tier": "full_sample",
+     "wilson95": [
+      16.0,
+      30.2
+     ]
+    },
+    "median_months_e_to_q_ended": {
+     "median": 8.0,
+     "n": 29
+    },
+    "median_months_q_to_e_already_running": {
+     "median": 12.2,
+     "n": 84
+    },
+    "within_90_days": {
+     "k": 17,
+     "n": 130,
+     "pct": 13.1,
+     "tier": "full_sample",
+     "wilson95": [
+      8.3,
+      19.9
+     ]
+    }
+   },
+   "headline2": {
+    "kept_on": {
+     "k": 5,
+     "n": 17,
+     "tier": "counts_only"
+    },
+    "median_months_past_q_kept_on": {
+     "median": null,
+     "n": 5
+    },
+    "option_exercise": {
+     "k": 2,
+     "n": 5,
+     "tier": "counts_only"
+    }
+   }
+  },
+  "by_publisher": {
+   "DOJ": {
+    "counts": {
+     "already_running_past_plan": 24,
+     "ended_before_plan": 7,
+     "kept_on": 2,
+     "ran_to_plan": 1
+    },
+    "headline1": {
+     "already_running_past_plan": {
+      "k": 24,
+      "n": 34,
+      "pct": 70.6,
+      "tier": "small_sample",
+      "wilson95": [
+       53.8,
+       83.2
+      ]
+     },
+     "decided": 34,
+     "ended_before_or_then_extended": {
+      "k": 7,
+      "n": 34,
+      "pct": 20.6,
+      "tier": "small_sample",
+      "wilson95": [
+       10.3,
+       36.8
+      ]
+     },
+     "median_months_e_to_q_ended": {
+      "median": null,
+      "n": 7
+     },
+     "median_months_q_to_e_already_running": {
+      "median": 10.2,
+      "n": 24
+     },
+     "within_90_days": {
+      "k": 3,
+      "n": 34,
+      "pct": 8.8,
+      "tier": "small_sample",
+      "wilson95": [
+       3.0,
+       23.0
+      ]
+     }
+    },
+    "headline2": {
+     "kept_on": {
+      "k": 2,
+      "n": 3,
+      "tier": "counts_only"
+     },
+     "median_months_past_q_kept_on": {
+      "median": null,
+      "n": 2
+     },
+     "option_exercise": {
+      "k": 1,
+      "n": 2,
+      "tier": "counts_only"
+     }
+    }
+   },
+   "HHS": {
+    "counts": {
+     "already_running_past_plan": 48,
+     "ended_before_plan": 7,
+     "kept_on": 3,
+     "ran_to_plan": 7
+    },
+    "headline1": {
+     "already_running_past_plan": {
+      "k": 48,
+      "n": 65,
+      "pct": 73.8,
+      "tier": "small_sample",
+      "wilson95": [
+       62.0,
+       83.0
+      ]
+     },
+     "decided": 65,
+     "ended_before_or_then_extended": {
+      "k": 7,
+      "n": 65,
+      "pct": 10.8,
+      "tier": "small_sample",
+      "wilson95": [
+       5.3,
+       20.6
+      ]
+     },
+     "median_months_e_to_q_ended": {
+      "median": null,
+      "n": 7
+     },
+     "median_months_q_to_e_already_running": {
+      "median": 16.4,
+      "n": 48
+     },
+     "within_90_days": {
+      "k": 10,
+      "n": 65,
+      "pct": 15.4,
+      "tier": "small_sample",
+      "wilson95": [
+       8.6,
+       26.1
+      ]
+     }
+    },
+    "headline2": {
+     "kept_on": {
+      "k": 3,
+      "n": 10,
+      "tier": "counts_only"
+     },
+     "median_months_past_q_kept_on": {
+      "median": null,
+      "n": 3
+     },
+     "option_exercise": {
+      "k": 1,
+      "n": 3,
+      "tier": "counts_only"
+     }
+    }
+   },
+   "NAVY": {
+    "counts": {
+     "already_running_past_plan": 12,
+     "ended_before_plan": 14,
+     "ended_then_extended": 1,
+     "ran_to_plan": 3
+    },
+    "headline1": {
+     "already_running_past_plan": {
+      "k": 12,
+      "n": 30,
+      "pct": 40.0,
+      "tier": "small_sample",
+      "wilson95": [
+       24.6,
+       57.7
+      ]
+     },
+     "decided": 30,
+     "ended_before_or_then_extended": {
+      "k": 15,
+      "n": 30,
+      "pct": 50.0,
+      "tier": "small_sample",
+      "wilson95": [
+       33.2,
+       66.8
+      ]
+     },
+     "median_months_e_to_q_ended": {
+      "median": 8.0,
+      "n": 15
+     },
+     "median_months_q_to_e_already_running": {
+      "median": 23.6,
+      "n": 12
+     },
+     "within_90_days": {
+      "k": 3,
+      "n": 30,
+      "pct": 10.0,
+      "tier": "small_sample",
+      "wilson95": [
+       3.5,
+       25.6
+      ]
+     }
+    },
+    "headline2": {
+     "kept_on": {
+      "k": 0,
+      "n": 3,
+      "tier": "counts_only"
+     },
+     "median_months_past_q_kept_on": {
+      "median": null,
+      "n": 0
+     },
+     "option_exercise": {
+      "k": 0,
+      "n": 0,
+      "tier": "counts_only"
+     }
+    }
+   },
+   "ONR": {
+    "counts": {
+     "ran_to_plan": 1
+    },
+    "headline1": {
+     "already_running_past_plan": {
+      "k": 0,
+      "n": 1,
+      "tier": "counts_only"
+     },
+     "decided": 1,
+     "ended_before_or_then_extended": {
+      "k": 0,
+      "n": 1,
+      "tier": "counts_only"
+     },
+     "median_months_e_to_q_ended": {
+      "median": null,
+      "n": 0
+     },
+     "median_months_q_to_e_already_running": {
+      "median": null,
+      "n": 0
+     },
+     "within_90_days": {
+      "k": 1,
+      "n": 1,
+      "tier": "counts_only"
+     }
+    },
+    "headline2": {
+     "kept_on": {
+      "k": 0,
+      "n": 1,
+      "tier": "counts_only"
+     },
+     "median_months_past_q_kept_on": {
+      "median": null,
+      "n": 0
+     },
+     "option_exercise": {
+      "k": 0,
+      "n": 0,
+      "tier": "counts_only"
+     }
+    }
+   }
+  }
+ }
+}

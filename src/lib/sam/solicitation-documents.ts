@@ -26,7 +26,7 @@ import { createClient } from '@supabase/supabase-js';
 import { getCached, setCached } from '@/lib/mcp/external-cache';
 import { fetchAndExtractNoticeFiles, normalizeNoticeId, MAX_EXTRACTED_TEXT_CHARS } from '@/lib/sam/fetch-pursuit-docs';
 import { classifyExtraction, readableRatio, type ExtractionQuality } from '@/lib/sam/extraction-quality';
-import { isNoticeUuid, resolveCanonicalSolicitation } from '@/lib/sam/resolve-solicitation';
+import { isNoticeUuid, resolveSolicitation } from '@/lib/sam/resolve-solicitation';
 import {
   assembleNoticeSourceText,
   attachmentLocationNote,
@@ -171,6 +171,25 @@ export interface SolicitationDocumentsResult {
   piee_links: string[];
   /** Null when no external-host limitation applies. */
   retrieval_limitation: string | null;
+  /**
+   * Set when the id given is NOT a stored notice and only appears in these notices' text (or is
+   * claimed by several solicitations). No documents are returned for it: these are other notices.
+   */
+  mentioned_in?: MentionedNotice[];
+}
+
+export interface MentionedNotice {
+  notice_id: string;
+  solicitation_number: string | null;
+  title: string | null;
+  matched_by: 'description_mention' | 'description_identifier';
+}
+
+export function mentionOnlyLimitation(id: string, mentions: MentionedNotice[]): string {
+  const allMentions = mentions.every((m) => m.matched_by === 'description_mention');
+  return allMentions
+    ? `${id} is not stored as its own notice in Mindy. It is only mentioned in the text of ${mentions.length} other notice(s), listed in mentioned_in. Those are different notices: their documents are not ${id}'s. Pass one of their notice_ids to read its documents.`
+    : `${id} is used by more than one solicitation (listed in mentioned_in), so Mindy will not pick one. Pass the notice_id of the one you mean.`;
 }
 
 interface CachedDocMeta {
@@ -553,8 +572,20 @@ export async function getSolicitationDocuments(
 
   // Known-ID: solicitation number or description-held identifier → latest stored version.
   // Record UUID stays exact (do not upgrade an older amendment pin).
+  // A notice that only MENTIONS the id is never adopted as it: list the mentions, return no documents.
   if (!opp && !isNoticeUuid(noticeId)) {
-    const canonical = await resolveCanonicalSolicitation(input.noticeId, { client: supabase });
+    const { canonical, candidates } = await resolveSolicitation(input.noticeId, { client: supabase });
+    if (!canonical && candidates.length) {
+      const mentions: MentionedNotice[] = candidates.map((c) => ({
+        notice_id: c.notice.notice_id,
+        solicitation_number: c.notice.solicitation_number,
+        title: c.notice.title,
+        matched_by: c.matched_by === 'description_mention' ? 'description_mention' : 'description_identifier',
+      }));
+      base.mentioned_in = mentions;
+      base.retrieval_limitation = mentionOnlyLimitation(noticeId, mentions);
+      return base;
+    }
     if (canonical) {
       const { data: latest, error: latestError } = await supabase
         .from('sam_opportunities')

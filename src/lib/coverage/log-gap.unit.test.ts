@@ -1,9 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { logCoverageGaps, gapIncrements, normalizeGapToken, REDACTED, MAX_GAPS_PER_CALL, __resetCoverageLoggerForTests } from './log-gap';
+
+const afterCalls = vi.hoisted(() => ({ n: 0, scope: true }));
+vi.mock('next/server', () => ({
+  after: vi.fn(() => { if (!afterCalls.scope) throw new Error('after() outside a request scope'); afterCalls.n++; }),
+}));
+import { logCoverageGaps, gapIncrements, normalizeGapToken, REDACTED, MAX_GAPS_PER_CALL, REQUEST_ROW, servedReason, marketWideMatches, requestGapRows, withoutDemandLogging, __resetCoverageLoggerForTests } from './log-gap';
 
 const okClient = () => ({ rpc: vi.fn().mockResolvedValue({ data: null, error: null }) });
 
-beforeEach(() => __resetCoverageLoggerForTests());
+beforeEach(() => { __resetCoverageLoggerForTests(); afterCalls.n = 0; afterCalls.scope = true; });
 
 describe('normalizeGapToken — privacy screen', () => {
   it('normalizes case, punctuation and spacing', () => {
@@ -14,6 +19,11 @@ describe('normalizeGapToken — privacy screen', () => {
     expect(normalizeGapToken('someone@example.com')).toBe(REDACTED);
     expect(normalizeGapToken('call me 555-123-4567')).toBe(REDACTED);
     expect(normalizeGapToken('x'.repeat(81))).toBe(REDACTED);
+    for (const url of ['https://example.com/x', 'www.example.org', 'see acme.com', 'portal.agency.gov']) expect(normalizeGapToken(url), url).toBe(REDACTED);
+  });
+  it('agency names with dots and slashes are not mistaken for URLs', () => {
+    expect(normalizeGapToken('U.S. Marshals Service')).toBe('U S MARSHALS SERVICE');
+    expect(normalizeGapToken('Federal Prison System / Bureau of Prisons')).toBe('FEDERAL PRISON SYSTEM / BUREAU OF PRISONS');
   });
   it('redacts phone numbers whatever the separator — non-ASCII hyphens, dots, slashes, spaces (Codex P2 on #3304)', () => {
     for (const phone of [
@@ -61,11 +71,65 @@ describe('logCoverageGaps — fire-and-forget contract', () => {
     expect(c.rpc).toHaveBeenCalledWith('log_coverage_gap', expect.objectContaining({ p_token: 'NOAA', p_surface: 'api_forecasts' }));
   });
 
-  it('no gaps → no database call', async () => {
+  it('every served request is counted once (the gap-rate denominator), with or without gaps', async () => {
     const c = okClient();
     await logCoverageGaps('forecast', 'mcp', [], c);
     await logCoverageGaps('forecast', 'mcp', undefined, c);
+    expect(c.rpc).toHaveBeenCalledTimes(2);
+    for (const call of c.rpc.mock.calls) expect(call[1]).toMatchObject({ ...REQUEST_ROW, p_surface: 'mcp', p_domain: 'forecast' });
+  });
+  it('the request row records whether rows were served (fill-rate); an unknown count stays unknown', async () => {
+    expect([servedReason(3), servedReason(0), servedReason(null), servedReason(undefined), servedReason(NaN)]).toEqual(['served_rows', 'served_empty', 'served', 'served', 'served']);
+    const c = okClient();
+    await logCoverageGaps('forecast', 'mcp', [], c, 0);
+    await logCoverageGaps('forecast', 'mcp', [], c, 12);
+    expect(c.rpc.mock.calls.map((x) => x[1].p_reason)).toEqual(['served_empty', 'served_rows']);
+  });
+  it('Maps served count includes location-less matches (Codex P2 on #3338); unknown stays unknown', () => {
+    expect(marketWideMatches(0, 7)).toBe(7);          // only unmapped matches → rows WERE served
+    expect(servedReason(marketWideMatches(0, 7))).toBe('served_rows');
+    expect(marketWideMatches(5, 2)).toBe(7);
+    expect(marketWideMatches(0, 0)).toBe(0);
+    expect(marketWideMatches(4, null)).toBe(4);       // lower bound is enough to say "served rows"
+    expect(marketWideMatches(null, 3)).toBe(3);
+    expect(marketWideMatches(0, null)).toBeNull();    // could be empty or not: unknown
+    expect(marketWideMatches(null, null)).toBeNull();
+  });
+  it('a request with one gap sends the request row, the gap row, and its once-per-request indicators', async () => {
+    const c = okClient();
+    await logCoverageGaps('forecast', 'maps', [{ requested: 'NOAA', reason: 'unresolved_publisher' }], c);
+    expect(c.rpc.mock.calls.map((x) => `${x[1].p_gap_kind}/${x[1].p_reason}`))
+      .toEqual(['request/served', 'agency/unresolved_publisher', 'request_gap/any', 'request_gap/unresolved_publisher']);
+  });
+  it('two unresolved buyers in ONE request = two demand rows but ONE affected request (Codex P2 on #3338)', async () => {
+    const c = okClient();
+    await logCoverageGaps('forecast', 'find', [
+      { requested: 'NOAA', reason: 'unresolved_publisher' },
+      { requested: 'USPTO X', reason: 'unresolved_publisher' },
+      { requested: 'AIR FORCE', reason: 'publisher_without_forecasts' },
+    ], c);
+    const rows = c.rpc.mock.calls.map((x) => x[1]);
+    expect(rows.filter((r) => r.p_gap_kind === 'agency')).toHaveLength(3);
+    expect(rows.filter((r) => r.p_gap_kind === 'request_gap').map((r) => [r.p_reason, r.p_hits]))
+      .toEqual([['any', 1], ['unresolved_publisher', 1], ['publisher_without_forecasts', 1]]);
+  });
+  it('a request with no gaps writes no request_gap row', () => {
+    expect(requestGapRows('forecast', 'mcp', [])).toEqual([]);
+  });
+  it('inside a request scope the write is handed to after(); outside one it still runs', async () => {
+    const c = okClient();
+    await logCoverageGaps('forecast', 'mcp', [], c);
+    expect(afterCalls.n).toBe(1);
+    afterCalls.scope = false;
+    await expect(logCoverageGaps('forecast', 'mcp', [], c)).resolves.toBeUndefined();
+    expect(c.rpc).toHaveBeenCalledTimes(2);
+  });
+  it('withoutDemandLogging(): evals and replays never reach the demand log', async () => {
+    const c = okClient();
+    await withoutDemandLogging(() => logCoverageGaps('forecast', 'find', [{ requested: 'NOAA', reason: 'unresolved_publisher' }], c));
     expect(c.rpc).not.toHaveBeenCalled();
+    await logCoverageGaps('forecast', 'find', [], c); // scope ended: logging resumes
+    expect(c.rpc).toHaveBeenCalledTimes(1);
   });
 
   it('never throws or rejects: synchronous throw, rejected promise, error result', async () => {
@@ -83,8 +147,10 @@ describe('logCoverageGaps — fire-and-forget contract', () => {
     const missing = { rpc: vi.fn().mockResolvedValue({ error: { code: 'PGRST202', message: 'Could not find the function' } }) };
     const g = [{ requested: 'NOAA', reason: 'unresolved_publisher' }];
     await logCoverageGaps('forecast', 'mcp', g, missing);
+    const firstCall = missing.rpc.mock.calls.length; // request row + gap row + 2 request_gap indicators, sent together
     await logCoverageGaps('forecast', 'mcp', g, missing);
-    expect(missing.rpc).toHaveBeenCalledTimes(1);
+    expect(firstCall).toBe(4);
+    expect(missing.rpc).toHaveBeenCalledTimes(4); // nothing more once disabled
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
@@ -92,8 +158,18 @@ describe('logCoverageGaps — fire-and-forget contract', () => {
   it('sends no identity: the payload keys are exactly the counter key', async () => {
     const c = okClient();
     await logCoverageGaps('forecast', 'maps', [{ requested: 'someone@example.com', reason: 'unresolved_publisher' }], c);
-    const payload = c.rpc.mock.calls[0][1];
+    const payload = c.rpc.mock.calls.find((x) => x[1].p_gap_kind === 'agency')![1];
     expect(Object.keys(payload).sort()).toEqual(['p_domain', 'p_gap_kind', 'p_hits', 'p_reason', 'p_surface', 'p_token']);
     expect(payload.p_token).toBe(REDACTED);
+  });
+});
+
+describe('requestGapRows — one indicator row per reason', () => {
+  it('a gap reason that is itself "any" never writes a second "any" row', () => {
+    const rows = requestGapRows('forecast', 'mcp', [{ p_reason: 'any' }, { p_reason: 'unresolved_publisher' }, { p_reason: 'unresolved_publisher' }]);
+    expect(rows.map((r) => r.p_reason)).toEqual(['any', 'unresolved_publisher']);
+  });
+  it('no gap → no indicator rows', () => {
+    expect(requestGapRows('forecast', 'mcp', [])).toEqual([]);
   });
 });

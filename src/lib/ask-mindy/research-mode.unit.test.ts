@@ -88,6 +88,27 @@ describe('the loop is Claude\'s: call, read, call again, then answer', () => {
     expect(r).toMatchObject({ stop: 'deadline', text: 'Partial answer.' });
   });
 
+  it('harness digest: the model sees the header before the full result; evidence and the harness keep the raw result', async () => {
+    const seen: string[] = [];
+    const harness = { onAnswer: (_a: string, cs: Array<{ result_excerpt: string }>) => { seen.push(...cs.map((c) => c.result_excerpt)); return null; }, digest: (tool: string, c: string) => (c === 'big' ? `[Digest of ${tool}]` : null) };
+    const { client, create } = scripted([msg([toolUse('a', 'find_opportunities'), toolUse('b', 'find_opportunities')], 'tool_use'), msg([text('Done.')], 'end_turn')]);
+    const r = await runResearchLoop({ ...base, client, harness, execute: async (cs) => cs.map((c) => ({ id: c.id, content: c.id === 'a' ? 'big' : 'small' })) });
+    const second = (create.mock.calls[1] as never[])[0] as { messages: Array<{ content: Block[] }> };
+    expect(second.messages[second.messages.length - 1].content.map((b) => b.content)).toEqual(['[Digest of find_opportunities]\nbig', 'small']);
+    expect(r.evidence).toEqual(expect.arrayContaining(['big', 'small']));
+    expect(r.evidence.some((e) => e.includes('Digest'))).toBe(false);
+    expect(seen).toEqual(['big', 'small']);
+  });
+
+  it('harness digest: a failed call is never digested', async () => {
+    const digest = vi.fn(() => '[D]');
+    const { client, create } = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), msg([text('Done.')], 'end_turn')]);
+    await runResearchLoop({ ...base, client, harness: { onAnswer: () => null, digest }, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'error text', isError: true })) });
+    expect(digest).not.toHaveBeenCalled();
+    const second = (create.mock.calls[1] as never[])[0] as { messages: Array<{ content: Block[] }> };
+    expect(second.messages[second.messages.length - 1].content[0].content).toBe('error text');
+  });
+
   it('harness: a step cut off at max_tokens with no text gets one final step with tools off (re-run 3, r10:R1 run 3)', async () => {
     const harness = { onAnswer: () => null };
     const { client, create } = scripted([

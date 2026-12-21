@@ -1,14 +1,19 @@
 # Every production deploy empties Vercel's CDN cache. The big sitemap children then take
-# 12-19 s to rebuild for the first crawler that asks. This job asks first, right after Vercel
-# marks a Production deploy ready, so crawlers get the cached copy. Read-only public GETs.
+# 12-19 s to rebuild for the first crawler that asks. This job asks first, as soon as
+# getmindy.ai serves the commit just pushed to main, so crawlers get the cached copy.
+# It starts on the push, not on Vercel's deployment_status: that event never started a
+# workflow in this repo (0 runs for the 2026-12-21 12:46Z Production deploy).
+# Read-only: public GETs plus GitHub deployment reads.
 name: sitemap-warm
 
 on:
-  deployment_status:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+  deployments: read
 
 concurrency:
   group: sitemap-warm
@@ -16,16 +21,14 @@ concurrency:
 
 jobs:
   warm:
-    if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && contains(github.event.deployment_status.environment, 'Production'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Let the new deploy take the domain
-        if: github.event_name == 'deployment_status'
-        run: sleep 30
-      - name: Warm every sitemap child
-        run: npx --yes tsx@4.23.12 scripts/warm-sitemaps.mts https://getmindy.ai
+      - name: Wait for getmindy.ai to serve this commit, then warm every sitemap child
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npx --yes tsx@4.23.12 scripts/warm-sitemaps.mts https://getmindy.ai --wait-for "$GITHUB_SHA"

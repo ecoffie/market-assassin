@@ -181,6 +181,14 @@ describe('missForensics', () => {
     // 31 or 33 hex characters, or a hex word inside a longer token, are not notice ids.
     expect(recordIds('hash d9996c25cfa144eda9a9ad2eeec90cb and x_d9996c25cfa144eda9a9ad2eeec90cb8')).toEqual([]);
   });
+  it('a USAspending award key of any length is its own PIID (merge with #3544 step 13 / #3555 -NONE- keys)', () => {
+    // The 4-part key is 46 characters, past the 40-character record-id limit: before the fix it vanished, and the
+    // 2-part IDV key counted as a second record.
+    expect(recordIds('80XYZ022DA002 and CONT_IDV_80XYZ022DA002_8000; CONT_AWD_80XYZ026FA073_8000_80XYZ022DA002_8000'))
+      .toEqual(['80XYZ022DA002', '80XYZ026FA073']);
+    expect(recordIds('CONT_AWD_W9124J25P0123_9700_-NONE-_-NONE- and W9124J25P0123')).toEqual(['W9124J25P0123']);
+    expect(recordIds('xCONT_AWD_W9124J25P0123_9700')).toEqual([]);
+  });
   it('runs that crashed or answered nothing make missing records unknown, not never retrieved (break-it pass on #3547)', () => {
     const dead: ForensicRun[] = [1, 2, 3].map((n) => ({ run: `r${n}`, answer: '', calls: [], incomplete: true }));
     const f = missForensics('Bid 80SSC027K0001.', dead);

@@ -7,6 +7,16 @@
 The concrete "it works" evidence, centralized so skills/agents stop re-deriving it.
 "It compiles" ≠ "it works." **A 200 with 0 rows is a FAIL, not a pass.**
 
+**Standard of proof.** Two canonical verification skills, and no competing framework. Customer behavior and engineering
+changes: Mindy Verification (`.cursor/skills/mindy-verification/SKILL.md`). Any claim derived from a solicitation or
+notice: Notice Verify (the org `notice-verify` skill; no copy of the skill file is in this repo yet, and its deterministic
+checker is in review in #3553). Notice Verify grounds each claim in the source text, keeps stated requirements apart from
+interpretation, reports missing information as missing, and keeps a failing case as a fixture. Both share these rules:
+
+- Green CI is not proof of a customer outcome, and code correctness is reported apart from the customer outcome.
+- A claim a skill cannot verify is `UNVERIFIED` or `BLOCKED` in the PR Proof, never a pass.
+- Nobody tells an agent to treat a check as passed. A skill file existing is not the skill having run: Proof names the run.
+
 Two scripts encode these rules — prefer them over hand-rolled `curl` / inline `createClient`
 probes. They exit non-zero on failure, so an agent can't mistake a red run for a green one.
 
@@ -98,16 +108,15 @@ Cursor, Codex and Grok read that skill directly. That file is the one procedure.
 | `npm run tidy:branches` | script | Prunes LOCAL branches already fully merged into origin/main — the residue GitHub's `delete_branch_on_merge` can NEVER clear (it deletes its copy of the branch, not yours; verified 2026-08-17 that the setting was already ON and working — 0 merged branches on origin — while the local list had reached 516). **Dry-run by default; `-- --go` deletes.** Refuses to touch main, the current branch, any branch checked out in a WORKTREE (~25 live here), and anything with ≥1 unmerged commit. Uses `git branch -d`, never `-D`: the safe form refuses a branch whose UPSTREAM has commits the local ref lacks, and that refusal is information. ⚠️ "Remote is gone" is NOT evidence the work landed — a SQUASH merge rewrites the commit so the original ref never looks merged; measured, 39 of 44 gone-remote branches still held unmerged commits. Only the commit count decides. A `post-merge` hook REPORTS the count on main (never deletes on its own). |
 | `/ui-fix` | command | Render fixes — only after the data is proven right |
 | `/check-access` `/kv` `/admin-endpoint` `/email-template` `/stripe-handler` `/product-page` `/test-sam-api` | commands | Repo-specific recipes (`.claude/commands/`) |
-| `/deploy` `/rootcause` `/from-screenshot` `/email` `/plan-first` `/session-update` `/reconcile-todo` | commands | Global (`~/.claude/commands/`) |
-| **fix-and-ship** | agent | The whole loop: symptom → cause → fix → proof → live |
-| **ship** | agent | Working tree → deployed → confirmed on the live URL |
+| `/rootcause` `/from-screenshot` `/email` `/plan-first` `/session-update` `/reconcile-todo` | commands | Global (`~/.claude/commands/`). The global `/deploy` command and `ship` agent are not used in this repo: production deploys only from a merge to `main` (`CLAUDE.md` rule 1). |
+| **fix-and-ship** | agent | Symptom → cause → fix → proof → draft PR. An independent reviewer and the release path take it live; it then confirms the fix on the live URL. |
 
 ### The screenshot-debug decision tree (the 386-turn loop)
 A number/label on screen looks wrong → diagnose in THIS order before touching a component:
 1. **Wrong DATA?** Query the source table/API, compare to screen. A "No X found" when data exists, or a stale figure = a **query/wiring bug** → fix the backend, don't mask it in the UI. (Most "still shows X" loops are this.)
 2. **Stale CACHE?** DB is right but screen is old → fix the cache layer (KV / last-good / SWR), not the component.
 3. **UI RENDER?** Data is right, presentation wrong → the component. Apply standing UI standards (counts at top · names not codes · chips clickable · spinner on load · legible contrast · vertical bars · no dead empty-state · jargon defined).
-Then: `/ui-fix` (render) → `/verify-panel` (prove) → `/deploy` → `/verify-prod`. Or hand the whole
-loop to the **fix-and-ship** agent, which owns symptom → cause → fix → proof → live in one shot.
+Then: `/ui-fix` (render) → `/verify-panel` (prove) → draft PR through the release path → `/verify-prod` once it is merged. Or hand
+symptom → cause → fix → proof to the **fix-and-ship** agent, which stops at a draft PR; it never reviews or releases its own fix.
 
 The assignment and pull-request loop that uses these recipes is `docs/agents/engineering-workflow.md`.

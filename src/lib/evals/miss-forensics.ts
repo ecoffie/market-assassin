@@ -74,7 +74,11 @@ export function returnedIdTokens(evidence: string): Set<string> {
 }
 
 /** Record ids cited in text, normalized and de-duplicated. */
-export function recordIds(text: string): string[] {
+/** A generated USAspending award key (any length, `_-NONE-_-NONE-` too) is ONE record: its own PIID. */
+const AWARD_KEY = /(?<![A-Za-z0-9_-])CONT_(?:AWD|IDV)_[A-Za-z0-9_-]+/g;
+
+export function recordIds(raw: string): string[] {
+  const text = raw.replace(AWARD_KEY, (k) => normalizeRecordId(k));
   return [...new Set([...(text.match(ID) ?? []), ...(text.match(NOTICE_HEX) ?? [])].filter((x) => !NOT_RECORD.test(x)).map(normId))];
 }
 

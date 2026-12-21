@@ -1,6 +1,12 @@
 /**
  * Whether the `merge-gate` check may pass on one head SHA. Deterministic: no model calls.
  * A new push is a new SHA, so every input here is stale the moment the head moves.
+ *
+ * Rules (Eric, 2026-12-14; docs/agents/release-trains.md "The merge-gate check"):
+ *   - every tier: `verify` green on the head and no unresolved CHANGES_REQUESTED;
+ *   - HIGH also needs two exact-head PASS verdicts from different model families (see `crossFamilyApproval`);
+ *   - Eric's approval is his "merge N" in the Release Bay chat, outside GitHub. This gate does not read, and no
+ *     longer requires, an `orbital/owner-approval` check, for HIGH or for ERIC_ONLY.
  */
 
 import { classifyMerge, type MergeTier } from './merge-tier';
@@ -32,7 +38,7 @@ export interface PullReview {
   state: string;
   /** The commit a review was submitted on. Null for a pull-request conversation comment. */
   commitId: string | null;
-  /** When the bot created the review or comment. Ordering uses this, never an edit time. */
+  /** When the bot created the review or comment. Ordering uses this; only an edited (so blocking) verdict is dated by its edit instead. */
   submittedAt: string;
   body?: string | null;
   /** GitHub user.type. Codex counts only when this is Bot. */
@@ -58,12 +64,12 @@ export interface MergeGateInput {
   labels?: string[];
   headSha: string;
   verify: CheckConclusion;
-  /** Newest `orbital/owner-approval` check the caller found, or null. */
-  owner: OwnerCheck | null;
-  /** Configured GitHub App. At least one of id or slug must be set before a HIGH check can pass. */
-  appId?: string | null;
-  appSlug?: string | null;
   reviews?: PullReview[];
+  /**
+   * Model families that wrote the PR (from commit `Co-Authored-By:` trailers, see `modelFamilyOf`). Empty or
+   * missing means the author is not determinable, and no reviewer is excluded on that ground.
+   */
+  authorFamilies?: ModelFamily[];
   /** Only chatgpt-codex-connector[bot] is accepted. Empty means that bot. Any other value is refused. */
   codexLogin?: string | null;
 }
@@ -237,38 +243,315 @@ function signalVerdict(body: string, headSha: string): NativeCodexVerdict {
   return null;
 }
 
-export function codexApproved(reviews: PullReview[], login: string | null | undefined, headSha: string): { ok: boolean; reason: string } {
+/**
+ * True when the body names at least one FULL commit sha (exactly 40 hex characters) and none of them is the head.
+ * Short hex is never read as a sha here (Reviewer A on #3468): a comment id, a date like 20261214 or an abbreviated sha
+ * could otherwise make a head's own comment look like it was about another commit and slip past the untrusted check.
+ */
+function namesOnlyOtherShas(body: string, headSha: string): boolean {
+  const head = headSha.toLowerCase();
+  const tokens = (body.match(/(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/gi) ?? []).map((t) => t.toLowerCase());
+  return tokens.length > 0 && tokens.every((t) => t !== head);
+}
+
+/** A trusted Codex verdict on the head strictly after both the creation and the last edit of an older conversation comment. */
+function supersededBy(r: PullReview, latest: { at: string } | undefined): boolean {
+  // An edit we could not check has no trustworthy edit time, so nothing can be "strictly after" it.
+  if (r.editUnchecked) return false;
+  return !!latest && latest.at > r.submittedAt && (!r.lastEditedAt || latest.at > r.lastEditedAt);
+}
+
+export type CodexState = 'pass' | 'fail' | 'none';
+
+/**
+ * 'pass': a trusted PASS verdict on this head and nothing blocking.
+ * 'fail': a FAIL verdict, an unresolved P0/P1 on this head, or untrusted evidence. Blocks HIGH.
+ * 'none': Codex has said nothing about this head. Neutral: it neither counts as a family nor blocks.
+ */
+export function codexStatus(reviews: PullReview[], login: string | null | undefined, headSha: string): { state: CodexState; reason: string } {
   const who = codexLoginOf(login);
-  if (!who) return { ok: false, reason: 'Codex reviewer must be chatgpt-codex-connector[bot]' };
+  if (!who) return { state: 'fail', reason: 'Codex reviewer must be chatgpt-codex-connector[bot]' };
   const onHead = reviews.filter((r) => {
     if (!isCodexActor(r, who)) return false;
     if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) return false;
     return true;
   }).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.login.localeCompare(b.login));
-  const trusted = onHead.filter((r) => codexEditTrusted(r, who));
-  const verdicts = trusted.flatMap((r) => {
+  const verdicts = onHead.flatMap((r) => {
     const verdict = signalVerdict(r.body ?? '', headSha);
-    return verdict ? [{ at: r.submittedAt, verdict }] : [];
+    return verdict ? [{ at: r.submittedAt, verdict, trusted: codexEditTrusted(r, who) }] : [];
   });
-  const latest = verdicts.at(-1);
-  if (!latest) return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
-  if (latest.verdict === 'FAIL') return { ok: false, reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
+  // An edited or unchecked body can never produce a PASS, but it can still produce a FAIL: a write-access user
+  // editing a FAIL, or a GraphQL failure leaving the edit history unread, must not turn it into silence.
+  const latest = verdicts.filter((v) => v.trusted).at(-1);
   const untrusted = onHead.filter((r) => !codexEditTrusted(r, who));
-  if (untrusted.some((r) => r.commitId !== null && r.threadResolved !== true)) return { ok: false, reason: `${who} has an unresolved untrusted item on ${headSha.slice(0, 9)}` };
-  if (untrusted.some((r) => r.submittedAt >= latest.at || (r.lastEditedAt && r.lastEditedAt >= latest.at))) return { ok: false, reason: `${who} has untrusted evidence after the PASS on ${headSha.slice(0, 9)}` };
-  if (onHead.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { ok: false, reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
-  if (latest.verdict !== 'PASS' && latest.verdict !== 'PASS WITH NITS') return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
-  return { ok: true, reason: `${who} verdict ${latest.verdict} on ${headSha.slice(0, 9)}` };
+  const fails = verdicts.filter((v) => v.verdict === 'FAIL');
+  if (fails.some((f) => !latest || f.at >= latest.at)) return { state: 'fail', reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
+  // Any Codex item on this head that was edited by someone else, or whose edit history could not be read, fails closed
+  // whether or not a verdict can still be parsed from it: the edit may be what removed the FAIL.
+  // A conversation comment has no commit, so every Codex comment the PR ever had is in `onHead`. One whose body names
+  // only other SHAs was about an older head, and one a fresh trusted PASS on this head post-dates is superseded. A new
+  // push must not be wedged by either. An untrusted item tied to this head (commitId === head) always blocks.
+  const stillBlocking = untrusted.filter((r) => !(r.commitId === null && (namesOnlyOtherShas(r.body ?? '', headSha) || supersededBy(r, latest))));
+  if (stillBlocking.length) return { state: 'fail', reason: `${who} has an edited or unverified item on ${headSha.slice(0, 9)}` };
+  if (onHead.some((r) => r.commitId !== null && r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
+  if (!latest) return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
+  if (onHead.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
+  if (latest.verdict !== 'PASS' && latest.verdict !== 'PASS WITH NITS') return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
+  return { state: 'pass', reason: `${who} verdict ${latest.verdict} on ${headSha.slice(0, 9)}` };
 }
 
-export function ownerApprovalOk(owner: OwnerCheck | null, headSha: string, expected: { appId?: string | null; appSlug?: string | null }): { ok: boolean; reason: string } {
-  if (!expected.appId && !expected.appSlug) return { ok: false, reason: 'GH_APP_ID / GH_APP_SLUG is not set, so the owner-approval app cannot be checked' };
-  if (!owner) return { ok: false, reason: `no ${OWNER_APPROVAL_CHECK} check on ${headSha.slice(0, 9)}` };
-  if (owner.name !== OWNER_APPROVAL_CHECK) return { ok: false, reason: `check name is ${owner.name}` };
-  if (owner.sha !== headSha) return { ok: false, reason: `owner approval is for ${owner.sha.slice(0, 9)}, not ${headSha.slice(0, 9)}` };
-  if (!appMatches(owner, expected)) return { ok: false, reason: `owner approval was created by app ${owner.appSlug ?? owner.appId ?? 'unknown'}, not the configured GitHub App` };
-  if (owner.status !== 'completed' || owner.conclusion !== 'success') return { ok: false, reason: `owner approval is ${owner.status}/${owner.conclusion ?? 'none'}` };
-  return { ok: true, reason: `owner approval by the GitHub App on ${headSha.slice(0, 9)}` };
+export function codexApproved(reviews: PullReview[], login: string | null | undefined, headSha: string): { ok: boolean; reason: string } {
+  const status = codexStatus(reviews, login, headSha);
+  return { ok: status.state === 'pass', reason: status.reason };
+}
+
+// ── Cross-family review (HIGH) ────────────────────────────────────────────────────────────────────────────────────
+//
+// TRUST CAVEAT. `ecoffie` and `cursor[bot]` are SHARED accounts: every session that acts for Eric posts as `ecoffie`
+// (Max, Reviewer A, and Eric himself), and every Cursor cloud agent posts as `cursor[bot]` (Reviewer B and the
+// builder both). GitHub cannot tell a reviewer from the PR's own builder, so this gate cannot prove that a verdict
+// came from the model it names, or that the reviewer did not also write the PR. Independence is enforced by the
+// process in docs/agents/release-trains.md (Release Bay assigns reviewers; the family is stated in the header), and
+// this check only enforces what it can read: an exact-head verdict, a recognised model family in the header, two
+// different families, and no family that left a Co-Authored-By trailer on the PR. It is a tripwire for
+// honest mistakes, not a defence against a hostile session. Eric's own "merge N" in chat is the approval that matters.
+
+/** Accounts whose `Reviewer A|B` comments are read, with the GitHub `user.type` each must have. */
+export const REVIEWER_POSTERS: Record<string, 'User' | 'Bot'> = { ecoffie: 'User', 'cursor[bot]': 'Bot' };
+
+export type ModelFamily = 'grok' | 'gemini' | 'gpt' | 'claude' | 'excluded' | 'unknown';
+
+/**
+ * Chinese-developed model families. Their verdicts are ignored, for or against (Eric, 2026-12-14).
+ */
+const EXCLUDED_FAMILY = /\b(kimi|moonshot|glm|zhipu|deepseek|minimax|qwen)/i;
+const FAMILY_PATTERNS: Array<[Exclude<ModelFamily, 'excluded' | 'unknown'>, RegExp]> = [
+  ['grok', /\bgrok/i],
+  ['gemini', /\bgemini/i],
+  ['gpt', /\b(gpt|codex|openai|chatgpt)/i],
+  ['claude', /\b(claude|anthropic|opus|sonnet|haiku|fable)/i],
+];
+
+/**
+ * The model family a free-text description names ("Max, Grok", "Gemini 4 Neon", "gemini-4-neon", "Claude Opus 4.8").
+ * 'unknown' when it names none or more than one: a verdict the gate cannot place does not count.
+ * 'excluded' when it names a Chinese-developed family.
+ */
+export function modelFamilyOf(description: string): ModelFamily {
+  if (EXCLUDED_FAMILY.test(description)) return 'excluded';
+  const hits = FAMILY_PATTERNS.filter(([, re]) => re.test(description)).map(([family]) => family);
+  return hits.length === 1 ? hits[0]! : 'unknown';
+}
+
+/** Model families named in `Co-Authored-By:` trailers of the PR's commit messages. */
+export function authorFamiliesFromCommits(messages: string[]): ModelFamily[] {
+  const found = new Set<ModelFamily>();
+  for (const message of messages) {
+    for (const line of message.split(/\r?\n/)) {
+      const trailer = /^\s*co-authored-by:\s*(.+)$/i.exec(line);
+      if (!trailer) continue;
+      const family = modelFamilyOf(trailer[1]!);
+      if (family !== 'unknown' && family !== 'excluded') found.add(family);
+    }
+  }
+  return [...found];
+}
+
+export type ReviewerVerdictKind = 'PASS' | 'FAIL';
+
+export interface ReviewerVerdict {
+  role: 'A' | 'B';
+  family: ModelFamily;
+  verdict: ReviewerVerdictKind;
+  login: string;
+  at: string;
+  /** A PASS that was edited after posting. It cannot count, and it blocks until the reviewer posts a fresh verdict. */
+  edited?: boolean;
+  /** A blocker whose edit time is unknown (GraphQL edit metadata failed). No other verdict can supersede it, as in `codexStatus()`. */
+  sticky?: boolean;
+  /** The model description from the header, kept so an unplaced reviewer's FAIL can name itself. */
+  description: string;
+  /** A PASS from a reviewer whose family cannot be placed: it replaces that reviewer's earlier verdict, but earns no family credit. */
+  noCredit?: boolean;
+}
+
+const VERDICT = '(PASS WITH NITS|PASS|FAIL|NEEDS CHANGES)';
+/** `## Reviewer A (Max, Grok) — PASS @<sha>`, also `— delta PASS @sha` and `— PASS (delta) @sha`. */
+const DASH_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s*[—–-]+\\s*(?:delta\\s+)?${VERDICT}(?:\\s*\\(delta\\))?\\s*@([0-9a-f]{7,40})\\s*\\**\\s*$`, 'i');
+/** `Reviewer B (gemini-4-neon) review at <40-char sha>: PASS`. */
+const REVIEW_AT_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s+review at\\s+([0-9a-f]{40})\\s*:\\s*${VERDICT}\\s*\\.?\\s*\\**\\s*$`, 'i');
+
+/**
+ * `**Reviewer B (Gemini 4 Neon) — PASS WITH NITS** at \`<sha>\` ([agent run](<url>))` (#3339): the verdict, then `at`
+ * and the sha. The only thing allowed after the sha is one parenthesised markdown link (the agent-run link), so a PASS
+ * followed by any other text ("— but see P1 below") is never read as a PASS.
+ */
+const VERDICT_AT_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s*[—–-]+\\s*${VERDICT}\\s*\\**\\s+at\\s+\`?([0-9a-f]{7,40})\`?\\s*(?:\\(\\[agent run\\]\\([^)\\s]*\\)\\))?\\s*\\**\\s*$`, 'i');
+
+/** `Reviewer B — model: gemini-4-neon — head: <40-char sha> — verdict: PASS` (the dispatch format reviewers post now). */
+const MODEL_HEAD_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s+[—–-]+\\s+model:\\s*(.+?)\\s+[—–-]+\\s+head:\\s*([0-9a-f]{40})\\s+[—–-]+\\s+verdict:\\s*${VERDICT}\\s*\\.?\\s*\\**\\s*$`, 'i');
+
+/**
+ * The verdict a comment's FIRST non-blank line gives on this head, or null. Only the first line counts, so a routing
+ * note or a quotation of someone else's verdict further down never reads as one. A short sha counts only when it is a
+ * prefix of the head (7+ hex characters). `NEEDS CHANGES` is a FAIL.
+ */
+/**
+ * Max (Reviewer A, Grok) heads his verdicts `## Independent Review (Max, Grok) — PASS @<sha>` (#3339, #3364, #3558).
+ * That heading is read as `Reviewer A`, BEFORE any form is matched, so it takes exactly the same strict PASS forms and
+ * the same loose FAIL-blocking forms: a FAIL written that way blocks just like one headed `Reviewer A`. The family still
+ * comes from the parenthesised model, never from the alias.
+ */
+const INDEPENDENT_REVIEW_ALIAS = /^((?:#{1,6}\s*)?[*_`\s]*)Independent\s+Review\b/i;
+export const normalizeReviewerHeading = (line: string): string => line.replace(INDEPENDENT_REVIEW_ALIAS, '$1Reviewer A');
+
+export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean } | null {
+  const first = body.split(/\r?\n/).find((line) => line.trim() !== '');
+  if (!first) return null;
+  const line = normalizeReviewerHeading(first.trim());
+  const strict = strictHeaderVerdict(line, headSha);
+  if (strict) return { ...strict, strict: true };
+  const loose = looseBlockingHeader(line, headSha);
+  return loose ? { ...loose, strict: false } : null;
+}
+
+const NOT_WORD = '(?![\\w-])';
+const LOOSE_VERDICT = '(?:FAIL|NEEDS\\s+CHANGES)';
+const WRAP = '[*_`\\s]*';
+const ROLE = 'Reviewer\\s+([AB])';
+/** The three places a verdict token sits. `FAIL` anywhere else on the line (a note, a hyphenated word) is not one. */
+const LABEL = '(?:verdict|re-?review|review|result)';
+const SEP = '[:—–-]*';
+const LOOSE_FORMS: RegExp[] = [
+  // The token is the FIRST word after the header. Separator: colon, dash or plain space; bold may close before it;
+  // an optional label (verdict / review / re-review / result) may sit between (Reviewer A on #3468).
+  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\([^)]*\\))?${WRAP}${SEP}${WRAP}(?:${LABEL}${WRAP}${SEP}${WRAP})?(?:delta\\s+)?${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}\\b.*?\\bverdict${WRAP}${SEP}${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}\\([^)]*\\)\\s*review at\\s+[\`]?[0-9a-f]{7,40}[\`]?\\s*:${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+];
+
+/**
+ * A first line that starts with `Reviewer A|B` and whose VERDICT token is FAIL or NEEDS CHANGES (any case, wrapped
+ * in ** or backticks): directly after the role or model and a dash (before `@sha`), after `verdict:`, or after
+ * `review at <sha>:`. It must also carry a sha of 7+ hex characters that prefixes the head (backticks fine). Text after
+ * the verdict is ignored, but `fail` inside a note or a hyphenated word (fail-open) and a PASS verdict never match.
+ * It only ever blocks: a PASS never counts from it. A FAIL that goes unread because of formatting is the failure this
+ * gate must not have; a shaless one is ignored.
+ */
+function looseBlockingHeader(line: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind } | null {
+  const form = LOOSE_FORMS.map((re) => re.exec(line)).find((m) => m !== null);
+  if (!form) return null;
+  const head = headSha.toLowerCase();
+  const names = (line.match(/[0-9a-f]{7,40}/gi) ?? []).filter((token) => head.startsWith(token.toLowerCase()));
+  if (!names.length) return null;
+  const description = new RegExp(`${ROLE}[*_\`]*\\s*\\(([^)]*)\\)`, 'i').exec(line)?.[2]
+    ?? /model:\s*([^,—–]+?)\s*(?:,|\s+[—–-]+\s|$)/i.exec(line)?.[1]
+    ?? '';
+  return { role: form[1]!.toUpperCase() as 'A' | 'B', description, verdict: 'FAIL' };
+}
+
+function strictHeaderVerdict(line: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind } | null {
+  let role: string; let description: string; let verdict: string; let sha: string;
+  const dash = DASH_HEADER.exec(line) ?? VERDICT_AT_HEADER.exec(line);
+  if (dash) { [, role, description, verdict, sha] = dash as unknown as string[]; }
+  else {
+    const at = REVIEW_AT_HEADER.exec(line);
+    const live = at ? null : MODEL_HEAD_HEADER.exec(line);
+    if (at) [, role, description, sha, verdict] = at as unknown as string[];
+    else if (live) [, role, description, sha, verdict] = live as unknown as string[];
+    else return null;
+  }
+  if (!headSha.toLowerCase().startsWith(sha!.toLowerCase())) return null;
+  return { role: role!.toUpperCase() as 'A' | 'B', description: description!, verdict: verdict!.toUpperCase() === 'PASS' || verdict!.toUpperCase() === 'PASS WITH NITS' ? 'PASS' : 'FAIL' };
+}
+
+/**
+ * Reviewer A/B verdicts on this exact head from the accepted accounts. Verdicts from an excluded family are dropped.
+ * A FAIL is read from any first line that says so (see `looseBlockingHeader`); a PASS only from the strict forms.
+ * An edited PASS never counts and, because the edit may have turned a FAIL into it, it blocks (`edited`) until the
+ * same reviewer posts a fresh verdict; post a new comment instead of editing. A reviewer whose family cannot be placed
+ * gets no PASS credit (named in `unplaced`), but its FAIL is kept with family 'unknown': an accepted account's
+ * objection never disappears over a header the gate cannot read. Its PASS is kept too (`noCredit`), so a re-review
+ * replaces its own earlier FAIL. An edited blocker is dated by its edit, so only a verdict posted after it clears it.
+ */
+export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { verdicts: ReviewerVerdict[]; unplaced: string[] } {
+  const verdicts: ReviewerVerdict[] = [];
+  const unplaced: string[] = [];
+  for (const r of reviews) {
+    const login = r.login.toLowerCase();
+    const wantType = REVIEWER_POSTERS[login];
+    if (!wantType || r.userType !== wantType) continue;
+    if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) continue;
+    const parsed = reviewerHeaderVerdict(r.body ?? '', headSha);
+    if (!parsed) continue;
+    const family = modelFamilyOf(parsed.description);
+    if (family === 'excluded') continue;
+    const editedAny = !!(r.lastEditedAt || r.editUnchecked);
+    const edited = parsed.verdict === 'PASS' && editedAny;
+    const noCredit = family === 'unknown' && parsed.verdict === 'PASS' && !edited;
+    if (noCredit) {
+      const label = `Reviewer ${parsed.role} (${parsed.description.trim()})`;
+      if (!unplaced.includes(label)) unplaced.push(label);
+    }
+    // A blocker is ordered by its edit time (a comment edited into a FAIL included), so only a verdict posted AFTER the edit replaces it.
+    const at = editedAny && r.lastEditedAt && r.lastEditedAt > r.submittedAt ? r.lastEditedAt : r.submittedAt;
+    const sticky = !!r.editUnchecked && (edited || parsed.verdict === 'FAIL');
+    verdicts.push({ role: parsed.role, family, verdict: edited ? 'FAIL' : parsed.verdict, login: r.login, at, ...(edited ? { edited: true } : {}), ...(sticky ? { sticky: true } : {}), ...(noCredit ? { noCredit: true } : {}), description: parsed.description.trim() });
+  }
+  return { verdicts, unplaced };
+}
+
+export interface CrossFamilyResult {
+  ok: boolean;
+  /** Distinct families with a counting PASS on this head. */
+  families: ModelFamily[];
+  reason: string;
+}
+
+/**
+ * HIGH: at least two exact-head PASS verdicts from reviewers on different model families, and none of the accepted
+ * reviewers (or Codex) has a FAIL or an unresolved P0/P1 on this head. A family that also helped write the PR
+ * (`authorFamilies`, when determinable) does not count toward the two, but its FAIL still blocks.
+ * Per reviewer (role + family) the newest verdict on the head wins, so a re-review replaces an earlier one.
+ */
+export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts: { codexLogin?: string | null; authorFamilies?: ModelFamily[] } = {}): CrossFamilyResult {
+  const short = headSha.slice(0, 9);
+  const authors = new Set(opts.authorFamilies ?? []);
+  const { verdicts, unplaced } = reviewerVerdictsOn(reviews, headSha);
+
+  const newest = new Map<string, ReviewerVerdict>();
+  // Oldest first; on an equal second a blocker sorts last so FAIL wins the tie (as in codexStatus()), never array order.
+  const blocking = (v: ReviewerVerdict) => (v.verdict === 'FAIL' ? 1 : 0);
+  for (const v of [...verdicts].sort((a, b) => a.at.localeCompare(b.at) || blocking(a) - blocking(b))) {
+    const key = `${v.role}:${v.family === 'unknown' ? v.description.toLowerCase() : v.family}`;
+    if (newest.get(key)?.sticky) continue;
+    newest.set(key, v);
+  }
+  const failed = [...newest.values()].filter((v) => v.verdict === 'FAIL');
+  const codex = codexStatus(reviews, opts.codexLogin, headSha);
+
+  const problems: string[] = failed.map((v) => `Reviewer ${v.role} (${v.family === 'unknown' ? v.description : v.family}) ${v.edited ? 'PASS was edited after posting, so it blocks until a fresh verdict is posted' : 'FAIL'} on ${short}`);
+  if (codex.state === 'fail') problems.push(codex.reason);
+
+  const passing = new Set<ModelFamily>();
+  const sameAsAuthor = new Set<ModelFamily>();
+  for (const v of newest.values()) {
+    if (v.verdict !== 'PASS' || v.noCredit) continue;
+    if (authors.has(v.family)) sameAsAuthor.add(v.family); else passing.add(v.family);
+  }
+  if (codex.state === 'pass') { if (authors.has('gpt')) sameAsAuthor.add('gpt'); else passing.add('gpt'); }
+
+  const families = [...passing].sort();
+  if (!problems.length && families.length < 2) {
+    const notes = [
+      families.length ? `only ${families.join(', ')}` : 'none',
+      ...(sameAsAuthor.size ? [`${[...sameAsAuthor].sort().join(', ')} wrote the PR, so does not count`] : []),
+      ...(unplaced.length ? [`${unplaced.join(', ')} names no single model family`] : []),
+    ];
+    problems.push(`needs PASS verdicts at ${short} from two different model families (${notes.join('; ')})`);
+  }
+  if (problems.length) return { ok: false, families, reason: problems.join('; ') };
+  return { ok: true, families, reason: `PASS at ${short} from ${families.join(' + ')}` };
 }
 
 export type OwnerApprovalState = 'approved' | 'declined' | 'none' | 'unknown';
@@ -292,17 +575,14 @@ export function evaluateMergeGate(input: MergeGateInput): MergeGateResult {
   if (input.verify !== 'success') problems.push(`verify is ${input.verify}`);
   const changes = unresolvedChangesRequested(input.reviews ?? [], input.headSha);
   if (changes) problems.push(changes);
-  if (merge.needsOwner) {
-    const owner = ownerApprovalOk(input.owner, input.headSha, { appId: input.appId, appSlug: input.appSlug });
-    if (!owner.ok) problems.push(owner.reason);
-  }
+  let review: CrossFamilyResult | null = null;
   if (merge.needsCodex) {
-    const codex = codexApproved(input.reviews ?? [], input.codexLogin, input.headSha);
-    if (!codex.ok) problems.push(codex.reason);
+    review = crossFamilyApproval(input.reviews ?? [], input.headSha, { codexLogin: input.codexLogin, authorFamilies: input.authorFamilies });
+    if (!review.ok) problems.push(review.reason);
   }
   const tierNote = `${merge.tier}${merge.ericOnly && merge.tier === 'HIGH' ? ' (also eric-only)' : ''}`;
   const summary = problems.length
     ? `${tierNote}: ${problems.join('; ')}`
-    : `${tierNote}: verify green${merge.needsOwner ? '; owner approval on this head' : ''}${merge.needsCodex ? '; Codex verdict PASS on this head' : ''}`;
+    : `${tierNote}: verify green${review ? `; ${review.reason}` : ''}`;
   return { pass: problems.length === 0, tier: merge.tier, summary };
 }

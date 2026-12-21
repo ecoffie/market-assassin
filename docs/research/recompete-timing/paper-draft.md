@@ -59,8 +59,11 @@ Gaps are medians in days.
 ## Limits
 
 82 hand-confirmed recompetes is not a random sample of all contracts; contracts without a clear follow-on are not in
-it. Transactions are from FY2015 on. We did not measure how the potential end date moved over time, because no public
-dataset keeps it per modification; Mindy is adding it.
+it. Transactions are from FY2015 on. We did not measure how the potential end date moved over time. The data to do it is
+public: USAspending's per-award transaction download keeps the potential end date on every modification (filled in
+194 of the 324 award histories behind the forecast-quarter study's original sample, and changing from one modification
+to the next in 104; reproducible with `docs/research/forecast-clock/potential_end_check.py check`). Measuring it
+is still to do.
 
 ## Before publishing (internal, delete from the published version)
 - [ ] Proven in Mindy: the recompete map and `get_expiring_contracts` show the widened window (or "likely extended")
