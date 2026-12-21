@@ -81,9 +81,13 @@ export function digestFocus(question: string): DigestFocus {
       return ' ';
     });
   }
-  // A bare two-letter code counts only in capitals after a comma or a capitalised place name ("Tampa, FL", "Killeen
-  // TX"), so the agency in "win VA janitorial contracts" is not Virginia.
-  for (const m of q.matchAll(/(?:,\s*|\b[A-Z][a-z]+\s)([A-Z]{2})\b/g)) if (STATE_NAMES[m[1]]) states.add(m[1]);
+  // A bare two-letter code counts only in capitals after a comma ("Tampa, FL"), or after a capitalised place name that
+  // is not the sentence's first word when the code ends the phrase ("Killeen TX.", "Killeen TX 76541"). So the agency in
+  // "win VA janitorial contracts", "Build VA janitorial plan" or "the Tampa VA medical center" is not Virginia (Codex).
+  for (const m of q.matchAll(/,\s*([A-Z]{2})\b/g)) if (STATE_NAMES[m[1]]) states.add(m[1]);
+  for (const m of q.matchAll(/(^|[.!?:]\s+|\s)[A-Z][a-z]+\s([A-Z]{2})(?=\s*(?:$|[.,;:!?)]|\d{5}))/g)) {
+    if (!/^(|[.!?:]\s+)$/.test(m[1]) && STATE_NAMES[m[2]]) states.add(m[2]);
+  }
   // "Oklahoma City" alone is in Oklahoma; "Kansas City, MO" names its state (Neon review of #3544).
   if (!states.size) for (const c of cityStates) states.add(c);
   const codes = new Set<string>();
@@ -222,7 +226,13 @@ export function workStates(row: unknown): Set<string> {
 
 /** The row's own NAICS / PSC classification values (never the search's own filters, which SKIP drops). */
 // Walks nested lists too: a buying office's codes are in top_naics[].code (Codex review of #3544).
-const classCodes = (row: Row) => valuesAt(row, (path) => CODE_KEY.test(path)).join(' ').toUpperCase();
+// Only code fields: top_naics[] also holds obligated dollars, and $238,210 is not NAICS 238210 (Codex review of #3544).
+const NOT_CODE = /(obligat|amount|dollar|value|total|count|share|percent|pct|rank|award|spend|date)/i;
+const classCodes = (row: Row) =>
+  valuesAt(row, (path) => {
+    const last = path.split('.').pop() ?? '';
+    return CODE_KEY.test(path) && !NOT_CODE.test(last) && (last === path ? true : /(code|naics|psc|product_?service)/i.test(last));
+  }).join(' ').toUpperCase();
 
 /** Every scalar value whose dotted path passes `keep` (lists walked, SKIP fields never). */
 function valuesAt(row: unknown, keep: (path: string) => boolean): string[] {

@@ -305,6 +305,20 @@ describe('work states and trade codes are compared whole (Codex review of #3544)
     expect(placeFitOf({ piid: 'N69450X', awardingOffice: 'NAVFAC SOUTHEAST', popCity: 'Tampa', popState: 'FL' }, q)).toBe(true);
   });
 
+  it('an agency abbreviation after a verb or before a noun is not a state', () => {
+    expect(digestFocus('Build VA janitorial action plan in Tampa, Florida.').states).toEqual(['FL']);
+    expect(digestFocus('Win work at the Tampa VA medical center, Florida').states).toEqual(['FL']);
+    expect(digestFocus('Find HVAC buyers near Killeen TX.').states).toEqual(['TX']);
+    expect(digestFocus('Find HVAC buyers near Killeen TX 76541').states).toEqual(['TX']);
+  });
+
+  it('an obligated dollar amount in top_naics[] is not a NAICS code', () => {
+    const q = digestFocus('Plan to win fire alarm work (NAICS 238210) at Kennedy Space Center, FL.');
+    expect(tradeFitOf({ office_name: 'NASA KSC', office_code: '80KSC0', top_naics: [{ code: '561990', obligated: 238210 }] }, q)).toBe(false);
+    expect(tradeFitOf({ office_name: 'NASA KSC', office_code: '80KSC0', top_naics: [{ code: '561990', obligated: '2382100' }] }, q)).toBe(false);
+    expect(tradeFitOf({ piid: 'X', naics_code: '238210' }, q)).toBe(true);
+  });
+
   it('a buying office\'s codes in top_naics[] count for trade fit', () => {
     const q = digestFocus('Plan to win fire alarm work (NAICS 238210) at Kennedy Space Center, FL.');
     expect(tradeFitOf({ office_name: 'NASA KSC', office_code: '80KSC0', top_naics: [{ code: '238210', obligated: 5 }], top_places: [{ city: 'Kennedy Space Center', state: 'FL' }] }, q)).toBe(true);
