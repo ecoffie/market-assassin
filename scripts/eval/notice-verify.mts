@@ -66,6 +66,8 @@ const graded = (model: string, fx: FixtureFile, check: CheckResult, reported: Pi
   }
 };
 const NO_COST = { cost_usd: null, input_tokens: null, output_tokens: null };
+/** Output tokens each call asks for, unless the model's spec sets its own `max_tokens`. */
+const DEFAULT_MAX_TOKENS = 4000;
 
 const rows: RunRow[] = [];
 const answersDir = arg('answers');
@@ -110,8 +112,9 @@ if (answersDir) {
     for (const fx of fixtures) {
       let row: RunRow | undefined;
       let text = '';
+      const limit = spec.max_tokens ?? DEFAULT_MAX_TOKENS;
       try {
-        text = (await call({ system: '', user: renderNoticePrompt(fx.notice_text), maxTokens: 4000, temperature: 0 })).text;
+        text = (await call({ system: '', user: renderNoticePrompt(fx.notice_text), maxTokens: DEFAULT_MAX_TOKENS, temperature: 0 })).text;
       } catch (e) {
         row = { job, model: spec.id, fixture_id: fx.id, pass: null, ...NO_COST, error: (e as Error).message.slice(0, 300) };
       }
@@ -119,7 +122,10 @@ if (answersDir) {
       if (text) {
         const parsed = parseAnswer(text);
         const cost = { cost_usd: stat.cost_usd, input_tokens: stat.input_tokens, output_tokens: stat.output_tokens };
-        if (parsed.ok) row = graded(spec.id, fx, checkAnswer(fx, parsed.answer), cost);
+        // A reply the provider cut off at the output limit is not the model's answer: ungraded, never a pass or a fail,
+        // and named as a cut-off so it is not mistaken for a model that cannot write JSON.
+        if (stat.cut_off) row = { job, model: spec.id, fixture_id: fx.id, ...cost, pass: null, error: `cut off at the output limit (${limit} tokens) before the reply finished` };
+        else if (parsed.ok) row = graded(spec.id, fx, checkAnswer(fx, parsed.answer), cost);
         else row = { job, model: spec.id, fixture_id: fx.id, ...cost, pass: null, error: parsed.error };
       }
       row ??= { job, model: spec.id, fixture_id: fx.id, pass: null, ...NO_COST, error: 'no reply' };

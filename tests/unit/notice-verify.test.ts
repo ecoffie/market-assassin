@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -242,4 +244,77 @@ describe('summarize (the per-model lines the runner prints)', () => {
     const out = summarize([row({ model: 'a' }), row({ model: 'b', pass: false })]);
     expect(out.map((s) => [s.model, s.passes, s.fails])).toEqual([['a', 1, 0], ['b', 0, 1]]);
   });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A live run against a fake OpenAI-compatible provider on localhost: the runner's real call path, no key, no network.
+// muse-glimmer (high) on 2026-12-21 stopped at exactly 4000 output tokens mid-JSON and was reported as "reply is not
+// JSON", which hid that the runner's own limit cut it off.
+// ---------------------------------------------------------------------------------------------------------------------
+
+function runAsync(args: string[]): Promise<{ code: number | null; out: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(TSX, ['--tsconfig', 'tsconfig.json', SCRIPT, ...args], { cwd: ROOT, env: { PATH: process.env.PATH ?? '', HOME: tmp } });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('close', (code) => resolve({ code, out }));
+  });
+}
+
+describe('scripts/eval/notice-verify.mts: a reply cut off at the output limit', () => {
+  let server: Server;
+  let reply: { content: string; finish_reason: string; completion_tokens: number };
+  const seen: Array<{ max_tokens: number }> = [];
+  let base = '';
+
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (d) => { body += d; });
+      req.on('end', () => {
+        seen.push(JSON.parse(body));
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({
+          choices: [{ message: { content: reply.content }, finish_reason: reply.finish_reason }],
+          usage: { prompt_tokens: 663, completion_tokens: reply.completion_tokens },
+        }));
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+  });
+  afterAll(() => new Promise<void>((r) => server.close(() => r())));
+
+  const specFile = (over: Record<string, unknown> = {}) => {
+    const f = join(tmp, `spec-${Math.random().toString(36).slice(2)}.json`);
+    writeFileSync(f, JSON.stringify([{ id: 'fake/reasoner', base_url: base, model: 'fake', price_in_per_m: 0.3, price_out_per_m: 1.2, json_mode: false, ...over }]));
+    return f;
+  };
+
+  it('reports it as cut off at the limit (ungraded, with its cost), not as "reply is not JSON"', async () => {
+    reply = { content: '{"requirements":[{"quote":"Contractor shall', finish_reason: 'length', completion_tokens: 4000 };
+    const r = await runAsync(['--fixtures', fixtures, '--job', 'bakeoff', '--models', specFile(), '--out', join(tmp, 'out-cut')]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/fake\/reasoner\t\S+\tERROR\t0\.00\d+\tcut off at the output limit \(4000 tokens\) before the reply finished/);
+    expect(r.out).not.toMatch(/reply is not JSON/);
+  }, 120_000);
+
+  it("uses the model's own max_tokens and names that limit", async () => {
+    seen.length = 0;
+    reply = { content: '{"requirements":[', finish_reason: 'length', completion_tokens: 16000 };
+    const r = await runAsync(['--fixtures', fixtures, '--job', 'bakeoff', '--models', specFile({ max_tokens: 16000 }), '--out', join(tmp, 'out-cut16')]);
+    expect(seen.map((b) => b.max_tokens)).toEqual([16000]);
+    expect(r.out).toMatch(/cut off at the output limit \(16000 tokens\)/);
+  }, 120_000);
+
+  it('still grades a reply that finished normally', async () => {
+    reply = {
+      content: JSON.stringify({ requirements: WINHALL.must_quote.map((quote) => ({ quote, source: 'notice' })), missing: [] }),
+      finish_reason: 'stop', completion_tokens: 120,
+    };
+    const r = await runAsync(['--fixtures', fixtures, '--job', 'bakeoff', '--models', specFile(), '--out', join(tmp, 'out-ok')]);
+    expect(r.out).toMatch(/fake\/reasoner\t\S+\tpass\t/);
+    expect(r.code).toBe(0);
+  }, 120_000);
 });

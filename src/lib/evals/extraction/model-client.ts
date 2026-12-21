@@ -64,7 +64,7 @@ type FetchLike = (url: string, init: { method: string; headers: Record<string, s
 }>;
 
 interface ChatResponse {
-  choices?: Array<{ message?: { content?: string | null } }>;
+  choices?: Array<{ message?: { content?: string | null }; finish_reason?: string | null }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number };
   model?: string;
 }
@@ -123,7 +123,9 @@ export function openAiCompatibleCaller(
       const counted = (reportedIn ?? 0) + (reportedOut ?? 0) > 0;
       const input = counted ? reportedIn : null;
       const output = counted ? reportedOut : null;
-      stats.push({ ms: now() - t0, input_tokens: input, output_tokens: output, cost_usd: callCost(m, input, output), ok: true });
+      // The tokens were spent either way, so a cut-off call keeps its cost; the caller decides the reply is not an answer.
+      const cutOff = data.choices?.[0]?.finish_reason === 'length';
+      stats.push({ ms: now() - t0, input_tokens: input, output_tokens: output, cost_usd: callCost(m, input, output), ok: true, ...(cutOff ? { cut_off: true } : {}) });
       return { text, model: m.id };
     } catch (err) {
       stats.push({ ms: now() - t0, input_tokens: null, output_tokens: null, cost_usd: null, ok: false });

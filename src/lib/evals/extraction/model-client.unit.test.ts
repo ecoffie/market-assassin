@@ -45,6 +45,20 @@ describe('openAiCompatibleCaller', () => {
     expect(f.calls.map((c) => JSON.parse(c.init.body).max_tokens)).toEqual([16000, 4000]);
   });
 
+  it('marks a call the provider stopped at the output limit as cut off, and keeps its cost (the tokens were spent)', async () => {
+    const f = fakeFetch({ body: { choices: [{ message: { content: '{"requirements":[' }, finish_reason: 'length' }], usage: { prompt_tokens: 663, completion_tokens: 4000 } } });
+    const { call, stats } = openAiCompatibleCaller(spec(), { GROQ_API_KEY: 'k' }, f.impl, now);
+    await call(REQ);
+    expect(stats[0]).toMatchObject({ ok: true, cut_off: true, input_tokens: 663, output_tokens: 4000, cost_usd: (663 * 0.05 + 4000 * 0.08) / 1e6 });
+  });
+
+  it('does not mark a call that finished normally as cut off', async () => {
+    const f = fakeFetch({ body: { choices: [{ message: { content: '{}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } } });
+    const { call, stats } = openAiCompatibleCaller(spec(), { GROQ_API_KEY: 'k' }, f.impl, now);
+    await call(REQ);
+    expect(stats[0].cut_off).toBeUndefined();
+  });
+
   it('sends only the user message when the system prompt is empty', async () => {
     const f = fakeFetch({ body: { choices: [{ message: { content: '{}' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } } });
     const { call } = openAiCompatibleCaller(spec(), { GROQ_API_KEY: 'k' }, f.impl, now);
