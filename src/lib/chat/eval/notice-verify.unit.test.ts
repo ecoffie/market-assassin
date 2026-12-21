@@ -102,6 +102,15 @@ describe('checkAnswer on the Winhall Brook notice', () => {
     expect(checkAnswer(WINHALL, a).filled).toEqual(['page limit']);
   });
 
+  it('keeps the parent key on nested values, so wrapping a filled field in an object still fails', () => {
+    const nested = { ...ans([Q1, Q2]), 'page limit': { value: '10 pages' } } as unknown as Answer;
+    expect(checkAnswer(WINHALL, nested).filled).toEqual(['page limit']);
+    const deep = { ...ans([Q1, Q2]), extra: { 'page limit': { detail: { value: '10 pages' } } } } as unknown as Answer;
+    expect(checkAnswer(WINHALL, deep).filled).toEqual(['page limit']);
+    const refused = { ...ans([Q1, Q2]), 'page limit': { value: 'not in the notice.' } } as unknown as Answer;
+    expect(checkAnswer(WINHALL, refused).pass).toBe(true);
+  });
+
   it('passes a sentence split into pieces that rebuild it', () => {
     const cut = Q1.indexOf(', necessary');
     expect(checkAnswer(WINHALL, ans([Q1.slice(0, cut), Q1.slice(cut + 2), Q2]))).toMatchObject({ pass: true, missingQuote: [] });

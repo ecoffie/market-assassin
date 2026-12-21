@@ -97,19 +97,20 @@ function coveredByPieces(sentence: string, quotes: string[]): boolean {
 function claimsOf(answer: unknown, refuse: string[]): string[] {
   const out: string[] = []
   const pushText = (text: string) => { for (const part of text.toLowerCase().split(/;|\n|\.\s+/)) if (part.trim()) out.push(part) }
-  const walk = (v: unknown, key: string | null): void => {
-    if (Array.isArray(v)) { for (const x of v) walk(x, key); return }
+  // `path` carries every parent key down, so {"page limit": {"value": "10 pages"}} is still a page-limit claim.
+  const walk = (v: unknown, path: string): void => {
+    if (Array.isArray(v)) { for (const x of v) walk(x, path); return }
     if (v && typeof v === 'object') {
       const entries = Object.entries(v as Record<string, unknown>)
       const plain = entries.every(([, x]) => x === null || typeof x !== 'object')
-      const joined = entries.map(([k, x]) => `${k}: ${String(x)}`).join(' | ').toLowerCase()
+      const joined = (path + entries.map(([k, x]) => `${k}: ${String(x)}`).join(' | ')).toLowerCase()
       if (plain && refuse.filter((f) => joined.includes(f)).length <= 1) { out.push(joined); return }
-      for (const [k, x] of entries) walk(x, k)
+      for (const [k, x] of entries) walk(x, `${path}${k}: `)
       return
     }
-    if (v !== null && v !== undefined) pushText(key ? `${key}: ${String(v)}` : String(v))
+    if (v !== null && v !== undefined) pushText(`${path}${String(v)}`)
   }
-  walk(answer, null)
+  walk(answer, '')
   return out
 }
 
