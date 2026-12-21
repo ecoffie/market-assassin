@@ -43,6 +43,7 @@ Rules:
 - Trace events are for preview or local. Production ignores `ASK_MINDY_TRACE_EVENTS`.
 - `--compare` exits 1 on a regression. That blocks release.
 - `--judge` is optional and non-authoritative. The deterministic grader is the result.
+- A claim drawn from a solicitation or notice (a quoted requirement, a compliance item) is checked with Notice Verify (`docs/benchmarks/notice-verify/README.md`): a quote that is not in the source fails.
 
 Primary references: `.claude/skills/verify-ask-mindy/SKILL.md`, `scripts/ask-mindy-baseline.mts`, `scripts/provision-regression-account.ts`.
 

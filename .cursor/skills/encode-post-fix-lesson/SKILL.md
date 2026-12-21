@@ -13,7 +13,7 @@ Encode the lesson in structure. Do not start a history diary. Do not duplicate `
 1. Record the failure class (decision-chain taxonomy or the Map contract dimension that lied).
 2. Identify the authoritative source or gold master module.
 3. Add or point to the red/green regression (prefer an existing unit/oracle/browser script over a new narrative).
-4. Update the smallest durable instruction or skill. Prefer editing one of the Phase 2 skills or the registry paths over a new always-on rule.
+4. Change an instruction or skill only if the regression or a deterministic check cannot carry the lesson. Then edit the smallest one (one of the Phase 2 skills or the registry paths), never a new always-on rule or a longer prompt.
 5. Remove stale prose that contradicts the fix. Prefer deletion over a changelog entry.
 6. Report what remains unverified.
 7. Stop at the current authorization boundary.
