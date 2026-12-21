@@ -256,9 +256,12 @@ export async function GET(request: NextRequest) {
   // Last-good snapshot key for THIS view. Include EVERY input that changes the
   // result — crucially `email`, because a coach viewing a client scopes the feed
   // to that client's profile; a shared key would leak one user's view to another.
+  // `scope` too: `scope=all` escapes the confirmed target-agency boundary, so its
+  // snapshot must never be served to a boundary-constrained request (or vice versa).
+  const scopeParam = (searchParams.get('scope') || '').toLowerCase();
   const snapshotKey = `mi-dashboard:${new URLSearchParams({
     search, noticeType, agency, urgency, setAside, naics, state, status,
-    page: String(page), limit: String(limit), mode, email,
+    page: String(page), limit: String(limit), mode, email, scope: scopeParam,
   }).toString()}`;
 
   try {
@@ -387,7 +390,6 @@ export async function GET(request: NextRequest) {
     // scope the DEFAULT view; an explicit search escapes them and hits the full
     // corpus. (An explicit ?naics= / ?state= URL filter still applies — that's a
     // deliberate filter, not the passive profile.)
-    const scopeParam = (searchParams.get('scope') || '').toLowerCase();
     const isActiveSearch = Boolean(search && search.trim());
     // Explicit customer target agencies are a hard constraint even on generic keyword searches
     // (`?email=...&search=cyber`). Only an explicit broader search scope (`scope=all`, omitting
