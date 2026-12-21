@@ -394,6 +394,19 @@ describe('customerStatus: PR #3569 P2 regressions', () => {
     const large = customerStatus('We are a HUBZone firm.\nWe are a large business.')!;
     expect(large.held.size).toBe(0);
     expect(large.negated.has('hubzone')).toBe(true);
+
+    // Step 25: conjunction stop + pass on HUBZone, lost/expired cues, two-turn hard fail, and same-turn conflict -> needs_review.
+    expect(rows(audit('Pursue the HUBZone set-aside contract.', [award], 'We are not 8(a) certified and are HUBZone certified.')).constraint).toBe('pass');
+    expect(rows(audit('Pursue the HUBZone set-aside contract.', [award], 'We are HUBZone certified.\n\nWe are no longer HUBZone certified.')).constraint).toBe('fail');
+    expect(customerStatus('We are HUBZone certified.\n\nWe lost our HUBZone certification.')!.negated.has('hubzone')).toBe(true);
+    expect(customerStatus('We are HUBZone certified.\n\nOur HUBZone certification expired.')!.negated.has('hubzone')).toBe(true);
+
+    const conflictQ = 'We are HUBZone certified but not HUBZone certified anymore at our new site.';
+    const stConflict = customerStatus(conflictQ)!;
+    expect(stConflict.conflict.has('hubzone')).toBe(true);
+    expect(stConflict.held.has('hubzone')).toBe(false);
+    expect(stConflict.negated.has('hubzone')).toBe(false);
+    expect(rows(audit('Pursue the HUBZone set-aside contract.', [award], conflictQ)).constraint).toBe('needs_review');
   });
 });
 
@@ -587,6 +600,17 @@ describe('scorecard & CLI helpers (scripts/eval/app-arm/answer-audit.mts)', () =
     expect(fates).toEqual({ W1AB1226F0555: 'retrieved_not_written', W1AB1226F0666: 'retrieved_not_written' });
     expect(s.causes.not_retrieved).toBeUndefined();
     expect(s.causes.retrieved_ignored).toBe(2);
+
+    // No tool calls at all: customer-given ID omitted by candidate is retrieved_not_written (retrieved_ignored), never not_retrieved.
+    const sNoTools = scorecard(
+      'Analyze contract W1AB1226F0101.',
+      { answer: 'Focus on Army paving offices.', tool_calls: [] },
+      { answer: 'Review W1AB1226F0101 before bidding.', tool_calls: [] },
+      'Q9b',
+      1,
+    );
+    expect(sNoTools.missed).toEqual([{ id: 'W1AB1226F0101', fate: 'retrieved_not_written' }]);
+    expect(sNoTools.causes).toEqual({ retrieved_ignored: 1 });
   });
 
   it('probe 13: multi-turn cases (turns and follow_up_of via caseTurns) supply evidence and customer status; attachments stay evidence-only', async () => {

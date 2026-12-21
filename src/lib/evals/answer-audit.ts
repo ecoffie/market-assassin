@@ -130,15 +130,27 @@ const ALL_SMALL_PROGRAMS = ['small', ...Object.keys(PROGRAMS)];
 
 /**
  * A coordinator that starts a fresh affirmative predicate ("... and are HUBZone certified", "... yet we hold WOSB").
- * Negation never reaches across it, so it modifies only the programme(s) named before the boundary.
  */
 const AFFIRMATIVE_BOUNDARY = String.raw`\b(?:and|yet|while|whereas|though|although|plus)\s+(?:we(?:'re|\s+are)|i(?:'m|\s+am)|(?:we|i)\s+(?:have|hold|own|run)|are|am|is|have|hold|own|run)\b`;
+/** Coordinating/subordinating conjunctions that terminate a negation window so negation never leaks to the next program. */
+const NEG_CONJUNCTION = String.raw`\b(?:and|but|while|although|though|yet|however|whereas)\b`;
+const NEG_WINDOW = String.raw`(?:(?!${NEG_CONJUNCTION})[^.,;:\n]){0,35}`;
 /**
- * Negation within the same clause: explicit negation cue, or direct "non-" prefix (never "non-profit ... WOSB").
- * "not only / not just / not merely X (but also Y)" is additive, so the cue never negates X.
+ * Negation within the same clause: explicit negation cue (incl. no longer, lost, expired, graduated), or direct
+ * "non-" prefix (never "non-profit ... WOSB"). "not only / not just / not merely X (but also Y)" is additive.
  */
 const NEGATED = (prog: RegExp) =>
-  new RegExp(String.raw`(?:\b(?:not|no|aren'?t|isn'?t|don'?t|doesn'?t|haven'?t|without|never|lack(?:s|ing)?|ineligible\s+for|graduated\s+from)\b(?!\s+(?:only|just|merely|simply|solely)\b)(?:(?!${AFFIRMATIVE_BOUNDARY})[^.,;:\n]){0,35}|\bnon[- ]?)(?:${prog.source})`, 'i');
+  new RegExp(
+    String.raw`(?:\b(?:not|no\s+longer|no|aren'?t|isn'?t|don'?t|doesn'?t|haven'?t|without|never|lack(?:s|ing)?|ineligible\s+for|graduated(?:\s+(?:from|out\s+of))?|lost|expired)\b(?!\s+(?:only|just|merely|simply|solely)\b)${NEG_WINDOW}|\bnon[- ]?)(?:${prog.source})`,
+    'i',
+  );
+/** Post-program revocation/expiration in the same clause ("Our HUBZone certification expired"). */
+const NEGATED_AFTER = (prog: RegExp) =>
+  new RegExp(
+    String.raw`(?:${prog.source})${NEG_WINDOW}\b(?:expired|lapsed|revoked|no\s+longer\s+(?:valid|active|certified|eligible|held))\b`,
+    'i',
+  );
+const isNegatedIn = (clause: string, prog: RegExp) => NEGATED(prog).test(clause) || NEGATED_AFTER(prog).test(clause);
 
 /**
  * Words that make a status statement pending, aspirational, or conditional rather than a current assertion
@@ -154,7 +166,7 @@ const PENDING = (prog: RegExp) => {
 };
 
 /** Sentence carries a first-person / company-identity cue rather than merely asking about a government program. */
-const SELF_IDENTITY = /\b(?:i(?:'m| am| own| run| hold| have| don'?t| do not| am not)|we(?:'re| are| own| run| hold| have| don'?t| do not| aren'?t| haven'?t| lack| graduated)|(?:my|our)\s+(?:company|firm|business|shop|team|org(?:anization)?)|as\s+an?\s+(?:[\w()/-]+\s+){0,4}(?:8\s?\(a\)|hub\s?zone|edwosb|wosb|sdvosb|vosb|small\s+business|large\s+business|women[- ]owned|veteran[- ]owned|service[- ]disabled|economically\s+disadvantaged))\b/i;
+const SELF_IDENTITY = /\b(?:i(?:'m| am| own| run| hold| have| don'?t| do not| am not| graduated| lost)|we(?:'re| are| own| run| hold| have| don'?t| do not| aren'?t| haven'?t| lack| graduated| lost)|(?:my|our)\s+(?:company|firm|business|shop|team|org(?:anization)?|(?:[\w()/-]+\s+){0,3}(?:certification|status|eligibility))|as\s+an?\s+(?:[\w()/-]+\s+){0,4}(?:8\s?\(a\)|hub\s?zone|edwosb|wosb|sdvosb|vosb|small\s+business|large\s+business|women[- ]owned|veteran[- ]owned|service[- ]disabled|economically\s+disadvantaged))\b/i;
 /** Following words showing a programme token modifies an opportunity, office, or other firm — not the customer. */
 const OTHER_ENTITY_AFTER = /^\s*(?:[-–]\s*)?(?:set[- ]?aside|contract|contracts|order|orders|opportunity|opportunities|solicitation|rfp|rfq|award|awards|work|prime|primes|partner|partners|subcontractor|vendor|incumbent|sole[- ]?source|office|offices|specialist|specialists|program|programs|event|events|liaison|liaisons|director|officer|advisor|administration|outreach|goal|goals|share|utilization|representative|representatives)\b/i;
 /** Preceding partnering phrase showing a size/program label describes another firm ("partnering with a large business"). */
@@ -165,8 +177,10 @@ const SELF_LARGE = /\b(?:i(?:'m| am| own| run)|we(?:'re| are| own| run)|(?:my|ou
 export interface CustomerStatus {
   /** Programs the customer explicitly claims (plus implied programs like small/vosb/wosb). */
   held: Set<string>;
-  /** Programs the customer explicitly negates ("not 8(a)", "don't have HUBZone", "not a small business", "large business"). */
+  /** Programs the customer explicitly negates ("not 8(a)", "no longer HUBZone", "lost HUBZone", "not a small business"). */
   negated: Set<string>;
+  /** Programs with conflicting held/negated statements within the same turn (recommendations go to needs_review). */
+  conflict: Set<string>;
 }
 
 /** Does `re` appear in `clause` as the customer's own attribute (not a government role, opportunity, or partner)? */
@@ -184,64 +198,93 @@ function ownMentionIn(clause: string, re: RegExp): boolean {
 
 /**
  * Parse customer set-aside / size statements from customer prompt/turns ONLY (never attachments).
- * Requires self-attribution so questions like "Is the HUBZone set-aside worth it?" or
- * "Who are the small business specialists?" return null.
+ * Turns (array elements or newline-separated messages) are applied in order so a later correction overrides an
+ * earlier turn. Disagreement within the same turn lands in `conflict` (-> needs_review, never pass or hard fail).
+ * Requires self-attribution so questions like "Is the HUBZone set-aside worth it?" return null.
  */
-export function customerStatus(question: string): CustomerStatus | null {
-  const held = new Set<string>();
+export function customerStatus(question: string | readonly string[]): CustomerStatus | null {
+  const turns = Array.isArray(question) ? question : String(question).split(/\r?\n+/);
+  const explicitHeld = new Set<string>();
   const negated = new Set<string>();
+  const conflict = new Set<string>();
   let named = false;
 
-  /** Statements are applied in order, so a later explicit statement about a programme replaces an earlier one. */
-  const hold = (k: string) => { held.add(k); negated.delete(k); };
-  const negate = (k: string) => { negated.add(k); held.delete(k); };
+  for (const turn of turns) {
+    const turnHeld = new Set<string>();
+    const turnNegated = new Set<string>();
 
-  for (const rawSentence of question.split(/[.!?\n]+/)) {
-    const sentence = rawSentence.trim();
-    if (!sentence || !SELF_IDENTITY.test(sentence)) continue;
+    for (const rawSentence of turn.split(/[.!?]+/)) {
+      const sentence = rawSentence.trim();
+      if (!sentence || !SELF_IDENTITY.test(sentence)) continue;
 
-    for (const rawClause of sentence.split(/[,;:]|\bbut\b/i)) {
-      const clause = rawClause.trim();
-      if (!clause) continue;
-      let work = clause;
-      for (const [k, p] of Object.entries(PROGRAMS)) {
-        if (!ownMentionIn(work, p.re)) continue;
-        named = true;
-        if (NEGATED(p.re).test(work)) {
-          negate(k);
-          if (k === 'edwosb') work = work.replace(/\beconomically disadvantaged women(?:[- ]owned)?/gi, ' ');
-          if (k === 'sdvosb') work = work.replace(/\bservice[- ]disabled veteran(?:[- ]owned)?/gi, ' ');
-          continue;
-        }
-        if (PENDING(p.re).test(work)) {
-          if (k === 'edwosb') work = work.replace(/\beconomically disadvantaged women(?:[- ]owned)?/gi, ' ');
-          if (k === 'sdvosb') work = work.replace(/\bservice[- ]disabled veteran(?:[- ]owned)?/gi, ' ');
-          continue;
-        }
-        hold(k);
-        for (const x of p.implies) hold(x);
-      }
-      if (ownMentionIn(clause, /\bsmall business\b/i)) {
-        if (NEGATED(/\bsmall business\b/i).test(clause)) {
+      for (const rawClause of sentence.split(/[,;:]|\b(?:and|but|while|although|though|yet|however|whereas)\b/i)) {
+        const clause = rawClause.trim();
+        if (!clause) continue;
+        let work = clause;
+        for (const [k, p] of Object.entries(PROGRAMS)) {
+          if (!ownMentionIn(work, p.re)) continue;
           named = true;
-          for (const p of ALL_SMALL_PROGRAMS) negate(p);
-        } else if (!PENDING(/\bsmall business\b/i).test(clause)) {
+          if (isNegatedIn(work, p.re)) {
+            turnNegated.add(k);
+            if (k === 'edwosb') work = work.replace(/\beconomically disadvantaged women(?:[- ]owned)?/gi, ' ');
+            if (k === 'sdvosb') work = work.replace(/\bservice[- ]disabled veteran(?:[- ]owned)?/gi, ' ');
+            continue;
+          }
+          if (PENDING(p.re).test(work)) {
+            if (k === 'edwosb') work = work.replace(/\beconomically disadvantaged women(?:[- ]owned)?/gi, ' ');
+            if (k === 'sdvosb') work = work.replace(/\bservice[- ]disabled veteran(?:[- ]owned)?/gi, ' ');
+            continue;
+          }
+          turnHeld.add(k);
+        }
+        if (ownMentionIn(clause, /\bsmall business\b/i)) {
+          if (isNegatedIn(clause, /\bsmall business\b/i)) {
+            named = true;
+            for (const p of ALL_SMALL_PROGRAMS) turnNegated.add(p);
+          } else if (!PENDING(/\bsmall business\b/i).test(clause)) {
+            named = true;
+            turnHeld.add('small');
+          }
+        }
+        if (SELF_LARGE.test(clause) && !isNegatedIn(clause, /\b(?:large business|other than small)\b/i)) {
           named = true;
-          hold('small');
+          for (const p of ALL_SMALL_PROGRAMS) turnNegated.add(p);
         }
       }
-      if (SELF_LARGE.test(clause) && !NEGATED(/\b(?:large business|other than small)\b/i).test(clause)) {
-        named = true;
-        for (const p of ALL_SMALL_PROGRAMS) negate(p);
+    }
+
+    const touched = new Set([...turnHeld, ...turnNegated]);
+    for (const k of touched) {
+      const inH = turnHeld.has(k);
+      const inN = turnNegated.has(k);
+      if (inH && inN) {
+        explicitHeld.delete(k);
+        negated.delete(k);
+        conflict.add(k);
+      } else if (inH) {
+        explicitHeld.add(k);
+        negated.delete(k);
+        conflict.delete(k);
+      } else {
+        negated.add(k);
+        explicitHeld.delete(k);
+        conflict.delete(k);
       }
     }
   }
 
-  return named ? { held, negated } : null;
+  if (!named) return null;
+  const held = new Set<string>(explicitHeld);
+  for (const k of explicitHeld) {
+    for (const imp of PROGRAMS[k]?.implies ?? []) {
+      if (!negated.has(imp) && !conflict.has(imp)) held.add(imp);
+    }
+  }
+  return { held, negated, conflict };
 }
 
 /** Backwards-compatible view of the set-aside programmes the customer says they hold. null = says none. */
-export function customerPrograms(question: string): Set<string> | null {
+export function customerPrograms(question: string | readonly string[]): Set<string> | null {
   const st = customerStatus(question);
   return st ? st.held : null;
 }
@@ -578,6 +621,8 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
           if (!p.re.test(clause) || NEGATED(p.re).test(clause)) continue;
           if (!status) {
             unknownFinds.constraint.push({ row: 'constraint', severity: 'unknown', text: `${k} set-aside recommended; customer eligibility status was not stated`, line: line.trim() });
+          } else if (status.conflict.has(k)) {
+            review.constraint.push({ row: 'constraint', severity: 'review', text: `${k} set-aside; customer gave conflicting eligibility statements in the same turn (needs eligibility review)`, line: line.trim() });
           } else if (status.held.has(k)) {
             continue;
           } else if (status.negated.has(k) && directsRestrictedWork) {
@@ -589,6 +634,8 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
         if (SMALL_SET_ASIDE_RE.test(clause) && !NEGATED(SMALL_SET_ASIDE_RE).test(clause)) {
           if (!status) {
             unknownFinds.constraint.push({ row: 'constraint', severity: 'unknown', text: 'small business set-aside recommended; customer size status was not stated', line: line.trim() });
+          } else if (status.conflict.has('small')) {
+            review.constraint.push({ row: 'constraint', severity: 'review', text: 'small business set-aside; customer gave conflicting size statements in the same turn (needs eligibility review)', line: line.trim() });
           } else if (status.held.has('small')) {
             continue;
           } else if (status.negated.has('small') && directsRestrictedWork) {
