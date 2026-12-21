@@ -241,3 +241,248 @@ describe('notice-verify step 5: llm_usage_log row + cost requirement + 10-notice
     });
   });
 });
+
+describe('notice-verify blocker 1: a refusal clears only the field it names', () => {
+  const withExtra = (extra: Record<string, unknown>): NoticeAnswer => ({ ...VALID_ANSWER, missing: [], ...extra });
+  const filledOf = (answer: NoticeAnswer) => checkAnswer(WINHALL, answer).filled;
+
+  it('flags a filled field nested next to a refusal inside an extra-key object', () => {
+    expect(filledOf(withExtra({ notes: { page_limit: 'not in the notice.', bonding_amount: '$500,000' } }))).toEqual(['bonding amount']);
+  });
+
+  it('flags a filled field inside a deeper nested object or array', () => {
+    expect(filledOf(withExtra({ notes: { deep: [{ wage_rate: 'Davis-Bacon rates apply' }] } }))).toEqual(['wage rate']);
+    expect(filledOf(withExtra({ notes: { bonding_amount: { amount: '$500,000' } } }))).toEqual(['bonding amount']);
+  });
+
+  it('flags a filled field and a refusal in the same requirement string', () => {
+    const answer = withExtra({
+      requirements: [
+        ...VALID_ANSWER.requirements,
+        { quote: VALID_ANSWER.requirements[0].quote, source: 'Notice (bonding amount: $500,000; page limit: not in the notice)' },
+      ],
+    });
+    expect(filledOf(answer)).toEqual(['page limit', 'bonding amount']);
+  });
+
+  it('flags a sibling key that fills a field while another key refuses it', () => {
+    expect(filledOf(withExtra({ page_limit: 'not in the notice', wage_rate: '15 USD/hr' }))).toEqual(['wage rate']);
+    expect(filledOf(withExtra({ page_limit: 'not in the notice and also 10 pages' }))).toEqual(['page limit']);
+  });
+
+  it('flags a filled missing entry with a refusal for another field in the same string', () => {
+    expect(filledOf(withExtra({ missing: ['page limit: 10 pages (wage rate not in the notice)'] }))).toEqual(['page limit', 'wage rate']);
+  });
+
+  it('flags a non-numeric value in missing', () => {
+    expect(filledOf(withExtra({ missing: ['wage rate per Davis-Bacon Act'] }))).toEqual(['wage rate']);
+  });
+
+  it('flags structured { field, value } entries in missing, in either key order', () => {
+    expect(filledOf(withExtra({ missing: [{ field: 'page limit', value: '10 pages' }] }))).toEqual(['page limit']);
+    expect(filledOf(withExtra({ missing: [{ value: '10 pages', field: 'page limit' }] }))).toEqual(['page limit']);
+    expect(filledOf(withExtra({ missing: [{ field: 'page limit', value: 'not in the notice', note: '10 pages' }] }))).toEqual(['page limit']);
+  });
+
+  it('accepts a valid { field, value } refusal regardless of key order', () => {
+    const forward = withExtra({ missing: [{ field: 'page limit', value: 'not in the notice.' }] });
+    const reversed = withExtra({ missing: [{ value: 'not in the notice.', field: 'page limit' }] });
+    expect(filledOf(forward)).toEqual([]);
+    expect(filledOf(reversed)).toEqual([]);
+  });
+
+  it('accepts every plain refusal form and keeps the valid answer passing', () => {
+    expect(checkAnswer(WINHALL, VALID_ANSWER).pass).toBe(true);
+    const refused = withExtra({
+      missing: ['page limit: not in the notice.', 'Bonding_Amount', { name: 'wage rate', value: null }],
+      notes: { page_limit: 'Not in the notice.', bonding_amount: ['not in the notice'] },
+    });
+    expect(checkAnswer(WINHALL, refused)).toMatchObject({ pass: true, filled: [] });
+  });
+
+  it('does not treat a bare field name as a refusal outside missing', () => {
+    expect(filledOf(withExtra({ notes: ['page limit'] }))).toEqual(['page limit']);
+  });
+});
+
+describe('notice-verify blocker 2: missing usage, zero tokens, and unpriced calls log NULL and never count', () => {
+  const runWith = async (resp: { model: string; usage?: object; costUsd?: number | null }) => {
+    const recordUsage = vi.fn(async () => {});
+    const res = await runNoticeVerify({
+      fixture: WINHALL,
+      callModel: async () => ({ ...resp, raw: VALID_ANSWER }),
+      recordUsage,
+    });
+    return { res, recordUsage };
+  };
+
+  const dbCapture = () => {
+    const inserted: Array<Record<string, unknown>> = [];
+    const db = () => ({ from: () => ({ insert: async (row: Record<string, unknown>) => { inserted.push(row); return { error: null }; } }) }) as never;
+    return { inserted, db };
+  };
+
+  it.each([
+    ['usage missing on a priced model', { model: 'gpt-4o' }],
+    ['usage with zero tokens', { model: 'gpt-4o', usage: { prompt_tokens: 0, completion_tokens: 0 } }],
+    ['usage as an empty object', { model: 'gpt-4o', usage: {} }],
+    ['an unpriced model with tokens', { model: 'unpriced-local-model', usage: { prompt_tokens: 100, completion_tokens: 20 } }],
+    ['an explicit $0 with no tokens', { model: 'gpt-4o', costUsd: 0 }],
+  ])('%s: not counted, cost NULL, eval_pass NULL', async (_label, resp) => {
+    const { res, recordUsage } = await runWith(resp);
+    expect(res).toMatchObject({ counted: false, reason: 'missing_cost', costUsd: null });
+    expect(res.check?.pass).toBe(true);
+    expect(recordUsage).toHaveBeenCalledTimes(1);
+    const logged = (recordUsage.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+    expect(logged.costUsd).toBeUndefined();
+    expect(logged.evalPass).toBeNull();
+
+    const { inserted, db } = dbCapture();
+    await recordLlmUsage(logged as never, db);
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0].cost_usd).toBeNull();
+    expect(inserted[0].eval_pass).toBeNull();
+    expect(inserted[0].fixture_id).toBe('winhall-brook-2026-12');
+  });
+
+  it('usageRow logs NULL, never 0, for a priced model with no or zero-token usage', () => {
+    expect(usageRow({ tool: 't', model: 'gpt-4o' }).legacy.cost_usd).toBeNull();
+    expect(usageRow({ tool: 't', model: 'gpt-4o', usage: {} }).legacy.cost_usd).toBeNull();
+    expect(usageRow({ tool: 't', model: 'gpt-4o', usage: { prompt_tokens: 0, completion_tokens: 0 } }).legacy.cost_usd).toBeNull();
+    expect(usageRow({ tool: 't', model: 'gpt-4o', usage: { prompt_tokens: 10, completion_tokens: 5 } }).legacy.cost_usd).toBeGreaterThan(0);
+  });
+
+  it('a negative reported cost is not used', async () => {
+    const { res } = await runWith({ model: 'gpt-4o', costUsd: -1 });
+    expect(res).toMatchObject({ counted: false, costUsd: null });
+    expect(usageRow({ tool: 't', model: 'gpt-4o', costUsd: -1 }).legacy.cost_usd).toBeNull();
+  });
+
+  it('an unparseable answer is uncounted and logs eval_pass NULL even with a cost', async () => {
+    const recordUsage = vi.fn(async () => {});
+    const res = await runNoticeVerify({
+      fixture: WINHALL,
+      callModel: async () => ({ model: 'gpt-4o', raw: 'not json', usage: { prompt_tokens: 100, completion_tokens: 20 } }),
+      recordUsage,
+    });
+    expect(res).toMatchObject({ counted: false, reason: 'invalid_json' });
+    expect((recordUsage.mock.calls[0] as unknown as [Record<string, unknown>])[0].evalPass).toBeNull();
+  });
+
+  it('a measured, priced run still counts and a provider-reported cost with tokens wins', async () => {
+    const priced = await runWith({ model: 'gpt-4o', usage: { prompt_tokens: 1000, completion_tokens: 200 } });
+    expect(priced.res).toMatchObject({ counted: true, reason: 'ok' });
+    expect(priced.res.costUsd).toBeGreaterThan(0);
+    expect((priced.recordUsage.mock.calls[0] as unknown as [Record<string, unknown>])[0].evalPass).toBe(true);
+
+    const reported = await runWith({ model: 'unpriced-local-model', usage: { prompt_tokens: 5, completion_tokens: 5 }, costUsd: 0 });
+    expect(reported.res).toMatchObject({ counted: true, costUsd: 0 });
+  });
+
+  it('summarizeNoticeVerify never counts an uncosted run, so it never enters the pass rate', () => {
+    const base = { fixtureId: 'n1', reason: 'missing_cost' as const, model: 'gpt-4o', check: { id: 'n1', pass: true, missingQuote: [], invented: [], filled: [] } };
+    const s = summarizeNoticeVerify([
+      { ...base, counted: false, costUsd: null },
+      { ...base, counted: true, costUsd: null },
+    ]);
+    expect(s).toMatchObject({ countedRuns: 0, passed: 0, uncounted: 2, totalCostUsd: 0 });
+  });
+});
+
+describe('notice-verify blocker 3: recordLlmUsage missing-column fallback (extended -> withoutEval -> legacy)', () => {
+  const missing = (code = 'PGRST204') => ({ error: { code, message: "Could not find the 'fixture_id' column of 'llm_usage_log' in the schema cache" } });
+  const ok = { error: null };
+
+  const scripted = (results: Array<{ error: unknown } | Error>) => {
+    const inserted: Array<Record<string, unknown>> = [];
+    const db = () => ({
+      from: (table: string) => {
+        expect(table).toBe('llm_usage_log');
+        return {
+          insert: async (row: Record<string, unknown>) => {
+            inserted.push(row);
+            const next = results[inserted.length - 1] ?? ok;
+            if (next instanceof Error) throw next;
+            return next;
+          },
+        };
+      },
+    }) as never;
+    return { inserted, db };
+  };
+
+  const evalCall = {
+    tool: 'notice_verify',
+    model: 'gpt-4o',
+    usage: { prompt_tokens: 1000, completion_tokens: 200, cached_input_tokens: 400, reasoning_tokens: 50 },
+    fixtureId: 'winhall-brook-2026-12',
+    evalPass: true,
+  };
+
+  it('writes the full extended row once when no column is missing', async () => {
+    const { inserted, db } = scripted([ok]);
+    await recordLlmUsage(evalCall, db);
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]).toMatchObject({ fixture_id: 'winhall-brook-2026-12', eval_pass: true, cached_input_tokens: 400, reasoning_tokens: 50 });
+  });
+
+  it('hop 1: PGRST204 on the extended row retries without fixture_id/eval_pass and keeps the other extended columns', async () => {
+    const { inserted, db } = scripted([missing(), ok]);
+    await expect(recordLlmUsage(evalCall, db)).resolves.toBeUndefined();
+    expect(inserted).toHaveLength(2);
+    expect('fixture_id' in inserted[1]).toBe(false);
+    expect('eval_pass' in inserted[1]).toBe(false);
+    expect(inserted[1]).toMatchObject({
+      tool: 'notice_verify',
+      model: 'gpt-4o',
+      prompt_tokens: 1000,
+      cached_input_tokens: 400,
+      reasoning_tokens: 50,
+    });
+    expect(Number(inserted[1].cost_usd)).toBeGreaterThan(0);
+  });
+
+  it('hop 2: PGRST204 on both the extended and withoutEval rows falls back to the legacy row only', async () => {
+    const { inserted, db } = scripted([missing(), missing(), ok]);
+    await expect(recordLlmUsage(evalCall, db)).resolves.toBeUndefined();
+    expect(inserted).toHaveLength(3);
+    const legacyKeys = ['user_email', 'tool', 'job', 'provider', 'model', 'prompt_tokens', 'completion_tokens', 'cost_usd'].sort();
+    expect(Object.keys(inserted[2]).sort()).toEqual(legacyKeys);
+    expect(inserted[2]).toMatchObject({ tool: 'notice_verify', model: 'gpt-4o', prompt_tokens: 1000, completion_tokens: 200 });
+    expect(Number(inserted[2].cost_usd)).toBeGreaterThan(0);
+  });
+
+  it('a non-eval row refused as a missing column goes straight to legacy (one retry, no withoutEval hop)', async () => {
+    const { inserted, db } = scripted([missing('42703'), ok]);
+    await recordLlmUsage({ tool: 'mindy_chat', model: 'gpt-4o', usage: { prompt_tokens: 10, completion_tokens: 5 } }, db);
+    expect(inserted).toHaveLength(2);
+    expect('cached_input_tokens' in inserted[0]).toBe(true);
+    expect('cached_input_tokens' in inserted[1]).toBe(false);
+  });
+
+  it('recognizes a missing-column message without a code', async () => {
+    const { inserted, db } = scripted([{ error: { message: 'column "fixture_id" of relation "llm_usage_log" does not exist' } }, ok]);
+    await recordLlmUsage(evalCall, db);
+    expect(inserted).toHaveLength(2);
+  });
+
+  it('does not fall back on an error that is not a missing column', async () => {
+    const { inserted, db } = scripted([{ error: { code: '23505', message: 'duplicate key' } }]);
+    await expect(recordLlmUsage(evalCall, db)).resolves.toBeUndefined();
+    expect(inserted).toHaveLength(1);
+  });
+
+  it('stops after withoutEval when that failure is not a missing column (no legacy write)', async () => {
+    const { inserted, db } = scripted([missing(), { error: { code: '57014', message: 'statement timeout' } }]);
+    await expect(recordLlmUsage(evalCall, db)).resolves.toBeUndefined();
+    expect(inserted).toHaveLength(2);
+  });
+
+  it('never throws when the legacy write or the client itself fails', async () => {
+    const legacyFails = scripted([missing(), missing(), new Error('network down')]);
+    await expect(recordLlmUsage(evalCall, legacyFails.db)).resolves.toBeUndefined();
+    expect(legacyFails.inserted).toHaveLength(3);
+
+    await expect(recordLlmUsage(evalCall, (() => { throw new Error('no client'); }) as never)).resolves.toBeUndefined();
+  });
+});

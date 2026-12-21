@@ -114,6 +114,11 @@ export function costOf(model: string | undefined, usage: TokenUsage | undefined)
   return Number((pIn + pOut).toFixed(5));
 }
 
+/** True when the usage reports at least one prompt or completion token. Zero tokens means nothing was measured. */
+export function hasTokens(u: TokenUsage | undefined): u is TokenUsage {
+  return !!u && ((u.prompt_tokens || 0) + (u.completion_tokens || 0)) > 0;
+}
+
 function sb() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 }
@@ -122,9 +127,10 @@ function sb() {
 export function usageRow(params: RecordLlmUsageParams): { legacy: Record<string, unknown>; extended: Record<string, unknown> } {
   // Normalized here too, so a caller that passes a provider's raw usage object still logs it correctly.
   const u = normalizeUsage(params.usage);
-  // A provider-reported or per-unit cost wins; else the token price; an unpriced model is NULL (unknown), never $0.
-  const cost = params.costUsd != null && Number.isFinite(params.costUsd) ? Number(params.costUsd.toFixed(5))
-    : isPriced(params.model) ? costOf(params.model, u) : null;
+  // A provider-reported or per-unit cost wins; else the token price. Unknown is NULL, never $0: an unpriced model,
+  // missing usage, and a zero-token usage object all log NULL because nothing was measured.
+  const cost = params.costUsd != null && Number.isFinite(params.costUsd) && params.costUsd >= 0 ? Number(params.costUsd.toFixed(5))
+    : isPriced(params.model) && hasTokens(u) ? costOf(params.model, u) : null;
   const legacy = {
     user_email: params.userEmail || null,
     tool: params.tool,

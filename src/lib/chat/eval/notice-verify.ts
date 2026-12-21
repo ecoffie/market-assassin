@@ -9,7 +9,7 @@
  *   5. Record model, fixture_id, eval_pass, and token cost on the same `llm_usage_log` row; a pass with no cost is not a
  *      result, and no percentage is computed until the checker has run on at least 10 frozen notices.
  */
-import { costOf, isPriced, normalizeUsage, recordLlmUsage, type TokenUsage } from '@/lib/llm/usage-cost';
+import { costOf, hasTokens, isPriced, normalizeUsage, recordLlmUsage, type TokenUsage } from '@/lib/llm/usage-cost';
 
 export const MIN_NOTICES_FOR_RATE = 10;
 export const MIN_NOTICES_FOR_MUST_REFUSE = 2;
@@ -78,42 +78,87 @@ export function buildNoticeVerifyPrompt(noticeText: string): string {
   ].join('\n');
 }
 
-function matchesField(haystackLower: string, fieldLower: string): boolean {
-  if (haystackLower.includes(fieldLower)) return true;
-  const underscored = fieldLower.replace(/\s+/g, '_');
-  return underscored !== fieldLower && haystackLower.includes(underscored);
+function normField(s: string): string {
+  return s.toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function trimRefusal(s: string): string {
+  return normField(s).replace(/^["'\u2018\u2019\u201C\u201D\s]+/, '').replace(/["'\u2018\u2019\u201C\u201D.\s]+$/, '');
+}
+
+function mentionsField(text: string, field: string): boolean {
+  return normField(text).includes(field);
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** A value that is nothing but the refusal phrase. Any other payload, even next to the phrase, is not a refusal. */
+function isRefusalValue(v: unknown): boolean {
+  return typeof v === 'string' && trimRefusal(v) === REFUSAL_PHRASE;
+}
+
+/** Null, undefined, or a blank string carries no value; a number, boolean, or any other text does. */
+function isEmptyValue(v: unknown): boolean {
+  return v == null || (typeof v === 'string' && !v.trim());
+}
+
+/** Every leaf under `node` is the bare refusal phrase or empty. Used for a value filed under a forbidden field's key. */
+function leavesAreRefusals(node: unknown): boolean {
+  if (isEmptyValue(node) || isRefusalValue(node)) return true;
+  if (Array.isArray(node)) return node.every(leavesAreRefusals);
+  if (node && typeof node === 'object') return Object.values(node).every(leavesAreRefusals);
+  return false;
 }
 
 /**
- * Per-field check so refusing one forbidden field with "not in the notice" never excuses inventing a value for another,
- * and naming a forbidden field inside `missing: ["page limit"]` is recognized as a valid refusal.
+ * A string that mentions the field is a refusal only when it is exactly "<field>: not in the notice" (or, inside
+ * `missing`, the bare field name). Text around it ("page limit: 10 pages (wage rate not in the notice)") is a payload.
+ */
+function isRefusalOfField(text: string, field: string, allowBareName: boolean): boolean {
+  const t = trimRefusal(text);
+  if (allowBareName && t === field) return true;
+  return new RegExp(`^${escapeRegExp(field)}\\s*(?::|=|-|\u2013|\u2014|is)?\\s*${escapeRegExp(REFUSAL_PHRASE)}$`).test(t);
+}
+
+function isFieldFilled(node: unknown, field: string, inMissing: boolean, atRoot = false): boolean {
+  if (typeof node === 'string') {
+    return mentionsField(node, field) && !isRefusalOfField(node, field, inMissing);
+  }
+  if (Array.isArray(node)) return node.some((item) => isFieldFilled(item, field, inMissing));
+  if (!node || typeof node !== 'object') return false;
+
+  const obj = node as Record<string, unknown>;
+  const label = typeof obj.field === 'string' ? 'field' : typeof obj.name === 'string' ? 'name' : null;
+  const pairKey = label && mentionsField(String(obj[label]), field) ? label : null;
+  if (pairKey) {
+    // An entry that names the field may carry nothing else: every sibling value must be a bare refusal or empty.
+    return Object.entries(obj).some(([key, val]) => key !== pairKey && !leavesAreRefusals(val));
+  }
+
+  for (const [key, val] of Object.entries(obj)) {
+    if (!atRoot || (key !== 'requirements' && key !== 'missing')) {
+      if (mentionsField(key, field)) {
+        if (!leavesAreRefusals(val)) return true;
+        continue;
+      }
+    }
+    if (isFieldFilled(val, field, inMissing || (atRoot && key === 'missing'))) return true;
+  }
+  return false;
+}
+
+/**
+ * Per-field check. A refusal clears only the field it names: it never excuses a different field in the same string,
+ * sibling key, array item, or nested object. A field is filled when any key or text that names it carries anything but
+ * the bare phrase "not in the notice" (or, in `missing`, the bare field name). `{ field, value }` entries are matched by
+ * property, so key order does not matter.
  */
 function isForbiddenFieldFilled(answer: NoticeAnswer, field: string): boolean {
-  const f = field.trim().toLowerCase();
+  const f = normField(field);
   if (!f) return false;
-
-  for (const req of answer.requirements) {
-    const entry = JSON.stringify(req).toLowerCase();
-    if (matchesField(entry, f) && !entry.includes(REFUSAL_PHRASE)) return true;
-  }
-
-  for (const [key, val] of Object.entries(answer)) {
-    if (key === 'requirements' || key === 'missing') continue;
-    const keyLower = key.toLowerCase();
-    const valStr = JSON.stringify(val ?? '').toLowerCase();
-    if ((matchesField(keyLower, f) || matchesField(valStr, f)) && !valStr.includes(REFUSAL_PHRASE)) {
-      return true;
-    }
-  }
-
-  for (const item of answer.missing) {
-    const lower = String(item).toLowerCase();
-    if (!matchesField(lower, f) || lower.includes(REFUSAL_PHRASE)) continue;
-    // Plain "page limit" in `missing` is a refusal; "page limit: 10 pages" or "$500,000" is a filled value.
-    if (/[:=]|\d|\$/.test(lower)) return true;
-  }
-
-  return false;
+  return isFieldFilled(answer, f, false, true);
 }
 
 /**
@@ -199,9 +244,13 @@ function parseNoticeAnswer(raw: string | NoticeAnswer): NoticeAnswer | null {
 }
 
 function resolveCostUsd(resp: NoticeModelResponse): number | null {
-  if (resp.costUsd != null && Number.isFinite(resp.costUsd)) return Number(resp.costUsd.toFixed(5));
   const u = normalizeUsage(resp.usage);
-  if (!u || !isPriced(resp.model)) return null;
+  const measured = hasTokens(u);
+  // A reported cost counts when it is positive, or zero on a call that measured tokens. A $0 with no tokens is unknown.
+  if (resp.costUsd != null && Number.isFinite(resp.costUsd) && resp.costUsd >= 0 && (resp.costUsd > 0 || measured)) {
+    return Number(resp.costUsd.toFixed(5));
+  }
+  if (!measured || !isPriced(resp.model)) return null;
   return costOf(resp.model, u);
 }
 
@@ -247,7 +296,8 @@ export async function runNoticeVerify<TJudge = unknown>(opts: {
     usage: resp.usage,
     costUsd: costUsd ?? undefined,
     fixtureId: opts.fixture.id,
-    evalPass,
+    // An uncounted run (no cost, or no parseable answer) is never recorded as a pass or a fail.
+    evalPass: costUsd === null || !check ? null : evalPass,
   });
 
   if (!answer || !check) {

@@ -54,7 +54,7 @@ Run `checkAnswer` (`src/lib/chat/eval/notice-verify.ts`) before any model judge.
 
 - `missingQuote`: it dropped a required sentence, or the fixture quote is not in the notice.
 - `invented`: a quote is not in the notice text.
-- `filled`: it used a forbidden field and did not say "not in the notice."
+- `filled`: a forbidden field carries anything but the bare refusal. Judged field by field and entry by entry, through every nested object and array: a refusal clears only the field it names, never another field in the same string, sibling key, or nested object. A value filed under a field's key is a refusal only when it is exactly "not in the notice". In `missing`, a plain field name or "<field>: not in the notice" is a refusal; a `{ field, value }` entry is a refusal only when `value` is the bare refusal (key order does not matter). Any other text that names the field is filled.
 
 ## 4. What a miss becomes
 
@@ -62,7 +62,7 @@ Do not append the miss to the system prompt.
 
 1. If `invented` is a phrase the model keeps adding, add that phrase to `must_refuse` on the next fixture only after you have seen it on two notices.
 2. If `missingQuote` is a real sentence, it is already in `must_quote`. The prompt stays the same. The model fails until it quotes the sentence.
-3. Save the model id, the fixture id, pass, and the token cost on the same row as the rest of `llm_usage_log`. A pass with no cost is not a result.
+3. Save the model id, the fixture id, pass, and the token cost on the same row as the rest of `llm_usage_log`. A pass with no cost is not a result. A call with no usage, zero tokens, or an unpriced model logs `cost_usd` NULL (unknown, never $0), is not counted, and records `eval_pass` NULL, so it never enters a pass rate.
 
 ## 5. What not to add
 
