@@ -450,9 +450,11 @@ export function announcedMatches(awards: AnnouncedAward[], piid: string): Announ
   // A number DoD corrected away still identifies its award: the award is returned under its corrected number.
   const base = awards.filter((a) => a.action === 'award' && !a.multiple_award && (wants(a.contract_number) || (a.superseded_contract_numbers ?? []).some(wants)));
   if (base.length) return base;
-  const multi = awards.filter((a) => a.action === 'award' && a.multiple_award && (wants(a.contract_number) || a.contract_numbers.some(wants)));
+  const superseded = (a: AnnouncedAward) => a.superseded_contract_numbers ?? [];
+  const multi = awards.filter((a) => a.action === 'award' && a.multiple_award && (wants(a.contract_number) || a.contract_numbers.some(wants) || superseded(a).some(wants)));
   if (multi.length) return multi;
-  return awards.filter((a) => orderOwnNumbers(a.action, a.contract_numbers).some(wants));
+  // An order matches by its OWN number, current or superseded by a correction; a parent-vehicle number never does (Codex P2).
+  return awards.filter((a) => orderOwnNumbers(a.action, [...a.contract_numbers, ...superseded(a)]).some(wants));
 }
 
 /** What every surface says when one contract number is claimed by more than one announced award. */

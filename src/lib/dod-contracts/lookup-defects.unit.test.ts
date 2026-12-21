@@ -227,3 +227,24 @@ describe('a contract-number correction renames the award it names, whichever num
     expect(res.result_state).toBe('results');
   });
 });
+
+describe('a corrected ORDER is found by its old order number, never by its parent vehicle (Codex P2 on #3364)', () => {
+  const firm = [{ name: 'Acme Ship Repair Inc.', location: 'Norfolk, Virginia', small_business: false }];
+  const order = row({ id: 'ord', announcement_date: '2025-10-14', contractors: firm, amount_usd: 4000000, action: 'order',
+    contract_numbers: ['N00024-26-F-7001', 'N00024-21-D-4312'], primary_contract_number: 'N00024-26-F-7001' });
+  const fix = row({ id: 'fx', announcement_date: '2025-10-20', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null,
+    raw_text: 'CORRECTION: The $4,000,000 order (N00024-26-F-7001) announced on Oct. 14, 2025, to Acme Ship Repair Inc., Norfolk, Virginia, was announced with the incorrect contract number. The correct contract number is N00024-26-F-7002.' });
+  const src = (): DodAwardsSource => ({ byContractNumbers: async () => [order], byText: async () => [fix], search: async () => [] });
+
+  it('the old order number resolves to the order under its corrected number (results, not partial)', async () => {
+    const res = await resolveAnnouncedForContract(src(), 'N0002426F7001');
+    expect(res.announced?.contract_numbers).toContain('N00024-26-F-7002');
+    expect(res.announced?.superseded_contract_numbers).toEqual(['N00024-26-F-7001']);
+    expect(res.result_state).toBe('results');
+  });
+
+  it('the parent vehicle number does not make the order the award', async () => {
+    const res = await resolveAnnouncedForContract(src(), 'N0002421D4312');
+    expect(res.announced).toBeNull();
+  });
+});
