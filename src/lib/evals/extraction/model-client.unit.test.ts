@@ -38,6 +38,13 @@ describe('openAiCompatibleCaller', () => {
     expect(stats).toEqual([{ ms: 250, input_tokens: 2000, output_tokens: 500, cost_usd: (2000 * 0.05 + 500 * 0.08) / 1e6, ok: true }]);
   });
 
+  it("sends the model's own max_tokens when its spec sets one, and the request's otherwise", async () => {
+    const f = fakeFetch({ body: { choices: [{ message: { content: '{}' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } } });
+    await openAiCompatibleCaller(spec({ max_tokens: 16000 }), { GROQ_API_KEY: 'k' }, f.impl, now).call(REQ);
+    await openAiCompatibleCaller(spec(), { GROQ_API_KEY: 'k' }, f.impl, now).call(REQ);
+    expect(f.calls.map((c) => JSON.parse(c.init.body).max_tokens)).toEqual([16000, 4000]);
+  });
+
   it('sends only the user message when the system prompt is empty', async () => {
     const f = fakeFetch({ body: { choices: [{ message: { content: '{}' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } } });
     const { call } = openAiCompatibleCaller(spec(), { GROQ_API_KEY: 'k' }, f.impl, now);
@@ -79,6 +86,10 @@ describe('model specs and cost', () => {
   it('rejects a bad spec and accepts an unknown price', () => {
     expect(validateModelSpec(spec({ base_url: 'api.groq.com', price_in_per_m: -1 }))).toHaveLength(2);
     expect(validateModelSpec(spec({ price_in_per_m: null, price_out_per_m: null }))).toEqual([]);
+    expect(validateModelSpec(spec({ max_tokens: 16000 }))).toEqual([]);
+    for (const bad of [0, -1, 1.5, '16000' as unknown as number]) {
+      expect(validateModelSpec(spec({ max_tokens: bad }))).toEqual(['groq/llama-3.1-8b-instant: max_tokens must be a positive integer']);
+    }
   });
   it('is null when a price is unknown', () => {
     expect(callCost(spec({ price_out_per_m: null }), 10, 10)).toBeNull();

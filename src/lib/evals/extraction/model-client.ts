@@ -29,6 +29,11 @@ export interface ModelSpec {
   extra_body?: Record<string, unknown>;
   /** Per-call timeout (default 120s). */
   timeout_ms?: number;
+  /**
+   * This model's output token limit, replacing the request's. For reasoning models, whose reasoning tokens count against
+   * the same limit: muse-glimmer at effort "high" spent all 4000 and was cut off mid-JSON. Omit to keep the request's.
+   */
+  max_tokens?: number;
 }
 
 export function validateModelSpec(m: ModelSpec): string[] {
@@ -40,6 +45,7 @@ export function validateModelSpec(m: ModelSpec): string[] {
     const v = m[k];
     if (v !== null && (typeof v !== 'number' || !Number.isFinite(v) || v < 0)) errors.push(`${m.id}: ${k} must be a non-negative number or null`);
   }
+  if (m.max_tokens !== undefined && !(Number.isInteger(m.max_tokens) && m.max_tokens > 0)) errors.push(`${m.id}: max_tokens must be a positive integer`);
   return errors;
 }
 
@@ -98,7 +104,7 @@ export function openAiCompatibleCaller(
             ...(req.system ? [{ role: 'system', content: req.system }] : []),
             { role: 'user', content: req.user },
           ],
-          max_tokens: req.maxTokens,
+          max_tokens: m.max_tokens ?? req.maxTokens,
           temperature: req.temperature,
           ...(m.json_mode === false ? {} : { response_format: { type: 'json_object' } }),
           ...(m.extra_body ?? {}),
