@@ -17,6 +17,7 @@ import { buildSearchOr, rankSearchResults, queryWords } from '@/lib/mi-dashboard
 import { noticeIdFromSamLink } from '@/lib/sam/sam-link';
 import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
 import { compileProfileAgencies } from '@/lib/alerts/agency-match';
+import { scanAgencyScopedStats, type StatsScanRow } from '@/lib/mi-dashboard/agency-stats';
 
 // Lazy initialization to avoid build-time errors
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -434,48 +435,60 @@ export async function GET(request: NextRequest) {
       if (applyProfileAgencyBoundary && compiledAgencies) {
         // Compute stats over the agency-filtered active profile rows so stat tiles and
         // topAgencies agree with the confirmed target-agency boundary enforced in list mode.
-        const PAGE = 1000;
-        const MAX_STATS_SCAN = 25000;
-        let totalActive = 0;
-        let urgentCount = 0;
-        const typeCounts: Record<string, number> = {};
-        const agencyCounts: Record<string, number> = {};
-        for (let off = 0; off < MAX_STATS_SCAN; off += PAGE) {
-          let q = supabase
-            .from('sam_opportunities')
-            .select('id, department, sub_tier, notice_type, response_deadline')
-            .eq('active', true)
-            .gt('response_deadline', now)
-            .order('id', { ascending: false })
-            .range(off, off + PAGE - 1);
-          if (profileScopeOr) q = q.or(profileScopeOr);
-          if (userStates.length > 0) {
-            const stateConditions = userStates.map(s => `pop_state.eq.${s.toUpperCase()}`);
-            q = q.or(stateConditions.join(','));
-          }
-          const { data: chunk, error: chunkErr } = await q;
-          if (chunkErr) throw chunkErr;
-          if (!chunk || chunk.length === 0) break;
-          for (const row of chunk as Array<{ department: string | null; sub_tier: string | null; notice_type: string | null; response_deadline: string | null }>) {
-            if (!compiledAgencies.matches(row.department, row.sub_tier)) continue;
-            totalActive++;
-            if (row.response_deadline && row.response_deadline < sevenDaysFromNow) urgentCount++;
-            if (row.notice_type) typeCounts[row.notice_type] = (typeCounts[row.notice_type] || 0) + 1;
-            const dept = row.department || 'Unknown';
-            agencyCounts[dept] = (agencyCounts[dept] || 0) + 1;
-          }
-          if (chunk.length < PAGE) break;
+        // Scans to exhaustion; if the safety ceiling is ever reached before exhaustion,
+        // returns HTTP 503 with truncated:true rather than reporting partial counts as exact.
+        const scan = await scanAgencyScopedStats({
+          sevenDaysFromNowIso: sevenDaysFromNow,
+          matchesAgency: (dept, subTier) => compiledAgencies.matches(dept, subTier),
+          fetchPage: async (from, to, includeExactCount) => {
+            let q = supabase
+              .from('sam_opportunities')
+              .select(
+                'id, department, sub_tier, notice_type, response_deadline',
+                includeExactCount ? { count: 'exact' } : undefined,
+              )
+              .eq('active', true)
+              .gt('response_deadline', now)
+              .order('id', { ascending: false })
+              .range(from, to);
+            if (profileScopeOr) q = q.or(profileScopeOr);
+            if (userStates.length > 0) {
+              const stateConditions = userStates.map(s => `pop_state.eq.${s.toUpperCase()}`);
+              q = q.or(stateConditions.join(','));
+            }
+            const { data: chunk, count: pageCount, error: chunkErr } = await q;
+            return {
+              rows: (chunk || []) as StatsScanRow[],
+              exactTotal: includeExactCount && typeof pageCount === 'number' ? pageCount : null,
+              error: chunkErr,
+            };
+          },
+        });
+        if (!scan.complete) {
+          console.warn(
+            `[mi-dashboard] stats scan truncated at ${scan.scannedRows} rows (exactTotal=${scan.exactTotal}) — refusing to report partial counts as exact`,
+          );
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'Agency-scoped stats exceeded scan ceiling before completing population',
+              truncated: true,
+              scannedRows: scan.scannedRows,
+              exactTotal: scan.exactTotal,
+            },
+            { status: 503 },
+          );
         }
-        const topAgencies = Object.entries(agencyCounts)
+        const topAgencies = Object.entries(scan.agencyCounts)
           .map(([department, count]) => ({ department, count }))
           .sort((a, b) => b.count - a.count)
           .slice(0, 10);
         return NextResponse.json({
           success: true,
           stats: {
-            totalActive,
-            urgentCount,
-            byNoticeType: Object.entries(typeCounts)
+            totalActive: scan.totalActive,
+            urgentCount: scan.urgentCount,
+            byNoticeType: Object.entries(scan.typeCounts)
               .filter(([, count]) => count > 0)
               .sort((a, b) => b[1] - a[1])
               .map(([code, count]) => ({

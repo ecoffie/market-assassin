@@ -202,4 +202,20 @@ describe('GET /api/app/opportunities — applies confirmed target-agency boundar
     const res = await GET(req);
     expect(res.status).toBe(500);
   });
+
+  it('preserves intentional ALL SAM keywordOnly=true searches outside confirmed target agencies', async () => {
+    state.market = buildMarket(10, 3);
+
+    const req = new NextRequest(
+      'http://localhost/api/app/opportunities?email=hhs@example.com&q=engineering&keywordOnly=true&limit=25',
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+
+    const ids: string[] = body.opportunities.map((o: { id: string }) => o.id);
+    expect(ids.some((id) => id.startsWith('dod-'))).toBe(true);
+    expect(state.rangeCalls).toBe(0);
+    expect(state.limitCalls).toBe(1);
+  });
 });

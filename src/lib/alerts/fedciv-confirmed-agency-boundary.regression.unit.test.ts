@@ -20,6 +20,7 @@ import { compileProfileAgencies, filterByProfileAgencies } from './agency-match'
 import { agenciesSourceForUserWrite } from '@/lib/profile/agencies-provenance';
 import { buildSamGreenBriefing } from '@/lib/briefings/delivery/sam-green-email-template';
 import { buildSaveProfileTargetingPatch } from '@/lib/alerts/save-profile-patch';
+import { scanAgencyScopedStats, type StatsScanRow } from '@/lib/mi-dashboard/agency-stats';
 
 type MockProfile = typeof FEDCIV_CONFIRMED_PROFILE & {
   agencies_source: 'user_confirmed' | 'auto_seeded' | null;
@@ -28,9 +29,13 @@ type MockProfile = typeof FEDCIV_CONFIRMED_PROFILE & {
 const state: {
   profile: MockProfile;
   samRows: RegressionSamRow[];
+  samQueryCount: number;
+  failOnSamQueryNumber: number | null;
 } = {
   profile: { ...FEDCIV_CONFIRMED_PROFILE },
   samRows: [],
+  samQueryCount: 0,
+  failOnSamQueryNumber: null,
 };
 
 function makeFakeSupabase() {
@@ -61,6 +66,10 @@ function makeFakeSupabase() {
         let isHead = false;
 
         const run = () => {
+          state.samQueryCount++;
+          if (state.failOnSamQueryNumber !== null && state.samQueryCount === state.failOnSamQueryNumber) {
+            return { data: null, count: null, error: { message: 'simulated statement timeout' } };
+          }
           let rows = [...state.samRows];
           if (inIds) rows = rows.filter((r) => inIds!.includes(r.id));
           if (eqDept) rows = rows.filter((r) => r.department === eqDept);
@@ -142,6 +151,8 @@ describe('FedCiv confirmed target-agency boundary — durable regression fixture
     delete process.env.COLLAB_DEMO_TITLE;
     state.profile = { ...FEDCIV_CONFIRMED_PROFILE, agencies_source: 'user_confirmed' };
     state.samRows = buildFedCivBoundarySamCorpus();
+    state.samQueryCount = 0;
+    state.failOnSamQueryNumber = null;
   });
 
   it('GET /api/app/hot-opportunity excludes higher-scoring DoD Navy "Warehouse" opp and selects an in-boundary FedCiv opp', async () => {
@@ -285,5 +296,115 @@ describe('FedCiv confirmed target-agency boundary — durable regression fixture
       targetAgencies: [...state.profile.agencies],
     });
     expect(unchangedPatch).not.toHaveProperty('agencies_source');
+  });
+
+  it('preserves intentional searches outside confirmed agency preferences (?search= and ?agency= on /api/mi-dashboard)', async () => {
+    const searchReq = new NextRequest(
+      `http://localhost/api/mi-dashboard?email=${encodeURIComponent(state.profile.user_email)}&search=Warehouse&limit=50`,
+    );
+    const searchRes = await getMiDashboard(searchReq);
+    expect(searchRes.status).toBe(200);
+    const searchBody = await searchRes.json();
+    const searchIds = (searchBody.opportunities || []).map((o: { notice_id: string }) => o.notice_id);
+    expect(searchIds).toContain('dod-navy-warehouse-001');
+
+    const agencyReq = new NextRequest(
+      `http://localhost/api/mi-dashboard?email=${encodeURIComponent(state.profile.user_email)}&agency=Defense&limit=50`,
+    );
+    const agencyRes = await getMiDashboard(agencyReq);
+    expect(agencyRes.status).toBe(200);
+    const agencyBody = await agencyRes.json();
+    const agencyIds = (agencyBody.opportunities || []).map((o: { notice_id: string }) => o.notice_id);
+    expect(agencyIds).toContain('dod-navy-warehouse-001');
+  });
+
+  it('GET /api/app/hot-opportunity stops on partial page without extra query and bails cleanly on mid-pagination error', async () => {
+    // 8 rows < PAGE_SIZE (1000): should query sam_opportunities exactly once (no wasted empty second page).
+    const req = new NextRequest(
+      `http://localhost/api/app/hot-opportunity?email=${encodeURIComponent(state.profile.user_email)}`,
+    );
+    const res = await getHotOpportunity(req);
+    expect(res.status).toBe(200);
+    expect(state.samQueryCount).toBe(1);
+
+    // Mid-pagination error on page 2 after 1,000 rows on page 1 must bail cleanly with hot:null instead of scoring partial pages.
+    state.samQueryCount = 0;
+    state.failOnSamQueryNumber = 2;
+    const baseRow = state.samRows.find((r) => r.inBoundary)!;
+    state.samRows = Array.from({ length: 1005 }, (_, i) => ({
+      ...baseRow,
+      id: `row-page-${i}`,
+      notice_id: `fedciv-page-${i}`,
+      // Put DoD on rows 1..999 so pool.length stays < 400 and triggers page 2.
+      department: i === 0 ? baseRow.department : 'DEPT OF DEFENSE',
+      sub_tier: i === 0 ? baseRow.sub_tier : 'DEPT OF THE NAVY',
+    }));
+    const errRes = await getHotOpportunity(req);
+    expect(errRes.status).toBe(200);
+    const errBody = await errRes.json();
+    expect(errBody.hot).toBeNull();
+    expect(state.samQueryCount).toBe(2);
+  });
+
+  it('scanAgencyScopedStats scans >25,000 excluded DoD rows to find matching NASA row, and flags truncation instead of reporting 0 when safety ceiling is hit', async () => {
+    const compiled = compileProfileAgencies(state.profile.agencies, { agenciesSource: 'user_confirmed' });
+    const futureIso = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString();
+    const sevenDaysIso = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    const dodRow: StatsScanRow = {
+      department: 'DEPT OF DEFENSE',
+      sub_tier: 'DEPT OF THE NAVY',
+      notice_type: 'Solicitation',
+      response_deadline: futureIso,
+    };
+    const nasaRow: StatsScanRow = {
+      department: 'NATIONAL AERONAUTICS AND SPACE ADMINISTRATION',
+      sub_tier: 'NATIONAL AERONAUTICS AND SPACE ADMINISTRATION',
+      notice_type: 'Solicitation',
+      response_deadline: futureIso,
+    };
+
+    // Case 1: 25,000 excluded DoD rows followed by 1 matching NASA row -> scans to exhaustion and returns exact totalActive: 1.
+    const total25k = 25001;
+    const exhausted = await scanAgencyScopedStats({
+      sevenDaysFromNowIso: sevenDaysIso,
+      matchesAgency: (d, s) => compiled.matches(d, s),
+      fetchPage: async (from, to, includeExactCount) => {
+        const end = Math.min(to + 1, total25k);
+        const rows: StatsScanRow[] = [];
+        for (let i = from; i < end; i++) {
+          rows.push(i === total25k - 1 ? nasaRow : dodRow);
+        }
+        return { rows, exactTotal: includeExactCount ? total25k : null };
+      },
+    });
+    expect(exhausted.complete).toBe(true);
+    expect(exhausted.truncated).toBe(false);
+    if (exhausted.complete) {
+      expect(exhausted.totalActive).toBe(1);
+      expect(exhausted.agencyCounts['NATIONAL AERONAUTICS AND SPACE ADMINISTRATION']).toBe(1);
+      expect(exhausted.agencyCounts['DEPT OF DEFENSE']).toBeUndefined();
+    }
+
+    // Case 2: Excluded rows exceed maxScanRows before reaching NASA row -> MUST report truncated (never totalActive: 0).
+    const truncated = await scanAgencyScopedStats({
+      sevenDaysFromNowIso: sevenDaysIso,
+      matchesAgency: (d, s) => compiled.matches(d, s),
+      pageSize: 2,
+      maxScanRows: 4,
+      fetchPage: async (from, to, includeExactCount) => {
+        const corpus = [dodRow, dodRow, dodRow, dodRow, nasaRow];
+        return {
+          rows: corpus.slice(from, to + 1),
+          exactTotal: includeExactCount ? corpus.length : null,
+        };
+      },
+    });
+    expect(truncated.complete).toBe(false);
+    expect(truncated.truncated).toBe(true);
+    if (!truncated.complete) {
+      expect(truncated.scannedRows).toBe(4);
+      expect(truncated.exactTotal).toBe(5);
+    }
   });
 });

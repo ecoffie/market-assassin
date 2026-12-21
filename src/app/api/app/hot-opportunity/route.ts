@@ -230,7 +230,7 @@ export async function GET(request: NextRequest) {
         const { data: page, error: pageErr } = await makePoolQuery().range(from, from + PAGE_SIZE - 1);
         if (pageErr) {
           console.error('[hot-opportunity] sam query error:', pageErr.message);
-          break;
+          return NextResponse.json({ hot: null }, { headers: { 'Cache-Control': 'no-store' } });
         }
         const pageRows = (page || []) as OppRow[];
         if (pageRows.length === 0) break;
@@ -244,6 +244,7 @@ export async function GET(request: NextRequest) {
             if (pool.length >= MAX_MATCHED_ROWS) break;
           }
         }
+        if (pageRows.length < PAGE_SIZE) break;
       }
     } else {
       const { data: rows, error: rowsErr } = await makePoolQuery().limit(400);
