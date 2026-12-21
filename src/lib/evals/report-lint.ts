@@ -242,10 +242,11 @@ export function lintReport(summary: string, data: ReportData): LintIssue[] {
         }
       }
     }
-    const main = MAIN.exec(s);
-    if (main) {
-      const issue = mainCauseIssue(s, main, data);
-      if (issue) issues.push(issue);
+    // Every main-cause phrase in the sentence: an earlier denial must not hide a later claim (Codex on #3547).
+    const seen = new Set<string>();
+    for (const main of s.matchAll(new RegExp(MAIN.source, 'gi'))) {
+      const issue = mainCauseIssue(s, main as RegExpExecArray, data);
+      if (issue && !seen.has(issue.rule)) { seen.add(issue.rule); issues.push(issue); }
     }
   }
   if (!EXCLUSIONS.test(summary)) issues.push({ rule: 'missing-exclusions', message: 'no line says what was excluded from the counts, with a number (company ids, dates, codes)' });

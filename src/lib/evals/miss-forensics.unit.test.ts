@@ -174,6 +174,13 @@ describe('missForensics', () => {
     const f = missForensics('Use FA850124D0005.', [{ run: 'r1', answer: '', calls: [{ tool: 'get_expiring_contracts', evidence: row }] }]);
     expect(f.records[0].fate).toBe('never_retrieved');
   });
+  it('a lowercase SAM notice id is a record, matched whatever its case (Codex on #3547)', () => {
+    expect(recordIds('Bid d9996c25cfa144eda9a9ad2eeec90cb8')).toEqual(['D9996C25CFA144EDA9A9AD2EEEC90CB8']);
+    const f = missForensics('Bid D9996C25CFA144EDA9A9AD2EEEC90CB8.', [{ run: 'r1', answer: 'Bid d9996c25cfa144eda9a9ad2eeec90cb8.', calls: [] }]);
+    expect(f.records[0].fate).toBe('used');
+    // 31 or 33 hex characters, or a hex word inside a longer token, are not notice ids.
+    expect(recordIds('hash d9996c25cfa144eda9a9ad2eeec90cb and x_d9996c25cfa144eda9a9ad2eeec90cb8')).toEqual([]);
+  });
   it('runs that crashed or answered nothing make missing records unknown, not never retrieved (break-it pass on #3547)', () => {
     const dead: ForensicRun[] = [1, 2, 3].map((n) => ({ run: `r${n}`, answer: '', calls: [], incomplete: true }));
     const f = missForensics('Bid 80SSC027K0001.', dead);

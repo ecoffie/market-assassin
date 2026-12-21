@@ -204,4 +204,9 @@ describe('lintReport R1 fixtures (motivating, shouldFire, shouldNotFire)', () =>
     expect(neon('36C24823P0010 was not surfaced in the answer.')).toEqual([]);
     expect(neon('36C24823P0010 was not retrieved in any run.')).toEqual(['never-found-contradicted']);
   });
+  it('every main-cause phrase in a sentence is checked: a denial does not hide a later claim (Codex on #3547)', () => {
+    const cd: ReportData = { records: [], shares: { retrieved_not_used: 117, never_retrieved: 89, unknown_truncated: 0 }, aliases: SHARE_ALIASES };
+    expect(lintReport(`The main gap is not truncated traces; the main gap is search.\n${footer}`, cd).map((x) => x.rule)).toEqual(['main-gap-not-largest']);
+    expect(lintReport(`The main gap is not search; the main gap is ranking.\n${footer}`, cd).map((x) => x.rule)).toEqual([]);
+  });
 });

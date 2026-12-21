@@ -17,6 +17,8 @@ import { normalizeRecordId } from '../records/record-keys';
  * Federal Register entries and standards (GAO-26-107850, NIST-800-171) are not records.
  */
 const ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z0-9_-]*[A-Z][A-Z0-9_-]*[A-Z])[A-Z0-9][A-Z0-9_-]{6,38}[A-Z0-9](?![A-Za-z0-9_-])/g; // trap-ok: this IS the shared record-id rule (T9)
+/** A SAM notice id: 32 hex characters, usually lowercase (d9996c25cfa144eda9a9ad2eeec90cb8; Codex on #3547). */
+const NOTICE_HEX = /(?<![A-Za-z0-9_-])[0-9a-f]{32}(?![A-Za-z0-9_-])/gi;
 const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)-/;
 /** A date or fiscal-year token that the id pattern can still reach (FY2026-Q3, 2026-12-01T00Z). */
 // An ISO timestamp needs a real month/day and the T: a 32-hex SAM notice id can start with 8 digits (Neon on #3547).
@@ -73,7 +75,7 @@ export function returnedIdTokens(evidence: string): Set<string> {
 
 /** Record ids cited in text, normalized and de-duplicated. */
 export function recordIds(text: string): string[] {
-  return [...new Set((text.match(ID) ?? []).filter((x) => !NOT_RECORD.test(x)).map(normId))];
+  return [...new Set([...(text.match(ID) ?? []), ...(text.match(NOTICE_HEX) ?? [])].filter((x) => !NOT_RECORD.test(x)).map(normId))];
 }
 
 /** "UEI ZCCVJNG4D9R3", "(UEI: ZCCVJNG4D9R3)", "CAGE code 1ABC5" in prose: a company id the text itself labels. */
