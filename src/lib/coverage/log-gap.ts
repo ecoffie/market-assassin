@@ -97,10 +97,6 @@ export function requestGapRows(domain: CoverageDomain, surface: CoverageSurface,
   return reasons.map((reason) => ({ p_domain: domain, p_gap_kind: REQUEST_GAP_KIND, p_token: '*', p_reason: reason, p_surface: surface, p_hits: 1 }));
 }
 
-/**
- * Record the coverage gaps one response reported. Never awaited by callers; never throws.
- * Returns the in-flight promise only so tests (and a route's waitUntil, if it has one) can settle it.
- */
 /** The denominator: one per served request, so gap-rate = gap hits / requests is real and D4 needs served traffic. */
 export const REQUEST_ROW = { p_gap_kind: 'request', p_token: '*', p_reason: 'served' } as const;
 

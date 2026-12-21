@@ -111,8 +111,10 @@ export async function agencyForecasts(input: ForecastsToolInput): Promise<Foreca
     search: input.keyword,
     limit: input.limit,
   });
-  // Demand logging with the served row count (fill-rate). Never awaited.
-  void logCoverageGaps('forecast', 'mcp', gaps, undefined, res.forecasts.length);
+  // Demand logging with the served row count (fill-rate). Never awaited. A failed lookup with no last-good snapshot
+  // served nothing it could vouch for: its row count is unknown (null), never a confirmed empty answer.
+  const lookupFailed = res.degraded && res.served_from !== 'last_good';
+  void logCoverageGaps('forecast', 'mcp', gaps, undefined, lookupFailed ? null : res.forecasts.length);
   const grounded = res.forecasts.length > 0;
   const result: ForecastsToolResult = {
     queried,
