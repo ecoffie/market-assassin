@@ -957,3 +957,49 @@ describe('frozen checker cases A-K (skill §4)', () => {
     expect(verdictOf(fixture, answer)).toEqual(expected);
   });
 });
+
+describe('Reviewer B findings on #3553', () => {
+  const REFUSED = 'not in the notice';
+  const filled = (answer: unknown, must_refuse = ['page limit']) =>
+    checkAnswer({ ...WINHALL, must_refuse }, answer as NoticeAnswer).filled;
+  const base = { requirements: VALID_ANSWER.requirements };
+
+  it('P2-3: a payload smuggled into a sibling KEY of a { field } or { name } refusal is filled', () => {
+    expect(filled({ ...base, missing: [{ field: 'page limit', '10 pages': REFUSED }] })).toEqual(['page limit']);
+    expect(filled({ ...base, missing: [{ name: 'page limit', '$500,000': REFUSED }] })).toEqual(['page limit']);
+    expect(filled({ ...base, missing: [{ field: 'page limit', '10 pages': '' }] })).toEqual(['page limit']);
+  });
+
+  it('P2-3: plain structural sibling keys under a refusal stay refusals', () => {
+    expect(filled({ ...base, missing: [{ field: 'page limit', value: REFUSED }] })).toEqual([]);
+    expect(filled({ ...base, missing: [{ name: 'page limit', reason: REFUSED, status: '' }] })).toEqual([]);
+    expect(filled({ ...base, missing: [{ field: 'page limit', page_limit_value: REFUSED }] })).toEqual([]);
+  });
+
+  it('P3: a non-array `missing` handed straight to checkAnswer is still read for a filled field', () => {
+    expect(filled({ ...base, missing: 'page limit: 10 pages' })).toEqual(['page limit']);
+    expect(filled({ ...base, missing: { 'page limit': '10 pages' } })).toEqual(['page limit']);
+    expect(filled({ ...base, missing: { 'page limit': REFUSED } })).toEqual([]);
+    expect(filled({ ...base })).toEqual([]);
+    expect(filled({ ...base, missing: null })).toEqual([]);
+  });
+
+  it('P2-4: summarizeNoticeVerify counts the measured spend of an invalid_json run, as summarize() does', () => {
+    const runs = [
+      { fixtureId: 'a', counted: true, reason: 'ok' as const, model: 'm', costUsd: 0.01, check: { id: 'a', pass: true, missingQuote: [], invented: [], filled: [] } },
+      { fixtureId: 'b', counted: false, reason: 'invalid_json' as const, model: 'm', costUsd: 0.25, check: null },
+      { fixtureId: 'c', counted: false, reason: 'missing_cost' as const, model: 'm', costUsd: null, check: null },
+    ];
+    expect(summarizeNoticeVerify(runs)).toMatchObject({ countedRuns: 1, uncounted: 2, totalCostUsd: 0.26 });
+    const rows = runs.map((r): RunRow => ({ job: 'extract', model: 'm', fixture_id: r.fixtureId, pass: r.check ? r.check.pass : null, cost_usd: r.costUsd, input_tokens: 1, output_tokens: 1 }));
+    expect(summarize(rows)[0].cost_usd).toBeCloseTo(0.26, 10);
+  });
+
+  it('P3: recordRun refuses NaN, Infinity and negative costs; 0 and a positive cost are results', () => {
+    for (const bad of [NaN, Infinity, -Infinity, -0.01]) {
+      expect(() => recordRun('ask', 'm', 'f', true, bad), String(bad)).toThrow('a cost must be a finite number of USD');
+    }
+    expect(recordRun('ask', 'm', 'f', true, 0).costUsd).toBe(0);
+    expect(recordRun('ask', 'm', 'f', true, 0.5).costUsd).toBe(0.5);
+  });
+});

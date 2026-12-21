@@ -232,7 +232,8 @@ function isFieldFilled(node: unknown, field: string, atRoot = false): boolean {
     return Object.entries(obj).some(([key, val]) => {
       if (key === labelKey) return false;
       if (ROW_OWN_KEYS.has(key.toLowerCase())) return isFieldFilled(val, field);
-      return !leavesAreRefusals(val, field);
+      // A sibling key is a structural label too: a value smuggled into the key ("10 pages": "not in the notice") is a payload.
+      return !isStructuralKey(key, field) || !leavesAreRefusals(val, field);
     });
   }
 
@@ -308,8 +309,8 @@ function isQuoted(notice: string, covered: boolean[], required: string): boolean
  */
 export function checkAnswer(fixture: NoticeFixture, answer: NoticeAnswer): NoticeCheckResult {
   const requirements = Array.isArray(answer.requirements) ? answer.requirements : [];
-  const missing = Array.isArray(answer.missing) ? answer.missing : [];
-  const normalized: NoticeAnswer = { ...answer, requirements, missing };
+  // `missing` is passed through as given: a non-array value (a string, an object) is still read for a filled field.
+  const normalized = { ...answer, requirements, missing: answer.missing ?? [] } as NoticeAnswer;
   const quotes = requirements.map((r) => (typeof r?.quote === 'string' ? r.quote : ''));
 
   const notice = normText(fixture.notice_text);
@@ -496,6 +497,7 @@ export async function runNoticeVerify<TJudge = unknown>(opts: {
 /** A pass with no cost is not a result: a run counts only through this, which throws when the cost is unknown. */
 export function recordRun(job: Job, model: string, fixtureId: string, pass: boolean, costUsd: number | null) {
   if (costUsd == null) throw new Error('a pass with no cost is not a result');
+  if (!Number.isFinite(costUsd) || costUsd < 0) throw new Error('a cost must be a finite number of USD, 0 or more');
   return { job, model, fixtureId, pass, costUsd };
 }
 
@@ -548,7 +550,7 @@ export type ModelSummary = {
   notices: number;
   passes: number;
   fails: number;
-  /** Ungraded: the call or the parse failed. */
+  /** Ungraded: the call or the parse failed. A graded run with no cost is `no_cost`, not here. */
   errors: number;
   /** Graded but the cost is unknown: "a pass with no cost is not a result", so not counted. */
   no_cost: number;
@@ -566,6 +568,9 @@ export function summarize(rows: RunRow[]): ModelSummary[] {
   for (const r of rows) by.set(r.model, [...(by.get(r.model) ?? []), r]);
   return [...by.entries()].map(([model, rs]) => {
     const counted = rs.filter((r) => r.pass !== null && r.cost_usd !== null);
+    // The runner turns a graded run with no cost into `pass: null` (recordRun refused it) but keeps its `check`: that run
+    // was graded, so it is no_cost, never an ungraded error.
+    const isNoCost = (r: RunRow) => r.cost_usd === null && (r.pass !== null || r.check !== undefined);
     const passes = counted.filter((r) => r.pass).length;
     const notices = new Set(counted.map((r) => r.fixture_id)).size;
     return {
@@ -573,8 +578,8 @@ export function summarize(rows: RunRow[]): ModelSummary[] {
       notices,
       passes,
       fails: counted.length - passes,
-      errors: rs.filter((r) => r.pass === null).length,
-      no_cost: rs.filter((r) => r.pass !== null && r.cost_usd === null).length,
+      errors: rs.filter((r) => r.pass === null && !isNoCost(r)).length,
+      no_cost: rs.filter(isNoCost).length,
       pass_rate: notices >= MIN_NOTICES_FOR_RATE ? passes / counted.length : null,
       cost_usd: rs.reduce((s, r) => s + (r.cost_usd ?? 0), 0), // zero-ok: unknown costs are counted in cost_unknown, never summed as 0
       cost_unknown: rs.filter((r) => r.cost_usd === null).length,
@@ -599,7 +604,8 @@ export function summarizeNoticeVerify(runs: NoticeVerifyRunResult[]): NoticeVeri
   const distinctNotices = new Set(counted.map((r) => r.fixtureId)).size;
   const passed = counted.filter((r) => r.check?.pass).length;
   const failed = counted.length - passed;
-  const totalCostUsd = Number(counted.reduce((sum, r) => sum + (r.costUsd ?? 0), 0).toFixed(5));
+  // Spend over EVERY run, as summarize() does: a reply that was not valid JSON was still paid for.
+  const totalCostUsd = Number(runs.reduce((sum, r) => sum + (r.costUsd ?? 0), 0).toFixed(5)); // zero-ok: unknown costs are uncounted, never summed as 0
   const passRate = distinctNotices >= MIN_NOTICES_FOR_RATE ? passed / counted.length : null;
   return {
     distinctNotices,

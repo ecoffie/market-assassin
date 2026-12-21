@@ -52,6 +52,15 @@ describe('openAiCompatibleCaller', () => {
     expect(stats[0]).toMatchObject({ ok: false, cost_usd: null });
   });
 
+  it('leaves cost and tokens unknown when the provider reports zero tokens (nothing was measured, so not a $0 call)', async () => {
+    const f = fakeFetch({ body: { choices: [{ message: { content: '{}' } }], usage: { prompt_tokens: 0, completion_tokens: 0 } } });
+    const { call, stats } = openAiCompatibleCaller(spec(), { GROQ_API_KEY: 'k' }, f.impl, now);
+    await call(REQ);
+    expect(stats[0]).toMatchObject({ ok: true, input_tokens: null, output_tokens: null, cost_usd: null });
+    expect(callCost(spec(), 0, 0)).toBeNull();
+    expect(callCost(spec(), 0, 10)).toBeCloseTo(0.0000008, 10);
+  });
+
   it('leaves cost unknown when the provider reports no usage', async () => {
     const f = fakeFetch({ body: { choices: [{ message: { content: '{}' } }] } });
     const { call, stats } = openAiCompatibleCaller(spec(), { GROQ_API_KEY: 'k' }, f.impl, now);

@@ -146,7 +146,7 @@ describe('scripts/eval/notice-verify.mts: --answers offline grading (a saved rep
     const r = run(['--fixtures', fixtures, '--job', 'extract', '--answers', dir, '--model', 'saved-model']);
     expect(r.code).toBe(1);
     expect(r.stdout).toMatch(new RegExp(`extract\\tsaved-model\\t${WINHALL.id}\\tERROR\\tcost unknown\\ta pass with no cost is not a result \\(checker: pass\\)`));
-    expect(r.stdout).toMatch(/saved-model: 0 pass, 0 fail on 0 notice\(s\) with known cost; 1 ungraded; 0 with no cost \(not counted\); no percentage until 10 notices; \$0\.00000 spent \(lower bound: 1 call\(s\) with unknown cost\)/);
+    expect(r.stdout).toMatch(/saved-model: 0 pass, 0 fail on 0 notice\(s\) with known cost; 0 ungraded; 1 with no cost \(not counted\); no percentage until 10 notices; \$0\.00000 spent \(lower bound: 1 call\(s\) with unknown cost\)/);
   });
 
   it('a checker-failing reply reports the checker verdict next to the missing-cost error', () => {
@@ -212,6 +212,15 @@ describe('usageJob and usageLogRow (the llm_usage_log row the live mode appends)
 });
 
 describe('summarize (the per-model lines the runner prints)', () => {
+  it('a graded run the runner demoted for its missing cost (pass null, check kept) is no_cost, not an ungraded error', () => {
+    const check = { id: 'a', pass: true, missingQuote: [], invented: [], filled: [] };
+    const [s] = summarize([
+      row({ fixture_id: 'a', pass: null, cost_usd: null, input_tokens: null, output_tokens: null, check, error: 'a pass with no cost is not a result (checker: pass)' }),
+      row({ fixture_id: 'b', pass: null, cost_usd: null, input_tokens: null, output_tokens: null, error: 'HTTP 500' }),
+    ]);
+    expect(s).toMatchObject({ notices: 0, errors: 1, no_cost: 1, cost_unknown: 2 });
+  });
+
   it('counts only graded runs with a known cost, and keeps ungraded and no-cost runs apart', () => {
     const [s] = summarize([
       row({ fixture_id: 'a', pass: true, cost_usd: 0.01 }),

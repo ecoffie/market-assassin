@@ -54,7 +54,10 @@ if (!isJob(jobArg)) usage(`--job must be one of ${JOBS.join(' | ')} (the caller'
 const job = jobArg as Job;
 
 /** A graded run counts only through recordRun: with no cost it is not a result (Eric v2), so it becomes an error. */
-const graded = (model: string, fx: FixtureFile, check: CheckResult, cost: Pick<RunRow, 'cost_usd' | 'input_tokens' | 'output_tokens'>): RunRow => {
+const graded = (model: string, fx: FixtureFile, check: CheckResult, reported: Pick<RunRow, 'cost_usd' | 'input_tokens' | 'output_tokens'>): RunRow => {
+  // A cost that is not a finite number of USD, 0 or more, is unknown: it never enters the row or a sum.
+  const validCost = typeof reported.cost_usd === 'number' && Number.isFinite(reported.cost_usd) && reported.cost_usd >= 0;
+  const cost = validCost ? reported : { ...reported, cost_usd: null };
   try {
     recordRun(job, model, fx.id, check.pass, cost.cost_usd);
     return { job, model, fixture_id: fx.id, ...cost, pass: check.pass, check };

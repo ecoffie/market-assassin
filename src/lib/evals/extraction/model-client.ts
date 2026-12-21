@@ -43,8 +43,10 @@ export function validateModelSpec(m: ModelSpec): string[] {
   return errors;
 }
 
+/** Zero prompt and zero completion tokens is a provider that did not count, not a free call: nothing was measured. */
 export function callCost(m: ModelSpec, inputTokens: number | null, outputTokens: number | null): number | null {
   if (m.price_in_per_m === null || m.price_out_per_m === null || inputTokens === null || outputTokens === null) return null;
+  if (inputTokens + outputTokens === 0) return null;
   return (inputTokens * m.price_in_per_m + outputTokens * m.price_out_per_m) / 1_000_000;
 }
 
@@ -110,8 +112,11 @@ export function openAiCompatibleCaller(
       const data = (await res.json()) as ChatResponse;
       const text = data.choices?.[0]?.message?.content ?? '';
       if (!text) throw new Error(`${m.id}: empty response`);
-      const input = tokenCount(data.usage?.prompt_tokens);
-      const output = tokenCount(data.usage?.completion_tokens);
+      const reportedIn = tokenCount(data.usage?.prompt_tokens);
+      const reportedOut = tokenCount(data.usage?.completion_tokens);
+      const counted = (reportedIn ?? 0) + (reportedOut ?? 0) > 0;
+      const input = counted ? reportedIn : null;
+      const output = counted ? reportedOut : null;
       stats.push({ ms: now() - t0, input_tokens: input, output_tokens: output, cost_usd: callCost(m, input, output), ok: true });
       return { text, model: m.id };
     } catch (err) {

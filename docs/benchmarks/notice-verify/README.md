@@ -7,10 +7,6 @@ The rules (prompt, fixture format, checker, who calls it) are the `notice-verify
 skill (`notice-verify:notice-verify`); the repo keeps no second copy. This page is the procedure for running it, and
 the one place the checker's frozen cases live.
 
-- Code: `src/lib/chat/eval/notice-verify.ts` (next to the Ask Mindy eval judge).
-- Fixtures: `src/lib/chat/eval/notice-verify-fixtures/`, one file per notice (the only fixture location).
-- Runner: `scripts/eval/notice-verify.mts`.
-
 - Code: `src/lib/chat/eval/notice-verify.ts` (next to the Ask Mindy eval judge). One prompt, one parser
   (`parseAnswer`), one fixture validator (`validateFixture` / `fixtureProblems`), one checker (`checkAnswer`).
 - Fixtures: `src/lib/chat/eval/notice-verify-fixtures/`, one file per notice, named `<id>.json`. This is the only
