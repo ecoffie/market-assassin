@@ -37,6 +37,11 @@ describe('digestFocus', () => {
     expect(f.words).not.toEqual(expect.arrayContaining(['plan', 'contracts', 'company', 'florida']));
   });
 
+  it('a year is not a code; a place word matches only as a whole word (Neon review of #3544)', () => {
+    expect(digestFocus('HVAC work in San Antonio, TX in 2027 under NAICS 238220').codes).toEqual(['238220']);
+    expect(digestFocus('HVAC work in San Antonio, TX').words).not.toContain('san');
+  });
+
   it('reads a state code only in capitals after a comma or a city, and codes the question names', () => {
     expect(digestFocus('HVAC work at JBSA in San Antonio, TX under NAICS 238220 or PSC J041').states).toEqual(['TX']);
     expect(digestFocus('HVAC work at JBSA in San Antonio, TX under NAICS 238220 or PSC J041').codes).toEqual(expect.arrayContaining(['238220', 'J041']));
@@ -110,6 +115,23 @@ describe('digestResult', () => {
     const d = digestResult('search_past_contracts', big(rs), digestFocus(TAMPA_Q))!;
     expect(d).not.toContain('999999');
     expect(d).not.toContain('Z999');
+  });
+
+  it('a vendor is not a date, a timestamp shows its whole day, the buying office and work place come first (Neon review of #3544)', () => {
+    // search_past_contracts AwardRow order: agency, subAgency before awardingOffice; recipientState before popState.
+    const rs = Array.from({ length: 60 }, (_, i) => ({ awardId: `36C25${i % 4}24P${1000 + i}`, vendorName: `Vendor ${i} LLC`, description: 'CUSTODIAL', startDate: '2030-01-01T00:00:00Z', endDate: '2031-03-31T00:00:00Z', agency: 'Department of Veterans Affairs', subAgency: 'Veterans Health Administration', awardingOffice: '248-NETWORK CONTRACT OFFICE 8', recipientState: 'GA', popState: 'FL', popCity: 'Tampa', awardAmount: 5 }));
+    const line = digestResult('search_past_contracts', big(rs), digestFocus(TAMPA_Q))!.split('\n')[1];
+    expect(line).toContain('startDate 2030-01-01; endDate 2031-03-31');
+    expect(line).not.toMatch(/vendorName \d|2031-03-3…/);
+    expect(line).toContain('Vendor 0 LLC');
+    expect(line).toContain('248-NETWORK CONTRACT OFFICE 8; Department of Veterans Affairs');
+    expect(line).toContain('FL; Tampa');
+    expect(line).not.toContain('GA');
+  });
+
+  it('records in sibling lists all count (Neon review of #3544)', () => {
+    const s = JSON.stringify({ open_now: rows.slice(0, 30), coming_back: rows.slice(30) });
+    expect(digestResult('find_opportunities', s, digestFocus(TAMPA_Q))).toMatch(/: 60 records/);
   });
 
   it('the same record twice is listed once', () => {
@@ -191,6 +213,12 @@ describe('officeLeads (feature leads)', () => {
     const leads = officeLeads([{ tool: 'search_past_contracts', result_excerpt: result, args: {} }], digestFocus('Plan to win construction in Waco, TX for my 8(a) firm.'));
     expect(leads.map((l) => l.office)).toEqual(['W91151']);
     expect(workPlaces({ recipientState: 'TX', popState: 'AL', popCity: 'Huntsville', place_of_performance: { city: 'Mobile' } })).toBe('AL | Huntsville | Mobile');
+  });
+
+  it('an agency or department word is not a place fit; only the buying office\'s own name counts (Neon review of #3544)', () => {
+    const r = (piid: string, office: string, popCity: string, popState: string) => ({ piid, agency: 'Department of Veterans Affairs', awardingOffice: office, popCity, popState, amount: 5 });
+    const result = JSON.stringify({ awards: [r('36C26224P0001', 'NCO 22', 'Long Beach', 'CA'), r('36C24824P0002', 'NCO 8 TAMPA', 'Orlando', 'FL')] });
+    expect(officeLeads([{ tool: 'search_past_contracts', result_excerpt: result, args: {} }], digestFocus('Plan to win Veterans hospital janitorial work in Tampa')).map((l) => l.office)).toEqual(['36C248']);
   });
 
   it('the harness sends the leads step once, before the final step, only when switched on', () => {

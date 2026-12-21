@@ -46,7 +46,14 @@ const STOP = new Set(('a about above action after again against all also am an a
   + 'business small contract contracts contracting federal government work win bid bids next months year years step steps '
   + 'build give create write detailed please opportunities opportunity agency agencies office offices services service '
   // Words in many installation names: "Fort" alone must not tie Fort Sill to a Fort Hood question.
-  + 'fort camp base air force joint naval station army navy marine corps center city county north south east west new saint').split(/\s+/));
+  + 'fort camp base air force joint naval station army navy marine corps center city county north south east west new saint '
+  // First words of many place names: "San" alone must not tie San Diego to a San Antonio question (Neon review of #3544).
+  + 'san santa los las port lake mount').split(/\s+/));
+
+/** A question word as a whole word (plural allowed), never inside another word ("san" is not in "thousand"). */
+export function hasWord(text: string, w: string): boolean {
+  return new RegExp(`(^|[^a-z0-9])${w.replace(/[^a-z0-9]/g, (c) => `\\${c}`)}(e?s)?([^a-z0-9]|$)`, 'i').test(text);
+}
 
 const STATE_BY_NAME = new Map(Object.entries(STATE_NAMES).map(([code, name]) => [name.toLowerCase(), code]));
 
@@ -60,7 +67,8 @@ export function digestFocus(question: string): DigestFocus {
   // TX"), so the agency in "win VA janitorial contracts" is not Virginia.
   for (const m of q.matchAll(/(?:,\s*|\b[A-Z][a-z]+\s)([A-Z]{2})\b/g)) if (STATE_NAMES[m[1]]) states.add(m[1]);
   const codes = new Set<string>();
-  for (const m of q.matchAll(/\b(\d{4,6}|[A-Z]\d{3}|[A-Z]{1,2}\d{4}|[A-Z]\d{5}|\d{2}C\d{3})\b/g)) codes.add(m[1].toUpperCase());
+  // A year ("in 2027") is not a code: every row dated that year would match it (Neon review of #3544).
+  for (const m of q.matchAll(/\b(\d{4,6}|[A-Z]\d{3}|[A-Z]{1,2}\d{4}|[A-Z]\d{5}|\d{2}C\d{3})\b/g)) if (!/^(19|20)\d{2}$/.test(m[1])) codes.add(m[1].toUpperCase());
   const words = new Set<string>();
   for (const w of lower.match(/[a-z][a-z'-]{2,}/g) ?? []) {
     const t = w.replace(/'s$/, '');
@@ -74,19 +82,15 @@ export function digestFocus(question: string): DigestFocus {
 type Row = Record<string, unknown>;
 
 /**
- * The largest list of records in the payload. A list of objects is a candidate and is not searched inside: arrays
- * inside a record (an office's top_naics, example_awards, top_places) never displace the record list itself, however
- * few records it has (Codex review of #3544). First wins on ties.
+ * Every list of records in the payload, in payload order: sibling lists (find_opportunities horizons, expiring and
+ * awarded lists side by side) all count (Neon review of #3544). A list of objects is a record list and is not searched
+ * inside: arrays inside a record (an office's top_naics, example_awards, top_places) never count as records of their
+ * own (Codex review of #3544).
  */
-function largestRowList(v: unknown, depth = 0): Row[] {
+function recordRows(v: unknown, depth = 0): Row[] {
   if (depth > 5 || !v || typeof v !== 'object') return [];
   if (Array.isArray(v) && v.length && v.every((x) => x && typeof x === 'object' && !Array.isArray(x))) return v as Row[];
-  let best: Row[] = [];
-  for (const k of Array.isArray(v) ? v : Object.values(v as Row)) {
-    const r = largestRowList(k, depth + 1);
-    if (r.length > best.length) best = r;
-  }
-  return best;
+  return (Array.isArray(v) ? v : Object.values(v as Row)).flatMap((k) => recordRows(k, depth + 1));
 }
 
 /** Scalar fields of a row, nested objects flattened one level ("place.city"). */
@@ -106,7 +110,7 @@ function fields(row: Row): Array<[string, string]> {
 
 /** Fact kinds, in the order a line shows them. The first matching kind takes a field. */
 const KINDS: Array<{ kind: string; key: RegExp; max: number }> = [
-  { kind: 'dates', key: /(end|expir|deadline|response|due|close|start|signed|posted|award_?date|period|date)/i, max: 2 },
+  { kind: 'dates', key: /\b(end|expir\w*|deadline|response|due|close|closing|start|signed|posted|period|date)\b/i, max: 2 },
   { kind: 'value', key: /(amount|value|obligat|ceiling|price|dollars)/i, max: 1 },
   { kind: 'title', key: /(title|description|requirement|subject|program|^name$)/i, max: 1 },
   { kind: 'office', key: /(office(?!r)|dodaac|awarding|funding|agency|buyer|department|command)/i, max: 2 },
@@ -116,6 +120,17 @@ const KINDS: Array<{ kind: string; key: RegExp; max: number }> = [
   { kind: 'setaside', key: /(set_?aside|socio|eligib)/i, max: 1 },
   { kind: 'contact', key: /(email|phone|contact|officer|poc)/i, max: 2 },
 ];
+/**
+ * A key as words ("endDate" -> "end date", "vendor_name" -> "vendor name"), so a date kind never matches inside a word
+ * ("vendor" holds "end"; Neon review of #3544).
+ */
+const keyWords = (k: string) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').toLowerCase();
+const kindOf = (k: string) => KINDS.find((x) => (x.kind === 'dates' ? x.key.test(keyWords(k)) : x.key.test(k)));
+/** An ISO date or timestamp shown as its day; any other date text clipped. */
+const dateText = (v: string) => (/^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : clip(v, 24));
+/** The office or place fields that name the buying office itself or where the work is done come first. */
+const SPECIFIC_OFFICE = /(office(?!r)|dodaac)/i;
+
 /** Fields that are links, internal keys or scores: never shown. */
 // queried* / filter fields echo the search's own filters, not the record (past-contracts.ts: queriedNaics is the
 // submitted filter, never award evidence; Codex review of #3544).
@@ -149,13 +164,15 @@ export function workPlaces(row: unknown): string {
 }
 
 /** Office names in a row (the fields the digest shows as the buying office). */
-const officeText = (row: Row) => fields(row).filter(([k]) => !SKIP.test(k) && KINDS.find((x) => x.key.test(k))?.kind === 'office').map(([, v]) => v).join(' ');
+// Only the buying office's own name or code, never the agency or department: "Veterans" in a Tampa VA question must
+// not make every VA award nationwide a fit (Neon review of #3544).
+const officeText = (row: Row) => fields(row).filter(([k]) => !SKIP.test(k) && kindOf(k)?.kind === 'office' && SPECIFIC_OFFICE.test(k)).map(([, v]) => v).join(' ');
 
 /** A question word where the work is done or in the office name, or the question's state where the work is done. */
 export function placeFitOf(row: Row, focus: DigestFocus): boolean {
   const work = workPlaces(row);
-  const text = `${work} ${officeText(row)}`.toLowerCase();
-  return focus.words.some((w) => text.includes(w))
+  const text = `${work} ${officeText(row)}`;
+  return focus.words.some((w) => hasWord(text, w))
     || focus.states.some((st) => new RegExp(`(^|[^A-Za-z])${st}([^A-Za-z]|$)`).test(work) || work.toLowerCase().includes(STATE_NAMES[st].toLowerCase()));
 }
 
@@ -170,25 +187,26 @@ function digestRow(row: Row, order: number, focus: DigestFocus): DigestRow | nul
   const json = JSON.stringify(row);
   const id = recordIdsIn(json.replace(/CONT_(?:AWD|IDV)_[A-Za-z0-9_-]+/g, ' '))[0];
   if (!id) return null;
-  const fs = fields(row);
+  // Within a kind, the buying office's own field before agency / department, and where the work is done before any
+  // other place; a company's own address is never shown as the place (Neon review of #3544).
+  const pri = (k: string, kind?: string) => ((kind === 'office' && SPECIFIC_OFFICE.test(k)) || (kind === 'place' && WORK_PATH.test(k)) ? 0 : 1);
+  const fs = fields(row).map(([k, v]) => ({ k, v, kind: kindOf(k) })).sort((a, b) => pri(a.k, a.kind?.kind) - pri(b.k, b.kind?.kind));
   const picked = new Map<string, string[]>();
-  for (const [k, v] of fs) {
+  for (const { k, v, kind } of fs) {
     if (SKIP.test(k) || v.replace(/-/g, '').toUpperCase() === id.replace(/-/g, '')) continue;
-    const kind = KINDS.find((x) => x.key.test(k));
-    if (!kind) continue;
+    if (!kind || (kind.kind === 'place' && COMPANY_PATH.test(k))) continue;
     const have = picked.get(kind.kind) ?? [];
     if (have.length >= kind.max) continue;
-    const label = kind.kind === 'value' ? money(v) : kind.kind === 'dates' ? `${k.replace(/^.*\./, '')} ${clip(v, 10)}` : clip(v, kind.kind === 'title' ? 80 : 50);
+    const label = kind.kind === 'value' ? money(v) : kind.kind === 'dates' ? `${k.replace(/^.*\./, '')} ${dateText(v)}` : clip(v, kind.kind === 'title' ? 80 : 50);
     if (!have.includes(label)) have.push(label);
     picked.set(kind.kind, have);
   }
   const parts = [id, ...KINDS.flatMap((x) => (picked.get(x.kind)?.length ? [picked.get(x.kind)!.join('; ')] : []))];
   // Fit to the question: place and office words count most, then trade codes, then any other mention.
-  const lower = json.toLowerCase();
   const work = workPlaces(row);
-  const where = [work, ...(picked.get('office') ?? []), ...(picked.get('title') ?? [])].join(' ').toLowerCase();
+  const where = [work, ...(picked.get('office') ?? []), ...(picked.get('title') ?? [])].join(' ');
   let score = 0;
-  for (const w of focus.words) if (lower.includes(w)) score += where.includes(w) ? 3 : 1;
+  for (const w of focus.words) if (hasWord(json, w)) score += hasWord(where, w) ? 3 : 1;
   // The state counts where the work is done, never the company's address.
   for (const s of focus.states) if (new RegExp(`(^|[^A-Za-z])${s}([^A-Za-z]|$)`).test(work) || work.toLowerCase().includes(STATE_NAMES[s].toLowerCase())) score += 2;
   for (const c of focus.codes) if (json.toUpperCase().includes(c)) score += 3;
@@ -209,7 +227,7 @@ export function digestResult(tool: string, content: string, focus: DigestFocus):
   if (!content || content.length < DIGEST_FROM_CHARS) return null;
   let data: unknown;
   try { data = JSON.parse(content); } catch { return null; }
-  const rows = largestRowList(data);
+  const rows = recordRows(data);
   if (rows.length < DIGEST_MIN_ROWS) return null;
   const seen = new Set<string>();
   const list: DigestRow[] = [];
@@ -270,7 +288,7 @@ export function officeLeads(
     if (c.is_error) continue;
     let data: unknown;
     try { data = JSON.parse(c.result_excerpt); } catch { continue; }
-    largestRowList(data).forEach((r, i) => {
+    recordRows(data).forEach((r, i) => {
       const d = digestRow(r, i, focus);
       const codes = fields(r).filter(([k, v]) => OFFICE_FIELD.test(k) && /^[A-Z0-9]{6}$/i.test(v) && /\d/.test(v)).map(([, v]) => v.toUpperCase());
       // A row with no record number (an office with no example award) is judged by the same work-place rule.

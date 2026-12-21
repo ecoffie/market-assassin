@@ -29,7 +29,7 @@ import { load, recordIds } from './coverage-diff.mjs';
 
 const norm = (s: string) => s.replace(/[-_]/g, '').toUpperCase();
 
-export type Place = 'top' | 'listed' | 'not_digested';
+export type Place = 'top' | 'listed' | 'omitted' | 'not_digested';
 
 /** Where one record id sits in the digest of one result (null: the record is not in this result). */
 export function placeIn(id: string, tool: string, content: string, question: string): { place: Place; rank?: number; beforePct: number } | null {
@@ -41,7 +41,9 @@ export function placeIn(id: string, tool: string, content: string, question: str
   const lines = d.split('\n');
   const top = lines.findIndex((l) => /^\d+\. /.test(l) && norm(l.split(' | ')[0].replace(/^\d+\. /, '')) === id);
   if (top >= 0) return { place: 'top', rank: Number(lines[top].match(/^(\d+)\./)![1]), beforePct };
-  return { place: norm(d).includes(id) ? 'listed' : 'not_digested', beforePct };
+  // Digested, but the record is in neither the top rows nor the other-records line (past the id cap, or a row the
+  // digest could not read): kept apart from a result too small to digest (Neon review of #3544).
+  return { place: norm(d).includes(id) ? 'listed' : 'omitted', beforePct };
 }
 
 function main(argv: string[]): number {
@@ -53,7 +55,7 @@ function main(argv: string[]): number {
   const runs = arg('runs', '1,2,3').split(',').map(Number);
   const only = new Set(arg('only', '').split(',').filter(Boolean));
   const prompts: Array<{ id: string; prompt: string }> = JSON.parse(readFileSync(resolve(arg('prompts', 'docs/benchmarks/action-plan/prompts.json')), 'utf8')).prompts;
-  const totals = { pairs: 0, misses: 0, top: 0, listed: 0, not_digested: 0, results: 0, digested: 0, added_chars: 0, original_chars: 0, never_retrieved: 0, never_with_office: 0, never_office_led: 0 };
+  const totals = { pairs: 0, misses: 0, top: 0, listed: 0, omitted: 0, not_digested: 0, results: 0, digested: 0, added_chars: 0, original_chars: 0, never_retrieved: 0, never_truncated: 0, never_with_office: 0, never_office_led: 0 };
   const rows: unknown[] = [];
   const skipped: string[] = [];
   for (const p of prompts) {
@@ -70,7 +72,10 @@ function main(argv: string[]): number {
       }
       const leads = officeLeads(calls.map((x) => ({ tool: x.tool, result_excerpt: x.result_excerpt!, args: x.args })), digestFocus(p.prompt)).map((l) => l.office);
       const never = recordIds(r.answer ?? '').filter((id) => !calls.some((x) => norm(x.result_excerpt!).includes(id)));
+      // A record missing from a cut result is unknown, not never retrieved (as coverage-diff's unknown_truncated).
+      const cut = (c.tool_calls ?? []).some((x) => !x.tool_error && x.truncated);
       for (const id of never) {
+        if (cut) { totals.never_truncated++; continue; }
         totals.never_retrieved++;
         const o = officeOf(id);
         if (!o) continue;
@@ -83,7 +88,7 @@ function main(argv: string[]): number {
       for (const id of misses) {
         totals.misses++;
         // The best place across every result that holds it (the model needs to see it once).
-        const order: Place[] = ['top', 'listed', 'not_digested'];
+        const order: Place[] = ['top', 'listed', 'omitted', 'not_digested'];
         const found = calls.map((x) => ({ tool: x.tool, at: placeIn(id, x.tool, x.result_excerpt!, p.prompt) })).filter((f) => f.at);
         found.sort((a, b) => order.indexOf(a.at!.place) - order.indexOf(b.at!.place) || (a.at!.rank ?? 99) - (b.at!.rank ?? 99));
         const best = found[0];
@@ -96,8 +101,9 @@ function main(argv: string[]): number {
   if (argv.includes('--json')) { console.log(JSON.stringify({ candidate, reference, totals, skipped, rows }, null, 1)); return 0; }
   const pct = (n: number) => (totals.misses ? `${Math.round((100 * n) / totals.misses)}%` : 'n/a');
   console.log(`\n${totals.pairs} pairs. Records the reference cited that ${candidate} retrieved but did not use: ${totals.misses}.`);
-  console.log(`With the digest: in the best-fit rows ${totals.top} (${pct(totals.top)}), named in the other-records line ${totals.listed} (${pct(totals.listed)}), in a result too small to digest ${totals.not_digested} (${pct(totals.not_digested)}).`);
+  console.log(`With the digest: in the best-fit rows ${totals.top} (${pct(totals.top)}), named in the other-records line ${totals.listed} (${pct(totals.listed)}), digested but left out ${totals.omitted} (${pct(totals.omitted)}), in a result too small to digest ${totals.not_digested} (${pct(totals.not_digested)}).`);
   console.log(`Digested ${totals.digested} of ${totals.results} results; the digests add ${totals.added_chars.toLocaleString('en-US')} characters to ${totals.original_chars.toLocaleString('en-US')} (${totals.original_chars ? Math.round((100 * totals.added_chars) / totals.original_chars) : 0}%).`);
+  if (totals.never_truncated) console.log(`Reference records not in the saved results of a pair whose results were cut in the trace (unknown, not counted below): ${totals.never_truncated}.`);
   console.log(`Leads: of ${totals.never_retrieved} reference records ${candidate} never retrieved, ${totals.never_with_office} carry a buying office code; ${totals.never_office_led} of those come from an office the leads step would send it to.`);
   if (skipped.length) console.log(`Skipped ${skipped.length} pair(s): ${skipped.join(', ')}`);
   return 0;
