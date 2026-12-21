@@ -3,7 +3,7 @@
  * sat deep inside a long Haiku result (Tampa VA 36C24823P0010 at 57%, Fort Hood W9115123D0003 at 67%).
  */
 import { describe, it, expect } from 'vitest';
-import { digestFocus, digestResult, officeLeads, officeOf, searchArgsMethod, DIGEST_FROM_CHARS, DIGEST_TOP_ROWS } from './digest';
+import { digestFocus, digestResult, officeLeads, officeOf, searchArgsMethod, workPlaces, DIGEST_FROM_CHARS, DIGEST_TOP_ROWS } from './digest';
 import { createHarness } from './index';
 
 const TAMPA_Q = 'Build me an action plan to win VA janitorial contracts in Tampa, Florida for my small cleaning company over the next 12 months.';
@@ -163,9 +163,22 @@ describe('officeLeads (feature leads)', () => {
     expect(officeLeads(calls.map((c) => ({ ...c, is_error: true })), digestFocus(HOOD_Q))).toEqual([]);
   });
 
-  it('reads a DoDAAC field on an office row (get_buying_offices)', () => {
-    const offices = JSON.stringify({ offices: [{ office_name: 'MICC FORT HOOD', dodaac: 'W91151', city: 'Fort Hood', state: 'TX' }] });
-    expect(officeLeads([{ tool: 'get_buying_offices', result_excerpt: offices, args: {} }], digestFocus(HOOD_Q)).map((l) => l.office)).toEqual(['W91151']);
+  it('reads a get_buying_offices row: office_code, work places in top_places[], example awards', () => {
+    // The real shape (src/mcp/tools/buying-offices.ts): the office name does not say where the work is.
+    const office = (code: string, city: string, state: string, piid: string) => ({ office_name: 'MISSION AND INSTALLATION CONTRACTING CMD', office_code: code, office_code_type: 'dodaac', example_awards: [{ award_id: 'CONT_AWD_X', piid, obligated: 5 }], top_places: [{ city: 'Austin', state: 'TX', obligated: 9 }, { city, state, obligated: 3 }] });
+    const offices = JSON.stringify({ offices: [office('W91151', 'Killeen', 'TX', 'W9115123D0005'), office('W9124J', 'Fort Sill', 'OK', 'W9124J24P0001')] });
+    expect(officeLeads([{ tool: 'get_buying_offices', result_excerpt: offices, args: {} }], digestFocus('Plan to win construction work at Fort Hood in Killeen for my 8(a) firm.')).map((l) => l.office)).toEqual(['W91151']);
+    const noExample = JSON.stringify({ offices: [{ office_name: 'MICC', office_code: 'W91151', example_awards: [], top_places: [{ city: 'Killeen', state: 'TX', obligated: 1 }] }] });
+    expect(officeLeads([{ tool: 'get_buying_offices', result_excerpt: noExample, args: {} }], digestFocus('Plan to win construction work at Fort Hood in Killeen for my 8(a) firm.')).map((l) => l.office)).toEqual(['W91151']);
+  });
+
+  it('a company\'s address is not where the work is (Codex review of #3544)', () => {
+    // search_past_contracts rows carry recipientState before popState.
+    const r = (piid: string, recipientState: string, popState: string, popCity: string) => ({ piid, recipientName: 'Builder LLC', recipientState, popState, popCity, amount: 5 });
+    const result = JSON.stringify({ awards: [r('W912DY25C0001', 'TX', 'AL', 'Huntsville'), r('W9115126CA011', 'GA', 'TX', 'Killeen')] });
+    const leads = officeLeads([{ tool: 'search_past_contracts', result_excerpt: result, args: {} }], digestFocus('Plan to win construction in Waco, TX for my 8(a) firm.'));
+    expect(leads.map((l) => l.office)).toEqual(['W91151']);
+    expect(workPlaces({ recipientState: 'TX', popState: 'AL', popCity: 'Huntsville', place_of_performance: { city: 'Mobile' } })).toBe('AL | Huntsville | Mobile');
   });
 
   it('the harness sends the leads step once, before the final step, only when switched on', () => {

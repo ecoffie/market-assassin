@@ -44,7 +44,9 @@ const STOP = new Set(('a about above action after again against all also am an a
   + 'our out over own plan same should so some such than that the their them then there these they this those through to too '
   + 'under until up very want was we were what when where which while who whom why will with would you your company firm '
   + 'business small contract contracts contracting federal government work win bid bids next months year years step steps '
-  + 'build give create write detailed please opportunities opportunity agency agencies office offices services service').split(/\s+/));
+  + 'build give create write detailed please opportunities opportunity agency agencies office offices services service '
+  // Words in many installation names: "Fort" alone must not tie Fort Sill to a Fort Hood question.
+  + 'fort camp base air force joint naval station army navy marine corps center city county north south east west new saint').split(/\s+/));
 
 const STATE_BY_NAME = new Map(Object.entries(STATE_NAMES).map(([code, name]) => [name.toLowerCase(), code]));
 
@@ -116,6 +118,41 @@ const SKIP = /(url|link|uuid|_id$|^id$|generated|score|rank|hash|raw|internal|li
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const money = (s: string) => (/^-?\d+(\.\d+)?$/.test(s) ? `$${Math.round(Number(s)).toLocaleString('en-US')}` : s);
 
+/** Paths that name where the work is done (place of performance, an office's top places of work). */
+const WORK_PATH = /(pop|place_?of_?performance|performance|top_?places|work_?(city|state|place|location)|installation)/i;
+/** Paths that name a company's own address, never the work place. */
+const COMPANY_PATH = /(recipient|vendor|awardee|contractor|holder|company|business|parent|hq|address|mailing)/i;
+
+/**
+ * Every value that says where a row's work is done, joined: place-of-performance fields (popCity, popState,
+ * place_of_performance.city), an office's top_places[] (get_buying_offices), and plain city / state / location fields
+ * that do not belong to the company. Recipient and vendor addresses never count.
+ */
+export function workPlaces(row: unknown): string {
+  const out: string[] = [];
+  const walk = (v: unknown, path: string, depth: number) => {
+    if (depth > 4 || v == null) return;
+    if (Array.isArray(v)) { for (const x of v) walk(x, path, depth + 1); return; }
+    if (typeof v === 'object') { for (const [k, x] of Object.entries(v as Row)) walk(x, path ? `${path}.${k}` : k, depth + 1); return; }
+    if (typeof v !== 'string' || !v.trim() || COMPANY_PATH.test(path)) return;
+    const last = path.split('.').pop() ?? '';
+    if (WORK_PATH.test(path) || /^(city|state|location|place|state_code|city_name)$/i.test(last)) out.push(v.trim());
+  };
+  walk(row, '', 0);
+  return out.join(' | ');
+}
+
+/** Office names in a row (the fields the digest shows as the buying office). */
+const officeText = (row: Row) => fields(row).filter(([k]) => !SKIP.test(k) && KINDS.find((x) => x.key.test(k))?.kind === 'office').map(([, v]) => v).join(' ');
+
+/** A question word where the work is done or in the office name, or the question's state where the work is done. */
+export function placeFitOf(row: Row, focus: DigestFocus): boolean {
+  const work = workPlaces(row);
+  const text = `${work} ${officeText(row)}`.toLowerCase();
+  return focus.words.some((w) => text.includes(w))
+    || focus.states.some((st) => new RegExp(`(^|[^A-Za-z])${st}([^A-Za-z]|$)`).test(work) || work.toLowerCase().includes(STATE_NAMES[st].toLowerCase()));
+}
+
 /** The buying office code of a federal contract number: its first six characters (W91151, FA3016, 36C248, 80KSC0). */
 export function officeOf(compactId: string): string | null {
   return /^[A-Z0-9]{6}\d{2}[A-Z]/.test(compactId) ? compactId.slice(0, 6) : null;
@@ -142,18 +179,19 @@ function digestRow(row: Row, order: number, focus: DigestFocus): DigestRow | nul
   const parts = [id, ...KINDS.flatMap((x) => (picked.get(x.kind)?.length ? [picked.get(x.kind)!.join('; ')] : []))];
   // Fit to the question: place and office words count most, then trade codes, then any other mention.
   const lower = json.toLowerCase();
-  const where = [...(picked.get('place') ?? []), ...(picked.get('office') ?? []), ...(picked.get('title') ?? [])].join(' ').toLowerCase();
+  const work = workPlaces(row);
+  const where = [work, ...(picked.get('office') ?? []), ...(picked.get('title') ?? [])].join(' ').toLowerCase();
   let score = 0;
   for (const w of focus.words) if (lower.includes(w)) score += where.includes(w) ? 3 : 1;
-  for (const s of focus.states) if (new RegExp(`(^|[^A-Z])${s}([^A-Z]|$)`).test(json) || lower.includes(STATE_NAMES[s].toLowerCase())) score += 2;
+  // The state counts where the work is done, never the company's address.
+  for (const s of focus.states) if (new RegExp(`(^|[^A-Za-z])${s}([^A-Za-z]|$)`).test(work) || work.toLowerCase().includes(STATE_NAMES[s].toLowerCase())) score += 2;
   for (const c of focus.codes) if (json.toUpperCase().includes(c)) score += 3;
   const compact = id.replace(/-/g, '').toUpperCase();
   const office = officeOf(compact);
-  // The record is where the customer works: a question word in its place or office, or the question's state in its place.
-  const placeText = (picked.get('place') ?? []).join(' ');
-  const placeOffice = `${placeText} ${(picked.get('office') ?? []).join(' ')}`.toLowerCase();
-  const placeFit = focus.words.some((w) => placeOffice.includes(w))
-    || focus.states.some((st) => new RegExp(`(^|[^A-Z])${st}([^A-Z]|$)`).test(placeText) || placeText.toLowerCase().includes(STATE_NAMES[st].toLowerCase()));
+  // The record is where the customer works: a question word in where the work is done or in its office name, or the
+  // question's state where the work is done. Never the recipient's address (Codex review of #3544: a Florida-based
+  // company working in Alabama is not a Florida lead), and every work place counts, not only the two shown.
+  const placeFit = placeFitOf(row, focus);
   return { id, line: parts.join(' | '), score, office, order, placeFit };
 }
 
@@ -199,7 +237,8 @@ export function digestResult(tool: string, content: string, focus: DigestFocus):
 /** A buying office that this turn's results tie to the customer's place, and that no search has used yet. */
 export interface OfficeLead { office: string; records: number; example: string }
 
-const OFFICE_FIELD = /(dodaac|office_?code|contracting_?office_?id|awarding_?office_?code)/i;
+/** A field that holds an office code (the last key, so office_code_type is not one); the value has a digit. */
+const OFFICE_FIELD = /(^|\.)(dodaac|office_?code|contracting_?office_?id|awarding_?office_?code)$/i;
 
 /**
  * Buying offices worth a search of their own (Eric 2026-12-20, priority 3: "follow verified leads discovered during
@@ -227,8 +266,9 @@ export function officeLeads(
     try { data = JSON.parse(c.result_excerpt); } catch { continue; }
     largestRowList(data).forEach((r, i) => {
       const d = digestRow(r, i, focus);
-      const codes = fields(r).filter(([k, v]) => OFFICE_FIELD.test(k) && /^[A-Z0-9]{6}$/i.test(v)).map(([, v]) => v.toUpperCase());
-      const fit = d ? d.placeFit : focus.words.some((w) => JSON.stringify(r).toLowerCase().includes(w)) && codes.length > 0;
+      const codes = fields(r).filter(([k, v]) => OFFICE_FIELD.test(k) && /^[A-Z0-9]{6}$/i.test(v) && /\d/.test(v)).map(([, v]) => v.toUpperCase());
+      // A row with no record number (an office with no example award) is judged by the same work-place rule.
+      const fit = d ? d.placeFit : placeFitOf(r, focus);
       if (!fit) return;
       const offices = new Set([...(d?.office ? [d.office] : []), ...codes]);
       for (const o of offices) add(o, d?.id ?? o);
