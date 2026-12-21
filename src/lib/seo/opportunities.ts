@@ -437,6 +437,8 @@ async function drainIndexable(
   select: string,
   scope: (q: Filterable) => Filterable,
 ): Promise<SitemapSourceRow[]> {
+  // branch-tests-ok: every branch below is exercised in src/lib/seo/sitemap-phase2.unit.test.ts ("opportunity sitemap pagination")
+  // Keyset, not OFFSET: each id page starts after the last id read, so no page re-walks earlier matches.
   const ids: string[] = [];
   let cursor: string | null = null;
   for (let n = 0; ; n++) {
