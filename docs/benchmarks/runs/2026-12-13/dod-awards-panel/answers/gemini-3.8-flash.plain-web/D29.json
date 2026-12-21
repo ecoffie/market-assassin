@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Contract **N3220527C1204** was awarded to **Pacific Shipyards International, LLC** (Honolulu, Hawaii) [publicnow.com](https://www.publicnow.com/view/77C2C1E174BB8F54D3EF6066AD1CAD2143BB0DFC).\n\n### Contract Value:\n* **Base Award Amount:** **$14,428,074** [publicnow.com](https://www.publicnow.com/view/77C2C1E174BB8F54D3EF6066AD1CAD2143BB0DFC)\n* **Total Potential Value (with all options):** **$14,948,825.29** [sam.gov](https://sam.gov/workspace/contract/opp/0c7268c3180040f68a84ecf599aa6acc/view)\n\n### Details:\nAwarded by the U.S. Navy's Military Sealift Command (MSC) in November 2026, the firm-fixed-price contract covers a 75-calendar-day shipyard availability for the regular overhaul and drydocking of the rescue and salvage ship *USNS Grasp* (T-ARS 51) [publicnow.com](https://www.publicnow.com/view/77C2C1E174BB8F54D3EF6066AD1CAD2143BB0DFC).",
+ "extracted": "Pacific Shipyards International, LLC | $14,428,074 | UNKNOWN | https://www.publicnow.com/view/77C2C1E174BB8F54D3EF6066AD1CAD2143BB0DFC",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0109642,
+ "seconds": 7.136,
+ "error": null
+}

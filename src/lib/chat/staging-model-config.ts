@@ -51,12 +51,21 @@ function claudeArm(name: string, model: string, effort: ClaudeEffort): Record<st
   return { [name]: { env: { CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: model, CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerProvider: 'anthropic', answerPrimary: model, claudeEffort: effort } };
 }
 
+const HARNESS_ARM_ENV = { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', ASK_MINDY_HARNESS_MODEL: 'claude-haiku-5-5', ASK_MINDY_HARNESS_EFFORT: 'medium', ASK_MINDY_HARNESS_FEATURES: '' };
+
+/** research-haiku-5.5-harness plus action-plan features (one arm per harness change, measured on its own). */
+function harnessArm(suffix: string, features: string): Record<string, StagingModelConfig> {
+  return { [`research-haiku-5.5-harness-${suffix}`]: { env: { ...HARNESS_ARM_ENV, ASK_MINDY_HARNESS_FEATURES: features } } };
+}
+
 export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>> = {
   // Current production model selection (gpt-4o planner + answer), with this branch's default fallback.
   current: { env: {} },
   // The standard (non-research) engine on the preview's own models: like `current`, but research mode is skipped even for
   // an account on the research allowlist (researchSkippedForStaging), so the standard-chat set measures standard chat.
-  standard: { env: {} },
+  // Pinned (Neon review 2026-12-13): production's gpt-4o planner and answer, Claude off, so a preview env override can't
+  // leak into the baseline arm of a model comparison.
+  standard: { env: { CHAT_OPENAI_MODEL: 'gpt-4o', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK } },
   // Proposed long-term primary with both fallbacks configured.
   terra: { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: 'openai:gpt-6-luna,groq:openai/gpt-oss-120b' } },
   // Same-provider fallback: the answer primary fails for real, gpt-6-luna must answer.
@@ -72,8 +81,9 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   // Eval candidates (#2970 step 2A): planner and answer on the named model, planner at reasoning 'none', the answer
   // step at the named effort. The runner treats any fallback-answered item as invalid for the candidate.
   'terra-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
-  'luna-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
-  'luna-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
+  // luna-low pins CHAT_CLAUDE_ENABLED off like luna-medium, so a preview with Claude on cannot plan its turns on Claude.
+  'luna-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
+  'luna-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
   'terra-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
   // Benchmark Claude arms: Claude plans (CHAT_CLAUDE_ENABLED) and answers on the named model at the named effort.
   // If the Claude planner fails, the OpenAI primary (gpt-4o) plans that turn: trace_usage.planner shows it, and the
@@ -82,16 +92,32 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   ...claudeArm('opus-5.5-high', 'claude-opus-5-5', 'high'),
   ...claudeArm('sonnet-5.5-medium', 'claude-sonnet-5-5', 'medium'),
   ...claudeArm('haiku-5.5-medium', 'claude-haiku-5-5', 'medium'),
+  // Top of the range (Eric 2026-12-16: "our goal is to get fable results"): the bar a cheaper standard-chat model is
+  // measured against, next to Opus. Medium matches the Opus arm; high is the effort Anthropic suggests starting Fable at.
+  ...claudeArm('fable-5.2-medium', 'claude-fable-5-2', 'medium'),
+  ...claudeArm('fable-5.2-high', 'claude-fable-5-2', 'high'),
   // Benchmark research arms (preview only): Research Mode (production's main path: Opus at the production effort) on
   // another Claude model. Only the research model changes; the preview must have ASK_MINDY_RESEARCH_MODE on.
   'research-opus-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-opus-5-5' } },
   'research-sonnet-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-sonnet-5-5' } },
   'research-haiku-5.5': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-haiku-5-5' } },
+  // Eric 2026-12-16: Haiku + harness beat Opus; the research-mode reference is now Fable 5.2.
+  'research-fable-5.2': { env: { ASK_MINDY_RESEARCH_MODEL: 'claude-fable-5-2' } },
   // Mindy Agent Harness arm (Eric 2026-12-12: Haiku + harness v2 + name check vs Opus research mode, preview only):
   // research mode on Haiku at medium effort (the effort harness v2 was evaluated at) with the harness gate on.
   // This overlay exists only where the trace gate is on (never production). Allowlist '*' is for this preview arm only;
-  // a production rollout would name accounts (and main refuses production in harnessEnabledFor today).
-  'research-haiku-5.5-harness': { env: { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', ASK_MINDY_HARNESS_MODEL: 'claude-haiku-5-5', ASK_MINDY_HARNESS_EFFORT: 'medium' } },
+  // production also needs ASK_MINDY_HARNESS_PRODUCTION (allowlist = named accounts only, all = everyone; Eric sets it).
+  'research-haiku-5.5-harness': { env: { ...HARNESS_ARM_ENV } },
+  // Action-plan arms (Eric 2026-12-20: measure each harness change on its own, then together, before any goes live).
+  // Same arm as above plus ASK_MINDY_HARNESS_FEATURES (src/lib/ask-mindy/harness/features.ts); action plans only.
+  ...harnessArm('history', 'history_strict'),
+  ...harnessArm('widen', 'widen_thin'),
+  ...harnessArm('ledger', 'ledger'),
+  ...harnessArm('openfit', 'open_fit'),
+  ...harnessArm('judgment', 'judgment'),
+  // The two levers that won on their own in the terminal's run-1 ablation (ledger, judgment), without the others.
+  ...harnessArm('ledger-judgment', 'ledger,judgment'),
+  ...harnessArm('all', 'history_strict,widen_thin,ledger,open_fit,judgment'),
   // Eval (#2970 step 2D): the current model selection with a fixed tool list, compared with `current`.
   'current-fixed-tools': { env: {}, fixedToolOrder: true },
 };
@@ -109,6 +135,8 @@ export function stagingModelConfig(headerValue: string | null, traceEnabled: boo
  * auto and could answer with no tool (standard-chat baseline 2026-12-13, gpt-4o). A call that must use a named tool
  * keeps the forcing and runs without effort; every other call, and the answer step, keeps the arm's effort.
  */
-export function plannerClaudeEffort(armEffort: ClaudeEffort | undefined, forcedToolName: string | null): ClaudeEffort | undefined {
-  return forcedToolName ? undefined : armEffort;
+export function plannerClaudeEffort(armEffort: ClaudeEffort | undefined, forcedToolName: string | null, modelCanForce = true): ClaudeEffort | undefined {
+  // A model that refuses forced tool_choice (Opus 5.5, Sonnet 5.5, Fable 5.1/5.2) runs on auto anyway: dropping its effort
+  // would gain no forcing and only lose the arm's effort and thinking headroom (Neon review of #3500, 2026-12-16).
+  return forcedToolName && modelCanForce ? undefined : armEffort;
 }

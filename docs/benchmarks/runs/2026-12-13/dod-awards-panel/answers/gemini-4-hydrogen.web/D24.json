@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Wright Tool Co. LLC | $9,718,553 | 2026-10-30 | [awardtape.com](https://awardtape.com/awards/w912ch26ca092/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.025318,
+ "seconds": 14.466,
+ "error": null
+}

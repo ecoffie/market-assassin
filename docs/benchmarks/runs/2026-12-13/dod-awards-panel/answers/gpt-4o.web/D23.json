@@ -1,0 +1,13 @@
+{
+ "id": "D23",
+ "piid": "W911SA27DA002",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Khotol Services Corporation | 15,000,000 | 2026-11-06 | [avocolab.com](https://www.avocolab.com/government-contracts/f3941ed7bd4f46e5b5286f651a295943)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0119875,
+ "seconds": 1.73,
+ "error": null
+}

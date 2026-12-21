@@ -1,0 +1,13 @@
+{
+ "id": "D07",
+ "piid": "FA910127DB001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Pond-IMEG JV | 50,000,000 | 2026-10-09 | [awardtape.com](https://awardtape.com/awards/fa910127db001/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01219,
+ "seconds": 1.477,
+ "error": null
+}

@@ -6,13 +6,16 @@ import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ResendSendError, sendEmail, UnapprovedSenderError } from '@/lib/send-email';
 import { isMindyAppSubscription } from '@/lib/billing/app-subscription-end';
+import { primaryItem } from '@/lib/billing/subscription-items';
 import {
   BREAKER_FAILURES, blockIsFinal, bodyToHtml, decideSend, dunningStageDue, fillPlaceholders, parseDraft, typedValuesIn,
-  actionLabels, firstNameOf, formatMoney, type Status, type Workflow,
+  actionLabels, firstNameOf, formatMoney, freeTrialNudgeDue, type Status, type Workflow,
+  annualSavingsCents, companyDomainOf, expansionDue, expansionOfferFor,
+  EXPANSION_ACTIVE_WINDOW_DAYS, EXPANSION_OFFER_STAGES, EXPANSION_REOFFER_DAYS,
 } from './core';
-import { readLiveState, stillRelevant, type LiveState } from './live-state';
+import { isMindyTeamPriceId, isMindyTeamSubscription, proAnnualPriceCents, readLiveState, stillRelevant, type LiveState } from './live-state';
 import {
-  bumpState, canContact, enqueue, getRow, lastActivityAt, listAllRowsSince, listAllWithStatus, logOutreach, otherRowSending, readState, recentEventTypes,
+  activeDaysWithin, bumpState, canContact, coworkersActiveOnDomain, distinctSolicitationsViewedBy, enqueue, getRow, lastActivityAt, listAllRowsSince, listAllWithStatus, logOutreach, otherRowSending, readState, recentEventTypes,
   setStatusFrom,
   type QueueRow,
 } from './queue';
@@ -92,6 +95,167 @@ export async function sweep(sb: SupabaseClient, stripe: Stripe, opts: { inactive
       });
       if (res.inserted) report.queued.push(`inactive_14d ${email}`);
     }
+
+    // 4 · Phase 3 expansion offers (once a day, same run). A failure here never stops the recovery work above.
+    try {
+      const candidates = await expansionCandidatesFromStripe(stripe, now);
+      const ex = candidates.length
+        ? await queueExpansionOffers(sb, candidates, { now, proAnnualCents: await proAnnualPriceCents(stripe) })
+        : { queued: [], skippedUnknown: 0, errors: [] };
+      report.queued.push(...ex.queued);
+      report.skippedUnknown += ex.skippedUnknown;
+      report.errors.push(...ex.errors);
+    } catch (e) {
+      report.errors.push(`expansion: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  return report;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase 3 expansion offers. Code decides who and which offer; the writer only drafts words with placeholders.
+// The money ({{savings}}) is computed from live Stripe at send time, never stored on the row.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface ExpansionCandidate {
+  email: string;
+  stripeCustomer: string;
+  name: string | null;
+  /** When the Pro Monthly subscription started. */
+  startedAt: Date;
+  /** Current monthly price, cents. */
+  monthlyCents: number | null;
+}
+
+export interface ExpansionReport { queued: string[]; skippedUnknown: number; errors: string[] }
+
+/** Paying (active, not trialing, not canceling) single-seat Pro Monthly subscribers. Team plans, annual/multi-month plans, and multi-seat subs are not candidates. */
+export async function expansionCandidatesFromStripe(stripe: Stripe, now: Date = new Date()): Promise<ExpansionCandidate[]> {
+  const out: ExpansionCandidate[] = [];
+  const seen = new Set<string>();
+  for await (const sub of stripe.subscriptions.list({ status: 'active', limit: 100, expand: ['data.customer'] })) {
+    if (!isMindyAppSubscription(sub)) continue;
+    if (sub.cancel_at_period_end) continue;
+    if (isMindyTeamSubscription(sub)) continue;
+    const item = primaryItem(sub);
+    const price = item && typeof item.price === 'object' ? item.price : null;
+    if (!price || price.recurring?.interval !== 'month' || price.recurring?.interval_count !== 1) continue;
+    if (item?.quantity !== 1) continue;
+    if (isMindyTeamPriceId(price.id)) continue;
+    const c = sub.customer as Stripe.Customer | Stripe.DeletedCustomer | string | null;
+    if (!c || typeof c === 'string' || (c as Stripe.DeletedCustomer).deleted) continue;
+    const cust = c as Stripe.Customer;
+    const email = (cust.email || '').trim().toLowerCase();
+    if (!email || seen.has(email)) continue;
+    seen.add(email);
+    const started = (sub.start_date ?? sub.created) * 1000;
+    if (!Number.isFinite(started) || started > now.getTime()) continue;
+    out.push({ email, stripeCustomer: cust.id, name: cust.name ?? null, startedAt: new Date(started), monthlyCents: price.unit_amount ?? null });
+  }
+  return out;
+}
+
+export async function queueExpansionOffers(
+  sb: SupabaseClient,
+  candidates: ExpansionCandidate[],
+  opts: { now?: Date; proAnnualCents: number | null },
+): Promise<ExpansionReport> {
+  const now = opts.now ?? new Date();
+  const report: ExpansionReport = { queued: [], skippedUnknown: 0, errors: [] };
+  // One offer per customer per EXPANSION_REOFFER_DAYS, whatever happened to the last one (sent, rejected, closed).
+  const recent = await listAllRowsSince(sb, 'expansion', new Date(now.getTime() - EXPANSION_REOFFER_DAYS * 86_400_000));
+  const offered = new Set(
+    recent.filter((r) => (EXPANSION_OFFER_STAGES as readonly string[]).includes(r.stage)).map((r) => (r.customer_email || '').toLowerCase()),
+  );
+  const day = now.toISOString().slice(0, 10);
+  for (const c of candidates) {
+    if (offered.has(c.email)) continue;
+    try {
+      const tenureDays = Math.floor((now.getTime() - c.startedAt.getTime()) / 86_400_000);
+      if (tenureDays < 0) continue;
+      const activeDays = await activeDaysWithin(sb, c.email, EXPANSION_ACTIVE_WINDOW_DAYS, now);
+      if (activeDays === null) { report.skippedUnknown++; continue; }
+      if (!expansionDue(tenureDays, activeDays)) continue;
+      const domain = companyDomainOf(c.email);
+      const coworkers = domain ? await coworkersActiveOnDomain(sb, c.email, domain, 30, now) : 0;
+      const stage = expansionOfferFor(coworkers);
+      // An annual offer must be a real saving for THIS customer (a grandfathered $49/mo plan would pay more).
+      if (stage === 'annual_offer' && annualSavingsCents(c.monthlyCents, opts.proAnnualCents) === null) continue;
+      const types = await recentEventTypes(sb, c.email);
+      const res = await enqueue(sb, {
+        workflow: 'expansion', stage, customer_email: c.email, stripe_customer: c.stripeCustomer,
+        source_event_id: `expansion:${stage}:${c.email}:${day}`,
+        facts: {
+          stage, offer: stage === 'annual_offer' ? 'annual_plan' : 'team_plan', plan: 'Mindy Pro Monthly',
+          first_name: firstNameOf(c.name), months_active: Math.floor(tenureDays / 30),
+          active_days_last_7d: activeDays, teammates_same_domain: coworkers,
+          top_feature_used: types ? actionLabels(types, 1)[0] ?? null : null,
+        },
+      });
+      if (res.inserted) { report.queued.push(`${stage} ${c.email}`); offered.add(c.email); }
+    } catch (e) {
+      report.errors.push(`expansion ${c.email}: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  return report;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Free-to-Trial nudge trigger (expansion workflow). Run by code (a cron or the sweep caller), never an LLM.
+// A free user who viewed FREE_TRIAL_NUDGE_VIEWS distinct solicitations hit a value moment → enqueue a nudge row
+// so a writer can draft a trial pitch. The sender's live check (stillRelevant) closes the row the moment they
+// start a trial, and the enqueue is idempotent (one open `free_to_trial_3viewed` row per customer per month).
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface FreeTrialNudgeReport {
+  queued: string[];
+  /** Engagement read failed for this many candidates — never nudged on a guess (unknown ≠ 0). */
+  skippedUnknown: number;
+  /** Candidates with no Stripe customer: the sender cannot reach them (no portal/billing link, and prepare()
+   *  requires a stripe_customer), so they are not queued. A follow-up can email these via a non-Stripe path. */
+  skippedNoCustomer: number;
+  errors: string[];
+}
+
+export interface FreeTrialCandidate {
+  email: string;
+  /** The Stripe customer id, if the free user has one. Null when they have no Stripe record at all. */
+  stripeCustomer: string | null;
+}
+
+/**
+ * Enqueue a free-to-trial nudge for each candidate who viewed ≥ FREE_TRIAL_NUDGE_VIEWS distinct solicitations.
+ * `candidates` is the caller's free-user list (e.g. Stripe customers without a Mindy subscription); sourcing it
+ * here would couple this pure trigger to a large Stripe query, so it stays at the boundary.
+ */
+export async function queueFreeTrialNudges(
+  sb: SupabaseClient,
+  candidates: FreeTrialCandidate[],
+  now: Date = new Date(),
+): Promise<FreeTrialNudgeReport> {
+  const report: FreeTrialNudgeReport = { queued: [], skippedUnknown: 0, skippedNoCustomer: 0, errors: [] };
+  // One open nudge per free user per calendar month: the source_event_id and the open-stage unique constraint
+  // both dedupe; a new month lets a still-free user be re-nudged after a prior row was closed/rejected.
+  const monthBucket = now.toISOString().slice(0, 7);
+  for (const c of candidates) {
+    if (!c.email) continue;
+    if (!c.stripeCustomer) { report.skippedNoCustomer++; continue; }
+    try {
+      const viewed = await distinctSolicitationsViewedBy(sb, c.email, { now });
+      if (viewed === null) { report.skippedUnknown++; continue; }
+      if (!freeTrialNudgeDue(viewed)) continue;
+      const res = await enqueue(sb, {
+        workflow: 'expansion',
+        stage: 'free_to_trial_3viewed',
+        customer_email: c.email,
+        stripe_customer: c.stripeCustomer,
+        source_event_id: `free_to_trial_3viewed:${c.email.toLowerCase()}:${monthBucket}`,
+        facts: { stage: 'free_to_trial_3viewed', viewed_solicitations: viewed },
+      });
+      if (res.inserted) report.queued.push(`free_to_trial_3viewed ${c.email}`);
+    } catch (e) {
+      report.errors.push(`free_to_trial ${c.email}: ${e instanceof Error ? e.message : e}`);
+    }
   }
   return report;
 }
@@ -115,7 +279,7 @@ function placeholderValues(row: QueueRow, live: LiveState, portal: string | null
     // rather than quoting a stored figure that may be stale or belong to another product.
     amount_due: formatMoney(live.amountDueCents, live.currency),
     plan: (f.plan as string) ?? null,
-    savings: (f.savings as string) ?? null,
+    savings: null, // filled live in prepare() for expansion rows only
     portal_url: portal,
     upgrade_url: (f.upgrade_url as string) ?? null,
     app_url: APP_RETURN_URL,
@@ -154,6 +318,16 @@ async function prepare(sb: SupabaseClient, stripe: Stripe, row: QueueRow, withPo
   const needsPortal = /\{\{\s*portal_url\s*\}\}/.test(row.draft || '');
   const portal = needsPortal ? (withPortal ? await portalUrl(stripe, row.stripe_customer) : '[billing link]') : null;
   const values = placeholderValues(row, live, portal);
+  // {{savings}} only ever comes from live Stripe (current monthly price × 12 − live Pro annual price), never the row.
+  // Require interval === 'month', interval_count === 1, and quantity === 1 so quarterly or multi-seat plans never quote wrong savings.
+  if (/\{\{\s*savings\s*\}\}/.test(row.draft || '')) {
+    values.savings = row.workflow === 'expansion'
+      && live.interval === 'month'
+      && live.appIntervalCount === 1
+      && live.appQuantity === 1
+      ? formatMoney(annualSavingsCents(live.appUnitAmountCents, await proAnnualPriceCents(stripe)), 'usd')
+      : null;
+  }
   const subject = fillPlaceholders(parsed.subject, values);
   const body = fillPlaceholders(parsed.body, values);
   const missing = [...subject.missing, ...body.missing];

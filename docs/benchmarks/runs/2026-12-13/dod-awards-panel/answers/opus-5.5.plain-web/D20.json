@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Pratt & Whitney won contract FA8252-27-D-B001. It's worth up to $25.2 million.\n\n- **Value and type:** It's a $25.2 million ceiling cost-plus-fixed-fee contract from the U.S. Air Force for a component improvement program focused on secondary power systems and small gas turbine engines. Because $25.2 million is a ceiling, that's the most that can be spent, not necessarily what will be paid out.\n- **Contracting activity:** The Air Force Sustainment Center at Hill Air Force Base, Utah.\n- **Award date:** October 28, 2026. It was announced in the Department of War's contract list for October 30, 2026.",
+ "extracted": "Pratt & Whitney | $25.2 million | 2026-10-28 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.10238199999999999,
+ "seconds": 10.012,
+ "error": null
+}

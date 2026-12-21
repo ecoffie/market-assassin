@@ -18,8 +18,10 @@ import type { FailureCase, FailureClass, FailureExpect } from './failure-cases';
 const REPEAT_THRESHOLD = 4;
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
 const PHONE = /\(?\b\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b/g;
-/** Public repo: a draft never carries contact details from a trace. */
-export const scrub = (s: string) => s.replace(EMAIL, '[email]').replace(PHONE, '[phone]');
+/** A UEI the user labels as one ("my UEI is …"): a company's own identifier, removed from drafts. */
+const LABELLED_UEI = /\b(UEI\b[\s:#=-]*(?:is\s+)?)[A-HJ-NP-Z0-9]{12}\b/gi;
+/** Public repo: a draft never carries contact details or a labelled UEI from a trace. */
+export const scrub = (s: string) => s.replace(EMAIL, '[email]').replace(PHONE, '[phone]').replace(LABELLED_UEI, '$1[uei]');
 
 export interface MinedDraft { draft: FailureCase; from: { case_id: string; config: string; run: number; trace: string } }
 

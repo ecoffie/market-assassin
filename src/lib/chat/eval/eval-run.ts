@@ -19,6 +19,8 @@ export interface TurnUsage {
   answer_provider: string | null;
   /** True when the answer came from a fallback model, not the config's primary. */
   fallback: boolean;
+  /** True when a planner attempt failed and another planner (e.g. gpt-4o on a Claude arm) planned the turn. */
+  planner_fallback: boolean;
   prompt_tokens: number;
   completion_tokens: number;
   /** Summed over steps that reported it; null when no step reported it (unknown, never 0). */
@@ -37,7 +39,7 @@ const has = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 /** Price one turn from its `trace_usage` event(s) (the last one wins: it is the turn's final report). */
 export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnUsage {
   const e = events.length ? events[events.length - 1] : null;
-  const empty: TurnUsage = { planner_model: null, answer_model: null, answer_provider: null, fallback: false, prompt_tokens: 0, completion_tokens: 0, cached_tokens: null, reasoning_tokens: null, cost_usd: 0, missing: true };
+  const empty: TurnUsage = { planner_model: null, answer_model: null, answer_provider: null, fallback: false, planner_fallback: false, prompt_tokens: 0, completion_tokens: 0, cached_tokens: null, reasoning_tokens: null, cost_usd: 0, missing: true };
   if (!e) return empty;
   const steps = [e.planner as StepIn | null, e.answer as StepIn | null].filter((s): s is StepIn => !!s && typeof s === 'object');
   let cached: number | null = null, reasoning: number | null = null, cost = 0, pIn = 0, pOut = 0, unpriced = 0;
@@ -63,6 +65,7 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
     answer_model: typeof answer?.model === 'string' && answer.model ? answer.model : null,
     answer_provider: typeof answer?.provider === 'string' && answer.provider ? answer.provider : null,
     fallback: answer?.fallback === true,
+    planner_fallback: e.planner_fallback === true,
     prompt_tokens: pIn, completion_tokens: pOut, cached_tokens: cached, reasoning_tokens: reasoning,
     cost_usd: Number(cost.toFixed(6)), missing: false, unpriced_steps: unpriced,
   };

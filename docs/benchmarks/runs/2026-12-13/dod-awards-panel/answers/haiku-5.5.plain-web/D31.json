@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find any record of contract W519TC27CA019, so I can't tell you the awardee or the amount. The search results didn't mention this number.\n\nThe results did cover the W519TC prefix, which is an Army contracting code managed by Army Contracting Command–Rock Island. But none of the examples match your number. For instance, ServiceNow received an initial award of $431,999,156 under W519TC-23-D-0005, and Salesforce recorded a $99,697,753 award under W519TC-25-C-0037. Those are different contracts, so they don't answer your question.\n\nTo look it up directly, try these:\n- **SAM.gov**: The FPDS.gov \"ezSearch\" feature has been retired and users should conduct all contract awards data searches in SAM.gov. Search by contract number there.\n- **USAspending.gov**: Its keyword search lets you find federal awards such as loans, grants, and contracts through submitted keywords.\n- **defense.gov contract announcements**: Large DoD awards are typically posted there.\n\nAlso note that DoD award data has a delay. USAspending notes a Delay in Department of Defense (DOD) Procurement Data, and SAM.gov restricts DoD Unrevealed (within the 90 days from the signed date) data. If the award is very recent, it may not be publicly visible yet. The \"27\" in the number may also point to a recent or upcoming fiscal year, which would be another reason it isn't indexed yet.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012001399999999999,
+ "seconds": 6.516,
+ "error": null
+}

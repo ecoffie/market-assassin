@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up that contract. I don't have access to federal procurement databases, and I can't verify contract records from memory.\n\nThe number itself suggests a Navy contract. \"N00019\" is a contracting activity code I believe belongs to Naval Air Systems Command (NAVAIR), and the \"D\" usually marks an indefinite-delivery contract. I'm not certain of those details, so check them against the official record.\n\nYou can find the winner and award amount in these public sources:\n\n- **USAspending.gov**: Search the award ID \"N0001927D1006.\" It shows the recipient, total obligated amount, period of performance, and funding agency.\n- **FPDS-NG (fpds.gov)**: The official federal procurement data system. It has the original award notice and any modifications, and it's useful for IDIQ contracts, where task orders may be listed separately.\n- **SAM.gov**: Lists the solicitation and award notices, and can show the awardee's registration.\n- **DoD daily contract announcements (defense.gov/News/Contracts)**: These cover awards over $7.5 million, so they'll only help if this contract is that large.\n\nFor IDIQ contracts like this one, the number you see may be a ceiling rather than the amount actually spent, so check whether the figure is the maximum value or the obligated amount. If you paste in what you find, I can help you interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0007178999999999999,
+ "seconds": 7.34,
+ "error": null
+}

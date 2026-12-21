@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "RAND Corp. | $345,509,959 | 2026-12-02 | https://awardtape.com/awards/fa701427d0001/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01046875,
+ "seconds": 6.111,
+ "error": null
+}

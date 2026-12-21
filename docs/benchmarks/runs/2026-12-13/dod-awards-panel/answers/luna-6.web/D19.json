@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Deloitte Financial Advisory Services LLP | 37490565 | 2026-10-29 | https://www.war.gov/News/Contracts/Contract/Article/4637206/contracts-for-oct-29-2026/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0309819,
+ "seconds": 4.721,
+ "error": null
+}

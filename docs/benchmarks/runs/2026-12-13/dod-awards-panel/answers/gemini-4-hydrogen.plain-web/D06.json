@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "**FCN Inc.** (of Rockville, Maryland) won contract **FA830726FB099** for **$29.7 million** ($29,700,000) [highergov.com](https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/), [awardtape.com](https://awardtape.com/awards/fa830726fb099/).\n\nAdditional details from the award announcement:\n* **Obligated Amount at Award:** $14.5 million [awardtape.com](https://awardtape.com/awards/fa830726fb099/)\n* **Awarding Agency:** Air Force Life Cycle Management Center [highergov.com](https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/)\n* **Purpose:** Firm-fixed-price contract to renew sustainment (licenses, subscriptions, and dedicated expertise) for the Palo Alto Cortex Extended Security Orchestration, Automation, and Response (XSOAR) platform [highergov.com](https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/)\n* **Dates:** Signed September 30, 2026 (announced October 7, 2026), with work expected to be completed by September 29, 2028 [highergov.com](https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/), [awardtape.com](https://awardtape.com/awards/fa830726fb099/)",
+ "extracted": "FCN Inc. | $29,700,000 | 2026-09-30 | https://www.highergov.com/news/fcn-wins-30-million-air-force-cortex-xsoar-sustai-6490683/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0179614,
+ "seconds": 18.415,
+ "error": null
+}

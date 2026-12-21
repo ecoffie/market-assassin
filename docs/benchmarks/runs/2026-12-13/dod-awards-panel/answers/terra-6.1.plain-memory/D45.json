@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the winner or award amount for **FA238427CB002** from the contract number alone. You can search the number on [USAspending.gov](https://www.usaspending.gov/search) for the award record.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/search",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0017836999999999998,
+ "seconds": 6.925,
+ "error": null
+}

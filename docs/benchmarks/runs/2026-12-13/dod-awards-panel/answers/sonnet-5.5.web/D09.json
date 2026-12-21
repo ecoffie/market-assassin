@@ -1,0 +1,11 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Shift5 Inc. | 99000000 | 2026-10-14 | https://www.war.gov/News/Contracts/Contract/Article/4625668/contracts-for-oct-14-2026/",
+ "cost_usd": 0.157698,
+ "seconds": 14.082,
+ "error": null
+}

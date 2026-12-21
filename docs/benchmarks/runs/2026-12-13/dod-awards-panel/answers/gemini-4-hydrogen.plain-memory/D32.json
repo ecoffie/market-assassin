@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I cannot verify who won DoD contract **N3220527C1207** or the award amount. I do not have access to live procurement databases or internet search, and I have no record of this contract in my available knowledge (which goes up to March 2026).\n\nAdditionally, by standard DoD Procurement Instrument Identifier (PIID) formatting, `N32205` identifies Military Sealift Command and the `27` in the seventh and eighth positions normally indicates **Fiscal Year 2027** (beginning October 1, 2026), which would place an award under that PIID after my knowledge cutoff—or the contract number may not yet exist.\n\nTo check whether this contract has been awarded and view the awardee and dollar amount, you can search for `N3220527C1207` directly on:\n- **SAM.gov** (Contract Data / Contract Opportunities)\n- **USASpending.gov** (Award Search)\n- **DoD Daily Contract Announcements** at defense.gov/News/Contracts",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0062832,
+ "seconds": 6.254,
+ "error": null
+}

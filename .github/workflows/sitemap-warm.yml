@@ -1,0 +1,31 @@
+# Every production deploy empties Vercel's CDN cache. The big sitemap children then take
+# 12-19 s to rebuild for the first crawler that asks. This job asks first, right after Vercel
+# marks a Production deploy ready, so crawlers get the cached copy. Read-only public GETs.
+name: sitemap-warm
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sitemap-warm
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && contains(github.event.deployment_status.environment, 'Production'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Let the new deploy take the domain
+        if: github.event_name == 'deployment_status'
+        run: sleep 30
+      - name: Warm every sitemap child
+        run: npx --yes tsx@4.23.12 scripts/warm-sitemaps.mts https://getmindy.ai

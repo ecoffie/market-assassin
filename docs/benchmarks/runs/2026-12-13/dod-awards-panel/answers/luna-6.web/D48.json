@@ -1,0 +1,13 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "L3 Technologies Inc. | 47062133 USD | 2026-11-23 | https://www.war.gov/News/Contracts/Contract/Article/4658409/contracts-for-nov-23-2026/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0413078,
+ "seconds": 7.403,
+ "error": null
+}

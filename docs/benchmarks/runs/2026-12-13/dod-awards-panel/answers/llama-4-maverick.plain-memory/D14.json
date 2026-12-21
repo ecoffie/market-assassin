@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I was not able to verify who the winning bidder for contract W9128Z27DA001 was.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00006555,
+ "seconds": 1.465,
+ "error": null
+}

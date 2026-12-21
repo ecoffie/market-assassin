@@ -1,0 +1,11 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "web",
+ "answer": "Parsons Government Services Inc. | $45,700,000 (reported as $45.7 million; exact figure not found) | 2026-11-19 | https://www.war.gov/News/Contracts/Contract/Article/4653606/contracts-for-nov-19-2026/",
+ "cost_usd": 0.27848,
+ "seconds": 15.055,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably confirm a winner or dollar amount for **HTC711-27-D-E116** from the contract number alone, and I don’t want to guess. The number appears to use a **FY2027** format, so check the official award record for the latest details.\n\nSearch the PIID on [USAspending.gov](https://www.usaspending.gov/) using both `HTC711-27-D-E116` and `HTC71127DE116`. The award record should show the recipient and reported amount.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0006278,
+ "seconds": 8.217,
+ "error": null
+}

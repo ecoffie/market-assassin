@@ -12,6 +12,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { CUSTOMER_ERROR_MESSAGES } from '@/lib/chat/customer-errors';
+import { longestOutputs, longestOutputLines } from '@/lib/chat/eval/longest-output';
 
 const ME = 'pro@example.com';
 const SECRET = 'context_length_exceeded req_9f2 model=gpt-4o sk-live-LEAK';
@@ -380,8 +381,10 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     ].join('');
   }
   const anthropicBodies: Array<{ url: string; body: Record<string, unknown> }> = [];
+  const claude = { plannerCutOff: false, answerFails: false };
   beforeEach(() => {
     anthropicBodies.length = 0;
+    Object.assign(claude, { plannerCutOff: false, answerFails: false });
     vi.stubEnv('ANTHROPIC_API_KEY', 'ak');
     const orig = globalThis.fetch as unknown as (u: string, i: { body: string }) => Promise<Response>;
     vi.stubGlobal('fetch', vi.fn(async (u: string | URL, init: { body: string }) => {
@@ -389,9 +392,32 @@ describe('Benchmark: preview-only Claude answer arm', () => {
       if (!url.includes('api.anthropic.com')) return orig(url, init);
       const body = JSON.parse(init.body);
       anthropicBodies.push({ url, body });
+      if (body.stream && claude.answerFails) return new Response('{"error":{"type":"overloaded_error"}}', { status: 529 });
       if (body.stream) return new Response(anthropicSse('Claude answered from the records.'), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+      // A planner reply cut off at max_tokens inside a tool call (#2970): a failed attempt whose output was still billed.
+      if (claude.plannerCutOff) return new Response(JSON.stringify({ id: 'p', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'tool_use', id: 'tu1', name: 'search_sam_opportunities', input: {} }], stop_reason: 'max_tokens', usage: { input_tokens: 10, output_tokens: body.max_tokens } }), { status: 200 });
       return new Response(JSON.stringify({ id: 'p', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text: 'No tools needed.' }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } }), { status: 200 });
     }));
+  });
+
+  it('a Claude arm with no Anthropic key says why in the preview trace, and production never sees the notice (#3483 review)', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.resetModules();
+    const send = async () => {
+      const { POST } = await import('./route');
+      const res = await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'haiku-5.5-medium' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never);
+      return (await res.text()).split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
+    };
+    const notices = (await send()).filter((e) => e.type === 'trace_usage').flatMap((e) => e.notices ?? []);
+    expect(notices).toContain('staging_arm_dropped:planner:anthropic:no_api_key');
+    expect(notices).toContain('staging_arm_dropped:answer:anthropic:no_api_key');
+    expect(anthropicBodies).toHaveLength(0);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.resetModules();
+    const prod = await send();
+    expect(prod.some((e) => e.type === 'trace_usage')).toBe(false);
+    expect(JSON.stringify(prod)).not.toContain('staging_arm_dropped');
   });
 
   it('opus-5.5-high on a traced preview: Claude plans and answers at high effort, the answer streams, usage is costed', async () => {
@@ -418,6 +444,83 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     // #3331: the ceiling each call SENT (thinking headroom included), and each planner call's own output.
     expect(usage.answer.max_tokens).toBe(answer[0].body.max_tokens);
     expect(usage.planner.calls).toEqual(planner.map((p) => ({ model: 'claude-opus-5-5', completion_tokens: 5, max_tokens: p.body.max_tokens, finish_reason: 'end_turn' })));
+  });
+
+  it('trace_usage carries planner_attempts and planner_fallback: false when the Claude planner answered', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    const tu = (await askOpus()).find((e) => e.type === 'trace_usage') as unknown as { planner_attempts: Array<{ provider: string; model: string; ok: boolean }>; planner_fallback: boolean };
+    expect(tu.planner_fallback).toBe(false);
+    expect(tu.planner_attempts.length).toBeGreaterThan(0);
+    expect(tu.planner_attempts.every((a) => a.ok && a.provider === 'anthropic' && a.model === 'claude-opus-5-5')).toBe(true);
+  });
+
+  it('trace_usage reports planner_fallback: true with the failed attempt when gpt-4o planned after Claude failed', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    claude.plannerCutOff = true;
+    const tu = (await askOpus()).find((e) => e.type === 'trace_usage') as unknown as { planner_attempts: Array<{ provider: string; model: string; ok: boolean }>; planner_fallback: boolean };
+    expect(tu.planner_fallback).toBe(true);
+    expect(tu.planner_attempts[0]).toMatchObject({ provider: 'anthropic', model: 'claude-opus-5-5', ok: false });
+    expect(tu.planner_attempts.some((a) => a.ok && a.model === 'gpt-4o')).toBe(true);
+  });
+
+  it('a turn whose planner call must use a tool drops the Claude effort setting only where forcing then holds (Haiku); Opus 5.5 cannot be forced, so it keeps effort and headroom', async () => {
+    const askWith = async (arm: string, message: string) => {
+      anthropicBodies.length = 0;
+      vi.resetModules();
+      const { POST } = await import('./route');
+      await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': arm }, body: JSON.stringify({ email: ME, message }) }) as never)).text();
+      return anthropicBodies.filter((b) => !b.body.stream)[0].body;
+    };
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    const forcedAsk = 'Show me only open solicitations for HVAC in Texas, no recompetes';
+    // Haiku 5.5 accepts a forced tool_choice: the call is forced and runs without effort (thinking off).
+    const haiku = await askWith('haiku-5.5-medium', forcedAsk);
+    expect(haiku.tool_choice).not.toEqual({ type: 'auto' });
+    expect(haiku).not.toHaveProperty('output_config');
+    // Opus 5.5 refuses forcing, so the call runs on auto either way: dropping effort would gain nothing and lose the
+    // arm's effort and thinking headroom (Neon review of #3500).
+    const opus = await askWith('opus-5.5-high', forcedAsk);
+    expect(opus).toMatchObject({ tool_choice: { type: 'auto' }, output_config: { effort: 'high' } });
+    const free = await askWith('opus-5.5-high', 'How do I write a capability statement?');
+    expect(free).toMatchObject({ tool_choice: { type: 'auto' }, output_config: { effort: 'high' } });
+    expect(opus.max_tokens).toBe(free.max_tokens);
+  });
+
+  // Codex on #3409: every planner attempt failed (Claude cut off inside a tool call, then gpt-4o failed). The recorded
+  // call must still reach trace_usage, so the longest-output report flags the ceiling hit instead of skipping it.
+  const askOpus = async () => {
+    vi.resetModules();
+    const { POST } = await import('./route');
+    const res = await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'opus-5.5-high' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never);
+    return (await res.text()).split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
+  };
+  const expectPlannerCutOffTraced = (events: Array<Record<string, unknown>>) => {
+    const planner = anthropicBodies.filter((b) => !b.body.stream);
+    expect(planner.length).toBeGreaterThan(0);
+    expect(state.plannerModels).toContain('gpt-4o');
+    const tu = events.filter((e) => e.type === 'trace_usage');
+    expect(tu.length).toBeGreaterThan(0);
+    expect(tu[tu.length - 1].planner).toEqual({ provider: null, model: null, usage: null, calls: planner.map((p) => ({ model: 'claude-opus-5-5', completion_tokens: p.body.max_tokens, max_tokens: p.body.max_tokens, finish_reason: 'max_tokens' })) });
+    const row = longestOutputs([{ id: 'cut:1', events: tu }]).rows.find((r) => r.step === 'planner' && r.model === 'claude-opus-5-5');
+    expect(row?.ceiling_hits.map((h) => h.id)).toEqual(planner.map(() => 'cut:1'));
+    expect(longestOutputLines(longestOutputs([{ id: 'cut:1', events: tu }])).join('\n')).toMatch(/longest output planner claude-opus-5-5: .*stopped at the ceiling: cut:1/);
+  };
+
+  it('no planner attempt succeeded: trace_usage still lists the cut-off planner call (answer path)', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    claude.plannerCutOff = true; state.plannerFailModels = new Set(['gpt-4o']);
+    const events = await askOpus();
+    expect(events.find((e) => e.type === 'trace_usage')?.answer).toBeTruthy();
+    expectPlannerCutOffTraced(events);
+  });
+
+  it('no planner attempt succeeded and no answer model answered: the answer-unavailable trace lists it too', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    claude.plannerCutOff = true; claude.answerFails = true; state.plannerFailModels = new Set(['gpt-4o']); state.failModels = new Set(['gpt-4o', 'gpt-4o-mini']);
+    const events = await askOpus();
+    const tu = events.filter((e) => e.type === 'trace_usage');
+    expect(tu[tu.length - 1].answer).toBeNull();
+    expectPlannerCutOffTraced(events);
   });
 
   it('is never reachable on production: the header is ignored and CHAT_ANSWER_FALLBACKS cannot name Claude', async () => {
@@ -708,5 +811,40 @@ describe('per-account trace on production (ASK_MINDY_TRACE_ACCOUNTS, scheduled r
     vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', ME);
     const src = (await import('node:fs')).readFileSync((await import('node:path')).join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
     expect(src).toMatch(/stagingModelConfig\(request\.headers\.get\(STAGING_CONFIG_HEADER\), TRACE_EVENTS\)/);
+  });
+});
+
+describe('B2: standard-chat model canary (CHAT_MODEL_CANARY_*, named accounts only)', () => {
+  const canaryEnv = () => {
+    vi.stubEnv('CHAT_MODEL_CANARY_MODEL', 'gpt-6-luna');
+    vi.stubEnv('CHAT_MODEL_CANARY_EFFORT', 'low');
+  };
+  const captureBodies = () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const orig = globalThis.fetch as unknown as (u: string, i: { body: string }) => Promise<Response>;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return orig(u, init); }));
+    return bodies;
+  };
+
+  it('a named account plans and answers on the canary model at the canary effort', async () => {
+    canaryEnv(); vi.stubEnv('CHAT_MODEL_CANARY_ALLOWLIST', ME.toUpperCase());
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true'); // pinned off for a canary turn, so no Claude planner runs first
+    const bodies = captureBodies();
+    state.plannerCalls = [{ id: 'c1', function: { name: 'search_sam_opportunities', arguments: '{}' } }];
+    await ask('What janitorial opportunities are open in Florida right now?');
+    expect(state.plannerModels).toEqual(['gpt-6-luna']);
+    expect(state.answerModels).toEqual(['gpt-6-luna']);
+    const answerBodies = bodies.filter((x) => x.model === 'gpt-6-luna' && x.stream === true);
+    expect(answerBodies.length).toBeGreaterThan(0);
+    for (const b of answerBodies) expect(b).toMatchObject({ reasoning_effort: 'low' });
+  });
+
+  it('an account not named stays on the environment model', async () => {
+    canaryEnv(); vi.stubEnv('CHAT_MODEL_CANARY_ALLOWLIST', 'someone-else@example.com');
+    state.plannerCalls = [{ id: 'c1', function: { name: 'search_sam_opportunities', arguments: '{}' } }];
+    await ask('What janitorial opportunities are open in Florida right now?');
+    expect(state.plannerModels).not.toContain('gpt-6-luna');
+    expect(state.answerModels).not.toContain('gpt-6-luna');
+    expect(state.answerModels.length).toBeGreaterThan(0);
   });
 });

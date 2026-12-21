@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I cannot verify who won DoD contract **N3220527C1203** or its award amount. \n\nI do not have access to live internet search or federal contract databases, and based on the DoD Procurement Instrument Identifier (PIID) format (`N32205` for Military Sealift Command, `27` for Fiscal Year 2027, `C` for definitive contract), a Fiscal Year 2027 contract would fall after my March 2026 knowledge cutoff (or may not yet have been awarded).\n\nTo look up this contract, you can check:\n* **SAM.gov** (Contract Opportunities / Contract Data)\n* **USAspending.gov** (search by Award ID `N3220527C1203`)\n* **Defense.gov** (Daily Contract Announcements, for awards over $7.5 million)",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0055274,
+ "seconds": 6.297,
+ "error": null
+}

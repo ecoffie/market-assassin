@@ -199,7 +199,7 @@ export function fullResult(content: string): { content: string; cut: number } {
 
 export interface ResearchCall { id: string; name: string; input: Record<string, unknown> }
 export interface ResearchCallResult { id: string; content: string; isError?: boolean }
-export type StopReason = 'done' | 'max_calls' | 'deadline' | 'max_steps' | 'no_answer';
+export type StopReason = 'done' | 'max_calls' | 'deadline' | 'max_steps' | 'no_answer' | 'cut_off';
 
 export interface LoopResult {
   text: string;
@@ -278,17 +278,21 @@ export const RESEARCH_ENGINE_NOTICE = 'engine:research_mode';
  * model is reported as the answer step, with the summed usage of the loop and any rewrite calls, so an eval runner
  * can price the turn and know which family answered. `requests` adds each model request's own usage (cost-log shape),
  * which a runner needs for a model whose price depends on the request's size. `usage` undefined (nothing reported) leaves the step unpriced,
- * which the runner counts as unmeasured, never $0.
+ * which the runner counts as unmeasured, never $0. A `requests` list holding a null (a lost request) makes `usage` null
+ * too: the sum would understate the turn.
  */
 export function researchTraceUsage(model: string, usage: TokenUsage | undefined, stop: string, notices: readonly string[], requests?: readonly (TokenUsage | null)[]) {
   // Per-request usage (Codex on #3372): sent only when EVERY request this turn reported its usage, so a runner never
   // prices an incomplete list as the whole turn. Omitted, the runner falls back to the sum (and to unknown where the
   // sum crosses a price tier).
   const complete = requests && requests.length && requests.every((r) => r !== null) ? (requests as TokenUsage[]) : null;
+  // A null request is one that timed out or was lost (possibly billed, usage unknown): the summed usage then covers only
+  // the other requests, so it is dropped (unpriced) rather than reported as the turn's lower-bound cost.
+  const incomplete = !!requests && requests.some((r) => r === null);
   return {
     type: 'trace_usage' as const,
     planner: null,
-    answer: { provider: 'anthropic', model, usage, fallback: false, finish_reason: stop, ...(complete ? { requests: complete } : {}) },
+    answer: { provider: 'anthropic', model, usage: incomplete ? null : usage, fallback: false, finish_reason: stop, ...(complete ? { requests: complete } : {}) },
     answer_attempts: [] as unknown[],
     notices: [...notices, RESEARCH_ENGINE_NOTICE],
   };
@@ -299,6 +303,18 @@ export function billedInputTokens(u: { input: number; cacheRead: number; cacheWr
 }
 
 class StepDeadline extends Error {}
+const isTimeout = (err: unknown) => err instanceof StepDeadline || /timed? ?out/i.test(String((err as Error)?.message));
+
+/**
+ * Whether a model request that threw may still have been billed, so its unknown usage must mark the trace incomplete
+ * (a null per-request entry). A timed-out request reported no usage, yet it may be billed: within() and the SDK timeout
+ * stop waiting without cancelling the provider's work. So may a request lost without an HTTP response (connection
+ * reset). An HTTP error response (e.g. 400 credit_balance_too_low, 529 overloaded) is a refused request, not a billed
+ * one. Shared by the research loop and the route's figure / claim rewrites.
+ */
+export function failedRequestMayBeBilled(err: unknown): boolean {
+  return isTimeout(err) || typeof (err as { status?: unknown } | null)?.status !== 'number';
+}
 function within<T>(p: Promise<T>, ms: number): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([p, new Promise<T>((_, rej) => { t = setTimeout(() => rej(new StepDeadline(`step deadline ${ms}ms`)), ms); })]).finally(() => clearTimeout(t));
@@ -338,7 +354,7 @@ export async function runResearchLoop(a: {
    * Harness v2 (src/lib/ask-mindy/harness, ASK_MINDY_HARNESS, preview + allowlist only). When the model answers with no
    * tool call, the harness may send it back (a continuation, the final step or a claim fix). Absent = unchanged loop.
    */
-  harness?: { onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string; is_error?: boolean }>): string | null };
+  harness?: { onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }>): string | null };
 }): Promise<LoopResult> {
   const now = a.now ?? Date.now;
   const t0 = now();
@@ -358,12 +374,15 @@ export async function runResearchLoop(a: {
   let calls = 0;
   let steps = 0;
   let forced: StopReason | null = null;
+  /** Harness only: a step cut off at max_tokens with no text gets one final step instead of no answer (re-run 3, r10:R1). */
+  let cutOffRetry = false;
   /** The turn's tool calls and results, for the harness evidence check (collected only when a harness is set). */
-  const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean }> = [];
+  const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }> = [];
 
   while (true) {
     if (!forced) {
-      if (calls >= synthesisAt) forced = 'max_calls';
+      if (cutOffRetry) forced = 'cut_off';
+      else if (calls >= synthesisAt) forced = 'max_calls';
       else if (steps >= MAX_STEPS) forced = 'max_steps';
       else if (now() >= writingFrom || left() < FINAL_RESERVE_MS) forced = 'deadline';
       if (forced) {
@@ -412,7 +431,9 @@ export async function runResearchLoop(a: {
         ...(a.effort ? { output_config: { effort: a.effort } } : {}),
       } as unknown as Anthropic.MessageCreateParamsNonStreaming, { timeout: stepMs, maxRetries: 0 }), stepMs);
     } catch (err) {
-      const timedOut = err instanceof StepDeadline || /timed? ?out/i.test(String((err as Error)?.message));
+      const timedOut = isTimeout(err);
+      // A null marks the per-request list incomplete, so the trace never prices the turn as if it were whole (Codex on #3384).
+      if (failedRequestMayBeBilled(err)) requests.push(null);
       if (timedOut && !forced) { forced = 'deadline'; continue; }
       if (timedOut) return { text: '', stop: forced ?? 'deadline', calls, steps, usage, requests, evidence, resultsCut };
       // A provider failure still carries what the turn cost so far and how far it got (logged and traced by the caller).
@@ -449,7 +470,7 @@ export async function runResearchLoop(a: {
         if (f.cut) resultsCut.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', chars: f.cut });
         // A failed call is never evidence: its text must not ground a figure or a contact (review of #3353).
         if (!r.isError) evidence.push(r.content);
-        if (a.harness) harnessCalls.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', result_excerpt: r.content, ...(r.isError ? { is_error: true } : {}) });
+        if (a.harness) { const call = run.find((c) => c.id === r.id); harnessCalls.push({ tool: call?.name ?? '', result_excerpt: r.content, args: call?.input, ...(r.isError ? { is_error: true } : {}) }); }
         return { type: 'tool_result', tool_use_id: r.id, content: f.content, ...(r.isError ? { is_error: true } : {}) };
       });
       for (const u of over) blocks.push({ type: 'tool_result', tool_use_id: String(u.id), content: 'Not run: the tool-call limit for this answer was reached. Answer from what you have.', is_error: true });
@@ -466,6 +487,14 @@ export async function runResearchLoop(a: {
         msgs.push({ role: 'user', content: [{ type: 'text', text: next }] });
         continue;
       }
+    }
+    // Harness v2: a research step that hit max_tokens with no answer text (its output went to a long tool call or to
+    // reasoning) used to end the turn as no_answer, 84 s in with 5 results gathered (re-run 3, r10:R1 run 3). With time
+    // left, it gets one final step with tools off, from what was gathered. The cut-off content is not kept.
+    // Only once something was gathered: a first step cut off with no tool results would be written from nothing.
+    if (a.harness && !text && res.stop_reason === 'max_tokens' && !forced && !cutOffRetry && calls > 0 && left() > FINAL_RESERVE_MS) {
+      cutOffRetry = true;
+      continue;
     }
     // A step cut off at max_tokens never runs its (partial) tool call: stop_reason is not 'tool_use'. Its text, if any,
     // is returned marked truncated so the caller does not present it as complete.

@@ -1,0 +1,13 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t identify a winner or contract value for **SPE1C1-27-D-0014**. The “27” indicates fiscal year 2027, which begins October 1, 2026—after today’s date.\n\nCould the year in the contract number be a typo?",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.002977,
+ "seconds": 10.46,
+ "error": null
+}

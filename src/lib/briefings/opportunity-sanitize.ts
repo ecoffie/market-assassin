@@ -19,6 +19,7 @@ export type OpportunitySource = {
   sourceId: string;
   title: string;
   agency: string;
+  subAgency?: string;
   incumbent: string;
   value: number;
   naicsCode: string;
@@ -35,6 +36,7 @@ export type WeeklyOpportunityRow = {
   status?: string | null;
   marketMatchReason?: string | null;
   agency?: string | null;
+  subAgency?: string | null;
   incumbent?: string | null;
   value?: number | null;
   window?: string | null;
@@ -95,6 +97,7 @@ export function opportunitySourceFromContract(
     contractNumber?: string | null;
     contractName?: string | null;
     agency?: string | null;
+    subAgency?: string | null;
     incumbent?: string | null;
     value?: number | null;
     naicsCode?: string | null;
@@ -113,10 +116,12 @@ export function opportunitySourceFromContract(
     matchFactors: contract.matchFactors,
   });
   if (!sourceId || !title || !expirationDate || !status || !reason) return null;
+  const subAgency = String(contract.subAgency || '').trim() || undefined;
   return {
     sourceId,
     title,
     agency: String(contract.agency || '').trim(),
+    ...(subAgency ? { subAgency } : {}),
     incumbent: String(contract.incumbent || '').trim(),
     value: Number(contract.value) || 0,
     naicsCode: String(contract.naicsCode || '').replace(/\D/g, ''),
@@ -140,6 +145,7 @@ export function opportunitiesFromSources(sources: OpportunitySource[], max = 10)
       status: source.status,
       marketMatchReason: source.marketMatchReason,
       agency: source.agency,
+      ...(source.subAgency ? { subAgency: source.subAgency } : {}),
       incumbent: source.incumbent,
       value: source.value,
       window: source.window,

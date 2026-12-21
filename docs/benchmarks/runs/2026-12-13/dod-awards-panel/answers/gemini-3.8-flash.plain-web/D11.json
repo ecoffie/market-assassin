@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "**The Boeing Company** won DoD contract **N0001927D1006** for a ceiling value of **$80 million** ($80,000,000) [defensewarroom.com](https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/).\n\nThe sole-source, indefinite-delivery/indefinite-quantity (IDIQ) contract was awarded by Naval Air Systems Command (NAVAIR) for software, system improvements, integration, and sustainment for the Navy's MQ-25A Stingray unmanned aerial tanker program [defensewarroom.com](https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/).",
+ "extracted": "The Boeing Company | $80 million ($80,000,000) | UNKNOWN | https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010103899999999999,
+ "seconds": 6.531,
+ "error": null
+}

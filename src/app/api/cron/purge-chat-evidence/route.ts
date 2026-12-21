@@ -1,5 +1,7 @@
 /**
- * Daily purge of quality-sample evidence older than 30 days (option A retention; src/lib/chat/evidence-purge.ts).
+ * Daily purge of quality-sample evidence older than 30 days (option A retention; src/lib/chat/evidence-purge.ts), and
+ * of the reviewer notes on those messages (ask_mindy_answer_labels.free_text_reason, ask_mindy_label_overrides
+ * .override_reason; verdicts kept). A failed note purge is a failed run (alert + 500), never done.
  *
  * Auth: `Authorization: Bearer $CRON_SECRET` only (x-cron-dispatch never authorizes). `?dry_run=1` counts the first page
  * of expired rows and changes nothing. A failed read or write, or a backlog left at the batch limit, sends an ops alert
@@ -35,6 +37,18 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: true })
       .limit(limit) as unknown as PromiseLike<{ data: ExpiredRow[] | null; error: { message: string } | null }>,
     update: (id, trace) => sb.from('mindy_chat_messages').update({ trace }).eq('id', id) as unknown as PromiseLike<{ error: { message: string } | null }>,
+    clearNotesFor: async (ids) => {
+      const l = await sb.from('ask_mindy_answer_labels').update({ free_text_reason: null }).in('message_id', ids).not('free_text_reason', 'is', null);
+      if (l.error) return { error: { message: `labels: ${l.error.message}` } };
+      const o = await sb.from('ask_mindy_label_overrides').update({ override_reason: null }).in('message_id', ids).not('override_reason', 'is', null);
+      return { error: o.error ? { message: `overrides: ${o.error.message}` } : null };
+    },
+    clearNotesOlderThan: async (cutoff) => {
+      const l = await sb.from('ask_mindy_answer_labels').update({ free_text_reason: null }).lt('labelled_at', cutoff).not('free_text_reason', 'is', null);
+      if (l.error) return { error: { message: `labels: ${l.error.message}` } };
+      const o = await sb.from('ask_mindy_label_overrides').update({ override_reason: null }).lt('created_at', cutoff).not('override_reason', 'is', null);
+      return { error: o.error ? { message: `overrides: ${o.error.message}` } : null };
+    },
   };
   const dryRun = request.nextUrl.searchParams.get('dry_run') === '1';
   let r: Awaited<ReturnType<typeof purgeExpiredEvidence>>;

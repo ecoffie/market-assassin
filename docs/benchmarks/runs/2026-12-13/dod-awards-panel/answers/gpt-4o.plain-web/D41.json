@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Air Center Helicopters Inc. was awarded the Department of Defense contract N3220527C1203 for vertical replenishment services. The contract is valued at $87,357,186 [helihub.com](https://www.helihub.com/2026/12/04/air-center-helicopters-awarded-87m-vertrep-contract/) [matchawards.com](https://matchawards.com/dept_of_defense/posts/117641458627406177).",
+ "extracted": "Air Center Helicopters Inc. | $87,357,186 | UNKNOWN | https://www.helihub.com/2026/12/04/air-center-helicopters-awarded-87m-vertrep-contract/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0126464,
+ "seconds": 4.004,
+ "error": null
+}

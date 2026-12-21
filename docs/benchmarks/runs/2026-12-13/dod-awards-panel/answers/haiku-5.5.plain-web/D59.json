@@ -1,0 +1,13 @@
+{
+ "id": "D59",
+ "piid": "W912CH27DA015",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find a record for contract W912CH27DA015 in my searches, so I can't tell you who won it or the amount.\n\nThe closest result was a War.gov contract announcement from December 10, 2026, where Army Contracting Command, Detroit Arsenal, Michigan, is the contracting activity (W912CH-27-D-A001). That is a different number (A001, not A015). It may belong to the same multi-award family, but I can't confirm that, so don't treat it as the answer.\n\nTo find the awardee and amount, I'd check these:\n\n- **USAspending.gov**: search the exact contract number in the keyword or advanced search. It's the official federal spending source.\n- **FPDS.gov**: the official Federal Procurement Data System has the original award record, including the obligated amount.\n- **SAM.gov Contract Data**: you'll need a free account to search contract awards. Note that DoD users, will have access to all the Award ... data, including the DoD Unrevealed (within the 90 days from the signed date) data. If the award is very recent, it may not appear publicly yet.\n\nIf the award is recent, it may also show up in the daily DoD contract announcements on war.gov, which list awards above the publication threshold. If you can give me the awarding Army contracting office or the approximate award date, I can search again.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0223305,
+ "seconds": 6.632,
+ "error": null
+}

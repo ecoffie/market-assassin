@@ -1,0 +1,13 @@
+{
+ "id": "D50",
+ "piid": "FA830727FB001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "The U.S. Department of Defense (Department of the Air Force) contract **FA8307-27-F-B001** was awarded to **Dell Federal Systems L.P.** [awardtape.com](https://awardtape.com/awards/fa830727fb001/).\n\n* **Total Contract Value:** **$10,000,000** (firm-fixed-price) [awardtape.com](https://awardtape.com/awards/fa830727fb001/)\n* **Contracting Activity:** Air Force Life Cycle Management Center, Joint Base San Antonio-Lackland, Texas [highergov.com](https://www.highergov.com/news/dell-wins-10-million-air-force-cyber-hardware-def-6501976/, awardtape.com](https://awardtape.com/awards/fa830727fb001/)\n* **Scope:** Hardware warranty, monitoring support warranty, assurance, and telemetry for Cyber Hardware Defensive Operations – Global [highergov.com](https://www.highergov.com/news/dell-wins-10-million-air-force-cyber-hardware-def-6501976/, awardtape.com](https://awardtape.com/awards/fa830727fb001/).",
+ "extracted": "Dell Federal Systems L.P. | $10,000,000 | UNKNOWN | https://awardtape.com/awards/fa830727fb001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.009858700000000001,
+ "seconds": 5.636,
+ "error": null
+}

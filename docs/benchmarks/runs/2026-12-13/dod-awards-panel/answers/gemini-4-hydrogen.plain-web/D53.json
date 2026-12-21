@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **SPE2DP27D0001** (SPE2DP-27-D-0001) was won by **Valneva USA Inc.** (headquartered in Bethesda, Maryland) for a maximum value of **$75,386,573** (approximately $75.4 million) [awardtape.com](https://awardtape.com/awards/spe2dp27d0001/), [highergov.com](https://www.highergov.com/news/valneva-wins-75-million-dla-japanese-encephalitis-6502426/).\n\nAdditional details of the award include:\n* **Contract Type & Ceiling:** It is a sole-source, firm-fixed-price, indefinite-delivery/indefinite-quantity (IDIQ) contract with a maximum ceiling listed at $75,386,572.80 (rounded to $75,386,573 in the official award announcement) [awardtape.com](https://awardtape.com/awards/spe2dp27d0001/), [cleat.ai](https://www.cleat.ai/government/contracts/japanese-encephalitis-vaccine-jev-asbn).\n* **Quantities:** The contract carries a guaranteed minimum quantity of 277,760 units at a unit price of $191.22, up to a maximum of 394,240 units [cleat.ai](https://www.cleat.ai/government/contracts/japanese-encephalitis-vaccine-jev-asbn), [govtribe.com](https://govtribe.com/file/government-file/spe2dp27d0001-26r0001-jev-ja-final-approved-redacted-dot-pdf).\n* **Scope & Timeline:** Awarded on November 27, 2026, by the Defense Logistics Agency (DLA) Troop Support, the 18-month contract runs through May 26, 2028, to supply Japanese encephalitis virus vaccines for the U.S. Army, Navy, Air Force, Marine Corps, and Coast Guard [awardtape.com](https://awardtape.com/awards/spe2dp27d0001/), [highergov.com](https://www.highergov.com/news/valneva-wins-75-million-dla-japanese-encephalitis-6502426/).",
+ "extracted": "Valneva USA Inc. | $75,386,573 | 2026-11-27 | https://awardtape.com/awards/spe2dp27d0001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.025290200000000002,
+ "seconds": 14.976,
+ "error": null
+}

@@ -23,10 +23,23 @@ import { mpRawBodyClose, mpRawBodyOpen, mpRawHeadHtml } from '@/lib/public-site/
 
 export const dynamic = 'force-dynamic';
 
+const TITLE = 'Bid with confidence — Mindy';
+const DESCRIPTION =
+  'Finding the opportunity is step one. Mindy helps you decide, draft, and win federal bids — bid/no-bid, win-probability (M-Win), proposal drafting, and incumbent intel.';
+const CANONICAL = 'https://getmindy.ai/bid';
+
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bid with confidence — Mindy</title>
-<meta name="description" content="Finding the opportunity is step one. Mindy helps you decide, draft, and win federal bids — bid/no-bid, win-probability (M-Win), proposal drafting, and incumbent intel.">
+<title>${TITLE}</title>
+<meta name="description" content="${DESCRIPTION}">
+<link rel="canonical" href="${CANONICAL}">
+<meta property="og:title" content="${TITLE}">
+<meta property="og:description" content="${DESCRIPTION}">
+<meta property="og:url" content="${CANONICAL}">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="${TITLE}">
+<meta name="twitter:description" content="${DESCRIPTION}">
 ${mpRawHeadHtml()}
 <style>
 /* Mindy public system (src/lib/public-site): page rules use only the --mp-* roles. Every rule is
@@ -60,6 +73,7 @@ ${mpRawHeadHtml()}
 .bid .tag{display:inline-block;font:600 11px var(--mp-font-sans);padding:3px 9px;border-radius:var(--mp-radius-chip);border:1px solid var(--mp-line)}
 .bid .tag.n{color:var(--mp-navy);background:var(--mp-navy-wash)}.bid .tag.g{color:var(--mp-ok);background:var(--mp-ok-bg);border-color:var(--mp-ok-line)}.bid .tag.b{color:var(--mp-body);background:var(--mp-wash)}
 .bid .mock .ok-text{color:var(--mp-ok)}
+.bid .heroart .ex{display:flex;align-items:center;gap:10px;font:500 12.5px var(--mp-font-sans);color:var(--mp-muted)}
 /* M-Win strip */
 .bid .strip{background:var(--mp-wash);border-top:1px solid var(--mp-line);border-bottom:1px solid var(--mp-line)}
 .bid .strip .in{max-width:1180px;margin:0 auto;padding:18px 28px;display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;font:400 15px var(--mp-font-sans);color:var(--mp-body)}
@@ -144,17 +158,18 @@ ${mpRawBodyOpen()}
     <p class="lead">We give you multiple ways to compete for federal work with the flexibility to choose what fits your capacity, timeline, and goals — from the go/no-go call to a submission-ready proposal.</p>
     <a class="btn" href="#explore">Explore your options ↓</a>
   </div>
-  <div class="heroart">
+  <div class="heroart" aria-label="Sample opportunity (example, not a live notice)">
+    <div class="ex"><span class="tag b">Example</span><span>Sample opportunity, not a live notice</span></div>
     <div class="mock">
       <div class="r"><span class="tag n">SDVOSB set-aside</span><span class="tag g">Good fit</span></div>
       <div class="t">IRST Fleet Service Representative</div>
       <div class="s">Dept of the Navy · Patuxent River, MD</div>
       <div class="bar"><i></i></div>
-      <div class="r" style="margin-top:2px"><span class="mwin">M-Win <b>72</b></span><span class="s">5 days left</span></div>
+      <div class="r" style="margin-top:2px"><span class="mwin">M-Win <b>72</b></span><span class="s">Due date shown here</span></div>
     </div>
     <div class="mock" style="opacity:.94">
       <div class="r"><span class="tag b">Bid / No-Bid</span><span class="s ok-text" style="font-weight:700">Go</span></div>
-      <div class="s" style="margin-top:8px">Incumbent: L3Harris · ceiling $21.9M · recompetes in 8 mo</div>
+      <div class="s" style="margin-top:8px">Incumbent: current contractor · ceiling $21.9M · recompetes in 8 mo</div>
     </div>
   </div>
 </section>

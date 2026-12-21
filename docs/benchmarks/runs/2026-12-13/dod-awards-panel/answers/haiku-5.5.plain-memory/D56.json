@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up that contract. I don't have access to federal procurement databases, and I don't want to guess at a winner or dollar amount.\n\nThe number format suggests a U.S. Army contract (the \"W91\" prefix is an Army contracting office code), but I can't confirm the details from the number alone. These sources should have the award information:\n\n- **USAspending.gov**: Search by contract number to see the recipient, award amount, period of performance, and funding agency.\n- **FPDS.gov (Federal Procurement Data System)**: The official record of federal contract actions, including modifications.\n- **SAM.gov**: Contract opportunity notices and award notices, which often include the awardee.\n- **Defense.gov contract announcements**: The DoD publishes daily announcements for awards above $7.5 million, though smaller awards won't appear there.\n\nIf you're trying to find a contract that is an IDIQ (indefinite-delivery/indefinite-quantity) vehicle, the listed value is often a ceiling rather than the amount actually spent, so check both the ceiling and the obligated amounts on USAspending.\n\nIf you paste in details from one of these sites, I can help you interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0004746,
+ "seconds": 5.962,
+ "error": null
+}

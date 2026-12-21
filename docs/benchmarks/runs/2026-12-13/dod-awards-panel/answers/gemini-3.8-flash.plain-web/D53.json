@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "**Valneva USA Inc.** was awarded DoD contract **SPE2DP-27-D-0001** [awardtape.com](https://awardtape.com/awards/spe2dp27d0001/).\n\n### Key Details:\n* **Contract Value:** Maximum potential value of **$75,386,573** (firm-fixed-price, indefinite-delivery/indefinite-quantity) [awardtape.com](https://awardtape.com/awards/spe2dp27d0001/).\n* **Awarding Agency:** Defense Logistics Agency (DLA) Troop Support, Philadelphia, Pennsylvania [awardtape.com](https://awardtape.com/awards/spe2dp27d0001/).\n* **Scope:** Supply of the Japanese Encephalitis Virus Vaccine for the Army, Navy, Air Force, Marine Corps, and Coast Guard [awardtape.com](https://awardtape.com/awards/spe2dp27d0001/).\n* **Duration:** 18-month ordering period ending May 26, 2028 [awardtape.com](https://awardtape.com/awards/spe2dp27d0001/).",
+ "extracted": "Valneva USA Inc. | $75,386,573 | UNKNOWN | https://awardtape.com/awards/spe2dp27d0001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01081385,
+ "seconds": 6.19,
+ "error": null
+}

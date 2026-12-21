@@ -3,7 +3,7 @@
  * header that is honored (TRACE_EVENTS is false there), and every production call keeps reasoning_effort 'none'.
  */
 import { describe, it, expect } from 'vitest';
-import { openAiChatParams } from './planner-config';
+import { openAiChatParams, OPENAI_REASONING_HEADROOM } from './planner-config';
 import { STAGING_MODEL_CONFIGS, stagingModelConfig } from './staging-model-config';
 
 describe('openAiChatParams reasoning effort', () => {
@@ -13,6 +13,13 @@ describe('openAiChatParams reasoning effort', () => {
   it('sends the named effort when one is given', () => {
     expect(openAiChatParams('gpt-6.1-terra', { temperature: 0.2, maxTokens: 100, reasoningEffort: 'low' })).toMatchObject({ reasoning_effort: 'low' });
     expect(openAiChatParams('gpt-6-luna', { temperature: 0.2, maxTokens: 100, reasoningEffort: 'medium' })).toMatchObject({ reasoning_effort: 'medium' });
+  });
+  it('gives a reasoning answer headroom above the text budget, like the Claude arms (Neon re-review)', () => {
+    // Reasoning tokens count against max_completion_tokens: without headroom luna-medium had 2048 for thinking AND text.
+    expect(openAiChatParams('gpt-6-luna', { temperature: 0.2, maxTokens: 2048, reasoningEffort: 'medium' })).toEqual({ max_completion_tokens: 2048 + OPENAI_REASONING_HEADROOM, reasoning_effort: 'medium' });
+    expect(openAiChatParams('gpt-6.1-terra', { temperature: 0.2, maxTokens: 2048, reasoningEffort: 'low' })).toMatchObject({ max_completion_tokens: 2048 + OPENAI_REASONING_HEADROOM });
+    // Effort 'none' (every production call, and the planner) keeps the exact budget.
+    expect(openAiChatParams('gpt-6-luna', { temperature: 0.2, maxTokens: 2048, reasoningEffort: 'none' })).toEqual({ max_completion_tokens: 2048, reasoning_effort: 'none' });
   });
   it('never sends reasoning_effort to gpt-4o, even when asked', () => {
     expect(openAiChatParams('gpt-4o', { temperature: 0.2, maxTokens: 100, reasoningEffort: 'medium' })).toEqual({ temperature: 0.2, max_tokens: 100 });
@@ -25,6 +32,8 @@ describe('eval staging configs', () => {
     expect(STAGING_MODEL_CONFIGS['luna-low']).toMatchObject({ env: { CHAT_OPENAI_MODEL: 'gpt-6-luna' }, answerReasoningEffort: 'low' });
     expect(STAGING_MODEL_CONFIGS['luna-medium']).toMatchObject({ env: { CHAT_OPENAI_MODEL: 'gpt-6-luna' }, answerReasoningEffort: 'medium' });
     for (const n of ['terra-low', 'luna-low', 'luna-medium']) expect(STAGING_MODEL_CONFIGS[n].answerPrimary).toBeUndefined();
+    // Both Luna arms run on OpenAI only: a preview with Claude enabled must not plan a Luna turn on Claude.
+    for (const n of ['luna-low', 'luna-medium']) expect(STAGING_MODEL_CONFIGS[n].env.CHAT_CLAUDE_ENABLED).toBe('false');
   });
   it('current is unchanged (the baseline) and current-fixed-tools differs only in the tool list', () => {
     expect(STAGING_MODEL_CONFIGS.current).toEqual({ env: {} });
@@ -43,6 +52,8 @@ describe('benchmark staging configs: Claude arms (preview only)', () => {
     ['opus-5.5-high', 'claude-opus-5-5', 'high'],
     ['sonnet-5.5-medium', 'claude-sonnet-5-5', 'medium'],
     ['haiku-5.5-medium', 'claude-haiku-5-5', 'medium'],
+    ['fable-5.2-medium', 'claude-fable-5-2', 'medium'],
+    ['fable-5.2-high', 'claude-fable-5-2', 'high'],
   ];
   it.each(claude)('%s plans and answers on %s at %s effort, with the eval fallback', (name, model, effort) => {
     expect(STAGING_MODEL_CONFIGS[name]).toEqual({
@@ -68,6 +79,7 @@ describe('benchmark staging configs: research model (preview only)', () => {
     ['research-opus-5.5', 'claude-opus-5-5'],
     ['research-sonnet-5.5', 'claude-sonnet-5-5'],
     ['research-haiku-5.5', 'claude-haiku-5-5'],
+    ['research-fable-5.2', 'claude-fable-5-2'],
   ])('%s sets only the research model (effort stays the production setting)', (name, model) => {
     expect(STAGING_MODEL_CONFIGS[name]).toEqual({ env: { ASK_MINDY_RESEARCH_MODEL: model } });
   });
@@ -80,5 +92,19 @@ describe('plannerClaudeEffort (standard chat, 2026-12-13)', () => {
     expect(plannerClaudeEffort('medium', 'find_opportunities')).toBeUndefined();
     expect(plannerClaudeEffort('medium', null)).toBe('medium');
     expect(plannerClaudeEffort(undefined, 'schedule_market_search')).toBeUndefined();
+  });
+  it('keeps the effort on a model that refuses forcing (it runs on auto anyway): Opus 5.5, Fable 5.2', async () => {
+    const { plannerClaudeEffort } = await import('./staging-model-config');
+    const { anthropicSupportsForcedToolChoice } = await import('./planner-config');
+    for (const model of ['claude-opus-5-5', 'claude-fable-5-2']) {
+      expect(plannerClaudeEffort('medium', 'find_opportunities', anthropicSupportsForcedToolChoice(model))).toBe('medium');
+      expect(plannerClaudeEffort('high', 'any', anthropicSupportsForcedToolChoice(model))).toBe('high');
+    }
+    expect(plannerClaudeEffort('medium', 'find_opportunities', anthropicSupportsForcedToolChoice('claude-haiku-5-5'))).toBeUndefined();
+  });
+  it('the chat route passes the planner model\'s forcing support to plannerClaudeEffort', async () => {
+    const { readFileSync } = await import('node:fs');
+    const route = readFileSync('src/app/api/app/chat/route.ts', 'utf8');
+    expect(route).toMatch(/plannerClaudeEffort\([^;]*anthropicSupportsForcedToolChoice\(t\.model\)\)/);
   });
 });

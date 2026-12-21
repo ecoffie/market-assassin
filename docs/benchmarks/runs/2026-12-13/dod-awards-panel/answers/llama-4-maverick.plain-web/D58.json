@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "RAND Corp. won the Department of Defense contract FA701427D0001, also known as FA7014-27-D-0001, for a maximum value of $345,509,959. The contract is a cost-plus-fixed-fee, indefinite-delivery/indefinite-quantity contract for Project AIR FORCE Federally Funded Research and Development Center support [awardtape.com](https://awardtape.com/awards/fa701427d0001/). \n\nAt the time of award, $25,000 was obligated using Fiscal 2027 research, development, test and evaluation funds [hillsignal.com](https://www.hillsignal.com/contracts/rand-corp-defense-345-5m-57fa6783).",
+ "extracted": "RAND Corp. | $345,509,959 | UNKNOWN | https://awardtape.com/awards/fa701427d0001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0079142,
+ "seconds": 4.074,
+ "error": null
+}

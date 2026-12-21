@@ -1,0 +1,11 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "Advon Corp. | $22,301,940 | 2026-10-28 | [highergov.com](https://www.highergov.com/news/advon-wins-22-million-robins-afb-air-traffic-cont-6495585/)",
+ "cost_usd": 0.007299305,
+ "seconds": 1.343,
+ "error": null
+}

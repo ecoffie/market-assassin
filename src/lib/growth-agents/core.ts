@@ -134,6 +134,57 @@ export function bodyToHtml(body: string): string {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Free-to-Trial nudge trigger (expansion workflow).
+// A free user who has viewed FREE_TRIAL_NUDGE_VIEWS distinct solicitations has hit a value moment:
+// code enqueues a nudge row (stage `free_to_trial_3viewed`) so a writer can draft a trial pitch. The
+// threshold is on DISTINCT solicitations (the same notice viewed twice is one value signal, not two).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** `metadata.action` values that count as viewing a solicitation — a listing/detail open. Both real view
+ *  emitters log `event_type: 'tool_use'` and put the token in `metadata.action`: the map's `listing_open`
+ *  (src/app/opportunity-map/route.ts `__track('tool_use','listing_open',…)`) and the app feed's
+ *  `open_details` (AlertsPanel.tsx `trackAlertEvent('tool_use', alert, 'open_details')`). Mirrors the
+ *  `listing_open` step of analytics/journey-steps.ts. `click` is excluded: too generic on its own. */
+export const SOLICITATION_VIEW_TOKENS = ['listing_open', 'open_details'] as const;
+
+/** The value-moment threshold: a free user who viewed this many DISTINCT solicitations gets a trial nudge. */
+export const FREE_TRIAL_NUDGE_VIEWS = 3;
+
+export interface SolicitationViewEvent {
+  /** The event's `metadata.action` (NOT its event_type, which is the generic 'tool_use'). */
+  action: string | null;
+  /** The notice/opportunity id carried in the event metadata. Null/absent events do not count. */
+  noticeId: string | null;
+}
+
+/**
+ * Count the DISTINCT solicitations viewed: unique non-null notice ids on view events. The same notice
+ * viewed again is counted once. Null/absent notice ids and non-view actions are ignored.
+ * Pure: the DB read (queue.distinctSolicitationsViewedBy) maps onto this shape.
+ */
+export function distinctSolicitationsViewed(
+  events: readonly SolicitationViewEvent[],
+  viewTokens: readonly string[] = SOLICITATION_VIEW_TOKENS,
+): number {
+  const tokens = new Set(viewTokens);
+  const seen = new Set<string>();
+  for (const e of events) {
+    if (!e || !e.noticeId) continue;
+    if (!e.action || !tokens.has(e.action)) continue;
+    seen.add(e.noticeId);
+  }
+  return seen.size;
+}
+
+/**
+ * Is the free-to-trial value moment reached? Unknown (null) is NEVER "due" — never nudge on a guess
+ * (the engagement read may have failed; unknown is never zero, CLAUDE.md §5).
+ */
+export function freeTrialNudgeDue(viewedSolicitations: number | null): boolean {
+  return typeof viewedSolicitations === 'number' && viewedSolicitations >= FREE_TRIAL_NUDGE_VIEWS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Recovery triggers.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -168,7 +219,7 @@ export function firstNameOf(name: string | null | undefined): string | null {
 export function actionLabels(eventTypes: string[], max = 3): string[] {
   const out: string[] = [];
   for (const t of eventTypes) {
-    if (!t || /^email_/.test(t) || /^(page_view|session_start|login)$/.test(t)) continue;
+    if (!t || /^email_/.test(t) || /^(page_view|session_start|login|link_click)$/.test(t)) continue;
     const label = t.replace(/[_-]+/g, ' ').trim().toLowerCase();
     if (label && !out.includes(label)) out.push(label);
     if (out.length >= max) break;
@@ -203,4 +254,52 @@ export function verifyOpsSecret(authorization: string | null | undefined, expect
 export function blockIsFinal(reason: string | null): boolean {
   if (!reason) return true;
   return !(reason === 'suppression_check_failed' || reason.startsWith('daily_cap'));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Expansion offers (Phase 3). Code picks who gets an offer and which one; a writer only drafts the words.
+//   annual_offer: a loyal Pro Monthly customer is offered the annual plan (savings computed live at send time).
+//   team_plan:    a loyal Pro Monthly customer whose coworkers (same company email domain) also use Mindy.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const EXPANSION_OFFER_STAGES = ['annual_offer', 'team_plan'] as const;
+export type ExpansionOfferStage = (typeof EXPANSION_OFFER_STAGES)[number];
+/** Paid on Pro Monthly at least this long. */
+export const EXPANSION_MIN_TENURE_DAYS = 45;
+/** Used Mindy on at least this many distinct days in the last EXPANSION_ACTIVE_WINDOW_DAYS. */
+export const EXPANSION_MIN_ACTIVE_DAYS = 3;
+export const EXPANSION_ACTIVE_WINDOW_DAYS = 7;
+/** At most one expansion offer per customer in this many days. */
+export const EXPANSION_REOFFER_DAYS = 90;
+
+// Personal mailbox providers: two Gmail users are not coworkers.
+const PERSONAL_MAIL_DOMAINS = new Set([
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'ymail.com', 'hotmail.com', 'outlook.com', 'live.com', 'msn.com',
+  'aol.com', 'icloud.com', 'me.com', 'mac.com', 'protonmail.com', 'proton.me', 'gmx.com', 'mail.com', 'zoho.com',
+  'yandex.com', 'comcast.net', 'verizon.net', 'att.net', 'sbcglobal.net', 'cox.net', 'charter.net', 'example.com',
+]);
+
+/** The company domain of an email, or null for a personal mailbox / malformed address. */
+export function companyDomainOf(email: string | null | undefined): string | null {
+  const m = /^[^@\s]+@([a-z0-9.-]+\.[a-z]{2,})$/.exec((email || '').trim().toLowerCase());
+  if (!m) return null;
+  return PERSONAL_MAIL_DOMAINS.has(m[1]) ? null : m[1];
+}
+
+/** Coworkers already on Mindy → pitch Team; otherwise pitch annual. Unknown (null) never claims coworkers. */
+export function expansionOfferFor(teammates: number | null): ExpansionOfferStage {
+  return teammates !== null && teammates >= 1 ? 'team_plan' : 'annual_offer';
+}
+
+/** Is a customer loyal enough for an offer? Unknown activity (null) is never "due". */
+export function expansionDue(tenureDays: number, activeDays: number | null): boolean {
+  return tenureDays >= EXPANSION_MIN_TENURE_DAYS && activeDays !== null && activeDays >= EXPANSION_MIN_ACTIVE_DAYS;
+}
+
+/** Yearly savings of annual over 12 monthly payments, in cents. Null when unknown or not a saving. */
+export function annualSavingsCents(monthlyCents: number | null | undefined, annualCents: number | null | undefined): number | null {
+  if (typeof monthlyCents !== 'number' || typeof annualCents !== 'number') return null;
+  if (!Number.isFinite(monthlyCents) || !Number.isFinite(annualCents) || monthlyCents <= 0 || annualCents <= 0) return null;
+  const saving = monthlyCents * 12 - annualCents;
+  return saving > 0 ? saving : null;
 }

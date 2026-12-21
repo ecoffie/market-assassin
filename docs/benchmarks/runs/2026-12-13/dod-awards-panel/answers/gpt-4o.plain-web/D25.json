@@ -1,0 +1,13 @@
+{
+ "id": "D25",
+ "piid": "W912QR27CA002",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Dominion Privatization Texas LLC won the U.S. Department of Defense contract W912QR27CA002 to construct a microgrid at Fort Hood, Texas. The contract has a total cumulative value of $61,532,140, with $61,011,748 obligated at the time of the award, which was signed on October 30, 2026. The expected completion date for the project is May 7, 2029 [highergov.com](https://www.highergov.com/news/dominion-wins-62-million-army-contract-for-fort-h-6496271/) [avocolab.com](https://www.avocolab.com/government-contracts/fc55e7ec53784897adfe134bb03deca6) [awardtape.com](https://awardtape.com/awards/w912qr27ca002/).",
+ "extracted": "Dominion Privatization Texas LLC | $61,532,140 | 2026-10-30 | https://www.highergov.com/news/dominion-wins-62-million-army-contract-for-fort-h-6496271/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0128265,
+ "seconds": 3.76,
+ "error": null
+}

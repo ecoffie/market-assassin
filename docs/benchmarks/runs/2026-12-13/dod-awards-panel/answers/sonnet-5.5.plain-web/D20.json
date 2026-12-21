@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Pratt & Whitney won it. The Air Force awarded the company a $25.2 million ceiling cost-plus-fixed-fee contract for a component improvement program. The program covers secondary power systems and small gas turbine engines.\n\nThe Air Force Sustainment Center at Hill Air Force Base, Utah, is the contracting activity (FA8252-27-D-B001). The award date was Oct. 28, 2026. The Department of War listed it in its Oct. 30, 2026 contract announcements.\n\nThe number you gave, FA825227DB001, matches FA8252-27-D-B001 once the hyphens are added. The \"D\" in that position marks an indefinite-delivery contract. I got the award details from a secondary news site (Pulse 2) and the official announcement listing. For the full contract terms, check the Department of War announcement or SAM.gov.",
+ "extracted": "Pratt & Whitney | $25.2 million | 2026-10-28 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0650495,
+ "seconds": 7.365,
+ "error": null
+}

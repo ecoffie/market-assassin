@@ -15,6 +15,27 @@ import { mcpPricingFaqs } from '@/components/public-site/pricing/faqs';
 import { PRO_MONTHLY_CREDITS, TEAM_MONTHLY_CREDITS } from '@/lib/mcp/packages';
 import { SIGNUP_CREDITS } from '@/lib/mcp/credits';
 import { forecastsLabel } from '@/lib/marketing-stats';
+import { listPublicMcpTools } from '@/lib/mcp/public-catalog';
+import { workupCostFrom, type Tool } from '@/app/mcp/catalog-ui';
+
+/**
+ * Server-rendered tool list (name + credits only) from the public registry — the
+ * SAME source /api/mcp/catalog serves (listPublicMcpTools → TOOL_CREDITS). Passing
+ * it into the page lets every catalog-derived credit estimate (per-task cost,
+ * work-up count, etc.) show the real value in the SSR HTML / pre-hydration flash,
+ * instead of falling back to a blanket 1-credit-per-tool or hardcoded 30.
+ */
+function ssrTools(): Tool[] {
+  return listPublicMcpTools().map((t) => {
+    const fn = t.function as { name: string };
+    return { name: fn.name, description: '', credits: (t._credits as number) ?? 0 };
+  });
+}
+
+/** Work-up cost from the same registry (find_opportunities + incumbent + capable contractors). */
+function ssrWorkupCost(): number {
+  return workupCostFrom(ssrTools());
+}
 
 export const metadata: Metadata = {
   title: 'MCP Credit Pricing — Mindy for Claude, Cursor & any AI agent | Mindy',
@@ -32,6 +53,8 @@ export default function McpPricingPage() {
       teamCredits={TEAM_MONTHLY_CREDITS}
       signupCredits={SIGNUP_CREDITS}
       forecastsLabel={forecastsLabel}
+      initialTools={ssrTools()}
+      initialWorkupCost={ssrWorkupCost()}
       faqs={mcpPricingFaqs({ signupCredits: SIGNUP_CREDITS, proCredits: PRO_MONTHLY_CREDITS, teamCredits: TEAM_MONTHLY_CREDITS })}
     />
   );

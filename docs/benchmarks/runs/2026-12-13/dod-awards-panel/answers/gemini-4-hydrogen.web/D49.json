@@ -1,0 +1,13 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "General Dynamics NASSCO-Norfolk | $20,971,962 | 2026-11-24 | [awardtape.com](https://awardtape.com/awards/n6117726c2307/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.021064,
+ "seconds": 10.736,
+ "error": null
+}

@@ -339,16 +339,20 @@ export async function getOfficeSitemapEntries(): Promise<OfficeSitemapRow[]> {
 export async function getOfficeHubEntries(budget: OfficeReadBudget = {}): Promise<OfficeHubEntry[]> {
   const client = sb(budget);
   const counts = new Map<string, { n: number; latest: string | null }>();
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await client
+  // Keyset, not OFFSET: `OFFSET N` made Postgres re-walk every earlier active row, so late
+  // pages hit the statement timeout. `notice_id > last` starts each page where the previous
+  // one ended; the qualifying set and its order are unchanged (same fix as opportunities #3460).
+  let cursor: string | null = null;
+  for (let n = 0; ; n++) {
+    let q = client
       .from('sam_opportunities')
       .select('notice_id, solicitation_number, posted_date')
       .eq('active', true)
-      .not('solicitation_number', 'is', null)
-      .order('notice_id', { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (error) throw new Error(`office sitemap: notices page ${from / PAGE}: ${error.message}`);
-    const page = (data ?? []) as Array<{ solicitation_number: string | null; posted_date: string | null }>;
+      .not('solicitation_number', 'is', null);
+    if (cursor) q = q.gt('notice_id', cursor);
+    const { data, error } = await q.order('notice_id', { ascending: true }).limit(PAGE);
+    if (error) throw new Error(`office sitemap: notices page ${n}: ${error.message}`);
+    const page = (data ?? []) as Array<{ notice_id: string; solicitation_number: string | null; posted_date: string | null }>;
     for (const r of page) {
       const p = dodaacPrefixOf(r.solicitation_number);
       if (!p) continue;
@@ -358,7 +362,8 @@ export async function getOfficeHubEntries(budget: OfficeReadBudget = {}): Promis
       counts.set(p, cur);
     }
     if (page.length < PAGE) break;
-    if (from > 300_000) throw new Error('office sitemap: runaway pagination');
+    cursor = page[page.length - 1].notice_id;
+    if (counts.size > 10_000) throw new Error('office sitemap: runaway pagination');
   }
 
   const candidates = Array.from(counts.entries())

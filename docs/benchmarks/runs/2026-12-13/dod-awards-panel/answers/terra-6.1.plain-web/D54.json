@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Liburdi Turbine Services, LLC**, of Mooresville, North Carolina, won contract FA812127DB001. The award notice lists the amount as **$9,267,777.23**. ([sam.directory](https://sam.directory/opportunities/fa812127db001-tf33-repair-1st-stage-turbine-nozzle-vanes-fa812127db001?utm_source=openai))\n\nThe contract covers repair of TF33 engine parts. The Defense Department’s announcement described it as a contract with a maximum value of $9,267,777, with $500 obligated at award. ([publicnow.com](https://www.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3?utm_source=openai))",
+ "extracted": "Liburdi Turbine Services, LLC | $9,267,777.23 | UNKNOWN | https://sam.directory/opportunities/fa812127db001-tf33-repair-1st-stage-turbine-nozzle-vanes-fa812127db001?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0447242,
+ "seconds": 9.963,
+ "error": null
+}

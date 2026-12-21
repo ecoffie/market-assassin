@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have reliable information on that contract, and I'd rather not guess at an awardee or dollar value.\n\n**What the number suggests**\n- **W9128Z** is the contracting office code for the U.S. Army Corps of Engineers, Omaha District.\n- **26** usually means fiscal year 2026.\n- **D** in the type position usually means an indefinite-delivery contract (such as an IDIQ), and **A020** is a sequence number.\n\nIf it is an IDIQ, there may be several awardees sharing a combined ceiling, not a single winner.\n\n**How to look it up**\n1. **USAspending.gov**: search the award ID (PIID) \"W9128Z26DA020\". This usually gives the recipient, obligated amount, and ceiling.\n2. **SAM.gov** (Contract Awards or Contract Opportunities): shows the award notice and, for many awards, the vendor.\n3. **FPDS.gov** (Federal Procurement Data System): the authoritative record, though some access now routes through SAM.gov.\n4. **war.gov/News/Contracts** (formerly defense.gov): daily announcements for awards over $7.5M, searchable by contract number.\n5. **USACE Omaha District** public affairs or its small business office, for recent awards.\n\nIf you paste the details you find, such as the awardee name, ceiling, or description, I can help interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007765200000000001,
+ "seconds": 7.388,
+ "error": null
+}

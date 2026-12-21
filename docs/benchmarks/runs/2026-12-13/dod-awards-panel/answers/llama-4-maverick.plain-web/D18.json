@@ -1,0 +1,13 @@
+{
+ "id": "D18",
+ "piid": "W519TC27DA019",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Pegasystems Inc. of Waltham, Massachusetts, won the Department of the Army contract W519TC27DA019 for $419,008,836. The contract is a firm-fixed-price, indefinite-delivery/indefinite-quantity enterprise contract for Pegasystems commercial software subscriptions, technical support, and outcome-based professional services [highergov.com](https://www.highergov.com/news/pegasystems-wins-419-million-army-enterprise-soft-6496037/).",
+ "extracted": "Pegasystems Inc. of Waltham, Massachusetts | $419,008,836 | UNKNOWN | https://www.highergov.com/news/pegasystems-wins-419-million-army-enterprise-soft-6496037/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0078777,
+ "seconds": 3.461,
+ "error": null
+}

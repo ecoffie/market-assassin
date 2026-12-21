@@ -1,0 +1,13 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or amount for **W912EP27FA003**. The “27” indicates a fiscal-year 2027 contract identifier; if the award hasn’t yet been posted, there may be no winner or amount available. Check USAspending.gov or SAM.gov for the latest award record.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00040060000000000003,
+ "seconds": 6.029,
+ "error": null
+}

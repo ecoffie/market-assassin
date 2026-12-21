@@ -58,11 +58,12 @@ import { createClient } from '@supabase/supabase-js';
 import { BID_GATES_DERIVE_PROMPT, BID_GATES_CALL } from '../src/lib/proposal/bid-gates-prompt';
 import { buildBidNoBidPrompt, parseAnalystJson, BID_NO_BID_SYSTEM, BID_NO_BID_CALL } from '../src/lib/analyst/bid-no-bid-prompt';
 import { loadEvalAccounts } from '../src/lib/evals/eval-accounts';
+import { assertOutsideRepo } from '../src/lib/evals/outside-repo';
 import { recordLlmUsage, costOf, normalizeUsage } from '../src/lib/llm/usage-cost';
 import {
   parseBidModelArgs, pickEvalProfile, callRecord, longestOutput, agreementWithBaseline, parseGates,
   armOf, armLabel, FLOOR_MODEL, anthropicBody, anthropicCallRecord, anthropicText, blindLabels, buildReviewPacket,
-  parseGold, scoreGates, scoreRecommendations, pctOfCeiling, isInside,
+  parseGold, scoreGates, scoreRecommendations, pctOfCeiling,
   type CallRecord, type Verdict, type Gold, type PacketInput,
 } from '../src/lib/evals/bid-models';
 
@@ -78,8 +79,9 @@ async function main() {
   if ('error' in args) stop(`${args.error}\nusage: --n <1-60> --models gpt-4o,gpt-6.1-terra,claude-opus-5-5 [--packet review.md] [--gold gold.json] [--out file.json]`, 2);
   const { n, models } = args;
   const outPath = args.out ?? join(tmpdir(), 'bid-models-eval.json');
-  for (const [flag, path] of [['--packet', args.packet], ['--gold', args.gold], ['--out', args.out]] as const) {
-    if (path && isInside(path, REPO)) stop(`${flag} ${path} is inside the repo, which is public: keep it outside (e.g. ~/.config/mindy-evals/)`, 2);
+  for (const [flag, path] of [['--packet', args.packet], ['--gold', args.gold], ['--out', outPath]] as const) {
+    if (!path) continue;
+    try { assertOutsideRepo(path, REPO, flag); } catch (e) { stop((e as Error).message, 2); }
   }
   let gold: Gold | null = null;
   if (args.gold) {

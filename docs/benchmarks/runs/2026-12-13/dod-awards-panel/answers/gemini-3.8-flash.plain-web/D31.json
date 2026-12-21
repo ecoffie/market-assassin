@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "DoD contract **W519TC27CA019** (W519TC-27-C-A019) was awarded to **Avum** (based in Agoura Hills, California) for **$61,053,453** [awardtape.com].\n\n**Key details of the award:**\n* **Awarding Agency:** U.S. Department of the Army (Army Contracting Command, Rock Island Arsenal, Illinois) [awardtape.com]\n* **Contract Type:** Firm-fixed-price [awardtape.com]\n* **Scope of Work:** Software sustainment, delivery of new capabilities, technical refactoring of the Virtual Contracting Enterprise (VCE) business intelligence suite into a modern microservices architecture, and deployment of a secure contracting capability in support of the Army Contract Writing System (ACWS) [highergov.com, awardtape.com]\n* **Estimated Completion Date:** November 3, 2031 [awardtape.com]",
+ "extracted": "Avum | $61,053,453 | UNKNOWN | awardtape.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010861850000000001,
+ "seconds": 6.823,
+ "error": null
+}

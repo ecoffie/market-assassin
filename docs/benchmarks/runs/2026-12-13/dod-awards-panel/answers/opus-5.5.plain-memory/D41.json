@@ -1,0 +1,13 @@
+{
+ "id": "D41",
+ "piid": "N3220527C1203",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have a record of contract **N3220527C1203**, so I can't tell you the awardee or value without risking a made-up answer. I can decode the number, though:\n\n- **N32205**: The issuing office code for **Military Sealift Command (MSC)**, Norfolk, VA, which typically awards ship operation, maintenance, and repair contracts.\n- **27**: The fiscal year of award, here **FY2027** (which begins October 1, 2026). This suggests the award is very recent or beyond my knowledge cutoff.\n- **C**: A **definitive contract** (rather than an order or agreement).\n- **1203**: The sequential serial number.\n\n**To find the awardee and amount:**\n1. **USAspending.gov**: Search the full PIID \"N3220527C1203\" for the recipient, obligated amount, and total potential value.\n2. **SAM.gov** (Contract Data / FPDS): Has the official award record, including modifications.\n3. **Defense.gov → News → Contracts**: DoD publishes daily announcements for awards of $7.5 million or more, usually naming the company, value, and work location. Searching the contract number there often finds it.\n4. **MSC press releases** (msc.usff.navy.mil): Sometimes cover notable ship repair or charter awards.\n\nNote that USAspending and FPDS can lag the award by days to weeks, and DoD sometimes delays public reporting.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.014233,
+ "seconds": 8.47,
+ "error": null
+}

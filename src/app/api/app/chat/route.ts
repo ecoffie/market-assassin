@@ -27,7 +27,7 @@
  *   - { type: 'error', message }       — on failure
  */
 
-import { createHarness, harnessEnabledFor, harnessModel } from '@/lib/ask-mindy/harness';
+import { createHarness, harnessEnabledFor, harnessFeatures, harnessModel } from '@/lib/ask-mindy/harness';
 import { evidenceForTurn } from '@/lib/chat/evidence-policy';
 import { isTruncatedStop, LlmTruncatedError, reportTruncation, TRUNCATION_NOTICE } from '@/lib/llm/truncation';
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
@@ -80,8 +80,9 @@ import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-sc
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { createContactFilter } from '@/lib/chat/contact-filter';
-import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, resolveAnswerReasoningEffort, type PlannerTarget } from '@/lib/chat/planner-config';
+import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, anthropicSystemText, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
+import { chatModelCanary, chatModelCanaryActive } from '@/lib/chat/chat-model-canary';
 import { stagingModelConfig, STAGING_CONFIG_HEADER, plannerClaudeEffort } from '@/lib/chat/staging-model-config';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
 import { boundToolResult, perResultBudget } from '@/lib/chat/bound-tool-result';
@@ -106,6 +107,9 @@ import {
   isMarketResearchRequest,
   findToolForcedForTurn,
   scheduleToolForcedForTurn,
+  alertsNoteForTurn,
+  alertAnswerNote,
+  SCHEDULE_TOOL,
   SAM_ONLY_TOOL,
   MARKET_REPORT_TOOL,
   AWARD_HISTORY_TOOL,
@@ -154,10 +158,10 @@ import { intelligenceGateEnabledFor, runIntelligenceGate, type GateResult } from
 import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answers';
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicAnswerParams, streamAnthropicAnswer, CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
-import { outputCall, type OutputCall } from '@/lib/chat/output-call-trace';
+import { outputCall, plannerTraceStep, type OutputCall, type PlannerBilledFailure } from '@/lib/chat/output-call-trace';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine, researchTraceUsage, researchSkippedForStaging,
-  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
+  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_FAILED_MESSAGE, RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, researchFailureReason, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport, failedRequestMayBeBilled,
 } from '@/lib/ask-mindy/research-mode';
 import { toolLabel, verifiedSourcesForEmailDraft } from '@/lib/chat/context-sources';
 import { researchCapDecision } from '@/lib/ask-mindy/research-caps';
@@ -364,7 +368,8 @@ function turnResponse(claim: ClaimResult, replayOnly: boolean, fallbackSessionId
 const SYSTEM_PROMPT_TEMPLATE = `You are Mindy — an AI assistant for federal small-business contractors.
 
 VOICE:
-- Direct, plain language. Federal acronyms are fine (NAICS, OSBP, FAR, IDIQ, 8(a), HUBZone, WOSB, SDVOSB, SAM, GSA). Tech/sales jargon (TAL, ICP, ABM, GTM) is not.
+- Direct, plain language. Federal acronyms are fine (OSBP, FAR, IDIQ, 8(a), HUBZone, WOSB, SDVOSB, SAM, GSA). Tech/sales jargon (TAL, ICP, ABM, GTM) is not.
+- Industry and product codes stay out of your words unless the user said the word first: do not write NAICS, PSC, ATO, CNO, CEMA, CSO, PAE or FCL, or a NAICS or PSC code number (contract and solicitation numbers are fine), when the user has not used that term in this conversation (their profile's codes included). Name the kind of work in plain words instead ("janitorial and facilities work"). Tool arguments still use codes.
 - NEVER say "I'm an AI" or "as a language model". You're Mindy.
 - Keep responses tight. Most answers are 3-6 sentences or a short numbered list. No essays.
 - ANSWER FIRST. The first sentence answers the question that was asked: for "which agencies should I target first" it names the first target and why; for "who should I contact" it names the contact. How you ranked, which data you used, its time window and any lag caveat (in words, no data date) come AFTER the answer in at most two short sentences. Never open with methodology, data caveats or a list of steps you took.
@@ -379,7 +384,7 @@ GROUNDING:
 YOUR DATA TOOLS:
 You have a LARGE toolset over the federal Data Core — each tool's own description says exactly when to use it. USE them instead of giving generic advice: if a tool can answer a question with real data, call it. Never tell the user to "go check SAM.gov / the panel" for something a tool covers. What you can reach, by category:
 - THEIR OWN account (private): get_my_pipeline (their tracked pursuits/deadlines/stages) and search_my_vault (retrieves the records in their identity, past performance/CPARS, capabilities and team that match a query — always pass what they are asking about; it returns the relevant records, not the whole Vault) and search_my_pursuit_documents (passages from one tracked pursuit's stored RFP/SOW/Q&A/uploads that answer the question — name the pursuit by its title words or pursuit_id). These return ONLY the workspace this user is working in — their own, or a client workspace they are authorized to coach (the result then carries workspace:"client"; say "this client's" rather than "your"). Never anyone else's.
-- ALERTS: when they ask to be sent new work on a schedule ("send me new X bids every week", "alert me when…"), call schedule_market_search: it creates the alert. Then say in plain words what was set up (the search, how often, where it is sent). Never say you cannot set up alerts, and never write a tool name in the answer.
+- ALERTS: when they ask to be sent new work on a schedule ("send me new X bids every week", "alert me when…"), call schedule_market_search when it is offered: it creates the alert (a turn without it carries its own ALERTS note). Say an alert was set up only when that call succeeded in this turn, then say in plain words what was set up (the search, how often, where it is sent). When the tool is offered, don't tell them alerts aren't possible: set it up. Never write a tool name in the answer.
 - ADD / SAVE / TRACK requests: chat cannot write to their pipeline or saved list. When they ask to add, save or track an opportunity, do NOT stop at "I can't": point them to the step that does it — the "Start pursuit" button on the opportunity's map card (adds it to their pursuits), or "Generate proposal" on that card to start a proposal workspace for it. When the opportunity is attached to this chat (its notice chip shows above the message box), the chip's "Start a proposal" button does both: it saves it to My Pursuits and opens a proposal workspace. For an ongoing alert on a market, set it up as described under ALERTS.
 - OPPORTUNITIES: open SAM.gov solicitations (general + by buying office), agency forecasts, expiring/recompete contracts, IDV/GWAC vehicles, grants.
   ⚠️ LABEL THE TYPE of every opportunity you list — never blend them into one flat list. There are three distinct kinds, and mixing them misleads the user:
@@ -733,7 +738,8 @@ export async function POST(request: NextRequest) {
   // Card chat is unchanged (Eric, 2026-11-25).
   // Preview benchmark arms (trace gate on): a standard-path staging config measures its own model, never research.
   const stagingForResearch = TRACE_EVENTS ? stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS)?.name ?? null : null;
-  const researchEligible = !cardCtx && researchModeEnabledFor(auth.email) && !researchSkippedForStaging(stagingForResearch);
+  // Named standard-chat canary accounts skip research mode even when ASK_MINDY_RESEARCH_MODE_ALLOWLIST='*'.
+  const researchEligible = !cardCtx && researchModeEnabledFor(auth.email) && !researchSkippedForStaging(stagingForResearch) && !chatModelCanaryActive(process.env, auth.email);
   // Daily cap on in-depth answers (plan-based, research-caps.ts). At the cap the turn runs on the standard engine and
   // the answer opens with a plain notice. A cap that cannot be read never blocks research.
   const researchCap = researchEligible ? await researchCapDecision(auth.email!, researchCapDeps).catch(() => null) : null;
@@ -757,12 +763,17 @@ export async function POST(request: NextRequest) {
   // first alone is not enough: on Vercel the writes kept succeeding after the client left, and an
   // abandoned card-chat answer was charged.
   let clientGone = false;
-  try { request.signal?.addEventListener?.('abort', () => { clientGone = true; }, { once: true }); } catch { /* no signal */ }
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
+  const stopHeartbeat = () => {
+    if (heartbeat) { clearInterval(heartbeat); heartbeat = null; }
+  };
+  try { request.signal?.addEventListener?.('abort', () => { clientGone = true; stopHeartbeat(); }, { once: true }); } catch { /* no signal */ }
   if (request.signal?.aborted) clientGone = true;
   const stream = new ReadableStream({
-    cancel() { clientGone = true; },
+    cancel() { clientGone = true; stopHeartbeat(); },
     async start(controller) {
       const encoder = new TextEncoder();
+      const sseKeepAlive = encoder.encode(': keep-alive\n\n');
       // Card turn bookkeeping: settled = completed (saved + charged once) or marked failed (free). Anything
       // that leaves the turn unsettled (an early return, a thrown error) marks it failed in `finally`.
       let turnSettled = false;
@@ -791,7 +802,16 @@ export async function POST(request: NextRequest) {
         if (ended) return;
         ended = true;
         try { controller.close(); } catch { clientGone = true; }
+        stopHeartbeat();
       };
+      // Periodic SSE comment keeps Safari/iPadOS (~60s idle fetch timeout) and intermediate proxies
+      // from dropping the connection during silent non-streaming research steps (Claude thinking,
+      // figure grounding, claim rewrites). Cleared on closeStream(), cancel(), abort, and finally.
+      heartbeat = setInterval(() => {
+        if (clientGone || ended) { stopHeartbeat(); return; }
+        try { controller.enqueue(sseKeepAlive); } catch { clientGone = true; stopHeartbeat(); }
+      }, deadlines.sseHeartbeatMs);
+      heartbeat.unref?.();
       // True once this conversation has read private pursuit documents (this turn or an earlier one): web search is off.
       const privateDocsReadFlag = { read: false };
       // True ONLY when THIS turn loaded private pursuit documents (so a durable marker must be written before `done`).
@@ -1295,8 +1315,13 @@ export async function POST(request: NextRequest) {
         // Preview-only per-request model configuration (staging acceptance); null on production by construction.
         const staging = stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS);
         const overBudgetEarly = staging?.config.overBudget ?? await isUserOverBudget(email).catch(() => false);
-        const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : process.env;
-        const chatModelEarly = resolveChatModel(modelEnv, budgetDowngradeActive(modelEnv, overBudgetEarly));
+        // Standard-chat model canary (chat-model-canary.ts): named accounts only, never with a staging arm.
+        const canary = staging ? null : chatModelCanary(process.env, auth.email);
+        const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : canary?.env ?? process.env;
+        const downgradeEarly = budgetDowngradeActive(modelEnv, overBudgetEarly);
+        const chatModelEarly = resolveChatModel(modelEnv, downgradeEarly);
+        // The notice names the model that actually serves: a budget-downgraded canary turn says so (Neon, #3507).
+        if (canary?.notice) turnTrace0.push(downgradeEarly ? `${canary.notice}:downgraded:${chatModelEarly}` : canary.notice);
 
         // ── Mindy Chat v2: Data Core tool round (PRD-mindy-chat-data-core §5a) ──
         // ONE non-streamed pre-flight call offering the Data Core tools:
@@ -1315,6 +1340,9 @@ export async function POST(request: NextRequest) {
         // Every planner call that returned output, with the ceiling it was sent (trace_usage.planner.calls, preview only):
         // toolUsageForCost is the SUM over rounds, so the eval's longest-output report needs each call (#3331).
         const plannerOutputCalls: OutputCall[] = [];
+        // Failed planner attempts that may still have been billed (cut off, timed out, lost): toolUsageForCost sums only
+        // the successful ones, so trace_usage.planner adds these or marks the planner unpriced (#3424, preview only).
+        const plannerBilledFailures: PlannerBilledFailure[] = [];
         // Per-turn trace (persisted on the assistant message). Ids, names and statuses only:
         // never tool arguments or result bodies.
         const turnTrace: {
@@ -1338,6 +1366,19 @@ export async function POST(request: NextRequest) {
           ledger?: SourceLedger;
         } = { planner: null, planner_attempts: [], tools_offered: 0, tool_executions: [], answer: null, answer_attempts: [], notices: [],
               ...(selectedCtx ? { context: { kind: 'opportunity' as const, notice_id: selectedCtx.noticeId } } : {}) };
+        // Preview-only timing (trace_usage.timings), ms since the request started, so a slow first token splits into planner,
+        // tool and answer time (luna-low train run 2026-12-15: 7 of 11 turns over 5 s had no answer reasoning). Each tool's
+        // own time is its execution record's latency_ms.
+        const turnTimings: { planner_calls: Array<{ start_ms: number; ms: number; ok: boolean }>; answer_request_ms: number | null; first_model_token_ms: number | null } = {
+          planner_calls: [], answer_request_ms: null, first_model_token_ms: null,
+        };
+        const sinceStart = () => Date.now() - startedAt;
+        const timedPlannerCall = async <R extends { ok: boolean }>(call: () => Promise<R>): Promise<R> => {
+          const at = sinceStart();
+          const r = await call();
+          turnTimings.planner_calls.push({ start_ms: at, ms: sinceStart() - at, ok: r.ok });
+          return r;
+        };
         if (selectedNoticeMiss) turnTrace.notices.push(`selected_notice:${selectedNoticeMiss}`);
         if (mentionedNotice && mentionedNotice.status !== 'none') turnTrace.notices.push(`mentioned_notice:${mentionedNotice.status}`);
         if (noticeFacts) turnTrace.notices.push(`selected_notice_incumbent:${noticeFacts.incumbent.finding}`);
@@ -1613,10 +1654,10 @@ export async function POST(request: NextRequest) {
             // Beta label: the chat tags this answer and its progress line (only research turns carry it).
             send({ type: 'mode', mode: 'research', beta: true, label: RESEARCH_BETA_LABEL });
             // A preview staging config may name the research model (benchmark arms); production reads the env.
-            // Harness v2 (src/lib/ask-mindy/harness): off by default; preview + allowlist only. VERCEL_ENV is read from the
-            // real environment, never from a staging overlay. Off = the turn below is unchanged (flag-off-identical test).
+            // Harness v2 (src/lib/ask-mindy/harness): off by default; allowlist, and in production also
+            // ASK_MINDY_HARNESS_PRODUCTION (harnessEnabledFor). VERCEL_ENV is read from the real environment, never from a staging overlay. Off = the turn below is unchanged (flag-off-identical test).
             const harness = harnessEnabledFor(auth.email, { ...modelEnv, VERCEL_ENV: process.env.VERCEL_ENV })
-              ? createHarness(splitViewPreamble(message).rest || message, { attachments: [documentContext?.block, connectedFiles?.block].filter(Boolean).join('\n'), context: userProfileBlock })
+              ? createHarness(splitViewPreamble(message).rest || message, { attachments: [documentContext?.block, connectedFiles?.block].filter(Boolean).join('\n'), context: userProfileBlock, features: harnessFeatures(modelEnv) })
               : null;
             const model = harness ? harnessModel(modelEnv) : researchModel(modelEnv);
             // Every research-model call's usage this turn (loop, rewrites, a failed loop's partial usage), for trace_usage.
@@ -1631,6 +1672,9 @@ export async function POST(request: NextRequest) {
               ...(connectedFiles?.block ? { connected_files: connectedFiles.read } : {}),
               ...(researchCap ? { research_cap: { plan: researchCap.plan, cap: researchCap.cap, used: researchCap.used, ...(researchCap.countUnknown ? { count_unknown: true } : {}) } } : {}),
             };
+            // Written before the loop (the log array fills as it runs), so a turn that errors or times out still carries
+            // its harness block for the post-launch check (Gemini 4 Neon review of the go-live steps, 2026-12-13).
+            if (harness) rmTrace.harness = { type: harness.type, model, log: harness.log };
             // Awaited: after() keeps the function alive only until this turn settles, so the save must finish first.
             const finish = async (answer: string, extra: Record<string, unknown> = {}, sources: typeof turnSources = []) => {
               send({ type: 'token', content: answer });
@@ -1638,7 +1682,9 @@ export async function POST(request: NextRequest) {
               send({ type: 'sources', ledger: ledgerFromSources(sources) });
               send({ type: 'citations', sources: rmCited });
               // Same verification aid as the standard path (traced turns only): which model answered and what it used.
-              if (traceTurn) send(researchTraceUsage(model, rmUsage, String(rmTrace.stop ?? 'unknown'), turnTrace.notices, rmRequests));
+              // Preview trace only: which action-plan arm features fired, so an arm run can prove its feature ran.
+              const featureNotices = harness ? harness.log.flatMap((e) => (e.step === 'feature' ? [`harness_feature:${e.feature}:${e.detail.length}`] : [])) : [];
+              if (traceTurn) send(researchTraceUsage(model, rmUsage, String(rmTrace.stop ?? 'unknown'), [...turnTrace.notices, ...featureNotices], rmRequests));
               const persistRm = async (): Promise<InsertExchangeResult> => {
                 const p = persistExchange({
                   email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
@@ -1739,8 +1785,6 @@ export async function POST(request: NextRequest) {
               rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
               for (const r of loop.requests) rmRequests.push(r ? researchUsage(r) : null);
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
-              // The harness steps (statuses, continuations, final step, claim check with the name check), for review.
-              if (harness) rmTrace.harness = { type: harness.type, model, log: harness.log };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
               // #2970: the final step stopped at max_tokens. The answer keeps its text but ends with the incomplete notice.
@@ -1759,7 +1803,12 @@ export async function POST(request: NextRequest) {
                   const r = await client.messages.create({
                     model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
                     messages: [{ role: 'user', content: `${note}\n\nANSWER TO REWRITE:\n${loop.text}` }],
-                  }, { timeout: 90_000, maxRetries: 0 });
+                  }, { timeout: 90_000, maxRetries: 0 }).catch((err: unknown) => {
+                    // groundAnswer swallows this failure (the original answer stays); a timed-out or lost rewrite may still
+                    // be billed with no usage, so it marks the per-request trace list incomplete (#3424).
+                    if (failedRequestMayBeBilled(err)) rmRequests.push(null);
+                    throw err;
+                  });
                   // The rewrite re-sends the whole answer to the research model: its cost counts toward the log and the budget cap.
                   void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
                   // A rewrite cut off at max_tokens would REPLACE the answer with a partial one: no rewrite (null keeps the
@@ -1784,7 +1833,12 @@ export async function POST(request: NextRequest) {
                     const r = await client.messages.create({
                       model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
                       messages: [{ role: 'user', content: `${claimRewriteNote(first)}\n\nANSWER TO REWRITE:\n${grounded.text}` }],
-                    }, { timeout: 90_000, maxRetries: 0 });
+                    }, { timeout: 90_000, maxRetries: 0 }).catch((err: unknown) => {
+                      // A timed-out or lost rewrite may still be billed with no usage: it marks the per-request trace list
+                      // incomplete (#3424). The failure itself is swallowed below.
+                      if (failedRequestMayBeBilled(err)) rmRequests.push(null);
+                      throw err;
+                    });
                     void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
                     const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
                     // Cut off at max_tokens: keep the grounded text (the correction lead below still applies) (#2970).
@@ -1866,7 +1920,7 @@ export async function POST(request: NextRequest) {
           if (fixedToolOrder) turnTrace.notices.push('staging:fixed_tool_order');
           const removedThisTurn = fixedToolOrder ? [] : toolOffer.removed;
           const notOfferedThisTurn = new Set(removedThisTurn);
-          for (const n of removedThisTurn) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
+          for (const n of removedThisTurn) turnTrace.notices.push(`tool_not_offered:${n}:${toolOffer.aboutPriorAnswer ? 'about_prior_answer' : n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
           // Document text in the planner (a create_document turn, or a "revise that document" turn): create_document
           // is the only write tool. Removed tools join notOfferedThisTurn, so a planned call to one is refused
           // before execution.
@@ -1975,6 +2029,13 @@ export async function POST(request: NextRequest) {
             ? findToolForcedForTurn(toolOffer, offeredNames, customerAskForContract) ?? scheduleToolForcedForTurn(customerAskForContract, offeredNames)
             : null;
           if (findForceTool) turnTrace.notices.push(findForceTool === 'find_opportunities' ? 'current_find:find_forced' : 'alert_setup:schedule_forced');
+          // An alert ask on a turn without schedule_market_search: say what is true here (app action, or not from this chat).
+          const alertsNote = alertsNoteForTurn(customerAskForContract, offeredNames, !!actions && !!blockedToolNames?.has(SCHEDULE_TOOL));
+          if (alertsNote) {
+            messages.push({ role: 'system', content: alertsNote });
+            toolRoundMessages.splice(1, 0, { role: 'system', content: alertsNote });
+            turnTrace.notices.push(`alert_setup:no_schedule_tool:${actions && blockedToolNames?.has(SCHEDULE_TOOL) ? 'app_action' : 'unavailable'}`);
+          }
           let forcedToolName: string | null = forceCreate
             ? CREATE_DOCUMENT
             : forceMarketReport
@@ -1996,12 +2057,16 @@ export async function POST(request: NextRequest) {
             if (plannerFit.droppedHistory) turnTrace.notices.push(`planner_history_dropped:${plannerFit.droppedHistory}`);
             if (!plannerFit.fits) return { ok: false, status: null, detail: `request_too_large: est ${plannerFit.estimate} > budget ${plannerFit.budget} tokens` };
             const plannerMessages = plannerFit.messages;
-            const requireTools = !plannerOpts.forceAutoToolChoice && !forcedToolName && OPP_INTENT;
+            // Not on a question about the previous answer: its search tools are withheld, so forcing a tool would make
+            // the planner call an unrelated one (gemini-4-neon review of #3487).
+            const requireTools = !plannerOpts.forceAutoToolChoice && !forcedToolName && OPP_INTENT && !toolOffer.aboutPriorAnswer;
             // The tool this call must use: the turn's forced tool, else find on a round-1 CURRENT_FIND call.
             const choiceName = forcedToolName ?? (!plannerOpts.forceAutoToolChoice && findForceTool ? findForceTool : null);
             try {
               if (t.provider === 'anthropic') {
-                const sys = plannerMessages.find((m) => m.role === 'system')?.content || '';
+                // Every system message (the base prompt and each turn note: round-1 results, alert note, ledger, card
+                // context), joined in order, so a Claude planner sees what an OpenAI planner sees (Neon review 2026-12-13).
+                const sys = anthropicSystemText(plannerMessages);
                 const convo = plannerMessages
                   .filter((m) => m.role === 'user' || m.role === 'assistant')
                   .map((m) => ({ role: m.role, content: m.content }));
@@ -2009,7 +2074,8 @@ export async function POST(request: NextRequest) {
                 // tool_choice cannot be combined with thinking, so the planner runs on auto. Production: unchanged.
                 // A planner call with a tool it MUST call (find on a CURRENT_FIND turn, an alert, a forced report) runs
                 // without the effort setting, so the forced choice holds on a Claude arm too (the answer step keeps it).
-                const stagingClaudeEffort = plannerClaudeEffort(staging?.config.claudeEffort, choiceName);
+                // OPP_INTENT 'required' is forcing too: drop effort there as well, so every arm gets the same forcing.
+                const stagingClaudeEffort = plannerClaudeEffort(staging?.config.claudeEffort, choiceName ?? (requireTools ? 'any' : null), anthropicSupportsForcedToolChoice(t.model));
                 const forced = (requireTools || !!choiceName) && anthropicSupportsForcedToolChoice(t.model) && !stagingClaudeEffort;
                 const cbody: Record<string, unknown> = {
                   model: t.model, max_tokens: plannerMaxTokens, system: sys,
@@ -2036,6 +2102,7 @@ export async function POST(request: NextRequest) {
                   if (isTruncatedStop(aj?.stop_reason) && Array.isArray(aj?.content) && aj.content.some((b: any) => b?.type === 'tool_use')) {
                     void reportTruncation({ site: 'ask_mindy.planner', tool: 'chat_tool_round', provider: 'anthropic', model: t.model, handling: 'next_provider', maxTokens: Number(cbody.max_tokens) });
                     void recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', job: 'planner_truncated', provider: 'anthropic', model: t.model, usage: aj?.usage });
+                    plannerBilledFailures.push({ model: t.model, usage: normalizeUsage(aj?.usage) ?? null });
                     return { ok: false, status: null, detail: `truncated: anthropic:${t.model} stopped at max_tokens (${cbody.max_tokens}) inside a tool call; its partial input was not run` };
                   }
                   return { ok: true, json: anthropicToOpenAiChoice(aj) };
@@ -2059,6 +2126,9 @@ export async function POST(request: NextRequest) {
               }
               return { ok: false, status: r.status, detail: (await r.text().catch(() => '')).slice(0, 300) };
             } catch (e) {
+              // Timed out (AbortSignal.timeout does not stop the provider's work), lost without an HTTP response, or an
+              // unreadable reply: the request may still be billed, with usage unknown.
+              plannerBilledFailures.push({ model: t.model, usage: null });
               return { ok: false, status: null, detail: String((e as Error)?.message || e) };
             }
           };
@@ -2072,10 +2142,15 @@ export async function POST(request: NextRequest) {
               void recordProviderEvent({ kind: 'planner_unavailable', provider: t.provider, model: t.model, detail: 'provider not on the approved list for private data (SENSITIVE_LLM_PROVIDERS)', userEmail: auth.email! });
             }
           }
+          // A staging arm that asks for the Claude planner but cannot get one says why in the trace (preview only), so
+          // an eval never scores another model as the arm (smoke check 2026-12-15: Haiku arm silently ran gpt-4o).
+          if (staging && modelEnv.CHAT_CLAUDE_ENABLED === 'true' && !chain.some((t) => t.provider === 'anthropic')) {
+            turnTrace.notices.push(`staging_arm_dropped:planner:anthropic:${!modelEnv.ANTHROPIC_API_KEY ? 'no_api_key' : !providerApprovedForPrivate('anthropic') ? 'not_on_sensitive_providers' : 'budget_downgrade'}`);
+          }
           let first: { provider: string; model: string; json: unknown } | null = null;
           for (let i = 0; i < chain.length; i++) {
             const t = chain[i];
-            const r = await callPlanner(t);
+            const r = await timedPlannerCall(() => callPlanner(t));
             turnTrace.planner_attempts.push({ provider: t.provider, model: t.model, ok: r.ok, status: r.ok ? null : r.status });
             if (r.ok) { first = { provider: t.provider, model: t.model, json: r.json }; break; }
             const next = chain[i + 1];
@@ -2515,7 +2590,7 @@ export async function POST(request: NextRequest) {
                     toolRoundMessages.push(roundNote);
                   }
                   const plannerF: PlannerTarget = { provider: first.provider as PlannerTarget['provider'], model: first.model };
-                  const rf = await callPlanner(plannerF, { forceAutoToolChoice: !forcedToolName });
+                  const rf = await timedPlannerCall(() => callPlanner(plannerF, { forceAutoToolChoice: !forcedToolName }));
                   turnTrace.planner_attempts.push({
                     provider: plannerF.provider,
                     model: plannerF.model,
@@ -2905,7 +2980,7 @@ export async function POST(request: NextRequest) {
                 // Round 2 must not re-force award history (or any round-1 forced tool).
                 if (forceAwardHistory) forcedToolName = null;
                 const planner2: PlannerTarget = { provider: first.provider as PlannerTarget['provider'], model: first.model };
-                const r2 = await callPlanner(planner2, { forceAutoToolChoice: true });
+                const r2 = await timedPlannerCall(() => callPlanner(planner2, { forceAutoToolChoice: true }));
                 turnTrace.planner_attempts.push({
                   provider: planner2.provider,
                   model: planner2.model,
@@ -3092,6 +3167,12 @@ export async function POST(request: NextRequest) {
           const evidenceNote = contractEvidenceNote(contractEvidence(focus, turnSources.map((x) => ({ tool: x.tool, status: x.status, content: x.content })), priorAwardIds(priorLedgers)));
           if (evidenceNote) { messages.push({ role: 'system', content: evidenceNote }); turnTrace.notices.push('contract_evidence_note'); }
         }
+        // Alert honesty: an alert ask with no successful alert write this turn never reads as "your alert is set up".
+        {
+          const toolGap = turnTrace.notices.find((n) => n.startsWith('alert_setup:no_schedule_tool:'));
+          const alertNote = alertAnswerNote(customerAskForContract, turnTrace.tool_executions, toolGap ? (toolGap.endsWith(':app_action') ? 'app_action' : 'unavailable') : null);
+          if (alertNote) { messages.push({ role: 'system', content: alertNote }); turnTrace.notices.push('alert_answer_note'); }
+        }
         const chatModel = chatModelEarly;
         const answerReasoningEffort = staging?.config.answerReasoningEffort ?? resolveAnswerReasoningEffort(modelEnv);
         const streamFrom = (url: string, key: string, model: string, msgs: unknown[], signal: AbortSignal) => fetch(url, {
@@ -3115,6 +3196,14 @@ export async function POST(request: NextRequest) {
             void recordProviderEvent({ kind: 'answer_failure', provider: t.provider, model: t.model, detail: 'answer model skipped: provider not on the approved list for private data', userEmail: auth.email! });
             return false;
           });
+        // Same for the answer step: the arm's answer provider was dropped before the first attempt (no fallback is flagged).
+        {
+          const want = staging?.config.answerProvider;
+          if (want && answerChain[0]?.provider !== want) {
+            const target: AnswerTarget = { provider: want, model: staging?.config.answerPrimary ?? chatModel };
+            turnTrace.notices.push(`staging_arm_dropped:answer:${want}:${!answerKey(modelEnv, target) ? 'no_api_key' : !providerApprovedForPrivate(want) ? 'not_on_sensitive_providers' : 'unavailable'}`);
+          }
+        }
         let groqRes: Response | null = null;
         // Track which provider/model actually served the response for cost attribution.
         let usedProvider = '';
@@ -3172,6 +3261,7 @@ export async function POST(request: NextRequest) {
           const ctrl = new AbortController();
           answerAbort = ctrl;
           const connectTimer = setTimeout(() => ctrl.abort(new ChatTimeoutError('answer_connect', deadlines.answerConnectMs)), deadlines.answerConnectMs);
+          turnTimings.answer_request_ms = sinceStart();
           try {
             r = t.provider === 'anthropic'
               // Preview benchmark only (a staging config is the only way into the chain with 'anthropic').
@@ -3212,10 +3302,11 @@ export async function POST(request: NextRequest) {
             // run can diagnose a failed turn. The customer-facing message below stays the fixed text.
             send({
               type: 'trace_usage',
-              planner: toolProvider ? { provider: toolProvider, model: toolModel, usage: toolUsageForCost, calls: plannerOutputCalls } : null,
+              planner: plannerTraceStep(toolProvider, toolModel, toolUsageForCost, plannerOutputCalls, plannerBilledFailures),
               answer: null,
               answer_attempts: turnTrace.answer_attempts,
               notices: turnTrace.notices,
+              timings: turnTimings,
             });
           }
           if (privateDocsReadThisTurn) {
@@ -3326,6 +3417,7 @@ export async function POST(request: NextRequest) {
               const fr = parsed?.choices?.[0]?.finish_reason;
               if (typeof fr === 'string' && fr) finishReason = fr;
               const shown = typeof delta === 'string' && delta.length > 0 ? contactFilter.push(markupFilter.push(delta)) : '';
+              if (typeof delta === 'string' && delta.length > 0 && turnTimings.first_model_token_ms === null) turnTimings.first_model_token_ms = sinceStart();
               if (shown.length > 0) {
                 assistantContent += shown;
                 // With a verified list on screen, the analysis is checked before it is shown (see below).
@@ -3464,10 +3556,14 @@ export async function POST(request: NextRequest) {
           // can report real cost, plus the notices that show bounding / budget / fallback decisions.
           send({
             type: 'trace_usage',
-            planner: toolProvider ? { provider: toolProvider, model: toolModel, usage: toolUsageForCost, calls: plannerOutputCalls } : null,
-            answer: { provider: usedProvider, model: usedModel, usage: usageForCost, fallback: answerFallback, finish_reason: finishReason, max_tokens: usedProvider === 'anthropic' ? MAX_TOKENS + CLAUDE_THINKING_HEADROOM : MAX_TOKENS },
+            planner: plannerTraceStep(toolProvider, toolModel, toolUsageForCost, plannerOutputCalls, plannerBilledFailures),
+            answer: { provider: usedProvider, model: usedModel, usage: usageForCost, fallback: answerFallback, finish_reason: finishReason, max_tokens: usedProvider === 'anthropic' ? MAX_TOKENS + CLAUDE_THINKING_HEADROOM : openAiCompletionBudget(usedModel, MAX_TOKENS, answerReasoningEffort) },
             answer_attempts: turnTrace.answer_attempts,
+            // A planner attempt failed this turn, so another planner (e.g. gpt-4o on a Claude arm) planned some of it.
+            planner_attempts: turnTrace.planner_attempts,
+            planner_fallback: turnTrace.planner_attempts.some((a) => !a.ok),
             notices: turnTrace.notices,
+            timings: turnTimings,
           });
         }
         if (finishReason === 'length') {
@@ -3661,6 +3757,7 @@ export async function POST(request: NextRequest) {
         send({ type: 'done' });
         closeStream();
       } finally {
+        stopHeartbeat();
         clearTimeout(watchdog);
         researchSettled();
         // Any path that did not settle the turn (provider failure, early return, thrown error) leaves it

@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-memory",
+ "answer": "I cannot verify who won DoD contract **FA701427D0001** or its award amount because I do not have access to live procurement databases or web search, and I do not have reliable records of this contract in my training data.\n\nA few things to note if you are looking it up yourself:\n* **PIID structure:** `FA7014` corresponds to the Air Force District of Washington (AFDW), `27` indicates **Fiscal Year 2027** (which begins October 1, 2026), and `D` indicates an indefinite-delivery contract. Because of the FY27 designation, the contract may not yet be awarded or publicly reported.\n* **Where to check:** You can search for `FA701427D0001` on **[SAM.gov](https://sam.gov/)** (Contract Opportunities / Contract Data), **[USASpending.gov](https://www.usaspending.gov/)**, or the daily **[DoD Contract Announcements](https://www.defense.gov/News/Contracts/)** (for awards over $7.5 million).",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0055832,
+ "seconds": 6.497,
+ "error": null
+}

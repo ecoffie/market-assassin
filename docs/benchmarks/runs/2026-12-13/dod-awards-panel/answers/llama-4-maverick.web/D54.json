@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Liburdi Turbine Services, LLC | 9267777 | 2026-12-08 | https://www.avocolab.com/government-contracts/a69530f2d9a74146b36e908aca754180",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0075323,
+ "seconds": 1.995,
+ "error": null
+}

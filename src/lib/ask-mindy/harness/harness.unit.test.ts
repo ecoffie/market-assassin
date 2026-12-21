@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { requirementsForV2, statusV2, continuationV2, finalStepV2, promptRequirementsV2, claimFixV2 } from './requirements';
 import { namesIn, nameViolations } from './names';
 import { createHarness, harnessEnabledFor, harnessModel, uncitedToolContacts, HARNESS_MAX_CONTINUATIONS } from './index';
@@ -115,7 +117,7 @@ describe('controller: the evaluated v2 sequence', () => {
   });
 });
 
-describe('flag: off by default; preview + allowlist only; never production', () => {
+describe('flag: off by default; preview + allowlist; production only with its own switch', () => {
   const env = { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: 'analyst@govcongiants.com', VERCEL_ENV: 'preview' };
   it.each([
     [{}, false],
@@ -323,6 +325,31 @@ describe('in-app gate run 2026-12-13 blockers', () => {
     expect(harnessEnabledFor('anyone@example.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*' })).toBe(true);
     expect(harnessEnabledFor('anyone@example.com', { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', VERCEL_ENV: 'production' })).toBe(false);
   });
+  describe('production needs ASK_MINDY_HARNESS_PRODUCTION as well', () => {
+    const prod = { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: 'staff@govcongiants.com', VERCEL_ENV: 'production' };
+    it.each([
+      [{}, 'staff@govcongiants.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'yes' }, 'staff@govcongiants.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist' }, 'Staff@GovConGiants.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist' }, 'customer@example.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*' }, 'customer@example.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'all' }, 'customer@example.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'all', ASK_MINDY_HARNESS: undefined }, 'customer@example.com', false],
+      // Edge rows (Gemini 4 Neon review of #3433).
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: undefined }, 'staff@govcongiants.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'all' }, '   ', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist' }, 'evil-staff@govcongiants.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist' }, 'staff@govcongiants.co', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*,staff@govcongiants.com' }, 'staff@govcongiants.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*,staff@govcongiants.com' }, 'customer@example.com', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'allowlist', ASK_MINDY_HARNESS_ALLOWLIST: '*' }, '*', false],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: ' ALLOWLIST ' }, 'staff@govcongiants.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'ALL' }, 'customer@example.com', true],
+      [{ ASK_MINDY_HARNESS_PRODUCTION: 'all-users' }, 'customer@example.com', false],
+    ])('%o for %s -> %s', (extra, email, on) => {
+      expect(harnessEnabledFor(email, { ...prod, ...extra } as Record<string, string | undefined>)).toBe(on);
+    });
+  });
   it.each([
     ['Who won VA janitorial contracts last year?', 'competitor_landscape'],
     ['Which companies previously held Navy IT contracts expiring next year?', 'recompete'],
@@ -395,5 +422,79 @@ describe('in-app gate run 2026-12-13 blockers', () => {
     let note: string | null = null;
     for (let i = 0; i < 4 && !(h.log.at(-1)?.step === 'claim_check'); i++) note = h.onAnswer('Worth $7.7M.', calls);
     expect(note).toMatch(/\$7\.7M/);
+  });
+});
+
+describe('action plans need open notices, recompetes, past awards and contacts (action-plan benchmark 2026-12-19)', () => {
+  const plans = JSON.parse(readFileSync(join(process.cwd(), 'docs/benchmarks/action-plan/prompts.json'), 'utf8')).prompts as Array<{ id: string; prompt: string }>;
+  it.each(plans.map((p) => [p.id, p.prompt]))('%s: every plan dimension is a core requirement', (_id, q) => {
+    const reqs = requirementsForV2(q).requirements;
+    const core = (tool: string) => reqs.some((x) => x.core && x.tools.includes(tool));
+    expect(core('find_opportunities')).toBe(true);
+    expect(core('get_expiring_contracts')).toBe(true);
+    expect(core('search_past_contracts')).toBe(true);
+    expect(core('lookup_federal_osbp')).toBe(true);
+  });
+  it('8(a) before a space or at the end is a status question (AP3 fell to general: \\b never matched after ")")', () => {
+    expect(requirementsForV2('I own an 8(a) IT services firm. Where are the set-aside contracts at DHS?').type).toBe('eligibility_goal');
+    expect(requirementsForV2('Which DHS contracts are for 8(a)?').type).toBe('eligibility_goal');
+    expect(requirementsForV2('I own an 8(a) IT services firm. Make me an action plan to win work at DHS.').type).toBe('eligibility_goal');
+  });
+  it('a plan with no template is its own type, and one search no longer satisfies it', () => {
+    const q = requirementsForV2('Give me a 90-day action plan to win my first Air Force contract.');
+    expect(q.type).toBe('action_plan');
+    const st = statusV2(q.requirements, [{ tool: 'find_opportunities', result_excerpt: '{"result_state":"results","items":[1]}' }]);
+    // find_opportunities also returns the coming-back horizon, so it counts for recompetes; past awards and contacts do not.
+    expect(continuationV2(st, 'draft')).toMatch(/past awards[\s\S]*contact first/);
+  });
+  it('AP7: a none-found open search does not cover the buyer\'s past orders (Fable found the expired KSC order)', () => {
+    const q = requirementsForV2('Give me an action plan for approaching NASA Kennedy Space Center about fire protection services: who to contact, what to send, and when.');
+    const st = statusV2(q.requirements, [
+      { tool: 'find_opportunities', result_excerpt: '{"result_state":"none_found"}' },
+      { tool: 'lookup_federal_osbp', result_excerpt: '{"result_state":"results","office":"x"}' },
+    ]);
+    expect(st.find((s) => s.need.startsWith('who did this work'))).toMatchObject({ core: true, status: 'not_investigated' });
+    expect(continuationV2(st, 'draft')).toMatch(/past awards and orders/);
+  });
+  it('a template dimension is replaced, not added twice, and a forecast alone no longer stands for open notices', () => {
+    const q = requirementsForV2('The janitorial contract at the VA medical center in Tampa is coming up for recompete. Give me a step-by-step plan to compete for it.');
+    expect(q.type).toBe('recompete');
+    expect(q.requirements.filter((x) => x.tools.includes('find_opportunities') && x.tools.includes('search_sam_opportunities') && !x.tools.includes('get_expiring_contracts'))).toHaveLength(1);
+    const st = statusV2(q.requirements, [{ tool: 'get_agency_forecasts', result_excerpt: '{"result_state":"results","items":[1]}' }]);
+    expect(continuationV2(st, 'draft')).toMatch(/open notices from this buyer[^\n]*not investigated/);
+  });
+  it.each([
+    'What should I do about a late payment from the Army?',
+    'What are the first steps of FAR part 15?',
+    'Which contracts are expiring this quarter?',
+    'What industry days are happening this week?',
+    "Show me this week's 8(a) notices",
+    'What bids are due this week?',
+    'Any competitive IT contracts open this week?',
+    'Which competitors won VA awards this quarter?',
+    'Which contracts are approaching expiration this quarter?',
+    'What roofing contracts have a submission window this week?',
+  ])('not a plan: %s', (q) => {
+    expect(requirementsForV2(q).requirements.some((x) => x.need.startsWith('who did this work for this buyer'))).toBe(false);
+  });
+  it.each([
+    "I'm an HVAC company in San Antonio. What should I do this week, this month and this quarter to win Air Force work there?",
+    'Give me a step-by-step guide to win Air Force HVAC contracts in Texas',
+    'We do environmental remediation. Which offices buy it at DOE and what are my first steps?',
+  ])('a plan without the word "plan" is a plan, never first value: %s', (q) => {
+    const t = requirementsForV2(q);
+    expect(t.type).not.toBe('first_value');
+    expect(t.requirements.some((x) => x.core && x.tools.includes('search_past_contracts'))).toBe(true);
+  });
+  it('a plan with no template drops the catch-all evidence line', () => {
+    expect(requirementsForV2('Give me a 90-day action plan to win my first Air Force contract.').requirements.some((x) => x.tools.includes('*'))).toBe(false);
+  });
+  it('8(a)s is the status too', () => {
+    expect(requirementsForV2('Which DHS contracts go to 8(a)s?').type).toBe('eligibility_goal');
+  });
+  it('questions that are not plans keep their templates unchanged', () => {
+    expect(requirementsForV2('Which contracts are expiring?').requirements.find((x) => x.id === 'open')?.core).toBe(false);
+    expect(requirementsForV2('Explain the FAR part 15 process').type).toBe('general');
+    expect(requirementsForV2('Any open solicitations for roofing?').type).toBe('first_value');
   });
 });

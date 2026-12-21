@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Deloitte Financial Advisory Services LLP | 37,490,565 | 2026-10-29 | [highergov.com](https://www.highergov.com/news/deloitte-wins-38-million-army-litigation-support-6496038/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0119725,
+ "seconds": 1.663,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I can't tell you the awardee or the amount for SPE8E327D0002. You can find it quickly in these public databases:\n\n- **USAspending.gov**: Search the award ID in the search bar. It shows the recipient, obligated amount, period of performance, and awarding office.\n- **FPDS-NG (fpds.gov)**: The official Federal Procurement Data System has the original contract action reports, including the vendor and dollar values.\n- **SAM.gov**: Useful if you also need solicitation documents or the contractor's registration details.\n\nThe \"SPE8\" prefix generally indicates a contracting office within the Defense Logistics Agency, often DLA Energy, which buys fuel and related products. That may help you narrow the search, but confirm it against the record itself.\n\nNote that the number ends in \"D0002,\" which suggests an indefinite-delivery contract, such as a BPA or IDIQ. For these, the \"for how much\" figure may be a ceiling, a minimum guarantee, or obligated funds to date, so check which value the database is reporting. If you paste the details from the record, I can help you interpret them.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00042060000000000003,
+ "seconds": 4.967,
+ "error": null
+}

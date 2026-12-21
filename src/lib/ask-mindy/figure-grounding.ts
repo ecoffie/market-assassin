@@ -11,16 +11,19 @@
 import type { AnalystDecision } from './analyst';
 
 const UNIT: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mm: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9 };
-const MONEY_RE = /\$\s?(\d[\d,]*(?:\.\d+)?)\s?(thousand|million|billion|bn|mm|k|m|b)?\b/gi;
+// A minus sign written right before the $ ("-$5.89K", a de-obligation) makes the figure negative. Not after a word,
+// figure or closing bracket, so a range ("$1M-$2M", "$1M–$2M") stays two positive figures.
+const MONEY_RE = /(?:(?<![\w$%).])([-\u2212]))?\$\s?(\d[\d,]*(?:\.\d+)?)\s?(thousand|million|billion|bn|mm|k|m|b)?\b/gi;
 
 interface Money { text: string; num: number; unit: number; decimals: number }
 
 function moneyIn(text: string): Money[] {
   const out: Money[] = [];
   for (const m of text.matchAll(MONEY_RE)) {
-    const raw = m[1].replace(/,/g, '');
-    const unit = m[2] ? UNIT[m[2].toLowerCase()] : 1;
-    out.push({ text: m[0].trim(), num: Number(raw), unit, decimals: (raw.split('.')[1] || '').length });
+    const raw = m[2].replace(/,/g, '');
+    const unit = m[3] ? UNIT[m[3].toLowerCase()] : 1;
+    const sign = m[1] ? -1 : 1;
+    out.push({ text: m[0].trim(), num: sign * Number(raw), unit, decimals: (raw.split('.')[1] || '').length });
   }
   return out.filter((x) => Number.isFinite(x.num));
 }
@@ -99,7 +102,8 @@ const roundsTo = (e: number, w: { num: number; unit: number; decimals: number })
   const half = 0.5 * 10 ** -w.decimals + 1e-9;
   // Mindy's own renderer rounds to whole dollars before it scales (record-render.ts money/moneyColumn), so 365784.65
   // is shown as $365.79K (365785 / 1000), not $365.78K: that rendering is grounded too (standard-chat baseline 2026-12-13).
-  const wholeScaled = Math.round(e) / w.unit;
+  // Only for a scaled figure ($K/$M/$B): an unscaled "$44.00" must not be grounded by 43.51 (Neon review 2026-12-13).
+  const wholeScaled = w.unit > 1 ? Math.round(e) / w.unit : scaled;
   return Math.abs(scaled - w.num) <= half || Math.abs(wholeScaled - w.num) <= half || (w.decimals === 0 && Math.trunc(scaled) === w.num);
 };
 

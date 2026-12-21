@@ -1,0 +1,13 @@
+{
+ "id": "D37",
+ "piid": "SPE1C127D0003",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find any record of contract SPE1C127D0003 in my search results, so I can't tell you the awardee or the amount.\n\nThe number appears to follow the standard DoD contract-number format. \"SPE1C1\" is a Defense Logistics Agency Troop Support contracting office code, and \"27\" would indicate fiscal 2027, so this may be a recent award or a delivery order under a larger contract. That would explain why it isn't indexed yet.\n\nTo find it, you could try these:\n- **SAM.gov contract data** (the search tool that replaced FPDS.gov in February 2026, per one source), searching by the contract number.\n- **USAspending.gov**, searching by the award ID.\n- **The daily DoD contract announcements on war.gov**, which list awardee, dollar value, and contracting activity for actions above roughly $9 million. Awards from the last few weeks are also there.\n\nIf it's a delivery order, the parent IDIQ contract number will show the original awardee. If you can share a description of the work, the contracting office, or an approximate award date, I can search again with those details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0225588,
+ "seconds": 6.901,
+ "error": null
+}

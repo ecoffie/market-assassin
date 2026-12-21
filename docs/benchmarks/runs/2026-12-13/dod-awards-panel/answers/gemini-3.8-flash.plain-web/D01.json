@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "The Department of Defense (Department of the Air Force) contract **FA282327D0002** was awarded to **AHNTECH** (Ahntech Inc.) for a value of **$30.0 million** [awardtape.com]. \n\nThe contract covers relocatable facilities maintenance and repair services for the Air Force Test Center, with work expected to run through March 31, 2032 [awardtape.com].",
+ "extracted": "AHNTECH (Ahntech Inc.) | $30.0 million | UNKNOWN | awardtape.com",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00927235,
+ "seconds": 4.24,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "General Dynamics Land Systems Inc. | 332500000 | 2026-11-18 | https://awardtape.com/awards/w912ch27da111/",
+ "cost_usd": 0.00773565,
+ "seconds": 1.598,
+ "error": null
+}

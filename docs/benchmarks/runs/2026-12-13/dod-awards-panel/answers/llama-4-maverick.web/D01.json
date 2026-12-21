@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "AHNTECH INC | 30,000,000 | 2026-10-01 | https://awardtape.com/awards/fa282327d0002/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0075456,
+ "seconds": 1.982,
+ "error": null
+}

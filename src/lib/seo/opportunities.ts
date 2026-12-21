@@ -420,7 +420,8 @@ type Filterable = any;
  * reaches MIN_BODY — a strict SUBSET of isIndexableOpp(), so a sitemap can never assert a
  * page the renderer would 404.
  *
- * The description half throws on any read error: the caller answers 503, never an empty family.
+ * The description half is keyset-paged by notice_id (PAGE rows) and throws on any read error:
+ * the caller answers 503, never an empty or partial family.
  * The sow half is a SUPPLEMENT and is read in SOW_BUCKETS notice_id ranges, keyset-paged by
  * SOW_PAGE: its `NOT description LIKE … AND sow_text LIKE …` test matches sparse rows, so one
  * unbounded `ORDER BY notice_id LIMIT 1000` walked most of the table and hit the statement timeout
@@ -435,16 +436,21 @@ async function drainIndexable(
   scope: (q: Filterable) => Filterable,
 ): Promise<SitemapSourceRow[]> {
   const base = (): Filterable => scope(client.from('sam_opportunities').select(select).like('title', atLeast(8)));
+  // Keyset, not OFFSET: `OFFSET 8000` made Postgres re-walk every earlier match, so late pages
+  // hit the statement timeout ("(description) page 8", 2026-12-13). `notice_id > last` starts each
+  // page where the previous one ended; the qualifying set and its order are unchanged.
   async function drain(thin: (q: Filterable) => Filterable, part: string): Promise<SitemapSourceRow[]> {
     const rows: SitemapSourceRow[] = [];
-    for (let from = 0; ; from += PAGE) {
-      const { data, error } = await thin(base())
-        .order('notice_id', { ascending: true })
-        .range(from, from + PAGE - 1);
-      if (error) throw new Error(`${label} (${part}) page ${from / PAGE}: ${error.message}`);
+    let cursor: string | null = null;
+    for (let n = 0; ; n++) {
+      let q = thin(base());
+      if (cursor) q = q.gt('notice_id', cursor);
+      const { data, error } = await q.order('notice_id', { ascending: true }).limit(PAGE);
+      if (error) throw new Error(`${label} (${part}) page ${n}: ${error.message}`);
       const page = (data ?? []) as SitemapSourceRow[];
       rows.push(...page);
       if (page.length < PAGE) break;
+      cursor = page[page.length - 1].notice_id;
       if (rows.length > 200_000) throw new Error(`${label} (${part}): runaway pagination`);
     }
     return rows;

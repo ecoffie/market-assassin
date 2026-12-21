@@ -1,0 +1,13 @@
+{
+ "id": "D57",
+ "piid": "FA500427D0002",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The Department of Defense contract FA500427D0002 was awarded to MilSup LLC for $25,000,000. This contract provides for Range Training Officer support, threat emulation, and a pre-existing commercial-type software application for real-time air-to-surface weapons validation. The work will be performed at Eielson Air Force Base, Alaska, and the contract has a performance period from December 1, 2026, to November 30, 2031 ([awardtape.com](https://awardtape.com/awards/fa500427d0002), [fedops.com](https://fedops.com/opportunities/9bde8a6860114ac6a68f451f063460ad)).",
+ "extracted": "MilSup LLC | $25,000,000 | UNKNOWN | awardtape.com/awards/fa500427d0002, fedops.com/opportunities/9bde8a6860114ac6a68f451f063460ad",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0135261,
+ "seconds": 4.06,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t identify a winner or award amount for **FA7014-27-D-0001**. The “27” indicates fiscal year 2027, which begins **October 1, 2026**—so as of now, the contract may not yet have been awarded or reported. If you meant a different contract number, share it and I can check that one.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0002846,
+ "seconds": 4.536,
+ "error": null
+}

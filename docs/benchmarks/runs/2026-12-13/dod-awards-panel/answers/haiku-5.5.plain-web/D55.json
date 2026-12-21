@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "Contract N0001927C1006 was awarded to **Sikorsky Aircraft Corp.** of Stratford, Connecticut, for **$1.8 billion** (about $1,800,000,000). It was a firm-fixed-price award dated November 30, 2026.\n\n- **Scope:** The contract covers 25 MH-60R helicopters for the U.S. Coast Guard, including design, development, production, and delivery. It also provides test and production aircraft spares, non-recurring and sustaining engineering, technology insertions, obsolescence management, systems engineering, program management, and associated technical, administrative, and financial data.\n- **Issuing office:** Naval Air Systems Command at Patuxent River, Maryland, is the contracting activity. The contract was not competitively procured.\n- **Funding:** The full amount comes from Fiscal 2025 reconciliation funds (Coast Guard) provided under Public Law 119-21 for rotary-wing aircraft acquisition.\n- **Timeline and location:** Work is expected to finish in September 2032, with performance split across Stratford, Connecticut, Troy, Alabama, and Owego, New York.\n\nThe figure is the face value of the award. Other sources report the same $1.8 billion, but I didn't find a source describing any later modification to the contract's value.",
+ "extracted": "Sikorsky Aircraft Corp. | $1.8 billion | 2026-11-30 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0228496,
+ "seconds": 5.9,
+ "error": null
+}

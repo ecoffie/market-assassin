@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The DoD contract N0002427C2133 was awarded to Huntington Ingalls Inc.-Newport News Shipbuilding. The contract is valued at $56,178,573 with an option that, if exercised, could bring the total value to $91,142,608. The work under this contract is expected to be completed by September 2027, primarily supporting Foreign Military Sales (FMS) requirements related to nuclear submarine capabilities [primerfp.com](https://primerfp.com/intel/contract/N0002427C2133) and [awardtape.com](https://awardtape.com/contracts/2026-10-13/).",
+ "extracted": "Huntington Ingalls Inc.-Newport News Shipbuilding | $56,178,573 | UNKNOWN | https://primerfp.com/intel/contract/N0002427C2133",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0134026,
+ "seconds": 4.643,
+ "error": null
+}

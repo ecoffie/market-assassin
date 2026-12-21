@@ -1,0 +1,13 @@
+{
+ "id": "D53",
+ "piid": "SPE2DP27D0001",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Valneva USA Inc.** of Bethesda, Maryland, won contract **SPE2DP-27-D-0001**, with a maximum value of **$75,386,573**. The sole-source contract is for Japanese encephalitis vaccine. ([ebs.publicnow.com](https://ebs.publicnow.com/view/BAE6F09CD980B751448A5B545C1D6A908E984CEC?utm_source=openai))",
+ "extracted": "Valneva USA Inc. | $75,386,573 | UNKNOWN | https://ebs.publicnow.com/view/BAE6F09CD980B751448A5B545C1D6A908E984CEC?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0439591,
+ "seconds": 8.004,
+ "error": null
+}

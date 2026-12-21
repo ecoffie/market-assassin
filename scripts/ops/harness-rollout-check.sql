@@ -6,8 +6,8 @@
 -- and times. Change the window in the `params` CTE of each query (default: the last 7 days).
 --
 -- Arm of a research turn:
---   harness = the trace carries a `harness` block (written before the loop since #3353 @ d37381b85, so errored turns
---             carry it too), or the answering model is the harness model (covers turns logged before that commit);
+--   harness = the trace carries a `harness` block, or the answering model is the harness model. The block is written
+--             when the turn finishes, so an errored turn may lack it: the model test is what counts those;
 --   opus    = every other research-mode turn.
 -- Set `harness_model` below to the value of ASK_MINDY_HARNESS_MODEL in production (e.g. claude-haiku-5-5). If the
 -- harness runs on the research model itself (variable unset), only the `harness` block tells the arms apart.
@@ -31,7 +31,7 @@ SELECT
   round(100.0 * count(*) FILTER (WHERE trace->>'stop' = 'error') / count(*), 1)     AS error_pct,
   count(*) FILTER (WHERE no_answer)                                                 AS no_answer,
   round(100.0 * count(*) FILTER (WHERE no_answer) / count(*), 1)                    AS no_answer_pct,
-  count(*) FILTER (WHERE trace->>'stop' IN ('max_steps', 'max_calls', 'deadline'))  AS forced_final,
+  count(*) FILTER (WHERE trace->>'stop' IN ('max_steps', 'max_calls', 'deadline', 'cut_off'))  AS forced_final,
   round((percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) / 1000.0)::numeric, 1) AS seconds_median,
   round((percentile_cont(0.9) WITHIN GROUP (ORDER BY latency_ms) / 1000.0)::numeric, 1) AS seconds_p90,
   round(avg((trace->>'call_count')::int), 1)                                        AS tool_calls_avg
@@ -40,27 +40,33 @@ GROUP BY day, arm
 ORDER BY day DESC, arm;
 
 -- ── 2. Harness gate behaviour per day: extra research passes, final-step notes, name/figure check ───────────────
---   extra_pass   = the gate sent the model back for missing evidence at least once (log action 'continue')
---   claim_fix    = the gate's claim check found an unsupported name or figure and asked for a rewrite
---   residual     = the ACCEPTED answer still had an unsupported name or figure (what customers may have read)
+-- Read from the trace the route writes: trace.harness = { type, model, log }, where log entries are
+--   { step: 'status', statuses, continued }  { step: 'final' }  { step: 'claim_check', violations, rewrite }
+-- (src/lib/ask-mindy/harness/index.ts HarnessLogEntry; pinned by harness-rollout-sql.unit.test.ts).
+--   extra_pass   = the gate sent the model back for more evidence at least once (a status entry with continued true)
+--   claim_fix    = the gate's claim check found problems and asked for the one rewrite
+--   residual     = the LAST claim check's violations: what the accepted answer still had. When that last check asked for
+--                  a rewrite that was never re-checked (the loop ended first), its violations count as residual too.
 --   figure_rewrite / claim_rewrite = the route's own post-checks revised the answer after the loop
 WITH params AS (SELECT now() - interval '7 days' AS since),
 h AS (
-  SELECT date_trunc('day', m.created_at)::date AS day, m.trace
+  SELECT date_trunc('day', m.created_at)::date AS day, m.trace,
+         coalesce((SELECT e->'violations' FROM jsonb_array_elements(m.trace->'harness'->'log') WITH ORDINALITY t(e, i)
+                   WHERE e->>'step' = 'claim_check' ORDER BY i DESC LIMIT 1), '[]'::jsonb) AS residual
   FROM mindy_chat_messages m, params p
   WHERE m.role = 'assistant' AND m.created_at >= p.since AND m.trace->>'engine' = 'research_mode' AND m.trace ? 'harness'
 )
 SELECT
   day,
   count(*)                                                                                   AS harness_turns,
-  count(*) FILTER (WHERE (trace->'harness'->>'continuations')::int > 0)                       AS extra_pass,
-  round(100.0 * count(*) FILTER (WHERE (trace->'harness'->>'continuations')::int > 0) / count(*), 1) AS extra_pass_pct,
-  count(*) FILTER (WHERE trace->'harness'->'log' @> '[{"action":"final_step"}]')              AS final_step_note,
-  count(*) FILTER (WHERE trace->'harness'->'log' @> '[{"action":"claim_fix"}]')               AS claim_fix,
-  round(100.0 * count(*) FILTER (WHERE trace->'harness'->'log' @> '[{"action":"claim_fix"}]') / count(*), 1) AS claim_fix_pct,
-  count(*) FILTER (WHERE jsonb_array_length(coalesce(trace->'harness'->'residual', '[]'::jsonb)) > 0) AS residual,
-  round(100.0 * count(*) FILTER (WHERE jsonb_array_length(coalesce(trace->'harness'->'residual', '[]'::jsonb)) > 0) / count(*), 1) AS residual_pct,
-  count(*) FILTER (WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(trace->'harness'->'residual', '[]'::jsonb)) v WHERE v LIKE 'name not in the tool results:%')) AS residual_name,
+  count(*) FILTER (WHERE trace->'harness'->'log' @> '[{"step":"status","continued":true}]')  AS extra_pass,
+  round(100.0 * count(*) FILTER (WHERE trace->'harness'->'log' @> '[{"step":"status","continued":true}]') / count(*), 1) AS extra_pass_pct,
+  count(*) FILTER (WHERE trace->'harness'->'log' @> '[{"step":"final"}]')                    AS final_step_note,
+  count(*) FILTER (WHERE trace->'harness'->'log' @> '[{"step":"claim_check","rewrite":true}]') AS claim_fix,
+  round(100.0 * count(*) FILTER (WHERE trace->'harness'->'log' @> '[{"step":"claim_check","rewrite":true}]') / count(*), 1) AS claim_fix_pct,
+  count(*) FILTER (WHERE jsonb_array_length(residual) > 0)                                   AS residual,
+  round(100.0 * count(*) FILTER (WHERE jsonb_array_length(residual) > 0) / count(*), 1)      AS residual_pct,
+  count(*) FILTER (WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text(residual) v WHERE v LIKE 'name not in the tool results:%')) AS residual_name,
   count(*) FILTER (WHERE (trace->'figure_check'->>'revised')::boolean)                        AS figure_rewrite,
   count(*) FILTER (WHERE (trace->'claim_check'->>'revised')::boolean)                         AS claim_rewrite
 FROM h
@@ -68,11 +74,17 @@ GROUP BY day
 ORDER BY day DESC;
 
 -- ── 3. Question types the harness saw (its requirement template) ────────────────────────────────────────────────
-WITH params AS (SELECT now() - interval '7 days' AS since)
-SELECT m.trace->'harness'->>'question_type' AS question_type, count(*) AS turns,
-       round(100.0 * count(*) FILTER (WHERE jsonb_array_length(coalesce(m.trace->'harness'->'residual', '[]'::jsonb)) > 0) / count(*), 1) AS residual_pct
-FROM mindy_chat_messages m, params p
-WHERE m.role = 'assistant' AND m.created_at >= p.since AND m.trace ? 'harness'
+WITH params AS (SELECT now() - interval '7 days' AS since),
+h AS (
+  SELECT m.trace->'harness'->>'type' AS question_type,
+         coalesce((SELECT e->'violations' FROM jsonb_array_elements(m.trace->'harness'->'log') WITH ORDINALITY t(e, i)
+                   WHERE e->>'step' = 'claim_check' ORDER BY i DESC LIMIT 1), '[]'::jsonb) AS residual
+  FROM mindy_chat_messages m, params p
+  WHERE m.role = 'assistant' AND m.created_at >= p.since AND m.trace ? 'harness'
+)
+SELECT question_type, count(*) AS turns,
+       round(100.0 * count(*) FILTER (WHERE jsonb_array_length(residual) > 0) / count(*), 1) AS residual_pct
+FROM h
 GROUP BY 1 ORDER BY turns DESC;
 
 -- ── 4. Cost per answer per day, by model (llm_usage_log: loop + rewrites + failed loops) ────────────────────────

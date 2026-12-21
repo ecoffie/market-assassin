@@ -1,0 +1,11 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "SOPAKCO Inc. | 65,541,000 | 2026-12-04 | [highergov.com](https://www.highergov.com/news/sopakco-wins-66-million-dla-meal-cold-weather-m-6503531/)",
+ "cost_usd": 0.012165,
+ "seconds": 1.941,
+ "error": null
+}

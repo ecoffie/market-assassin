@@ -1,0 +1,13 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Space Exploration Technologies Corp. | $9,921,992 | 2026-11-10 | [publicnow.com](https://www.publicnow.com/view/425463F840A96F2E543BFF20171BDBC1CF538C62)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.026425,
+ "seconds": 15.689,
+ "error": null
+}

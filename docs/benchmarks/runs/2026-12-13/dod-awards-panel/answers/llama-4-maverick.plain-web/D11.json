@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "The Boeing Company won the Department of Defense (DoD) contract N0001927D1006, valued at $80 million. The contract is for the MQ-25 Software Indefinite Delivery, Indefinite Quantity (IDIQ) and was awarded by the Naval Air Systems Command (NAVAIR) on October 16, 2026 [defensewarroom.com](https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/). Multiple sources confirm this information, including [govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/mq-25-software-idiq-n0001923rfpreqwpm2680017), [awardtape.com](https://awardtape.com/awards/n0001927d1006/), and [sam.gov](https://sam.gov/workspace/contract/opp/1606e29c27364b86956d88aab68b9104/view).",
+ "extracted": "The Boeing Company | $80 million | 2026-10-16 | https://defensewarroom.com/2026/10/16/mq-25a-stingray-contract-boeing/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00775405,
+ "seconds": 6.496,
+ "error": null
+}

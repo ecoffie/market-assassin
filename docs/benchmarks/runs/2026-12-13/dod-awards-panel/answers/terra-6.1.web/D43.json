@@ -1,0 +1,11 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "Mehrs Global LLC | $26,975,174 | 2026-11-19 | https://www.publicnow.com/view/8C428E8B2D119CDA62C81C258D74E166A7FA373D ([publicnow.com](https://www.publicnow.com/view/8C428E8B2D119CDA62C81C258D74E166A7FA373D?utm_source=openai))",
+ "cost_usd": 0.06268575,
+ "seconds": 11.035,
+ "error": null
+}

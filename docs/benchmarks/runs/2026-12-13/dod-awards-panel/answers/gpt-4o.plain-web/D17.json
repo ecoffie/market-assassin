@@ -1,0 +1,13 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Vitol Aviation Co. won the Department of Defense (DoD) contract SPE60227D0456. The contract is valued at $230.1 million [awardtape.com](https://awardtape.com/awards/spe60227d0456/).",
+ "extracted": "Vitol Aviation Co. | 230100000 | UNKNOWN | https://awardtape.com/awards/spe60227d0456/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.011528400000000001,
+ "seconds": 2.517,
+ "error": null
+}

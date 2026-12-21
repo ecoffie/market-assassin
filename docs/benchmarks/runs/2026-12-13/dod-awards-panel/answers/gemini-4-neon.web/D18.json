@@ -1,0 +1,11 @@
+{
+ "id": "D18",
+ "piid": "W519TC27DA019",
+ "model": "google/gemini-4-neon",
+ "served_model": "google/gemini-4-neon",
+ "arm": "web",
+ "answer": "Pegasystems Inc. | $419,008,836 | 2026-10-29 | [awardtape.com](https://awardtape.com/awards/w519tc27da019/)",
+ "cost_usd": 0.037972,
+ "seconds": 20.411,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I don't know who won contract N3220527C1202 or its value. Here's how you can find it:\n\n- **USAspending.gov**: Search by the contract number. It shows the recipient, award amount, obligations, period of performance, and awarding office.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract action reports, including modifications and the full award history.\n- **SAM.gov**: Useful for checking the awardee's registration and for finding related solicitations.\n- **defense.gov contract announcements**: Large awards (generally over $7.5 million) are published daily, which can confirm the winner and amount if the award was big enough.\n\nThe \"N\" prefix indicates a Navy contracting office, so the award is likely a Navy contract. If you can't find it, the contracting office listed in the record can answer questions about it. If you tell me what you find, I can help you interpret the details, such as the contract type, modifications, or whether the amount is a ceiling or an obligated value.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003658,
+ "seconds": 4.31,
+ "error": null
+}

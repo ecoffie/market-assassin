@@ -1,0 +1,13 @@
+{
+ "id": "D40",
+ "piid": "HTC71127DE116",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I don't have any record of contract **HTC71127DE116**, so I can't tell you who won it or its value. I'd rather not guess, since contract details are easy to get wrong.\n\nFrom the number's structure, I can tell you a little:\n- **HTC711** is the activity code for **U.S. Transportation Command (USTRANSCOM)** acquisition at Scott AFB, Illinois.\n- **27** usually indicates **fiscal year 2027**. If that's right, the award is very recent or newer than my training data.\n- **D** typically denotes an **indefinite-delivery contract** (IDIQ or similar).\n\nTo find the awardee and dollar amount, try these sources:\n1. **Defense.gov Contract Announcements** (defense.gov/News/Contracts): DoD publishes awards of $7.5 million or more daily. Search the page for the contract number.\n2. **USAspending.gov**: Search by award ID for the recipient, obligated amounts, and ceiling value.\n3. **SAM.gov**: Covers contract opportunities and award notices, and incorporates the FPDS data.\n4. **USTRANSCOM Acquisition** directly, if the award isn't posted yet.\n\nFor an IDIQ, note the difference between the **ceiling value** (maximum potential) and the **amount actually obligated**. Announcements often cite the ceiling.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0137954,
+ "seconds": 11.073,
+ "error": null
+}

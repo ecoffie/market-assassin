@@ -156,6 +156,27 @@ Reading it honestly:
   description words.
 Scorer: `score-checks-by-rule.mts --sets fresh-v3,heldout,t3,fresh [--checks <old file>]`.
 
+#### Independent label audit and re-score (2026-12-14)
+
+Both fresh label sets were written by Claude models, so Antigravity (Gemini, a non-Claude model) relabelled all 153 records blind
+from the record alone, then compared (`docs/benchmarks/runs/2026-12-14/record-label-audit/`, branch `agy/record-label-audit`
+at `dd619eac4`). Agreement where both scored the record: fresh 73/74, fresh v3 61/64. The audit calls the DLA frozen beef coded
+311991 an error (perishable prepared food vs boxed meat cuts, 311612), consistent with how fresh already labelled the same pattern.
+
+Re-score with `score-checks-by-rule.mts --sets fresh,fresh-v3`, the original labels and the audited labels, each version
+(v1 = `2baab25f3^`, v2 = `2baab25f3`, v3 = `53d4b3ab0`). The original-label rows reproduce the tables above exactly.
+
+| Checks | Fresh, original | Fresh, audited | **Fresh v3, original** | **Fresh v3, audited** |
+|---|---|---|---|---|
+| v1 | 15/27 · 5/51 | 13/30 · 6/51 | 3/10 · 0/54 | 3/13 · 0/52 |
+| v2 | 20/27 · 3/51 | 18/30 · 4/51 | 4/10 · 2/54 | 6/13 · 0/52 |
+| v3 (main) | 20/27 · 0/51 (tuned) | 18/30 · 1/51 | 4/10 · 2/54 | **6/13 · 0/52** |
+
+Reading it: on the unseen set, v3 catches 6 of 13 audited errors with no false alarms. The audit adds errors the checks don't
+look for (a start date a year early, aircraft manuals under a software code), so recall stays the gap: most errors in a fresh
+draw are still unflagged. Fresh is seen (v3 was tuned on it), so its column is not a score. Audited label files used for this
+re-score were built from the audit's blind labels only (error, clean, uncertain = excluded), not adjudicated.
+
 #### Sized option (not built): a part-number / item-name reference for wrong codes with no telltale word (2026-12-11)
 
 Read-only sizing, public data only. Pending review; this is not a build.
@@ -177,6 +198,32 @@ Read-only sizing, public data only. Pending review; this is not a build.
   rare-pair rule offline on held-out, fresh and fresh v3 at 12 thresholds, beside the current checks. An unseen PSC is unknown,
   never an alarm. Pick the threshold on held-out + fresh, and report fresh v3 at it as the unseen score. Waiting for an
   executor with BigQuery; low priority behind B2.
+
+#### Code-pair check, scored (2026-12-14): gate not met, not built
+
+The parked sizing above was run. `pair-counts.sql` (read-only BigQuery, FY2021-25 contracts, award grain; Eric's local
+session, `mindy-bq-reader`, 3.96 GB billed) gave 97,771 NAICS/PSC pairs (`docs/benchmarks/runs/2026-12-14/record-pair-counts/`,
+branch `agy/record-pair-counts` at `b4da6475f`). `cooccur/score-rare-pairs.mts` scored the rare-pair rule at 12 thresholds.
+
+The frozen rule picks the threshold on held-out + fresh only. There the rule adds almost nothing beyond the current checks:
+
+| Set (original labels) | Code errors the current checks catch | Best new catches from the rule | False alarms at those thresholds |
+|---|---|---|---|
+| Held-out (148) | 22/25 | +1 (share 0.005-0.02, seen at most 25 times) | 8/114 |
+| Fresh (78) | 16/22 | +0 at every threshold | 1/51 |
+
+One extra catch for 9 false alarms is not a gain, so the rule is **not built** and step 4 of the B4 plan is dropped. The unseen set
+(fresh v3) looks better at some thresholds (+2 new catches, 0 false alarms at share 0.01, seen at most 5 times; the same under
+the audited labels, 3/12 · 0/52), but choosing a threshold there would tune on the test, so it is not a result. Under the audited
+labels, fresh shows +0 new catches at every threshold. A pair count alone does not separate wrong codes from rare-but-right
+ones; a future attempt needs another signal (the description) beside it.
+#### Fresh v4 head-to-head: Mindy vs plain Haiku (2026-12-14) — FAIL on the pre-registered mark
+
+New FY2026 draw (153 records: 3 the checks flag + 150 random of 872), labelled blind by Antigravity (23 errors, 125 clean, 5
+excluded). Pass mark frozen before any model call: the Mindy arm (checks OR Haiku given Mindy's award record) must catch more
+errors than plain Haiku with no more false alarms. Result: 19/23 vs 20/23 caught, 14/125 vs 27/125 false alarms: **FAIL**. Mindy's
+data halved Haiku's false alarms for one fewer catch (58% of its flags were errors vs 43%), reported as an observation only. Rule
+checks alone: 3/23, 0 false. $0.19 spent. Record: `docs/benchmarks/runs/2026-12-14/fresh-v4/results.md`.
 
 ### T4 Incumbent retention — design (2026-12-06)
 

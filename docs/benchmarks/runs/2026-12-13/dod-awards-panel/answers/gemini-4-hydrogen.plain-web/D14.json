@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Department of Defense contract **W9128Z27DA001** (the *Shift5 Apps Enterprise Contract*) was won by **Shift5, Inc.** (located in Arlington, Virginia) for a maximum value of **$99,000,000** [sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view). \n\nAdditional details from the award notice:\n* **Awarding Office:** U.S. Army Contracting Command – Aberdeen Proving Ground (ACC-APG) [sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view), [highergov.com](https://www.highergov.com/contract-opportunity/shift5-apps-enterpri-w9128z27da001-award-w9128z27da001-shift5-inc-1bf3d/)\n* **Award Date:** October 14, 2026 [sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view)\n* **Contract Type & Duration:** A single-award Indefinite Delivery, Indefinite Quantity (IDIQ) contract with a five-year ordering period to procure Shift5's software platforms and support services [sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view).",
+ "extracted": "Shift5, Inc. | $99,000,000 | 2026-10-14 | https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.021456299999999998,
+ "seconds": 13.288,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "SOPAKCO Inc. of Mullins, South Carolina, won the DoD contract SPE3S127DZ100 for $65,541,000. The contract is a firm-fixed-price, indefinite-delivery/indefinite-quantity contract for Meal, Cold Weather rations for the Army, Navy, Air Force, and Marine Corps. The contract has a five-year term with an ordering period ending on December 2, 2031 [highergov.com](https://www.highergov.com/news/sopakco-wins-66-million-dla-meal-cold-weather-m-6503531/) [awardtape.com](https://awardtape.com/awards/spe3s127dz100/).",
+ "extracted": "SOPAKCO Inc. | $65,541,000 | UNKNOWN | https://www.highergov.com/news/sopakco-wins-66-million-dla-meal-cold-weather-m-6503531/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00794135,
+ "seconds": 4.638,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "Carahsoft Technology Corp. of Reston, Virginia, won contract N6600127D0009, valued at $413,793,192 (about $413.8 million). The Naval Information Warfare Command in San Diego made the award on November 25, 2026, and the Department of War announced it in its November 27 contract listings.\n\nThe contract is a single-award, firm-fixed-price indefinite-delivery/indefinite-quantity vehicle for Salesforce software and services. It has a 5-year base ordering period, with no options. The requirement was solicited other than full and open competition, and two offers were received.\n\nOrdering is limited to most of the department. Army is excluded because it awarded its own Salesforce contract on January 26, 2026. Govly notes that the figure is a ceiling rather than money already obligated: the ceiling establishes department-wide master licensing and pricing terms, including minimum discounts and limits on annual price increases; it is not a statement of funds already obligated.",
+ "extracted": "Carahsoft Technology Corp. | $413,793,192 | 2026-11-25 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0121537,
+ "seconds": 5.233,
+ "error": null
+}

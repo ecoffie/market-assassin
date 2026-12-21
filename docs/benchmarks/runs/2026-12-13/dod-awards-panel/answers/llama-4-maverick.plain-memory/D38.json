@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I don't have access to real-time or specific government contract data, including details about the Department of Defense (DoD) contract W912P827CA003. For the most accurate and up-to-date information, I recommend checking official government contract databases such as the Federal Procurement Data System (FPDS) or the USASpending.gov website. These platforms provide comprehensive details on government contracts, including contract awards and the amounts involved.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0001402,
+ "seconds": 2.619,
+ "error": null
+}

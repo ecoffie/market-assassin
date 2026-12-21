@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Avum, a company based in Agoura Hills, California, won the Department of Defense contract W519TC27CA019. The contract is valued at approximately $61.1 million and involves software sustainment, capability delivery, and technical refactoring among other tasks [highergov.com](https://www.highergov.com/news/avum-wins-61-million-army-contract-writing-system-6497230/), [awardtape.com](https://awardtape.com/contracts/2026-11-04/).",
+ "extracted": "Avum | approximately $61.1 million | 2026-11-04 | https://www.highergov.com/news/avum-wins-61-million-army-contract-writing-system-6497230/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.012853,
+ "seconds": 5.163,
+ "error": null
+}

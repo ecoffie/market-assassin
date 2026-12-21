@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of an awarded DoD contract with the identifier **W9128Z26DA020**. \n\nBased on the standard 13-character DoD Procurement Instrument Identifier (PIID) format:\n* **`W9128Z`** represents the Contracting Activity DoDAAC (Army).\n* **`26`** represents **Fiscal Year 2026**.\n* **`D`** indicates an Indefinite Delivery Contract.\n* **`A020`** is the serial identifier.\n\nBecause Fiscal Year 2026 has not yet occurred (or awards under it have not been issued/published), this contract either does not exist, has not yet been awarded, or contains a typographical error. \n\nIf this refers to an existing contract, you may want to verify:\n1. The **fiscal year** (e.g., whether `26` was meant to be `16`, `20`, `22`, `23`, or `24`).\n2. The **DoDAAC** prefix (e.g., whether `W9128Z` was intended to be a specific Army Corps of Engineers or Army Contracting Command office code, such as `W9128F`).",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0061227,
+ "seconds": 12.938,
+ "error": null
+}

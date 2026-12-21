@@ -28,7 +28,7 @@ import MemberAwareCta from '@/components/MemberAwareCta';
 import { recordTrialHref, TRIAL_CTA_LABEL } from '@/lib/seo/record-trial-cta';
 import { AGENCIES_SEO } from '@/data/agencies-seo';
 import { getNaicsTopEntry } from '@/data/naics-top100';
-import { recipientSlug } from '@/lib/bigquery/recipients';
+import { contractorHrefForName } from '@/lib/seo/contractor-link-by-name';
 import { formatCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact, formatMoneyFull } from '@/lib/format-money';
 import { awardHref, isLinkableAwardId, servableAwardIds } from '@/lib/seo/award-links';
@@ -152,7 +152,9 @@ export default async function RecompetePage({ params }: PageProps) {
 
   const inc = incumbentLabel(r);
   const contractNo = r.piid || r.contract_id;
-  const firmHref = r.incumbent_name ? `/contractors/${recipientSlug(r.incumbent_name)}` : null;
+  // Wrong-company gate (src/lib/seo/contractor-link-by-name.ts): a link that would land on a
+  // page titled with a DIFFERENT company is dropped; the incumbent name above stays visible.
+  const firmHref = await contractorHrefForName(r.incumbent_name);
   const agencyHref = r.awarding_agency && LINKABLE_AGENCIES.has(agencySlug(r.awarding_agency))
     ? `/agencies/${agencySlug(r.awarding_agency)}`
     : null;

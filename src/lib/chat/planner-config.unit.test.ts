@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolvePlannerChain, anthropicSupportsForcedToolChoice } from './planner-config';
+import { anthropicSystemText, resolvePlannerChain, anthropicSupportsForcedToolChoice } from './planner-config';
 
 const KEYS = { OPENAI_API_KEY: 'o', ANTHROPIC_API_KEY: 'a' };
 
@@ -50,6 +50,9 @@ describe('resolvePlannerChain', () => {
     expect(anthropicSupportsForcedToolChoice('claude-sonnet-5')).toBe(true);
     expect(anthropicSupportsForcedToolChoice('claude-sonnet-5-5')).toBe(false);
     expect(anthropicSupportsForcedToolChoice('claude-opus-5-5')).toBe(false);
+    // Fable/Mythos 5.2 return a 400 on tool_choice any/tool too: a forced call would fail and gpt-4o would plan the turn.
+    expect(anthropicSupportsForcedToolChoice('claude-fable-5-2')).toBe(false);
+    expect(anthropicSupportsForcedToolChoice('claude-mythos-5-2')).toBe(false);
   });
 });
 
@@ -65,10 +68,19 @@ describe('chat route wiring (source assertions)', () => {
     expect(code).toMatch(/executor\.executeRound\(/);
   });
 
+  it('keeps industry codes out of answer copy unless the user used the word (P2 jargon rule, replace-gpt4o run 2026-12-15)', () => {
+    // The VOICE line used to list NAICS as a fine acronym, so a Claude arm cited the profile's NAICS codes on a greeting.
+    expect(route).not.toMatch(/Federal acronyms are fine \([^)]*NAICS/);
+    expect(route).toMatch(/do not write NAICS, PSC, ATO, CNO, CEMA, CSO, PAE or FCL/);
+  });
+
   it('selects the planner through resolvePlannerChain and records provider events', () => {
     expect(code).toMatch(/resolvePlannerChain\(modelEnv/);
-    // modelEnv is process.env unless the preview-only staging selector applies (never on production).
-    expect(code).toMatch(/const modelEnv: Record<string, string \| undefined> = staging \? \{ \.\.\.process\.env, \.\.\.staging\.config\.env \} : process\.env;/);
+    // modelEnv is process.env unless the preview-only staging selector applies (never on production), or the account is
+    // named in the standard-chat model canary (chat-model-canary.ts), which never runs alongside a staging arm.
+    expect(code).toMatch(/const canary = staging \? null : chatModelCanary\(process\.env, auth\.email\);/);
+    expect(code).toMatch(/turnTrace0\.push\(downgradeEarly \? `\$\{canary\.notice\}:downgraded:\$\{chatModelEarly\}` : canary\.notice\)/);
+    expect(code).toMatch(/const modelEnv: Record<string, string \| undefined> = staging \? \{ \.\.\.process\.env, \.\.\.staging\.config\.env \} : canary\?\.env \?\? process\.env;/);
     expect(code).toMatch(/stagingModelConfig\(request\.headers\.get\(STAGING_CONFIG_HEADER\), TRACE_EVENTS\)/);
     expect(code).toMatch(/recordProviderEvent\(/);
     expect(code).not.toMatch(/CHAT_CLAUDE_MODEL \|\| 'claude-sonnet-5'/);
@@ -136,5 +148,18 @@ describe('resolveAnswerReasoningEffort (CHAT_ANSWER_REASONING_EFFORT)', () => {
   it('a non-reasoning model ignores it', async () => {
     const { openAiChatParams } = await import('./planner-config');
     expect(openAiChatParams('gpt-4o', { temperature: 0.3, maxTokens: 10, reasoningEffort: 'low' })).toEqual({ temperature: 0.3, max_tokens: 10 });
+  });
+});
+
+describe('anthropicSystemText (Neon review 2026-12-13)', () => {
+  it('joins every system message in order, so a Claude planner sees the turn notes an OpenAI planner sees', () => {
+    const msgs = [
+      { role: 'system', content: 'BASE PROMPT' },
+      { role: 'user', content: 'Send me new HVAC bids in Texas every week' },
+      { role: 'system', content: 'ALERTS on this turn: no alert can be created from this conversation.' },
+      { role: 'assistant', content: 'x' },
+      { role: 'system', content: 'Round 1 tool results: ...' },
+    ];
+    expect(anthropicSystemText(msgs)).toBe('BASE PROMPT\n\nALERTS on this turn: no alert can be created from this conversation.\n\nRound 1 tool results: ...');
   });
 });

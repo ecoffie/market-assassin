@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **N0001926C0112** was awarded by the Naval Air Systems Command (Department of the Navy) to **RTX Corporation**—specifically its **Pratt & Whitney** / Pratt & Whitney Military Engines division in East Hartford, Connecticut—for F135 propulsion-system sustainment supporting the F-35 Lightning II aircraft [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_N0001926C0112_9700_-NONE-_-NONE-), [war.gov](https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/), [govtribe.com](https://govtribe.com/award/federal-contract-award/definitive-contract-n0001926c0112).\n\nBecause the contract began in November 2025 and has undergone subsequent modifications and options, the reported dollar value varies depending on whether a source cites obligated funds, current value, total potential ceiling, or a specific contract action:\n\n* **USAspending.gov** reports **$1,652,271,919** in obligated funds, a current award amount of **$1,648,287,032**, and a potential award ceiling of **$3,192,547,082** [usaspending.gov](https://www.usaspending.gov/award/CONT_AWD_N0001926C0112_9700_-NONE-_-NONE-).\n* **DoD / Department of War Contract Announcements** (Nov. 25, 2026) list a **$2,525,033,340** undefinitized contract action (UCA) awarded under `N0001926C0112` for F135 sustainment work running through November 2027 [war.gov](https://www.war.gov/News/Contracts/Contract/Article/4660152/contracts-for-nov-25-2026/).\n* **GovTribe** (citing SAM.gov/FPDS records updated as of December 2026) lists **$1,648,287,032** obligated, a current contract value with exercised options of **$4,209,037,518**, and a maximum potential value with all options of **$5,026,460,885** (noting the original November 2025 award carried a $3.19 billion ceiling) [govtribe.com](https://govtribe.com/award/federal-contract-award/definitive-contract-n0001926c0112).",
+ "extracted": "RTX Corporation (Pratt & Whitney) | $1,652,271,919 | 2026-11-25 | https://www.usaspending.gov/award/CONT_AWD_N0001926C0112_9700_-NONE-_-NONE-",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0345197,
+ "seconds": 27.895,
+ "error": null
+}
