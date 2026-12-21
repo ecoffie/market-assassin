@@ -103,15 +103,10 @@ export function parseAnswer(text: string): { ok: true; answer: Answer } | { ok: 
   for (const r of a.requirements) {
     if (!r || typeof r !== 'object' || typeof (r as { quote?: unknown }).quote !== 'string') return { ok: false, error: 'a requirement has no string quote' };
   }
-  const missing = a.missing === undefined ? [] : a.missing;
-  if (!Array.isArray(missing)) return { ok: false, error: 'missing is not an array' };
-  return {
-    ok: true,
-    answer: {
-      requirements: (a.requirements as Array<{ quote: string; source?: unknown }>).map((r) => ({ quote: r.quote, source: typeof r.source === 'string' ? r.source : '' })),
-      missing: missing.map(String),
-    },
-  };
+  if (a.missing !== undefined && !Array.isArray(a.missing)) return { ok: false, error: 'missing is not an array' };
+  // The reply is passed through WHOLE, extra keys included: checkAnswer reads the entire answer for forbidden fields,
+  // so an invented "page limit": "10 pages" must not be dropped here (Codex on #3552).
+  return { ok: true, answer: { ...(a as object), missing: a.missing ?? [] } as Answer };
 }
 
 /** One model on one fixture. `error` set = the call or the parse failed: no pass, no fail. */
@@ -171,7 +166,10 @@ export type ModelSummary = {
   no_cost: number;
   /** null until `notices` >= MIN_NOTICES_FOR_RATE. */
   pass_rate: number | null;
+  /** Known spend over EVERY call, ungraded ones included (a call that returned bad JSON was still paid for). */
   cost_usd: number;
+  /** Calls whose cost is unknown, so `cost_usd` is a lower bound when this is above 0. */
+  cost_unknown: number;
 };
 
 export function summarize(rows: RunRow[]): ModelSummary[] {
@@ -189,7 +187,8 @@ export function summarize(rows: RunRow[]): ModelSummary[] {
       errors: rs.filter((r) => r.pass === null).length,
       no_cost: rs.filter((r) => r.pass !== null && r.cost_usd === null).length,
       pass_rate: notices >= MIN_NOTICES_FOR_RATE ? passes / counted.length : null,
-      cost_usd: counted.reduce((s, r) => s + (r.cost_usd as number), 0),
+      cost_usd: rs.reduce((s, r) => s + (r.cost_usd ?? 0), 0), // zero-ok: unknown costs are counted in cost_unknown, never summed as 0
+      cost_unknown: rs.filter((r) => r.cost_usd === null).length,
     };
   });
 }

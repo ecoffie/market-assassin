@@ -94,8 +94,15 @@ describe('parseAnswer', () => {
     expect(parseAnswer('```json\n{"requirements":[{"quote":"a","source":"b"}],"missing":[]}\n```')).toMatchObject({ ok: true });
   });
 
-  it('treats an absent missing list as empty and an absent source as blank', () => {
-    expect(parseAnswer('{"requirements":[{"quote":"a"}]}')).toEqual({ ok: true, answer: { requirements: [{ quote: 'a', source: '' }], missing: [] } });
+  it('treats an absent missing list as empty', () => {
+    expect(parseAnswer('{"requirements":[{"quote":"a"}]}')).toEqual({ ok: true, answer: { requirements: [{ quote: 'a' }], missing: [] } });
+  });
+
+  it('keeps extra fields, so an invented page limit still fails the checker after parsing', () => {
+    const top = parseAnswer(JSON.stringify({ requirements: [{ quote: Q1, source: 'notice' }, { quote: Q2, source: 'notice' }], missing: [], 'page limit': '10 pages' }));
+    expect(top.ok && checkAnswer(WINHALL, top.answer)).toMatchObject({ pass: false, filled: ['page limit'] });
+    const inner = parseAnswer(JSON.stringify({ requirements: [{ quote: Q1, source: 'notice', 'page limit': '10 pages' }, { quote: Q2, source: 'notice' }] }));
+    expect(inner.ok && checkAnswer(WINHALL, inner.answer)).toMatchObject({ pass: false, filled: ['page limit'] });
   });
 
   it('is an error, never an empty answer, when the reply is not the shape', () => {
@@ -139,7 +146,7 @@ describe('result rows and summary', () => {
 
   it('gives counts and no percentage under ten notices', () => {
     const rows = Array.from({ length: 9 }, (_, i) => row({ fixture_id: `f${i}`, pass: i > 0 }));
-    expect(summarize(rows)).toEqual([{ model: 'm', notices: 9, passes: 8, fails: 1, errors: 0, no_cost: 0, pass_rate: null, cost_usd: expect.closeTo(0.009) }]);
+    expect(summarize(rows)).toEqual([{ model: 'm', notices: 9, passes: 8, fails: 1, errors: 0, no_cost: 0, pass_rate: null, cost_usd: expect.closeTo(0.009), cost_unknown: 0 }]);
   });
 
   it('gives a percentage at ten distinct notices', () => {
@@ -149,6 +156,11 @@ describe('result rows and summary', () => {
 
   it('ten runs of one notice are still one notice', () => {
     expect(summarize(Array.from({ length: 10 }, () => row({})))[0]).toMatchObject({ notices: 1, pass_rate: null });
+  });
+
+  it('adds the known cost of an ungraded reply to spend, and counts unknown-cost calls', () => {
+    const s = summarize([row({ pass: null, cost_usd: 0.25, error: 'reply is not JSON' }), row({ fixture_id: 'g', pass: null, cost_usd: null, error: 'HTTP 500' })]);
+    expect(s[0]).toMatchObject({ notices: 0, errors: 2, cost_usd: 0.25, cost_unknown: 1 });
   });
 
   it('does not count a pass with no cost, and counts a failed call as ungraded, not a fail', () => {

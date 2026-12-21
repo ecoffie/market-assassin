@@ -105,6 +105,6 @@ for (const r of rows) {
 }
 for (const s of summarize(rows)) {
   const rate = s.pass_rate === null ? `no percentage until ${MIN_NOTICES_FOR_RATE} notices` : `${(s.pass_rate * 100).toFixed(1)}%`;
-  console.log(`${s.model}: ${s.passes} pass, ${s.fails} fail on ${s.notices} notice(s) with known cost; ${s.errors} ungraded; ${s.no_cost} with no cost (not counted); ${rate}; $${s.cost_usd.toFixed(5)}`);
+  console.log(`${s.model}: ${s.passes} pass, ${s.fails} fail on ${s.notices} notice(s) with known cost; ${s.errors} ungraded; ${s.no_cost} with no cost (not counted); ${rate}; $${s.cost_usd.toFixed(5)} spent${s.cost_unknown ? ` (lower bound: ${s.cost_unknown} call(s) with unknown cost)` : ''}`);
 }
 process.exit(rows.every((r) => r.pass === true) ? 0 : 1);
