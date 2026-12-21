@@ -346,6 +346,16 @@ describe('work states and trade codes are compared whole (Codex review of #3544)
     expect(placeFitOf({ piid: '80KSC024X', popCity: 'Kennedy Space Center', popState: 'FL' }, nasa)).toBe(true);
   });
 
+  it('a renamed Army post matches records under its old name, its town and its state (step 15, AP6)', () => {
+    const q = digestFocus("I'm a service-disabled veteran-owned construction company near Fort Cavazos. What should I do this week?");
+    expect(q.places).toEqual(expect.arrayContaining(['cavazos', 'hood', 'killeen']));
+    expect(placeFitOf({ piid: 'W9115123D0003', awardingOffice: 'W6QM MICC FT HOOD', popCity: 'Killeen', popState: 'TX' }, q)).toBe(true);
+    expect(placeFitOf({ piid: 'W9115123D0004', popCity: 'Fort Hood', popState: 'TX' }, q)).toBe(true);
+    expect(placeFitOf({ piid: 'W912DY23D0001', awardingOffice: 'HUNTSVILLE CENTER', popCity: 'Huntsville', popState: 'AL' }, q)).toBe(false);
+    expect(placeFitOf({ piid: 'W9124J23D0001', popCity: 'Austin', popState: 'TX' }, q)).toBe(false);
+    expect(digestFocus('Johnson Controls HVAC work in Ohio').places).not.toContain('polk');
+  });
+
   it('a buying office\'s codes in top_naics[] count for trade fit', () => {
     const q = digestFocus('Plan to win fire alarm work (NAICS 238210) at Kennedy Space Center, FL.');
     expect(tradeFitOf({ office_name: 'NASA KSC', office_code: '80KSC0', top_naics: [{ code: '238210', obligated: 5 }], top_places: [{ city: 'Kennedy Space Center', state: 'FL' }] }, q)).toBe(true);

@@ -63,6 +63,21 @@ export function hasWord(text: string, w: string): boolean {
 
 const STATE_BY_NAME = new Map(Object.entries(STATE_NAMES).map(([code, name]) => [name.toLowerCase(), code]));
 
+/**
+ * Army posts renamed in 2023 (several renamed back in 2025): records and office names use either name, and awards
+ * often name only the nearest town.
+ */
+const FORT_NAMES: ReadonlyArray<{ names: string[]; towns: string[] }> = [
+  { names: ['cavazos', 'hood'], towns: ['killeen'] },
+  { names: ['liberty', 'bragg'], towns: ['fayetteville'] },
+  { names: ['moore', 'benning'], towns: ['columbus'] },
+  { names: ['novosel', 'rucker'], towns: ['daleville', 'ozark'] },
+  { names: ['gregg-adams', 'lee'], towns: ['petersburg'] },
+  { names: ['johnson', 'polk'], towns: ['leesville'] },
+  { names: ['eisenhower', 'gordon'], towns: ['augusta'] },
+  { names: ['barfoot', 'pickett'], towns: ['blackstone'] },
+];
+
 /** Capitalised words that name a kind of office, agency or work, never a place. */
 const NOT_PLACE = new Set(['space', 'flight', 'center', 'centre', 'department', 'agency', 'office', 'command', 'service', 'services', 'administration', 'federal', 'national', 'army', 'navy', 'air', 'force', 'marine', 'corps', 'coast', 'guard', 'veterans', 'affairs', 'medical', 'district', 'engineer', 'engineers', 'contracting', 'regional', 'headquarters', 'division', 'bureau', 'institute', 'laboratory', 'research', 'station', 'facility', 'hospital', 'university', 'program', 'project', 'plan', 'action', 'small', 'business']);
 
@@ -110,6 +125,14 @@ export function digestFocus(question: string): DigestFocus {
     if (/^(|[.!?:]\s+)$/.test(m[1]) || !words.has(t)) continue;
     if (/^[A-Z'-]+$/.test(m[2]) || NOT_PLACE.has(t)) continue;
     places.add(t);
+  }
+  // A renamed Army post is still Fort Hood in older records and in their office names (MICC FT HOOD), and its awards
+  // name the town (Killeen): every name counts as the place (step 15, AP6: Fort Cavazos). Its state is not added: any
+  // Texas record would then fit a Fort Hood question.
+  for (const m of q.matchAll(/\b(?:fort|ft\.?)\s+([a-z][a-z-]+)/gi)) {
+    const post = FORT_NAMES.find((f) => f.names.includes(m[1].toLowerCase()));
+    if (!post) continue;
+    for (const n of [...post.names, ...post.towns]) places.add(n);
   }
   return { words: [...words], states: [...states], codes: [...codes], places: [...places] };
 }
