@@ -138,6 +138,11 @@ describe('trap scan', () => {
     expect(selfReviewBlock(r.touched)).toMatch(/## Self-review[\s\S]*T1 exemption-too-broad[\s\S]*Answer:/);
   });
 
+  it('#3542: research SQL using OFFSET or DISTINCT ON raises the T2 self-review question', () => {
+    const r = scanTraps({ 'docs/research/forecast-clock/holdout-sample.sql': ['SELECT DISTINCT ON (contract_number) * FROM q ORDER BY contract_number, created_at OFFSET 400'] });
+    expect(r.touched.map((t: Trap) => t.id)).toContain('T2 wrong-population');
+  });
+
   it('reads added lines (and only added lines) from a unified diff', () => {
     const files = addedLines(['diff --git a/x.ts b/x.ts', '--- a/x.ts', '+++ b/x.ts', '@@ -1 +1 @@', '-old', '+new', '+++ /dev/null'].join('\n'));
     expect(files).toEqual({ 'x.ts': ['new'] });

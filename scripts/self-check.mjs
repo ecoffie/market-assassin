@@ -40,9 +40,9 @@ export const TRAPS = [
   },
   {
     id: 'T2 wrong-population',
-    paths: [/\/api\/|\/cron\/|growth-agents|funnel|metrics|briefings|alerts/],
-    text: [/\.limit\(|\.range\(|\blimit\b\s*[:=]|\.slice\(0,|top_?n\b|\bcount\b/i],
-    ask: 'State the population of every count in one sentence. Is any filter applied after a limit, page or top-N?',
+    paths: [/\/api\/|\/cron\/|growth-agents|funnel|metrics|briefings|alerts|docs\/research\/|\.sql$/],
+    text: [/\.limit\(|\.range\(|\blimit\b\s*[:=]|\.slice\(0,|top_?n\b|\bcount\b|\bOFFSET\b|\bDISTINCT\s+ON\b/i],
+    ask: 'State the population and denominator of every count/rate in one sentence. Is any filter applied after a limit/top-N, could live-table drift shift an OFFSET, or does DISTINCT ON lack a unique tie-breaker?',
   },
   {
     id: 'T3 resume-and-cache',
