@@ -24,6 +24,9 @@ export interface LintIssue {
   sentence?: string;
 }
 
+/** Strongest evidence first: a run that used or retrieved a record outranks one that did not see it. */
+const FATE_RANK: Record<RecordFate, number> = { never_retrieved: 0, unknown_truncated: 1, retrieved_not_used: 2, used: 3 };
+
 const sentences = (text: string) => text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
 const NEVER = /\bnever\s+(?:found|retrieved|surfaced|seen)\b|\bnot\s+found\s+in\s+any\s+run\b/i;
 const MAIN = /\b(?:main|biggest|largest|primary|dominant)\s+(?:gap|cause|bottleneck|problem|issue|reason)\b|\bthe\s+gap\s+is\b|\bmostly\s+(?:a|an)\b|\bbottleneck\s+is\b/i;
@@ -40,7 +43,14 @@ function mentions(sentence: string, label: string): boolean {
 
 export function lintReport(summary: string, data: ReportData): LintIssue[] {
   const issues: LintIssue[] = [];
-  const fate = new Map(data.records.map((r) => [normId(r.id), r.fate]));
+  // One record can appear under several questions: keep the strongest evidence, never the last row (Codex on #3547).
+  // A retrieval seen anywhere contradicts an unqualified "never found", whatever the row order.
+  const fate = new Map<string, RecordFate>();
+  for (const r of data.records) {
+    const id = normId(r.id);
+    const prev = fate.get(id);
+    if (!prev || FATE_RANK[r.fate] > FATE_RANK[prev]) fate.set(id, r.fate);
+  }
 
   for (const s of sentences(summary)) {
     if (NEVER.test(s)) {
