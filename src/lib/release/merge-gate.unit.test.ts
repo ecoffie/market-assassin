@@ -261,6 +261,21 @@ describe('Reviewer A/B verdict headers', () => {
     expect(v(`Notes on the Independent Review (Max, Grok) — PASS @${HEAD}`)).toBeNull();
   });
 
+  it("reads Reviewer B's `**Reviewer B (…) — VERDICT** at \`<sha>\` ([agent run](…))` form, PASS and FAIL alike (#3339)", () => {
+    // Real first line: Reviewer B on #3339 (2026-12-21, head 73c73a2eb).
+    const real3339 = '73c73a2eb1e4428f6d2703d31d81ddd309206c32';
+    const line = '**Reviewer B (Gemini 4 Neon) — PASS WITH NITS** at `73c73a2eb1e4428f6d2703d31d81ddd309206c32` ([agent run](https://cursor.com/agents/bc-1a551038-8cf2-50b8-b9c5-254c183f14cf))';
+    expect(v(`${line}\n\n0 P1, 0 P2, 3 non-blocking P3 nits:`, real3339)).toMatchObject({ role: 'B', description: 'Gemini 4 Neon', verdict: 'PASS', strict: true });
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at ${HEAD}`)?.verdict).toBe('PASS');
+    // The same form's FAIL blocks (real first line: Reviewer B on #3364 at e73d9aa92).
+    expect(v('**Reviewer B (Gemini 4 Neon) — FAIL** at `e73d9aa92c63c7c2d4e74a1f5ab50d55faf243b0` ([agent run](https://cursor.com/agents/bc-5d4919af))', 'e73d9aa92c63c7c2d4e74a1f5ab50d55faf243b0'))
+      .toMatchObject({ role: 'B', verdict: 'FAIL' });
+    // A PASS is never read when anything but the one agent-run link follows the sha, or for another head.
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\` — but see the P1 below`)?.verdict).not.toBe('PASS');
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\` ([agent run](https://x.test/a)) and more`)?.verdict).not.toBe('PASS');
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${OLD}\``)).toBeNull();
+  });
+
   it('reads the live model/head/verdict form, using the real #3468 Reviewer B comment as the fixture', () => {
     const real = `${REAL_3468_REVIEWER_B}\n\n### Findings\n\n- **P1 — \`src/lib/release/merge-gate.ts:261-274\`: \`codexStatus()\` fails open.**`;
     const fail = reviewerHeaderVerdict(real, REAL_3468_HEAD);

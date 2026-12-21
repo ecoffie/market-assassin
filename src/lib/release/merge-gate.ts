@@ -377,6 +377,13 @@ const DASH_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\
 /** `Reviewer B (gemini-4-neon) review at <40-char sha>: PASS`. */
 const REVIEW_AT_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s+review at\\s+([0-9a-f]{40})\\s*:\\s*${VERDICT}\\s*\\.?\\s*\\**\\s*$`, 'i');
 
+/**
+ * `**Reviewer B (Gemini 4 Neon) — PASS WITH NITS** at \`<sha>\` ([agent run](<url>))` (#3339): the verdict, then `at`
+ * and the sha. The only thing allowed after the sha is one parenthesised markdown link (the agent-run link), so a PASS
+ * followed by any other text ("— but see P1 below") is never read as a PASS.
+ */
+const VERDICT_AT_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s*[—–-]+\\s*${VERDICT}\\s*\\**\\s+at\\s+\`?([0-9a-f]{7,40})\`?\\s*(?:\\(\\[[^\\]]*\\]\\([^)\\s]*\\)\\))?\\s*\\**\\s*$`, 'i');
+
 /** `Reviewer B — model: gemini-4-neon — head: <40-char sha> — verdict: PASS` (the dispatch format reviewers post now). */
 const MODEL_HEAD_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s+[—–-]+\\s+model:\\s*(.+?)\\s+[—–-]+\\s+head:\\s*([0-9a-f]{40})\\s+[—–-]+\\s+verdict:\\s*${VERDICT}\\s*\\.?\\s*\\**\\s*$`, 'i');
 
@@ -441,7 +448,7 @@ function looseBlockingHeader(line: string, headSha: string): { role: 'A' | 'B'; 
 
 function strictHeaderVerdict(line: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind } | null {
   let role: string; let description: string; let verdict: string; let sha: string;
-  const dash = DASH_HEADER.exec(line);
+  const dash = DASH_HEADER.exec(line) ?? VERDICT_AT_HEADER.exec(line);
   if (dash) { [, role, description, verdict, sha] = dash as unknown as string[]; }
   else {
     const at = REVIEW_AT_HEADER.exec(line);
