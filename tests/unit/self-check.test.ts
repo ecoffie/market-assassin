@@ -354,5 +354,19 @@ describe('S7 unknown matrix and file-scoped waivers (Eric 2026-12-21, after Neon
     expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null {'], 'src/lib/a.unit.test.ts': ['expect(f()).toStrictEqual(null);'] })).toEqual([]);
     expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null {'], 'src/lib/a.unit.test.ts': ['expect(f()).toBe("unknown");'] })).toEqual([]);
   });
+  it('S7 counts only the file\'s own test (same matcher as S3), never a test whose path merely contains its name (Reviewer B on #3547)', () => {
+    const nullTest = ['expect(x).toBeNull();'];
+    const reader = (f: string) => ({ [f]: ['export function f(): boolean | null {'] });
+    // Unrelated tests in the same diff: substring of the base name, or the same word in another folder.
+    expect(unknownMatrixGaps({ ...reader('src/lib/evals/help.ts'), 'src/lib/evals/helper.unit.test.ts': nullTest })).toEqual(['src/lib/evals/help.ts']);
+    expect(unknownMatrixGaps({ ...reader('src/lib/chat/eval.ts'), 'src/lib/evals/report-lint.unit.test.ts': nullTest })).toEqual(['src/lib/chat/eval.ts']);
+    expect(unknownMatrixGaps({ ...reader('src/lib/records/a.ts'), 'tests/unit/data.test.ts': nullTest })).toEqual(['src/lib/records/a.ts']);
+    // A same-named test in another folder (not the same directory, not tests/unit/) is not this file's test either.
+    expect(unknownMatrixGaps({ ...reader('src/lib/records/a.ts'), 'src/lib/other/a.unit.test.ts': nullTest })).toEqual(['src/lib/records/a.ts']);
+    // The file's own tests still count: same folder (test, unit.test, spec) and tests/unit/.
+    for (const t of ['src/lib/records/a.test.ts', 'src/lib/records/a.unit.test.ts', 'src/lib/records/a.spec.ts', 'tests/unit/a.test.ts']) {
+      expect(unknownMatrixGaps({ ...reader('src/lib/records/a.ts'), [t]: nullTest })).toEqual([]);
+    }
+  });
 });
 
