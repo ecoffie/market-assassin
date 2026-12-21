@@ -25,7 +25,7 @@ describe('harness arm features', () => {
 
   it('each staging arm switches on exactly its feature, on top of the plain harness arm', () => {
     const base = STAGING_MODEL_CONFIGS['research-haiku-5.5-harness'].env;
-    for (const [arm, f] of [['history', 'history_strict'], ['widen', 'widen_thin'], ['ledger', 'ledger'], ['openfit', 'open_fit'], ['judgment', 'judgment']]) {
+    for (const [arm, f] of [['history', 'history_strict'], ['widen', 'widen_thin'], ['ledger', 'ledger'], ['openfit', 'open_fit'], ['judgment', 'judgment'], ['digest', 'digest'], ['search-args', 'search_args'], ['leads', 'leads'], ['key-records', 'key_records']]) {
       const env = STAGING_MODEL_CONFIGS[`research-haiku-5.5-harness-${arm}`].env;
       expect({ ...env, ASK_MINDY_HARNESS_FEATURES: undefined }).toEqual({ ...base, ASK_MINDY_HARNESS_FEATURES: undefined });
       expect([...harnessFeatures(env)]).toEqual([f]);
