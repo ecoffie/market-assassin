@@ -47,6 +47,8 @@ describe('conflicting guidance stays out', () => {
     ['docs/agents/evaluation-principles.md', /refuses a judge equal to the answering model/],
     ['docs/agents/evals-first.md', /\(tool chosen, ids cited, required sections/],
     ['docs/agents/harness-improvement-loop.md', /poteto-mode Hillclimb playbook/],
+    ['scripts/eval/hillclimb.mts', /poteto-mode Hillclimb playbook/],
+    ['.claude/agents/fix-and-ship.md', /fix → proof → live\./],
     ['docs/agents/research-team.md', /## Final report shape/],
     ['docs/agents/verification.md', /live in one shot/],
     ['docs/strategy/CLAUDE.md', /Build and deploy to Vercel/],

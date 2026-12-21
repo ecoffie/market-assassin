@@ -16,7 +16,7 @@ Eric, 2026-12-11: "we want to implement this as our overall goal." The target is
 | --- | --- | --- | --- |
 | 1. Golden set | Real past cases with answers verified by humans or against source records. Every human-caught mistake becomes a case; hard cases are never deleted | Regression set R1–R10, competition set, regression-300, Claude + MCP baseline prompts, frozen harness held-out set; `retired` keeps cases | Golden-case format with expected facts, source records and failure conditions; cases from the consulting library; production failures added automatically |
 | 2. Deterministic checks first | Code runs before any AI judge: schema, exact match, calculations, allowlists, source-record existence, valid JSON | Figure grounding, answer gates, result states, quote-in-evidence checks, tool-argument validity in the benchmark runner | Eligibility, vehicle membership, agency attribution and duplicate checks against records; a critical code failure fails the case outright |
-| 3. LLM judge from a different family | A separate model grades judgment calls with binary pass/fail assertions | Cross-family judge enforced in `benchmark-judge.ts`; Gemini judged T7 | Second judge on a sample, disagreements recorded; judge model and rubric version in every run record |
+| 3. LLM judge from a different family | A separate model grades judgment calls with binary pass/fail assertions | Same-family refusal in the quality-sample judge (`quality-sample-judge.ts`) and calibration (`calibration.ts`); Gemini judged T7 | Same-family and unidentified-model refusal in every judge path (see §4 Gap); second judge on a sample, disagreements recorded; judge model and rubric version in every run record |
 | 4. Human calibration | Experts spot-check the judge; high-impact actions keep a human gate; dismissed findings are stored | Release rules keep Eric's gate on HIGH changes | Calibration set, review packets and an override store with reasons |
 
 **Manifest and replay:**
@@ -120,9 +120,13 @@ Identify the earliest material failure in the process. Reward meaningful evidenc
 - Disagreements are recorded, never averaged away.
 - The model that wrote an answer is never the sole authority on whether it is correct.
 
-**Met today.** The cross-family judge is enforced: it refuses a judge from the same family as the answering model (`modelFamily` in `src/lib/chat/eval/eval-run.ts`, `src/lib/chat/eval/quality-sample-judge.ts`). Gemini 4 Neon judged T7, which had no Gemini candidate.
+**Met today.** The quality-sample judge refuses a judge from the answering model's family (`judgeFor` in `src/lib/chat/eval/quality-sample-judge.ts`), and calibration refuses an answering model whose family is unknown (`src/lib/evals/calibration.ts`). Gemini 4 Neon judged T7, which had no Gemini candidate.
 
-**Gap.** The second-judge sample and the disagreement record are not built yet.
+**Gap.**
+- The benchmark judge (`judgeBenchmark` in `src/lib/chat/eval/benchmark-judge.ts`) refuses only a judge with the identical model id, not the same family.
+- `modelFamily` in `src/lib/chat/eval/eval-run.ts` maps every provider it does not list (Gemini, Grok, provider-prefixed ids such as `anthropic/…`) to `other`, so it can miss a same-family clash or report a false one.
+- The quality-sample judge does not refuse an answering model that cannot be identified.
+- The second-judge sample and the disagreement record are not built yet.
 
 ## 5. Human expert calibration
 
