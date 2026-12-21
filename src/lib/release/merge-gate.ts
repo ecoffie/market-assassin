@@ -569,16 +569,17 @@ const OTHER_SHA_LINE = /^[*_`\s]*(?:head\s+(?:sha|commit)|head)[*_`\s]*[:—–-
 const firstSha = (l: string): string | null => l.match(/\b[0-9a-f]{7,40}\b/i)?.[0]?.toLowerCase() ?? null;
 
 /**
- * Max's block layout (#3537, #3577 on 2026-12-20/21): a reviewer heading (any trailing context after a dash, such as
+ * Max's block layout (#3537, #3577 on 2026-12-20/21): a reviewer heading (any trailing context after a dash or colon, such as
  * `— re-review`), then `**Verdict:** NEEDS WORK`, bulleted or not, in the same header block (the lines before the first
  * `###` subheading that is not itself the verdict, at most 8). The reviewed commit is the first sha on a `Reviewed SHA` /
  * `Reviewed commit` / `Commit SHA` line, else the first on the verdict line, else on a `Head SHA` line; only that one sha is
  * compared, so a note naming the head beside an older reviewed sha does not tie the verdict to the head.
- * A negative verdict blocks like any FAIL. A PASS here is `blockForm`: it can replace the same reviewer's earlier
+ * A negative verdict blocks like any FAIL, and one negative line among several `Verdict:` lines blocks the whole block; a
+ * PASS needs every verdict line to be an unqualified PASS. A PASS here is `blockForm`: it can replace the same reviewer's earlier
  * verdict, but it never earns family credit at HIGH (only the strict one-line forms do).
  */
 function blockVerdict(heading: string, rest: string[], headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean; blockForm: true } | null {
-  const h = new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\(([^)]*)\\))?${WRAP}(?:[—–-]+.*)?$`, 'i').exec(heading);
+  const h = new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\(([^)]*)\\))?${WRAP}(?:[:—–-]+.*)?$`, 'i').exec(heading);
   if (!h) return null;
   const block: string[] = [];
   for (const raw of rest) {
@@ -587,14 +588,19 @@ function blockVerdict(heading: string, rest: string[], headSha: string): { role:
     if (/^\s*#{1,6}\s/.test(raw) && !BLOCK_VERDICT.test(l)) break;
     if (l !== '') block.push(l);
   }
-  const vAt = block.findIndex((l) => BLOCK_VERDICT.test(l));
-  if (vAt < 0) return null;
-  const found = BLOCK_VERDICT.exec(block[vAt]!)!;
-  const verdict = found[1]!.toUpperCase().replace(/\s+/g, ' ');
-  const affirmative = verdict === 'PASS' || verdict === 'PASS WITH NITS';
-  if (affirmative && !BLOCK_PASS_TAIL.test(block[vAt]!.slice(found[0].length))) return null;
+  const verdictLines = block.filter((l) => BLOCK_VERDICT.test(l)).map((l) => {
+    const found = BLOCK_VERDICT.exec(l)!;
+    const word = found[1]!.toUpperCase().replace(/\s+/g, ' ');
+    return { line: l, affirmative: word === 'PASS' || word === 'PASS WITH NITS', tail: l.slice(found[0].length) };
+  });
+  if (!verdictLines.length) return null;
+  // Any negative verdict line blocks, whatever other verdict lines surround it.
+  const negative = verdictLines.find((v) => !v.affirmative);
+  const affirmative = !negative;
+  if (affirmative && !verdictLines.every((v) => BLOCK_PASS_TAIL.test(v.tail))) return null;
+  const verdictSha = negative ? firstSha(negative.line) : verdictLines.map((v) => firstSha(v.line)).find((x) => x !== null) ?? null;
   const reviewed = block.filter((l) => REVIEWED_SHA_LINE.test(l)).map(firstSha).find((x) => x !== null)
-    ?? firstSha(block[vAt]!)
+    ?? verdictSha
     ?? block.filter((l) => OTHER_SHA_LINE.test(l)).map(firstSha).find((x) => x !== null)
     ?? null;
   if (!reviewed || !headSha.toLowerCase().startsWith(reviewed)) return null;

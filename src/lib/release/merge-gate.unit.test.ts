@@ -1225,6 +1225,29 @@ describe('a negative reviewer verdict blocks at every tier (#3537, #3577)', () =
     expect(at(`## Independent review (Max) — re-review\n\n**Verdict:** NEEDS WORK — P1 from \`1111111\` is still unresolved\n**Reviewed SHA:** \`${H3577}\``)).toBe(false);
   });
 
+  // Gemini 4 Neon on #3589 at 64d42a4b.
+  it('a colon after the reviewer heading is trailing context, not the end of the heading', () => {
+    const at = (body: string) => gate({ files: docs, headSha: H3577, reviews: [maxSays(body, '2025-06-21T19:50:31Z')] }).pass;
+    for (const v of ['CHANGES REQUESTED', 'NEEDS WORK']) {
+      expect(at(`## Independent review (Reviewer B): HIGH second read\n\n**Verdict:** ${v}\n**Reviewed SHA:** \`${H3577}\``), v).toBe(false);
+      expect(at(`## Reviewer B (Gemini 4 Neon): second read\n\n**Verdict:** ${v}\n**Reviewed SHA:** \`${H3577}\``), v).toBe(false);
+    }
+  });
+
+  it('one negative Verdict line among several in the header block blocks, in either order', () => {
+    const at = (verdicts: string, extra = '') => gate({ files: docs, headSha: H3577, reviews: [maxSays(`## Independent review (Max)\n\n${verdicts}\n**Reviewed SHA:** \`${H3577}\`${extra}`, '2025-06-21T19:50:31Z')] }).pass;
+    expect(at('**Verdict:** PASS\n**Verdict:** FAIL')).toBe(false);
+    expect(at('**Verdict:** FAIL\n**Verdict:** PASS')).toBe(false);
+    expect(at('**Verdict:** PASS (docs)\n**Verdict:** NEEDS WORK (tests)')).toBe(false);
+    expect(at('**Verdict:** PASS WITH NITS\n- **Verdict:** CHANGES REQUESTED')).toBe(false);
+    const negative = maxSays(MAX_3577, '2025-06-21T19:50:31Z');
+    const body = `## Independent review (Max)\n\n**Verdict:** PASS\n**Verdict:** FAIL\n**Reviewed SHA:** \`${H3577}\``;
+    expect(reviewerHeaderVerdict(body, H3577)).toMatchObject({ verdict: 'FAIL', blockForm: true });
+    expect(gate({ files: docs, headSha: H3577, reviews: [negative, maxSays(body, '2025-06-21T20:30:00Z')] }).pass).toBe(false);
+    expect(reviewerHeaderVerdict(`## Independent review (Max)\n\n**Verdict:** PASS\n**Verdict:** PASS WITH NITS\n**Reviewed SHA:** \`${H3577}\``, H3577)).toMatchObject({ verdict: 'PASS', blockForm: true });
+    expect(reviewerHeaderVerdict(`## Independent review (Max)\n\n**Verdict:** PASS\n**Verdict:** PASS once the P1 is fixed\n**Reviewed SHA:** \`${H3577}\``, H3577)).toBeNull();
+  });
+
   it('every negative word blocks in the one-line forms too', () => {
     for (const v of ['NEEDS WORK', 'CHANGES REQUESTED', 'ISSUES FOUND', 'FAIL', 'NEEDS CHANGES']) {
       expect(gate({ files: docs, reviews: [reviewer({ text: `## Reviewer A (Max, Grok) — ${v} @${HEAD}` })] }).pass, v).toBe(false);
