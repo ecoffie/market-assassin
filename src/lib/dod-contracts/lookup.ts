@@ -395,7 +395,15 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
       // A number an earlier notice already renamed (a correction reposted on a later day) still names its action.
       const namesOld = (a: AnnouncedAward) => !!c.replaced_contract_number
         && [...a.contract_numbers, ...(a.superseded_contract_numbers ?? [])].some((n) => compact(n) === compact(c.replaced_contract_number!));
-      let targets = awards.filter((a) => (c.replaced_contract_number ? namesOld(a) : sameMoney(amountOf(a), c.amount_usd)) && describes(a));
+      // When the notice names contract numbers, the action it corrects must carry one as its OWN number: an order's own
+      // number (current or superseded), never the parent vehicle it shares with its sibling orders (Codex P2).
+      const named = c.contract_numbers.map(compact);
+      const ownNumbers = (a: AnnouncedAward) => {
+        const parents = new Set(orderParentNumbers(a).map(compact));
+        return [...a.contract_numbers, ...(a.superseded_contract_numbers ?? [])].map(compact).filter((n) => !parents.has(n));
+      };
+      const isNamed = (a: AnnouncedAward) => !named.length || ownNumbers(a).some((n) => named.includes(n));
+      let targets = awards.filter((a) => (c.replaced_contract_number ? namesOld(a) : sameMoney(amountOf(a), c.amount_usd) && isNamed(a)) && describes(a));
       // Recover the original action when no action on file is the one the notice names, and the corrected number does
       // not already resolve to an award or order of its own: a modification is recovered whether or not its base award
       // is on file (the base award is not the thing corrected), and an order that merely references the number as its
@@ -441,8 +449,7 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
         // The stated amount is the NEW amount and no number was replaced: identify the corrected action by the original
         // announcement date, the firm and the contract number. Never fall back to every action on the contract (a
         // separate modification is not corrected by a notice about the base award).
-        targets = awards.filter((a) => onOriginalDate(a) && byFirm(a)
-          && (!c.contract_numbers.length || [...a.contract_numbers, ...(a.superseded_contract_numbers ?? [])].some((n) => c.contract_numbers.some((m) => compact(m) === compact(n)))));
+        targets = awards.filter((a) => onOriginalDate(a) && byFirm(a) && isNamed(a));
       }
       if (targets.length) {
         for (const a of targets) {

@@ -175,3 +175,26 @@ describe('P3-1: the fallback correction matcher compares compact numbers and sup
     expect(res.unmatched_corrections).toBeUndefined();
   });
 });
+
+describe('a non-number correction attaches only to the action it names, never a sibling under the same parent (Codex P2 on #3364, head 02ac7a8f2)', () => {
+  const ACME = [{ name: 'Acme Ship Repair Inc.', location: 'Norfolk, Virginia', small_business: false }];
+  const order = (id: string, own: string) => row({ id, action: 'order', contractors: ACME, amount_usd: 9000000,
+    contract_numbers: [own, 'N00024-21-D-4312'], primary_contract_number: own, work_locations: `Norfolk, Virginia ${own}` });
+  const notice = (named: string) => noteRow('fx', '2025-10-20', `CORRECTION: The $9,000,000 order (${named}) against contract N00024-21-D-4312 announced on Oct. 14, 2025, to Acme Ship Repair Inc., Norfolk, Virginia, was announced with an incorrect completion date. The correct completion date is June 30, 2027.`);
+
+  it('a completion-date correction naming F7001 attaches to F7001 only, not same-value F7055', async () => {
+    const src = byNumber({ N0002421D4312: [order('a', 'N00024-26-F-7001'), order('b', 'N00024-26-F-7055')] }, { fixes: [notice('N00024-26-F-7001')] });
+    const r = await lookupAnnouncedByContractNumber(src, 'N0002421D4312');
+    if (r.state !== 'found') throw new Error(r.state);
+    const by = Object.fromEntries(r.awards.map((a) => [a.contract_number, a.corrections?.length ?? 0]));
+    expect(by).toEqual({ 'N00024-26-F-7001': 1, 'N00024-26-F-7055': 0 });
+  });
+
+  it('a notice naming an order not on file stays unmatched, never given to a sibling', async () => {
+    const src = byNumber({ N0002421D4312: [order('b', 'N00024-26-F-7055')] }, { fixes: [notice('N00024-26-F-7001')] });
+    const r = await lookupAnnouncedByContractNumber(src, 'N0002421D4312');
+    if (r.state !== 'found') throw new Error(r.state);
+    expect(r.awards[0].corrections ?? []).toHaveLength(0);
+    expect(r.unmatched_corrections).toHaveLength(1);
+  });
+});
