@@ -23,7 +23,7 @@ if (waitFor) {
         console.log(`getmindy.ai serves ${serving.sha.slice(0, 9)}, which contains ${waitFor.slice(0, 9)}`);
         break;
       }
-      state = serving.sha ? `serving ${serving.sha.slice(0, 9)}` : `unknown: ${serving.reason}`;
+      state = serving.sha === null ? `unknown: ${serving.reason}` : `serving ${serving.sha.slice(0, 9)}`;
     } catch (e) {
       state = `read failed: ${(e as Error).message}`;
     }
