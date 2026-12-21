@@ -17,7 +17,7 @@ import { buildSearchOr, rankSearchResults, queryWords } from '@/lib/mi-dashboard
 import { noticeIdFromSamLink } from '@/lib/sam/sam-link';
 import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
 import { compileProfileAgencies } from '@/lib/alerts/agency-match';
-import { scanAgencyScopedStats, type StatsScanRow } from '@/lib/mi-dashboard/agency-stats';
+import { scanAgencyScopedStats, DEFAULT_MAX_STATS_SCAN, type StatsScanRow } from '@/lib/mi-dashboard/agency-stats';
 
 // Lazy initialization to avoid build-time errors
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -713,9 +713,13 @@ export async function GET(request: NextRequest) {
     // order (posted_date desc, id desc as a stable tiebreak) so pagination doesn't skip/repeat
     // rows and the freshest matches lead when the set exceeds the cap. (Eric, live 2026-08-02.)
     const PAGE = 1000;
-    const MAX_RAW_SCAN = applyProfileAgencyBoundary ? 25000 : SCAN_CAP;
+    // With the confirmed-agency boundary the JS matcher runs AFTER the fetch, so excluded-agency rows spend
+    // raw-scan budget. Use the same runaway ceiling as mode=stats (~3x the whole active corpus) so they cannot
+    // starve out in-boundary rows, and say so (pagination.truncated) if even that ceiling stops the scan.
+    const MAX_RAW_SCAN = applyProfileAgencyBoundary ? DEFAULT_MAX_STATS_SCAN : SCAN_CAP;
     const lightRows: Array<Record<string, unknown>> = [];
     let lightErr: unknown = null;
+    let scanExhausted = false;
     for (let off = 0; off < MAX_RAW_SCAN && lightRows.length < SCAN_CAP; off += PAGE) {
       const { data: chunk, error: chunkErr } = await query
         .select(lightCols)
@@ -723,7 +727,7 @@ export async function GET(request: NextRequest) {
         .order('id', { ascending: false })
         .range(off, off + PAGE - 1);
       if (chunkErr) { lightErr = chunkErr; break; }
-      if (!chunk || chunk.length === 0) break;
+      if (!chunk || chunk.length === 0) { scanExhausted = true; break; }
       if (applyProfileAgencyBoundary && compiledAgencies) {
         for (const row of chunk as Array<Record<string, unknown>>) {
           if (compiledAgencies.matches(row.department as string | null, row.sub_tier as string | null)) {
@@ -734,10 +738,16 @@ export async function GET(request: NextRequest) {
       } else {
         lightRows.push(...(chunk as Array<Record<string, unknown>>));
       }
-      if (chunk.length < PAGE) break; // last page
+      if (chunk.length < PAGE) { scanExhausted = true; break; } // last page
     }
     if (lightErr) {
       throw lightErr;
+    }
+    const agencyScanTruncated = applyProfileAgencyBoundary && (!scanExhausted || lightRows.length >= SCAN_CAP);
+    if (agencyScanTruncated) {
+      console.warn(
+        `[mi-dashboard] confirmed-agency list scan stopped before exhausting the profile scope (matched ${lightRows.length}); pagination.total is a lower bound`,
+      );
     }
 
     type LightRow = {
@@ -927,6 +937,7 @@ export async function GET(request: NextRequest) {
         limit,
         total: count || 0,
         totalPages: Math.ceil((count || 0) / limit),
+        ...(agencyScanTruncated ? { truncated: true } : {}),
       },
       noticeTypeInfo: NOTICE_TYPE_INFO,
     };

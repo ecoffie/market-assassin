@@ -221,7 +221,8 @@ export async function GET(request: NextRequest) {
       // so keyword/PSC/NAICS matches from excluded agencies (e.g. DoD for a FedCiv profile)
       // can neither win the hero pick nor starve out in-boundary candidates.
       const PAGE_SIZE = 1000;
-      const MAX_SCAN_ROWS = 10000;
+      // Same ceiling as /api/app/opportunities; excluded-agency rows spend this budget, so 10k starved in-boundary picks.
+      const MAX_SCAN_ROWS = 25000;
       const MAX_MATCHED_ROWS = 400;
       const seenIds = new Set<string>();
       let scanned = 0;

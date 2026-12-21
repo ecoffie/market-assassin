@@ -143,6 +143,7 @@ vi.mock('@/lib/sam/newer-version', () => ({
 
 import { GET as getHotOpportunity } from '@/app/api/app/hot-opportunity/route';
 import { GET as getMiDashboard } from '@/app/api/mi-dashboard/route';
+import { DEFAULT_MAX_STATS_SCAN } from '@/lib/mi-dashboard/agency-stats';
 
 describe('FedCiv confirmed target-agency boundary — durable regression fixture', () => {
   beforeEach(() => {
@@ -406,5 +407,110 @@ describe('FedCiv confirmed target-agency boundary — durable regression fixture
       expect(truncated.scannedRows).toBe(4);
       expect(truncated.exactTotal).toBe(5);
     }
+  });
+});
+
+describe('confirmed-agency route scans: excluded agencies must not starve in-boundary rows (PR #3561 review 7914654377)', () => {
+  const email = () => encodeURIComponent(state.profile.user_email);
+  const dashboardUrl = (qs: string) => `http://localhost/api/mi-dashboard?email=${email()}&${qs}`;
+
+  /** Cheap excluded-agency (DoD) rows that occupy raw-scan budget ahead of in-boundary rows. */
+  const excludedRows = (n: number): RegressionSamRow[] => {
+    const template = buildFedCivBoundarySamCorpus().find((r) => r.isDoD)!;
+    return Array.from({ length: n }, (_, i) => ({
+      ...template,
+      id: `filler-${i}`,
+      notice_id: `dod-filler-${i}`,
+      solicitation_number: `FILLER-${i}`,
+    }));
+  };
+
+  const nasaRow = (id: string, daysToDeadline: number): RegressionSamRow => ({
+    ...buildFedCivBoundarySamCorpus().find((r) => r.inBoundary)!,
+    id,
+    notice_id: `fedciv-${id}`,
+    solicitation_number: `NASA-${id}`,
+    department: 'NATIONAL AERONAUTICS AND SPACE ADMINISTRATION',
+    sub_tier: 'NASA SHARED SERVICES CENTER',
+    response_deadline: new Date(Date.now() + daysToDeadline * 24 * 60 * 60 * 1000).toISOString(),
+  });
+
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+    delete process.env.COLLAB_DEMO_TITLE;
+    state.profile = { ...FEDCIV_CONFIRMED_PROFILE, agencies_source: 'user_confirmed' };
+    state.samRows = buildFedCivBoundarySamCorpus();
+    state.samQueryCount = 0;
+    state.failOnSamQueryNumber = null;
+  });
+
+  it('GET mode=stats counts in-boundary rows behind 60,000 excluded rows through the route (3561 head reported totalActive 0)', async () => {
+    state.samRows = [...excludedRows(60_000), nasaRow('late-a', 3), nasaRow('late-b', 20)];
+
+    const res = await getMiDashboard(new NextRequest(dashboardUrl('mode=stats')));
+    expect(res.status).toBe(200);
+    const { stats } = await res.json();
+    expect(stats.totalActive).toBe(2);
+    expect(stats.urgentCount).toBe(1);
+    expect(stats.topAgencies).toEqual([
+      { department: 'NATIONAL AERONAUTICS AND SPACE ADMINISTRATION', count: 2 },
+    ]);
+  });
+
+  it('GET mode=stats refuses (503, truncated) rather than reporting a capped scan when the runaway ceiling is hit', async () => {
+    state.samRows = [nasaRow('early', 3), ...excludedRows(DEFAULT_MAX_STATS_SCAN + 1_000), nasaRow('beyond', 20)];
+
+    const res = await getMiDashboard(new NextRequest(dashboardUrl('mode=stats')));
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.success).toBe(false);
+    expect(body.truncated).toBe(true);
+    expect(body.stats).toBeUndefined();
+  });
+
+  it.each([null, 'auto_seeded'] as const)(
+    'provenance %s keeps the soft-boost path: mode=stats is not agency-filtered and keeps exact DB counts',
+    async (source) => {
+      state.profile = { ...FEDCIV_CONFIRMED_PROFILE, agencies_source: source };
+      const res = await getMiDashboard(new NextRequest(dashboardUrl('mode=stats')));
+      expect(res.status).toBe(200);
+      const { stats } = await res.json();
+      expect(stats.totalActive).toBe(state.samRows.length);
+    },
+  );
+
+  it('list mode returns in-boundary rows behind 30,000 excluded rows (old 25,000-row raw scan dropped them) and is not truncated', async () => {
+    state.samRows = [...excludedRows(30_000), nasaRow('list-a', 5), nasaRow('list-b', 9)];
+
+    const res = await getMiDashboard(new NextRequest(dashboardUrl('limit=50')));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const ids = (body.opportunities || []).map((o: { notice_id: string }) => o.notice_id).sort();
+    expect(ids).toEqual(['fedciv-list-a', 'fedciv-list-b']);
+    expect(body.pagination.total).toBe(2);
+    expect(body.pagination.truncated).toBeUndefined();
+  });
+
+  it('list mode marks pagination.truncated (total is a lower bound) when the raw-scan ceiling stops the scan early', async () => {
+    state.samRows = [nasaRow('first', 5), ...excludedRows(DEFAULT_MAX_STATS_SCAN + 1_000)];
+
+    const res = await getMiDashboard(new NextRequest(dashboardUrl('limit=50')));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.pagination.total).toBe(1);
+    expect(body.pagination.truncated).toBe(true);
+  });
+
+  it('hot-opportunity picks an in-boundary opportunity behind 12,000 excluded rows (old 10,000-row scan cap returned no card)', async () => {
+    state.samRows = [...excludedRows(12_000), ...buildFedCivBoundarySamCorpus()];
+
+    const res = await getHotOpportunity(
+      new NextRequest(`http://localhost/api/app/hot-opportunity?email=${email()}`),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.hot).not.toBeNull();
+    expect(body.hot.noticeId).toMatch(/^fedciv-/);
   });
 });
