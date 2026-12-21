@@ -236,11 +236,11 @@ describe('opportunity sitemap pagination (the 798 cap)', () => {
   const page = (from: number, n: number) => ({ data: Array.from({ length: n }, (_, k) => row(from + k)), error: null });
 
   it('reads past PostgREST’s 1,000-row clip and never selects the 20 KB text columns', async () => {
-    // description-qualified: 1000 + 1000 + 500 rows; sow-qualified: 0 (m.sowPage default)
-    m.oppPages = [page(0, 1000), page(1000, 1000), page(2000, 500)];
+    // description-qualified: 2,500 rows across several keyset pages; sow-qualified: 0 (m.sowPage default)
+    m.descRows = Array.from({ length: 2500 }, (_, i) => row(i));
     const rows = await getOpportunitySitemapEntries(NOW);
     expect(rows).toHaveLength(2500);
-    expect(m.oppCalls).toHaveLength(3);
+    expect(m.oppCalls.length).toBeGreaterThan(2);
     for (const c of m.oppCalls) {
       const select = c.filters.find((f) => f.startsWith('select:'))!;
       expect(select).not.toMatch(/description|sow_text/);
@@ -290,6 +290,18 @@ describe('opportunity sitemap pagination (the 798 cap)', () => {
     for (let k = 1; k < m.oppCalls.length; k++) {
       const n = Number(m.oppCalls[k - 1].filters.find((f) => f.startsWith('limit:'))!.slice(6));
       expect(m.oppCalls[k].filters).toContain(`gt:notice_id|${[...ids].sort()[k * n - 1]}`);
+    }
+  });
+
+  // Production 2026-12-21T01:15-01:24Z (keyset, after #3460): "(description) page 1/2/5/6/7: canceling
+  // statement due to statement timeout". A 1,000-row keyset page still scans too far per statement.
+  it('the description half reads small keyset pages, like the sow half, so no statement scans far', async () => {
+    m.descRows = Array.from({ length: 1200 }, (_, i) => row(i));
+    const rows = await getOpportunitySitemapEntries(NOW);
+    expect(rows).toHaveLength(1200);
+    for (const c of m.oppCalls) {
+      const n = Number(c.filters.find((f) => f.startsWith('limit:'))!.slice(6));
+      expect(n).toBeLessThanOrEqual(250);
     }
   });
 
