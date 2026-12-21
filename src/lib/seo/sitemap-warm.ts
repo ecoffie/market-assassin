@@ -52,9 +52,21 @@ export async function warmSitemaps(
  */
 export async function waitForCommit(
   read: () => Promise<{ live: boolean; state: string }>,
-  { deadlineMs = 40 * 60_000, intervalMs = 60_000, log = console.log }: { deadlineMs?: number; intervalMs?: number; log?: (line: string) => void } = {},
+  {
+    deadlineMs = 40 * 60_000,
+    intervalMs = 60_000,
+    log = console.log,
+    now = Date.now,
+    sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+  }: {
+    deadlineMs?: number;
+    intervalMs?: number;
+    log?: (line: string) => void;
+    now?: () => number;
+    sleep?: (ms: number) => Promise<void>;
+  } = {},
 ): Promise<boolean> {
-  const deadline = Date.now() + deadlineMs;
+  const deadline = now() + deadlineMs;
   for (;;) {
     let state: string;
     try {
@@ -62,10 +74,10 @@ export async function waitForCommit(
       if (r.live) return true;
       state = r.state;
     } catch (e) {
-      state = `read failed: ${(e as Error).message}`;
+      state = `read failed: ${e instanceof Error ? e.message : String(e)}`;
     }
     log(`waiting (${state})`);
-    if (Date.now() > deadline) return false;
-    await new Promise((r) => setTimeout(r, intervalMs));
+    if (now() > deadline) return false;
+    await sleep(intervalMs);
   }
 }

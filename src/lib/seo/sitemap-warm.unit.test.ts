@@ -84,11 +84,28 @@ describe('waitForCommit', () => {
     expect(lines[0]).toMatch(/read failed: GitHub 502/);
   });
 
-  it('gives up and returns false once the deadline passes', async () => {
+  it('formats a non-Error throw safely', async () => {
+    const lines: string[] = [];
+    const reads = [async () => { throw 'plain string'; }, async () => ({ live: true, state: '' })];
     let n = 0;
-    const ok = await waitForCommit(async () => { n++; return { live: false, state: 'serving old' }; }, { deadlineMs: 5, intervalMs: 2, log: () => {} });
+    await waitForCommit(() => reads[n++](), { intervalMs: 0, log: (l) => lines.push(l) });
+    expect(lines[0]).toBe('waiting (read failed: plain string)');
+  });
+
+  it('gives up and returns false once the deadline passes, on an injected clock', async () => {
+    let clock = 0;
+    let reads = 0;
+    const sleeps: number[] = [];
+    const ok = await waitForCommit(async () => { reads++; return { live: false, state: 'serving old' }; }, {
+      deadlineMs: 5 * 60_000,
+      intervalMs: 60_000,
+      log: () => {},
+      now: () => clock,
+      sleep: async (ms) => { sleeps.push(ms); clock += ms; },
+    });
     expect(ok).toBe(false);
-    expect(n).toBeGreaterThan(1);
+    expect(reads).toBe(7);
+    expect(sleeps).toEqual(Array(6).fill(60_000));
   });
 });
 
