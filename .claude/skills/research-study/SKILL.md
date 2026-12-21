@@ -91,7 +91,29 @@ requesting review:
   (CLAUDE.md rule 6).
 - The public USAspending API is fine to call.
 
-## 4. Make it reproducible
+## 4. Plan checks before review
+
+A study plan states its rules before the data is seen, and Antigravity (agy) reviews it before anything runs. Do
+these six checks first, so the review finds real problems instead of gaps the author could have closed. (Learned
+on the Study 4 v2 plan, 2026-12-21, PR #3542: agy needed two rounds to find gaps these checks would have caught.)
+
+1. **Write the code first, on already-seen data only.** Code the plan against the earlier sample, or a small pilot
+   that is then left out (never the holdout).
+   Every choice the code makes that the plan does not state goes into the plan: order of tries, tie-breaks, what an
+   ambiguous match does, which of several qualifying rows counts, what an error does.
+2. **Table the outcomes.** Write the outcomes as a grid of their conditions and check that every case lands in
+   exactly one. Write "no X" as the exact negation of "X", with the same definition.
+3. **Diff against the previous plan.** List every threshold, window and rule that differs from it, with the reason in
+   the plan. Never lower a bar after seeing that the data falls short of it.
+4. **Check the data source.** For each query, ask whether the table can change between runs. If it can, make the
+   sample independent of row position (exclude seen rows by value, not by OFFSET) and break every ordering tie on a
+   unique key.
+5. **Re-read the whole plan after every revision.** Not just the changed lines. Search for each term you redefined
+   and every cross-reference ("next point", "below").
+6. **Fresh reader, other model family.** Send it to agy and ask what a coder would have to guess. Freeze the plan,
+   then commit the analysis code, and only then pull the holdout.
+
+## 5. Make it reproducible
 
 - Put a script under `scripts/<study>/` (examples: `scripts/dod-announcements/score.mts`,
   `scripts/incumbent-eval/run-eval.mts`) that reads the saved inputs and writes a JSON of the headline numbers
@@ -101,13 +123,13 @@ requesting review:
   `scripts/audit-test-clock.mjs`.
 - Write `findings.md` in the study folder: inputs, what the data shows, who it matters to, caveats, still to do.
 
-## 5. Charts
+## 6. Charts
 
 - Charts publish on the GovCon-Bench dashboard artifact. Load the `dataviz` skill first.
 - Always: a legend, a table view of the same data, no dual axis, readable in light and dark.
 - Never chart an unproven dollar total (see the ceiling rule above). Counts and match rates are safe.
 
-## 6. Release path
+## 7. Release path
 
 1. Work on a branch in your own worktree. Commit with the session trailers.
 2. Push only through the pre-push gate. The full gate takes 10-20 minutes: run it in the background and wait.
@@ -128,6 +150,7 @@ requesting review:
 - [ ] Every number links to a script or file; unknowns not shown as zero
 - [ ] Duplicates removed; shared ceilings not summed; warehouse coverage checked
 - [ ] One surprising number cross-checked on a second public source
+- [ ] Plan passed the six plan checks (§4) before agy review; analysis code committed before any holdout pull
 - [ ] Script writes the headline JSON; unit test uses fixed dates
 - [ ] `findings.md` has caveats and "still to do"
 - [ ] Charts have legend and table view; no dual axis; no unproven dollars
