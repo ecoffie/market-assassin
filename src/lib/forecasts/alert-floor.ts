@@ -17,6 +17,7 @@
  * Floors never move BACKWARD without `allowRewind` — a rewind would expose historical rows as "new".
  */
 import { FORECAST_SOURCE_AGENCY_CODES } from './agency-identity';
+import { isFloorTableAbsent, type DbError } from './floor-table';
 import { isTimestamp, tsMicros } from '@/lib/saved-searches/forecast-watermark';
 
 export type FloorState = 'active' | 'suspended';
@@ -61,10 +62,12 @@ export function decideFloorChange(prev: FloorRow | null, change: FloorChange): F
 export async function applyFloorChange(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any, change: FloorChange, opts: { dryRun: boolean },
-): Promise<FloorDecision & { wrote?: boolean }> {
+): Promise<FloorDecision & { wrote?: boolean; readError?: DbError }> {
   const { data: prev, error: pe } = await db.from('forecast_publisher_alert_floor')
     .select('source_agency, state, alertable_after').eq('source_agency', change.source_agency).limit(1).maybeSingle();
-  if (pe) return { ok: false, error: `read floor: ${pe.message}` };
+  // readError keeps the structured error of the INITIAL floor read, so a caller can tell "the table does not exist"
+  // apart from a write failure or a permission error that merely names the table.
+  if (pe) return { ok: false, error: `read floor: ${pe.message}`, readError: { code: pe.code ?? null, message: pe.message ?? null } };
   const d = decideFloorChange((prev as FloorRow | null) ?? null, change);
   if (!d.ok || d.noop || opts.dryRun) return { ...d, wrote: false };
   const { error: we } = await db.from('forecast_publisher_alert_floor')
@@ -84,6 +87,9 @@ export async function publisherLastCreatedAt(db: any, source: string): Promise<{
   return { at: (data?.created_at as string | undefined) ?? null };
 }
 
+// Read-only and import-safe for the sync path: lives in floor-table.ts so the daily writer never imports this module.
+export { isFloorTableAbsent, type DbError } from './floor-table';
+
 /**
  * The ONLY sanctioned path for a historical onboarding / backfill of ONE publisher:
  *
@@ -93,14 +99,32 @@ export async function publisherLastCreatedAt(db: any, source: string): Promise<{
  *   scripts/forecast-publisher-floor.ts --activate <CODE> --after <proposedFloor> --reason "…" --go
  * While suspended the publisher sends no alerts, and the database floor guard lets the load create rows.
  * A throw from load() or a failed reconcile leaves it suspended and propagates — no burst, no silent reopen.
+ *
+ * BEFORE the floor migration (the floor table does not exist): no floor gates alerts yet. The canonical saved-search
+ * Forecast engine is off, but the LEGACY saved-search Forecast path still alerts on NAICS/keyword-only watches and reads
+ * no floor, so rows loaded now can reach it exactly as daily-sync rows do. The database guard trigger does not exist
+ * either. The daily sync already loads in this state (guardForecastInserts → allow), so a backfill does the same: load → reconcile →
+ * report state 'loaded_without_floor' and the boundary, with no floor written. Only a CONFIRMED absence on the initial
+ * floor read takes this path (isFloorTableAbsent: 42P01/PGRST205 naming the floor table itself). When the migration is applied, floors are
+ * seeded at cutover (scripts/forecast-publisher-floor.ts --seed); a publisher onboarded here needs its code in
+ * FORECAST_SOURCE_AGENCY_CODES by then. Any OTHER floor read error still refuses the load (fail closed).
  */
 export async function runPublisherBackfill<T>(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any, source: string, reason: string, setBy: string,
   load: () => Promise<T>,
   reconcile: (result: T) => Promise<{ ok: boolean; detail?: string }>,
-): Promise<{ result: T; state: 'suspended_awaiting_activation'; proposedFloor: string }> {
+): Promise<{ result: T; state: 'suspended_awaiting_activation' | 'loaded_without_floor'; proposedFloor: string }> {
   const s = await applyFloorChange(db, { kind: 'suspend', source_agency: source, reason: `backfill start: ${reason}`, set_by: setBy }, { dryRun: false });
+  if (!s.ok && isFloorTableAbsent(s.readError)) {
+    const result = await load();
+    const rec = await reconcile(result);
+    if (!rec.ok) throw new Error(`backfill for ${source} did not reconcile: ${rec.detail ?? 'no detail'}`);
+    const last = await publisherLastCreatedAt(db, source);
+    if ('error' in last) throw new Error(`backfill for ${source} reconciled but its boundary could not be read: ${last.error}`);
+    if (!last.at) throw new Error(`backfill for ${source} holds 0 rows`);
+    return { result, state: 'loaded_without_floor', proposedFloor: last.at };
+  }
   if (!s.ok) throw new Error(`cannot suspend ${source}: ${s.error}`);
   // Verify, never assume: a load must not start against an active floor.
   const { data: now, error: re } = await db.from('forecast_publisher_alert_floor').select('state').eq('source_agency', source).limit(1).maybeSingle();
