@@ -381,6 +381,13 @@ const DASH_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\
 /** `Reviewer B (gemini-4-neon) review at <40-char sha>: PASS`. */
 const REVIEW_AT_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s+review at\\s+([0-9a-f]{40})\\s*:\\s*${VERDICT}\\s*\\.?\\s*\\**\\s*$`, 'i');
 
+/**
+ * `**Reviewer B (Gemini 4 Neon) — PASS WITH NITS** at \`<sha>\` ([agent run](<url>))` (#3339): the verdict, then `at`
+ * and the sha. The only thing allowed after the sha is one parenthesised markdown link (the agent-run link), so a PASS
+ * followed by any other text ("— but see P1 below") is never read as a PASS.
+ */
+const VERDICT_AT_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s*[—–-]+\\s*${VERDICT}\\s*\\**\\s+at\\s+\`?([0-9a-f]{7,40})\`?\\s*(?:\\(\\[agent run\\]\\([^)\\s]*\\)\\))?\\s*\\**\\s*$`, 'i');
+
 /** `Reviewer B — model: gemini-4-neon — head: <40-char sha> — verdict: PASS` (the dispatch format reviewers post now). */
 const MODEL_HEAD_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s+[—–-]+\\s+model:\\s*(.+?)\\s+[—–-]+\\s+head:\\s*([0-9a-f]{40})\\s+[—–-]+\\s+verdict:\\s*${VERDICT}\\s*\\.?\\s*\\**\\s*$`, 'i');
 
@@ -389,10 +396,19 @@ const MODEL_HEAD_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])
  * note or a quotation of someone else's verdict further down never reads as one. A short sha counts only when it is a
  * prefix of the head (7+ hex characters). `NEEDS CHANGES` is a FAIL.
  */
+/**
+ * Max (Reviewer A, Grok) heads his verdicts `## Independent Review (Max, Grok) — PASS @<sha>` (#3339, #3364, #3558).
+ * That heading is read as `Reviewer A`, BEFORE any form is matched, so it takes exactly the same strict PASS forms and
+ * the same loose FAIL-blocking forms: a FAIL written that way blocks just like one headed `Reviewer A`. The family still
+ * comes from the parenthesised model, never from the alias.
+ */
+const INDEPENDENT_REVIEW_ALIAS = /^((?:#{1,6}\s*)?[*_`\s]*)Independent\s+Review\b/i;
+export const normalizeReviewerHeading = (line: string): string => line.replace(INDEPENDENT_REVIEW_ALIAS, '$1Reviewer A');
+
 export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean } | null {
   const first = body.split(/\r?\n/).find((line) => line.trim() !== '');
   if (!first) return null;
-  const line = first.trim();
+  const line = normalizeReviewerHeading(first.trim());
   const strict = strictHeaderVerdict(line, headSha);
   if (strict) return { ...strict, strict: true };
   const loose = looseBlockingHeader(line, headSha);
@@ -436,7 +452,7 @@ function looseBlockingHeader(line: string, headSha: string): { role: 'A' | 'B'; 
 
 function strictHeaderVerdict(line: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind } | null {
   let role: string; let description: string; let verdict: string; let sha: string;
-  const dash = DASH_HEADER.exec(line);
+  const dash = DASH_HEADER.exec(line) ?? VERDICT_AT_HEADER.exec(line);
   if (dash) { [, role, description, verdict, sha] = dash as unknown as string[]; }
   else {
     const at = REVIEW_AT_HEADER.exec(line);

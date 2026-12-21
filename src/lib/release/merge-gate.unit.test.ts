@@ -243,6 +243,42 @@ describe('Reviewer A/B verdict headers', () => {
     expect(v(`Reviewer A (Grok, Max) review at ${HEAD}: PASS WITH NITS`)?.verdict).toBe('PASS');
   });
 
+  it("reads Max's `Independent Review (Max, Grok)` heading as Reviewer A, PASS and FAIL alike (#3339, #3364)", () => {
+    // Real first lines: #3364 (Max, 2026-12-21, head e73d9aa92) and #3339 (head 73c73a2eb).
+    const real3364 = 'e73d9aa92c63c7c2d4e74a1f5ab50d55faf243b0';
+    expect(v('## Independent Review (Max, Grok) — PASS @e73d9aa9\n\n- **Exact head reviewed:** ...', real3364))
+      .toMatchObject({ role: 'A', description: 'Max, Grok', verdict: 'PASS', strict: true });
+    const real3339 = '73c73a2eb1e4428f6d2703d31d81ddd309206c32';
+    expect(v('## Independent Review (Max, Grok) — PASS @73c73a2e', real3339)?.verdict).toBe('PASS');
+    expect(modelFamilyOf('Max, Grok')).toBe('grok');
+    // The same heading BLOCKS when it says FAIL, in the strict and in the loose forms.
+    expect(v(`## Independent Review (Max, Grok) — FAIL @${HEAD}`)).toMatchObject({ role: 'A', verdict: 'FAIL' });
+    expect(v(`## **Independent Review** (Max, Grok) — **NEEDS CHANGES** @${HEAD.slice(0, 9)} — 1 P1`)).toMatchObject({ role: 'A', verdict: 'FAIL' });
+    expect(v(`Independent Review (Max, Grok) review at ${HEAD}: FAIL`)).toMatchObject({ role: 'A', verdict: 'FAIL' });
+    // Still exact-head only, and only as the FIRST line: a quotation further down, or another head, is nothing.
+    expect(v(`## Independent Review (Max, Grok) — PASS @${OLD}`)).toBeNull();
+    expect(v(`Routing note\n\n## Independent Review (Max, Grok) — PASS @${HEAD}`)).toBeNull();
+    expect(v(`Notes on the Independent Review (Max, Grok) — PASS @${HEAD}`)).toBeNull();
+  });
+
+  it("reads Reviewer B's `**Reviewer B (…) — VERDICT** at \`<sha>\` ([agent run](…))` form, PASS and FAIL alike (#3339)", () => {
+    // Real first line: Reviewer B on #3339 (2026-12-21, head 73c73a2eb).
+    const real3339 = '73c73a2eb1e4428f6d2703d31d81ddd309206c32';
+    const line = '**Reviewer B (Gemini 4 Neon) — PASS WITH NITS** at `73c73a2eb1e4428f6d2703d31d81ddd309206c32` ([agent run](https://cursor.com/agents/bc-1a551038-8cf2-50b8-b9c5-254c183f14cf))';
+    expect(v(`${line}\n\n0 P1, 0 P2, 3 non-blocking P3 nits:`, real3339)).toMatchObject({ role: 'B', description: 'Gemini 4 Neon', verdict: 'PASS', strict: true });
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at ${HEAD}`)?.verdict).toBe('PASS');
+    // The same form's FAIL blocks (real first line: Reviewer B on #3364 at e73d9aa92).
+    expect(v('**Reviewer B (Gemini 4 Neon) — FAIL** at `e73d9aa92c63c7c2d4e74a1f5ab50d55faf243b0` ([agent run](https://cursor.com/agents/bc-5d4919af))', 'e73d9aa92c63c7c2d4e74a1f5ab50d55faf243b0'))
+      .toMatchObject({ role: 'B', verdict: 'FAIL' });
+    // A PASS is never read when anything but the one agent-run link follows the sha, or for another head.
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\` — but see the P1 below`)?.verdict).not.toBe('PASS');
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\` ([agent run](https://x.test/a)) and more`)?.verdict).not.toBe('PASS');
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${OLD}\``)).toBeNull();
+    // Only the literal `agent run` label may ride along: a qualification hidden in a link label is never a PASS (Codex P2).
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\` ([but see the P1 below; do not merge](https://example.com))`)?.verdict).not.toBe('PASS');
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\` ([agent run](https://cursor.com/agents/bc-1))`)?.verdict).toBe('PASS');
+  });
+
   it('reads the live model/head/verdict form, using the real #3468 Reviewer B comment as the fixture', () => {
     const real = `${REAL_3468_REVIEWER_B}\n\n### Findings\n\n- **P1 — \`src/lib/release/merge-gate.ts:261-274\`: \`codexStatus()\` fails open.**`;
     const fail = reviewerHeaderVerdict(real, REAL_3468_HEAD);
@@ -563,6 +599,13 @@ describe('Reviewer A/B verdict headers', () => {
     expect(authorFamiliesFromCommits(['fix\n\nCo-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>\nCo-authored-by: ecoffie <ecoffie@users.noreply.github.com>'])).toEqual(['claude']);
     expect(authorFamiliesFromCommits(['plain commit', 'Co-authored-by: ecoffie <e@x.com>'])).toEqual([]);
     expect(authorFamiliesFromCommits(['a\n\nCo-Authored-By: Gemini 4 <x@google.com>', 'b\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>']).sort()).toEqual(['claude', 'gemini']);
+  });
+
+  it("Max's `Independent Review` PASS plus a Codex PASS is two families; the same heading's FAIL blocks (#3364)", () => {
+    const maxPass = reviewer({ text: `## Independent Review (Max, Grok) — PASS @${HEAD.slice(0, 8)}\n\n- **Findings:** None.` });
+    expect(crossFamilyApproval([maxPass, codex()], HEAD, { codexLogin: DEFAULT_CODEX_LOGIN })).toMatchObject({ ok: true, families: ['gpt', 'grok'] });
+    const maxFail = reviewer({ text: `## Independent Review (Max, Grok) — FAIL @${HEAD.slice(0, 8)}`, submittedAt: '2024-12-01T02:00:00Z' });
+    expect(crossFamilyApproval([maxPass, maxFail, codex()], HEAD, { codexLogin: DEFAULT_CODEX_LOGIN }).ok).toBe(false);
   });
 
   it('crossFamilyApproval names the missing family in its reason', () => {
