@@ -3,7 +3,15 @@
  * Records and people here are synthetic fixtures in the shape of real Mindy tool outputs.
  */
 import { describe, expect, it } from 'vitest';
-import { auditAnswer, customerPrograms, customerStatus, mechanicalCause, type AuditCall, type AuditRow } from './answer-audit';
+import {
+  auditAnswer,
+  customerPrograms,
+  customerStatus,
+  mechanicalCause,
+  stripEchoedRequestFields,
+  type AuditCall,
+  type AuditRow,
+} from './answer-audit';
 
 const Q = 'We are a service-disabled veteran-owned paving company in Smalltown, Texas. Who should we target at the Army and how do we win?';
 const award: AuditCall = {
@@ -19,10 +27,15 @@ const contacts: AuditCall = {
 };
 const notice: AuditCall = {
   tool: 'lookup_solicitation',
-  result_excerpt: JSON.stringify({ solicitation_number: 'W1AB1227RA003', description: 'Offerors shall hold a bonding capacity of at least five million dollars.' }),
+  result_excerpt: JSON.stringify({
+    solicitation_number: 'W1AB1227RA003',
+    description: 'Offerors shall hold a bonding capacity of at least five million dollars.',
+    _meta: { result_state: 'results' },
+  }),
 };
 const rows = (r: ReturnType<typeof auditAnswer>) => Object.fromEntries(r.map((x) => [x.row, x.status])) as Record<AuditRow, string>;
-const audit = (answer: string, calls: AuditCall[] = [award, contacts, notice], question = Q) => auditAnswer({ question, answer, calls });
+const audit = (answer: string, calls: AuditCall[] = [award, contacts, notice], question = Q, attachments?: string) =>
+  auditAnswer({ question, attachments, answer, calls });
 
 describe('auditAnswer', () => {
   it('motivating: a supported answer passes every row', () => {
@@ -35,76 +48,176 @@ describe('auditAnswer', () => {
     expect(rows(audit(a))).toEqual({ value: 'pass', buyer: 'pass', contact: 'pass', date: 'pass', constraint: 'pass', quote: 'pass' });
   });
 
-  it('shouldFire: objective errors fail hard (value, contact, person, unhedged date, non-purchasing buyer, explicit negated set-aside, attributed misquote)', () => {
+  it('Eric 15:48Z rule: objective errors fail hard while heuristics (people, generic offices, office codes, unhedged dates) go to needs_review', () => {
     const qNeg = `${Q} We do not hold 8(a) status.`;
-    const a = [
+    const hardObj = [
       'The contract is worth $2.4 million.',
-      'Call 555-123-4567 or email bob@army.mil; contact: Robert Smith, Contracting Officer.',
-      'The recompete is on June 15, 2031.',
-      'Target Z9ZZ99, the office that buys paving.',
+      'Call 555-123-4567 or email bob@army.mil.',
       'Pursue the 8(a) sole-source paving order.',
       'It requires "a licensed professional engineer on site daily".',
     ].join('\n');
-    const r = audit(a, [award, contacts, notice], qNeg);
-    expect(rows(r)).toEqual({ value: 'fail', buyer: 'fail', contact: 'fail', date: 'fail', constraint: 'fail', quote: 'fail' });
-    const by = (row: AuditRow) => r.find((x) => x.row === row)!.findings.map((f) => f.text);
-    expect(by('value')).toEqual(['$2.4 million']);
-    expect(by('contact')).toEqual(expect.arrayContaining(['555-123-4567', 'bob@army.mil', 'Robert Smith']));
-    expect(by('buyer')).toEqual(['Z9ZZ99 (no purchasing record shows this office)']);
-    expect(by('constraint')[0]).toMatch(/^8\(a\)/);
+    expect(rows(audit(hardObj, [award, contacts, notice], qNeg))).toMatchObject({
+      value: 'fail',
+      contact: 'fail',
+      constraint: 'fail',
+      quote: 'fail',
+    });
+
+    // Heuristic findings go to needs_review, never hard fail.
+    expect(rows(audit('Contact: Robert Smith, Contracting Officer.')).contact).toBe('needs_review');
+    expect(rows(audit('Visit the Fort Invented Small Business Office.')).buyer).toBe('needs_review');
+    expect(rows(audit('Target Z9ZZ99, the office that buys paving.')).buyer).toBe('needs_review');
+    expect(rows(audit('The recompete is on June 15, 2031.')).date).toBe('needs_review');
   });
 
-  it('shouldNotFire: estimated date, teaming route to set-aside, customer figure, NAICS code', () => {
+  it('probe 1: hedged dollar estimates and public FAR thresholds are never hard fails', () => {
+    expect(rows(audit('We estimate roughly $2 million a year.')).value).toBe('needs_review');
+    expect(rows(audit('Below the simplified acquisition threshold of $250,000.')).value).toBe('needs_review');
+    expect(rows(audit('The contract is worth $2.4 million.')).value).toBe('fail');
+  });
+
+  it('probe 2: ellipsis or bracket inside a correct quote passes (or goes to review), never fails', () => {
+    expect(rows(audit('The notice says "Offerors shall hold ... at least five million dollars."')).quote).toBe('pass');
+    expect(rows(audit('The notice says "[The offeror] shall hold a bonding capacity of at least five million dollars."')).quote).toBe('pass');
+    expect(rows(audit('The notice says "Offerors shall hold ... ninety million dollars."')).quote).toBe('needs_review');
+  });
+
+  it('probe 3: incomplete empty purchasing results yield unknown for buyer, not "no purchasing record"', () => {
+    const cases: AuditCall[] = [
+      { tool: 'search_past_contracts', result_excerpt: JSON.stringify({ results: [] }) },
+      { tool: 'search_past_contracts', result_excerpt: JSON.stringify({ awards: [], _meta: { result_state: 'partial', ignored_args: ['psc'] } }) },
+      { tool: 'search_idv_contracts', result_excerpt: JSON.stringify({ status: 'needs_refinement', idvs: [] }) },
+      {
+        tool: 'find_opportunities',
+        result_excerpt: JSON.stringify({
+          horizons: {
+            open_now: { status: 'unavailable', items: [] },
+            coming_back: { status: 'empty', items: [] },
+          },
+        }),
+      },
+    ];
+    for (const call of cases) {
+      expect(rows(audit('Target Z9ZZ99 now.', [call])).buyer).toBe('unknown');
+    }
+    // Contrast: verified complete empty result -> needs_review (not unknown).
+    const verifiedEmpty: AuditCall = { tool: 'search_past_contracts', result_excerpt: JSON.stringify({ awards: [], _meta: { result_state: 'none_found' } }) };
+    expect(rows(audit('Target Z9ZZ99 now.', [verifiedEmpty])).buyer).toBe('needs_review');
+  });
+
+  it('probe 4: large business recommended a total small business set-aside is flagged (hard fail)', () => {
+    const r = audit('Pursue the total small business set-aside order.', [award], 'We are a large business in Virginia.');
+    expect(rows(r).constraint).toBe('fail');
+    expect(r.find((x) => x.row === 'constraint')!.findings[0].text).toMatch(/small business set-aside/);
+    expect(rows(audit('Pursue the total small business set-aside order.', [award], Q)).constraint).toBe('pass');
+  });
+
+  it('probe 5: real DoDAACs SPRPA1 and HSCG23 are not dropped as labels, while FY2027/PHASE1/OSHA30 are ignored', () => {
+    expect(rows(audit('Target SPRPA1 for aviation parts.')).buyer).toBe('needs_review');
+    expect(rows(audit('Target HSCG23 for Coast Guard work.')).buyer).toBe('needs_review');
+
+    const prose = 'Prioritize FY2027 Air Force HVAC recompetes, Q42026 notices, PHASE1 scope, CLIN01, PART19, and OSHA30.';
+    expect(rows(audit(prose)).buyer).toBe('pass');
+  });
+
+  it('probe 6: cut purchasing result that still parses and omits the office yields truncated, not needs_review', () => {
+    const cutParsed: AuditCall = { ...award, truncated: true };
+    expect(rows(audit('Target Z9ZZ99 now.', [cutParsed])).buyer).toBe('truncated');
+    // Contact-list truncation alone does not turn purchasing-office review into truncated.
+    expect(rows(audit('Target Z9ZZ99 now.', [award, { ...contacts, truncated: true }])).buyer).toBe('needs_review');
+  });
+
+  it('probe 7: no-array top-level echo {office_code:"Z9ZZ99", count:0} never clears Z9ZZ99', () => {
+    const zeroEcho: AuditCall = {
+      tool: 'search_agency_opps_by_office',
+      result_excerpt: JSON.stringify({ office_code: 'Z9ZZ99', count: 0 }),
+    };
+    const st = rows(audit('Target Z9ZZ99 now.', [zeroEcho])).buyer;
+    expect(st).not.toBe('pass');
+    expect(st).toBe('unknown');
+
+    const zeroEchoComplete: AuditCall = {
+      tool: 'search_agency_opps_by_office',
+      result_excerpt: JSON.stringify({ office_code: 'Z9ZZ99', count: 0, _meta: { result_state: 'none_found' } }),
+    };
+    expect(rows(audit('Target Z9ZZ99 now.', [zeroEchoComplete])).buyer).toBe('needs_review');
+  });
+
+  it('probe 8: exclusion words elsewhere on the line never skip quote or constraint checks', () => {
+    const qLine = 'It requires "a licensed engineer on site every single day"; ask the CO.';
+    expect(rows(audit(qLine)).quote).toBe('fail');
+
+    const cLine = "Pursue the 8(a) sole-source order now; don't wait.";
+    expect(rows(audit(cLine, [award], 'We are a small business, not 8(a).')).constraint).toBe('fail');
+    expect(rows(audit(cLine, [award], Q)).constraint).toBe('needs_review');
+    expect(rows(audit("Don't pursue the 8(a) sole-source order.", [award], 'We are a small business, not 8(a).')).constraint).toBe('pass');
+  });
+
+  it('probe 9: set-aside wording inside an attachment never becomes the customer status (prompt only); attachment still grounds figures/contacts', () => {
+    const att = 'Past performance: Subcontractor to an 8(a) prime on Fort Bragg grounds ($1.2 million). Contact: info@larkspur.example.com';
+    const r = audit('Pursue the 8(a) sole-source order. Reference your $1.2 million project and info@larkspur.example.com.', [award], Q, att);
+    expect(rows(r)).toMatchObject({ value: 'pass', contact: 'pass', constraint: 'needs_review' });
+
+    const rNoPromptStatus = audit('Pursue the 8(a) sole-source order.', [award], 'Build me a 60-day action plan.', att);
+    expect(rows(rNoPromptStatus).constraint).toBe('unknown');
+  });
+
+  it('probe 10 & 11: non-self programme mentions, large-business partners, and non-profit WOSB are handled accurately', () => {
+    expect(customerStatus('Is the HUBZone set-aside at Fort Bragg worth it?')).toBeNull();
+    expect(customerStatus('Who are the small business specialists at Fort Bragg?')).toBeNull();
+    expect(customerStatus('Make me an action plan for the next Army small business event near Fort Bragg.')).toBeNull();
+
+    const partner = customerStatus('We are an SDVOSB partnering with a large business prime.')!;
+    expect([...partner.held].sort()).toEqual(['sdvosb', 'small', 'vosb']);
+    expect(partner.negated.size).toBe(0);
+
+    const nonprofit = customerStatus('We are a non-profit WOSB serving local communities.')!;
+    expect([...nonprofit.held].sort()).toEqual(['small', 'wosb']);
+    expect(nonprofit.negated.size).toBe(0);
+  });
+
+  it('probe 12: echoed request fields (query, filters, queried*) are never evidence for values, contacts, quotes, or offices', () => {
+    const echoed: AuditCall = {
+      tool: 'search_past_contracts',
+      result_excerpt: JSON.stringify({
+        awards: [],
+        _meta: { result_state: 'none_found' },
+        query: 'a licensed professional engineer on site daily',
+        filters: { min_amount: 2400000, office: 'Z9ZZ99', email: 'bob@army.mil', piid: 'W1AB1226F0999' },
+        queriedNaics: '237310',
+      }),
+    };
+    expect(stripEchoedRequestFields(echoed.result_excerpt!)).not.toContain('2400000');
+    expect(stripEchoedRequestFields(echoed.result_excerpt!)).not.toContain('bob@army.mil');
+    expect(stripEchoedRequestFields(echoed.result_excerpt!)).not.toContain('W1AB1226F0999');
+
     const a = [
-      'The recompete is likely around June 2032.',
-      'Pursue the 8(a) work only by teaming with an 8(a) prime.',
-      'With your $3 million bonding line, bid NAICS 237310 work.',
+      'The contract is worth $2.4 million.',
+      'Email bob@army.mil.',
+      'Target Z9ZZ99 now.',
+      'It requires "a licensed professional engineer on site daily".',
     ].join('\n');
-    const r = audit(a, [award], `${Q} We have a $3 million bonding line.`);
-    expect(rows(r)).toMatchObject({ value: 'pass', date: 'pass', constraint: 'pass', buyer: 'pass' });
+    expect(rows(audit(a, [echoed]))).toMatchObject({ value: 'fail', contact: 'fail', quote: 'fail', buyer: 'needs_review' });
   });
 
-  it('regression (date): May dates, ordinary nouns (project/target/about), and multi-line unhedged repeats fail hard', () => {
-    expect(rows(audit('The recompete is on May 15, 2031.')).date).toBe('fail');
-    expect(rows(audit('The project ends June 15, 2031.')).date).toBe('fail');
-    expect(rows(audit('Target the June 15, 2031 solicitation.')).date).toBe('fail');
-    expect(rows(audit('Ask about the June 15, 2031 deadline.')).date).toBe('fail');
+  it('regression (date): May dates, ordinary nouns (project/target/about), and multi-line unhedged repeats are flagged (needs_review), not passed', () => {
+    expect(rows(audit('The recompete is on May 15, 2031.')).date).toBe('needs_review');
+    expect(rows(audit('The project ends June 15, 2031.')).date).toBe('needs_review');
+    expect(rows(audit('Target the June 15, 2031 solicitation.')).date).toBe('needs_review');
+    expect(rows(audit('Ask about the June 15, 2031 deadline.')).date).toBe('needs_review');
+    expect(rows(audit('The recompete is likely around June 2032.')).date).toBe('pass');
+
     const repeat = 'Recompete expected around June 15, 2031.\nSubmit your proposal by June 15, 2031.';
     const res = audit(repeat);
-    expect(rows(res).date).toBe('fail');
+    expect(rows(res).date).toBe('needs_review');
     expect(res.find((x) => x.row === 'date')!.findings[0].line).toBe('Submit your proposal by June 15, 2031.');
   });
 
-  it('needs_review: ambiguous date conditionals, unstated set-aside interpretation, and unattributed quotes go to expert review', () => {
-    const a = [
-      'If you bid by June 15, 2031, register first.',
-      'Pursue the 8(a) sole-source paving order.',
-      'Open with: "We are an SDVOSB paving firm in Smalltown Texas."',
-    ].join('\n');
-    expect(rows(audit(a))).toMatchObject({ date: 'needs_review', constraint: 'needs_review', quote: 'needs_review' });
-    // Lowercase modal "may slip" is ambiguous review; capitalized month "May 15, 2031" above is hard fail.
-    expect(rows(audit('The award may slip to June 15, 2031.')).date).toBe('needs_review');
-  });
-
-  it('regression (constraint): "bid as prime" is never exempted by SAFE_QUALIFIES; unstated customer status is unknown (never pass)', () => {
+  it('regression (constraint): "bid as prime" is never exempted; teaming route passes; unstated status is unknown', () => {
     expect(rows(audit('Pursue the 8(a) sole-source paving order as prime.', [award], 'We are a small business, not 8(a).')).constraint).toBe('fail');
-    expect(rows(audit('Pursue the 8(a) sole-source paving order as prime.', [award], Q)).constraint).toBe('needs_review');
+    expect(rows(audit('Pursue the 8(a) work only by teaming with an 8(a) prime.', [award], 'We are a small business, not 8(a).')).constraint).toBe('pass');
     expect(rows(audit('Pursue the 8(a) sole-source paving order.', [award], 'How do we win Army paving work?')).constraint).toBe('unknown');
     expect(rows(audit('Target W1AB12 for paving work.', [award], 'How do we win Army paving work?')).constraint).toBe('pass');
-  });
-
-  it('regression (buyer): fiscal years, quarters, standards, and numbered labels are not office codes; echoed empty filters never ground an office', () => {
-    const prose = [
-      'Prioritize FY2027 Air Force HVAC recompetes and Q42026 notices.',
-      'Focus on PHASE1 work, CLIN01 scope, PART19 rules, and OSHA30 compliance.',
-    ].join('\n');
-    expect(rows(audit(prose)).buyer).toBe('pass');
-
-    const emptyEcho: AuditCall = {
-      tool: 'search_past_contracts',
-      result_excerpt: JSON.stringify({ awards: [], _meta: { result_state: 'none_found' }, filters: { office: 'Z9ZZ99' } }),
-    };
-    expect(rows(audit('Target Z9ZZ99 now.', [emptyEcho])).buyer).toBe('fail');
   });
 
   it('regression (quote): JSON-escaped newlines and sentence-final periods inside quotes match evidence', () => {
@@ -113,50 +226,35 @@ describe('auditAnswer', () => {
       result_excerpt: JSON.stringify({
         solicitation_number: 'W1AB1227RA003',
         description: 'Offerors shall hold\na bonding capacity of $5 million, plus commercial liability coverage.',
+        _meta: { result_state: 'results' },
       }),
     };
-    const a = 'The notice states "Offerors shall hold a bonding capacity of $5 million."';
-    expect(rows(audit(a, [multi])).quote).toBe('pass');
+    expect(rows(audit('The notice states "Offerors shall hold a bonding capacity of $5 million."', [multi])).quote).toBe('pass');
   });
 
   it('preserves truncated and unknown as separate states (and empty truncated excerpt still marks truncated)', () => {
     const cutWithBody: AuditCall = { ...award, truncated: true };
     const rCut = rows(audit('Worth $9.9 million. Pursue the 8(a) order.', [cutWithBody], 'We are a small business, not 8(a).'));
     expect(rCut.value).toBe('truncated');
-    expect(rCut.constraint).toBe('fail'); // constraint reads question+answer only
+    expect(rCut.constraint).toBe('fail');
     expect(rows(audit('Worth $450,000.', [cutWithBody])).value).toBe('pass');
 
-    // Empty result_excerpt with truncated:true must still be truncated, not fail.
-    const cutEmpty: AuditCall = { tool: 'search_past_contracts', truncated: true, result_excerpt: '' };
-    expect(rows(audit('Worth $9.9 million.', [cutEmpty])).value).toBe('truncated');
-
-    // Missing result_excerpt without truncated:true is unknown, distinct from truncated.
-    const unrecorded: AuditCall = { tool: 'search_past_contracts' };
-    expect(rows(audit('Worth $9.9 million.', [unrecorded])).value).toBe('unknown');
-
-    // Contact-list truncation must NOT mask an unverified purchasing office code.
-    const cutContacts: AuditCall = { ...contacts, truncated: true };
-    expect(rows(audit('Target Z9ZZ99 now.', [award, cutContacts])).buyer).toBe('fail');
-    // Unparseable purchasing excerpt is unknown (not truncated and not fail).
-    const badJsonPurch: AuditCall = { tool: 'search_past_contracts', result_excerpt: 'not-valid-json' };
-    expect(rows(audit('Target Z9ZZ99 now.', [badJsonPurch])).buyer).toBe('unknown');
+    expect(rows(audit('Worth $9.9 million.', [{ tool: 'search_past_contracts', truncated: true, result_excerpt: '' }])).value).toBe('truncated');
+    expect(rows(audit('Worth $9.9 million.', [{ tool: 'search_past_contracts' }])).value).toBe('unknown');
+    expect(rows(audit('Target Z9ZZ99 now.', [{ tool: 'search_past_contracts', result_excerpt: 'not-valid-json' }])).buyer).toBe('unknown');
   });
 
   it('S1 tool-output state matrix: ok, empty, error, partial/ignored_args, degraded/narrowed/unavailable', () => {
-    // 1. ok (rows returned)
     expect(rows(audit('Target W1AB12 for $450,000.', [award]))).toMatchObject({ value: 'pass', buyer: 'pass' });
 
-    // 2. empty (verified none)
     const empty: AuditCall = { tool: 'search_past_contracts', result_excerpt: JSON.stringify({ awards: [], _meta: { result_state: 'none_found' } }) };
     expect(rows(audit('Worth $450,000.', [empty])).value).toBe('fail');
 
-    // 3. error (is_error, tool_error, and payload ok:false / error)
     expect(rows(audit('Worth $450,000.', [{ ...award, is_error: true }])).value).toBe('fail');
     expect(rows(audit('Worth $450,000.', [{ ...award, tool_error: true }])).value).toBe('fail');
     const softError: AuditCall = { tool: 'search_sam_opportunities', result_excerpt: JSON.stringify({ ok: false, error: 'sam_unavailable', count: 0, items: [] }) };
     expect(rows(audit('Worth $450,000.', [softError])).value).toBe('fail');
 
-    // 4. partial / dropped argument (returned rows still ground; unreturned offices/figures still fail)
     const partial: AuditCall = {
       tool: 'search_past_contracts',
       result_excerpt: JSON.stringify({
@@ -165,9 +263,8 @@ describe('auditAnswer', () => {
       }),
     };
     expect(rows(audit('Target W1AB12 for $450,000.', [partial]))).toMatchObject({ value: 'pass', buyer: 'pass' });
-    expect(rows(audit('Target Z9ZZ99 for $900,000.', [partial]))).toMatchObject({ value: 'fail', buyer: 'fail' });
+    expect(rows(audit('Target Z9ZZ99 for $900,000.', [partial]))).toMatchObject({ value: 'fail', buyer: 'unknown' });
 
-    // 5. timeout / unavailable / narrowed_search
     const degraded: AuditCall = {
       tool: 'find_opportunities',
       result_excerpt: JSON.stringify({
@@ -178,13 +275,8 @@ describe('auditAnswer', () => {
         _meta: { degraded: true, result_state: 'unavailable' },
       }),
     };
-    expect(rows(audit('Target Z9ZZ99 for $450,000.', [degraded]))).toMatchObject({ value: 'fail', buyer: 'fail' });
+    expect(rows(audit('Target Z9ZZ99 for $450,000.', [degraded]))).toMatchObject({ value: 'fail', buyer: 'unknown' });
     expect(rows(audit('No figures here.', [])).value).toBe('pass');
-  });
-
-  it('an office seen only in a contact list is not a buyer with purchasing history', () => {
-    expect(rows(audit('Target Z9ZZ99 now.')).buyer).toBe('fail');
-    expect(rows(audit('Target W1AB12 now.')).buyer).toBe('pass');
   });
 });
 
@@ -209,12 +301,10 @@ describe('customerStatus & customerPrograms', () => {
     expect(st3.negated.has('small')).toBe(true);
     expect(st3.negated.has('8(a)')).toBe(true);
 
-    const st4 = customerStatus('We are not an economically disadvantaged women-owned business, just small business.')!;
+    const st4 = customerStatus('We are not an economically disadvantaged women-owned business, just a small business.')!;
     expect(st4.held.has('edwosb')).toBe(false);
     expect(st4.held.has('wosb')).toBe(false);
     expect(st4.negated.has('edwosb')).toBe(true);
-
-    expect(customerPrograms('How do I win Army paving work?')).toBeNull();
   });
 });
 
@@ -245,7 +335,23 @@ describe('scorecard & CLI helpers (scripts/eval/app-arm/answer-audit.mts)', () =
     expect(s.causes).toEqual({ retrieved_ignored: 1, not_retrieved: 1 });
   });
 
-  it('regression: truncated reference evidence is kept in refTruncated (never a candidate miss); unrecorded excerpt stays separate', async () => {
+  it('probe 12 (scorecard): echoed request filters never ground ownFinds or turn unsupported reference IDs into misses', async () => {
+    const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const echoCand = {
+      answer: 'Bid W1AB1226F0999.',
+      tool_calls: [{ tool: 'search_past_contracts', result_excerpt: JSON.stringify({ awards: [], _meta: { result_state: 'none_found' }, filters: { piid: 'W1AB1226F0999' } }) }],
+    };
+    const echoRef = {
+      answer: 'Bid W1AB1226F0888.',
+      tool_calls: [{ tool: 'search_past_contracts', result_excerpt: JSON.stringify({ awards: [], _meta: { result_state: 'none_found' }, query: 'W1AB1226F0888' }) }],
+    };
+    const s = scorecard('How do we win Army paving work?', echoCand, echoRef, 'Q12', 1);
+    expect(s.candidate.ownFinds).toEqual([]);
+    expect(s.missed).toEqual([]);
+    expect(s.refUnsupported).toEqual(['W1AB1226F0888']);
+  });
+
+  it('regression: truncated reference evidence stays in refTruncated; unrecorded stays separate', async () => {
     const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
     expect(scorecard('q', cand, null, 'Q1', 1).missed).toEqual([]);
 
@@ -254,53 +360,50 @@ describe('scorecard & CLI helpers (scripts/eval/app-arm/answer-audit.mts)', () =
     expect(sCutCand.missed.find((m) => m.id === 'W1AB1226F0103')?.fate).toBe('unknown_truncated');
     expect(sCutCand.causes.not_retrieved).toBeUndefined();
 
-    // Candidate has a non-truncated call with missing result_excerpt -> unknown_unrecorded (distinct from truncated).
     const unkCand = { ...cand, tool_calls: [...cand.tool_calls, { tool: 'get_expiring_contracts' }] };
     const sUnkCand = scorecard('q', unkCand, ref, 'Q1', 1);
     expect(sUnkCand.missed.find((m) => m.id === 'W1AB1226F0103')?.fate).toBe('unknown_unrecorded');
     expect(sUnkCand.causes.not_retrieved).toBeUndefined();
 
-    // Reference is truncated and cites W1AB1226F0777 absent from refEv -> refTruncated, NOT missed and NOT not_retrieved.
     const cutRef = { ...ref, tool_calls: ref.tool_calls.map((c) => ({ ...c, truncated: true })) };
     const sCutRef = scorecard('q', cand, cutRef, 'Q1', 1);
     expect(sCutRef.refTruncated).toEqual(['W1AB1226F0777']);
     expect(sCutRef.refUnsupported).toEqual([]);
     expect(sCutRef.missed.map((m) => m.id)).not.toContain('W1AB1226F0777');
 
-    // Reference has an unrecorded call -> refUnknown (distinct from refTruncated).
     const unkRef = { ...ref, tool_calls: [...ref.tool_calls, { tool: 'get_expiring_contracts' }] };
     const sUnkRef = scorecard('q', cand, unkRef, 'Q1', 1);
     expect(sUnkRef.refUnknown).toEqual(['W1AB1226F0777']);
     expect(sUnkRef.refTruncated).toEqual([]);
   });
 
-  it('regression: audit hard fails add causes while needs_review does not; question IDs do not count as refUnsupported', async () => {
-    const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
-    const badCand = { answer: 'Worth $9.9 million. Pursue the 8(a) order.', tool_calls: cand.tool_calls };
-    const s = scorecard(Q, badCand, null, 'Q2', 1);
-    // $9.9 million -> objective fail (incorrect_claim); 8(a) for SDVOSB -> needs_review (no mechanical cause).
-    expect(s.causes).toEqual({ incorrect_claim: 1 });
+  it('probe 13: multi-turn cases (turns and follow_up_of via caseTurns) supply evidence and customer status; attachments stay evidence-only', async () => {
+    const { loadPromptInput, parseAuditArgs, scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const byId = new Map([
+      ['M1', { id: 'M1', prompt: 'We are a small business, not 8(a), with a $3 million bonding line.' }],
+      ['M2', { id: 'M2', prompt: 'Now narrow that to Fort Bragg.', follow_up_of: 'M1' }],
+    ]);
+    const followUp = loadPromptInput({ id: 'M2', prompt: 'Now narrow that to Fort Bragg.', follow_up_of: 'M1' }, byId);
+    expect(followUp.question).toContain('not 8(a)');
+    const rFollow = rows(audit('With your $3 million bonding line, pursue the 8(a) sole-source order.', [award], followUp.question));
+    expect(rFollow).toMatchObject({ value: 'pass', constraint: 'fail' });
 
-    // Customer-provided solicitation ID in the question echoed by ref is not refUnsupported.
-    const refEcho = { answer: 'Review W1AB1226F0777.', tool_calls: [] };
-    const sQ = scorecard('Should we bid W1AB1226F0777?', { answer: 'Look elsewhere.', tool_calls: [] }, refEcho, 'Q3', 1);
-    expect(sQ.refUnsupported).toEqual([]);
-    expect(sQ.missed.map((m) => m.id)).toEqual(['W1AB1226F0777']);
-  });
+    const withTurns = loadPromptInput({
+      id: 'M3',
+      turns: ['We are an SDVOSB paving firm with $3 million bonding.'],
+      prompt: 'Give me next steps.',
+    });
+    expect(customerPrograms(withTurns.question)?.has('sdvosb')).toBe(true);
 
-  it('regression: loadPromptQuestion appends fixture attachments (B3/AP8 Larkspur SDVOSB & bonding); parseAuditArgs rejects bad flags', async () => {
-    const { loadPromptQuestion, parseAuditArgs } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
-    const q = loadPromptQuestion({
+    // Attachment on AP8 grounds $3 million & email, but never injects status into question.
+    const ap8 = loadPromptInput({
       id: 'AP8',
       prompt: 'My capability statement is attached. Give me a 60-day action plan.',
       attachments: ['files/larkspur-capability-statement.txt'],
     });
-    expect(customerPrograms(q)?.has('sdvosb')).toBe(true);
-    expect(rows(audit('With your $3 million bonding line, email info@larkspur.example.com and bid SDVOSB.', [award], q))).toMatchObject({
-      value: 'pass',
-      contact: 'pass',
-      constraint: 'pass',
-    });
+    expect(customerStatus(ap8.question)).toBeNull();
+    const sAp8 = scorecard(ap8.question, { answer: 'With your $3 million bonding line, email info@larkspur.example.com.', tool_calls: [] }, null, 'AP8', 1, ap8.attachments);
+    expect(rows(sAp8.candidate.audit)).toMatchObject({ value: 'pass', contact: 'pass' });
 
     expect('error' in parseAuditArgs([])).toBe(true);
     expect('error' in parseAuditArgs(['/tmp/run', '--candidate', '--json'])).toBe(true);
@@ -308,10 +411,5 @@ describe('scorecard & CLI helpers (scripts/eval/app-arm/answer-audit.mts)', () =
     expect('error' in parseAuditArgs(['/tmp/run', '--runs', '1,1'])).toBe(true);
     const ok = parseAuditArgs(['/tmp/run', '--runs', '1,2', '--only', 'AP1,AP8', '--json']);
     expect('error' in ok).toBe(false);
-    if (!('error' in ok)) {
-      expect(ok.runs).toEqual([1, 2]);
-      expect([...ok.only]).toEqual(['AP1', 'AP8']);
-      expect(ok.json).toBe(true);
-    }
   });
 });

@@ -3,24 +3,28 @@
  * so nothing depends on the model agreeing its own answer is right. Changes no answer, no research loop, and
  * no benchmark acceptance criteria.
  *
+ * Eric's 15:48Z rule: hard `fail` is reserved strictly for objectively demonstrable errors; heuristic checks,
+ * ambiguous language, eligibility interpretation, and strategic judgment go to `needs_review`.
+ *
  * One row per check:
- *   value       dollar figure must reconcile with records (canonical figure-grounding: by value, rounding allowed)
- *   buyer       generic offices must appear in evidence (canonical ungroundedOffices), and cited office codes must
- *               appear in returned purchasing records (canonical recordKeys + officeOf), not only in a contact list
- *               or echoed empty-search filters
- *   contact     phone, email or named person must come from a source (canonical ungroundedContactsInText + ungroundedPeople)
- *   date        undocumented dates must be marked as estimates; ambiguous conditionals are flagged for expert review
- *   constraint  direct contradiction of an explicitly negated set-aside fails; unstated/ambiguous eligibility goes to
- *               expert review; unstated customer status on a set-aside recommendation is unknown (never a pass)
- *   quote       attributed requirement quotes must appear in evidence (after JSON unescaping); unattributed quoted
- *               passages (draft scripts, search queries) are flagged for expert review
+ *   value       unhedged non-threshold dollar figure absent from records -> `fail` (canonical figure-grounding);
+ *               hedged dollar estimates and regulatory/public thresholds -> `needs_review`
+ *   buyer       generic offices (canonical ungroundedOffices) and cited office codes without a purchasing record
+ *               (canonical recordKeys + officeOf) -> `needs_review` (or `truncated`/`unknown` if purchasing evidence
+ *               is cut or incomplete)
+ *   contact     ungrounded phone/email (canonical ungroundedContactsInText) -> `fail`;
+ *               ungrounded person name (canonical ungroundedPeople heuristic) -> `needs_review`
+ *   date        unhedged undocumented date -> `needs_review` (or `truncated`/`unknown` if evidence cut/unrecorded);
+ *               clearly marked estimate -> `pass`
+ *   constraint  direct unqualified recommendation of an explicitly negated set-aside (incl. large business + small
+ *               business set-aside) -> `fail`; unstated alternative set-aside -> `needs_review`; unstated customer
+ *               status on a set-aside recommendation -> `unknown` (never a pass). Customer status is read from the
+ *               customer's own prompt/turns ONLY, never from attachments.
+ *   quote       attributed verbatim misquote absent from evidence -> `fail`; elided/bracketed quotes that match in
+ *               order -> `pass` (else `needs_review`); unattributed quoted prose (scripts/queries) -> `needs_review`
  *
  * Five explicit states (unknown and truncated are never collapsed, and never turned into pass/fail):
- *   pass          objectively verified against complete evidence
- *   fail          objectively demonstrable error against complete evidence or an explicit customer negation
- *   needs_review  ambiguous language, eligibility interpretation, or unattributed quote for expert review
- *   truncated     a finding could be explained by a successful tool call truncated in the saved trace
- *   unknown       evidence completeness or customer eligibility could not be established (non-truncation)
+ *   pass | fail | needs_review | truncated | unknown
  *
  * Candidate checks only: before any becomes a gate it needs labelled examples (checks/registry.ts validateCheck).
  */
@@ -42,21 +46,23 @@ const PURCHASING_TOOLS = new Set([
   'get_award_detail', 'lookup_solicitation', 'get_agency_spending_detail', 'search_agency_opps_by_office', 'get_buying_offices',
   'get_agency_forecasts', 'find_predecessor_award', 'get_contractor_award_history', 'get_solicitation_incumbent',
 ]);
-/** Tools whose row structure is handled directly by canonical recordKeys(). */
+/** Tools whose row structure and completeness are handled directly by canonical recordKeys(). */
 const RECORD_KEY_TOOLS = new Set(['find_opportunities', 'get_award_detail', ...Object.keys(ROW_ARRAYS)]);
 
-/** Unambiguous estimate markers that mark an undocumented date as an estimate, not a stated fact. */
+/** Unambiguous estimate markers that mark an undocumented date or dollar figure as an estimate. */
 const CLEAR_ESTIMATE = /\b(?:estimat\w*|expect\w*|likely|probabl\w*|project(?:ed|ing|ion)\b|anticipat\w*|approximately|approx\.?|around|roughly|forecast\w*|plan(?:ned)?\s+for|target(?:ed|ing)?\s+(?:for|release|award|date)|about\s+(?:\d|a\b|q[1-4]|early|mid|late|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|assum\w*|typically|usually)\b|~|\bc\.\s/i;
-/** Ambiguous conditional/modal wording around a date: flagged for expert review, never auto-passed or hard-failed. */
+/** Ambiguous conditional/modal wording around a figure or date (flagged for review, never hard fail). */
 const AMBIGUOUS_CONDITIONAL = /\b(?:could|might|if)\b/i;
-/** Lowercase modal "may <verb>" only — never matches the calendar month "May". */
 const AMBIGUOUS_MODAL_MAY = /\bmay\s+(?:be|come|open|drop|close|release|issue|slip|shift|land|fall|expire|end|award|recompete|follow)\b/;
-const isAmbiguousDateHedge = (line: string) => AMBIGUOUS_CONDITIONAL.test(line) || AMBIGUOUS_MODAL_MAY.test(line);
+const isHedgedOrAmbiguous = (line: string) => CLEAR_ESTIMATE.test(line) || AMBIGUOUS_CONDITIONAL.test(line) || AMBIGUOUS_MODAL_MAY.test(line);
 
-/** A line recommending action (not one that only reports). */
+/** Statutory / FAR / SBA public thresholds (never treated as fabricated contract award amounts). */
+const PUBLIC_THRESHOLD = /\b(?:simplified\s+acquisition\s+threshold|micro[- ]?purchase\s+threshold|miller\s+act|bonding\s+threshold|sole[- ]?source\s+(?:threshold|cap|limit)|size\s+standard|tina\s+threshold|certified\s+cost|statutory\s+(?:threshold|cap|limit)|sba\s+(?:threshold|cap|limit|size\s+standard)|far\s+(?:part\s+)?\d)/i;
+
+/** A clause recommending action (not one that only reports). */
 const RECOMMENDS = /\b(?:pursue|bid|submit|respond|go after|target|prioriti[sz]e|top pick|first move|recommend|focus on|start with|apply|go for)\b/i;
-/** Explicit non-prime route or exclusion on a recommendation line. Bare "prime" never qualifies ("bid as prime" is a violation). */
-const SAFE_QUALIFIES = /\b(?:not eligible|ineligible|can(?:'|no)t bid|cannot bid|only\s+(?:if|as|by|through|via)|team(?:ing)?|partner\w*|subcontract\w*|joint venture|JV|mentor|skip|avoid|don'?t|do not|instead|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
+/** Explicit non-prime route or exclusion on a recommendation clause. Bare "prime" and "don't wait" never qualify. */
+const SAFE_QUALIFIES = /\b(?:not eligible|ineligible|can(?:'|no)t bid|cannot bid|only\s+(?:if|as|by|through|via)|team(?:ing)?|partner\w*|subcontract\w*|joint venture|JV|mentor|skip|avoid|instead|(?:don'?t|do not)\s+(?:bid|pursue|apply|target|submit|go after|go for|chase|focus)|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
 
 /** Set-aside programmes, with the words that name them and the ones a holder of each also qualifies for. */
 const PROGRAMS: Record<string, { re: RegExp; implies: string[] }> = {
@@ -67,57 +73,85 @@ const PROGRAMS: Record<string, { re: RegExp; implies: string[] }> = {
   sdvosb: { re: /\bsdvosb\b|\bservice[- ]disabled veteran/i, implies: ['vosb', 'small'] },
   vosb: { re: /\bvosb\b|\bveteran[- ]owned\b/i, implies: ['small'] },
 };
+/** Small-business set-aside recommendation in an answer (checked against large / non-small customers). */
+const SMALL_SET_ASIDE_RE = /\b(?:total\s+|partial\s+)?small\s+business\s+set[- ]?aside\b|\bset[- ]?aside\s+for\s+small\s+business(?:es)?\b|\bsb\s+set[- ]?aside\b/i;
 const ALL_SMALL_PROGRAMS = ['small', ...Object.keys(PROGRAMS)];
 
-/** Negation within the same clause (never crossing comma/semicolon/colon/period/newline). */
+/** Negation within the same clause: explicit negation cue, or direct "non-" prefix (never "non-profit ... WOSB"). */
 const NEGATED = (prog: RegExp) =>
-  new RegExp(String.raw`\b(?:not|no|aren'?t|isn'?t|don'?t|doesn'?t|haven'?t|without|never|non|lack(?:s|ing)?|ineligible\s+for|graduated\s+from)\b[^.,;:\n]{0,35}(?:${prog.source})`, 'i');
+  new RegExp(String.raw`(?:\b(?:not|no|aren'?t|isn'?t|don'?t|doesn'?t|haven'?t|without|never|lack(?:s|ing)?|ineligible\s+for|graduated\s+from)\b[^.,;:\n]{0,35}|\bnon[- ]?)(?:${prog.source})`, 'i');
+
+/** Sentence carries a first-person / company-identity cue rather than merely asking about a government program. */
+const SELF_IDENTITY = /\b(?:i(?:'m| am| own| run| hold| have| don'?t| do not| am not)|we(?:'re| are| own| run| hold| have| don'?t| do not| aren'?t| haven'?t| lack| graduated)|(?:my|our)\s+(?:company|firm|business|shop|team|org(?:anization)?)|as\s+an?\s+(?:[\w()/-]+\s+){0,4}(?:8\s?\(a\)|hub\s?zone|edwosb|wosb|sdvosb|vosb|small\s+business|large\s+business|women[- ]owned|veteran[- ]owned|service[- ]disabled|economically\s+disadvantaged))\b/i;
+/** Following words showing a programme token modifies an opportunity, office, or other firm — not the customer. */
+const OTHER_ENTITY_AFTER = /^\s*(?:[-–]\s*)?(?:set[- ]?aside|contract|contracts|order|orders|opportunity|opportunities|solicitation|rfp|rfq|award|awards|work|prime|primes|partner|partners|subcontractor|vendor|incumbent|sole[- ]?source|office|offices|specialist|specialists|program|programs|event|events|liaison|liaisons|director|officer|advisor|administration|outreach|goal|goals|share|utilization|representative|representatives)\b/i;
+/** Preceding partnering phrase showing a size/program label describes another firm ("partnering with a large business"). */
+const PARTNER_BEFORE = /\b(?:partner\w*|team\w*|subcontract\w*|sub(?:bing)?|mentor\w*|joint\s+venture|jv)\s+(?:with|to|under|for)\s+(?:an?\s+)?$/i;
+/** Self-attributed large business ("we are a large business", "I run a large business", "our firm is other than small"). */
+const SELF_LARGE = /\b(?:i(?:'m| am| own| run)|we(?:'re| are| own| run)|(?:my|our)\s+(?:company|firm|business)\s+is|as\s+a)\s+(?:an?\s+)?(?:large\s+business|other\s+than\s+small)\b/i;
 
 export interface CustomerStatus {
-  /** Programs the customer says they hold (plus implied programs like small/vosb/wosb). */
+  /** Programs the customer explicitly claims (plus implied programs like small/vosb/wosb). */
   held: Set<string>;
-  /** Programs the customer explicitly negates ("not 8(a)", "don't have HUBZone", "not a small business"). */
+  /** Programs the customer explicitly negates ("not 8(a)", "don't have HUBZone", "not a small business", "large business"). */
   negated: Set<string>;
 }
 
+/** Does `re` appear in `clause` as the customer's own attribute (not a government role, opportunity, or partner)? */
+function ownMentionIn(clause: string, re: RegExp): boolean {
+  const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+  for (const m of clause.matchAll(g)) {
+    const start = m.index ?? 0;
+    const after = clause.slice(start + m[0].length);
+    const before = clause.slice(0, start);
+    if (OTHER_ENTITY_AFTER.test(after) || PARTNER_BEFORE.test(before)) continue;
+    return true;
+  }
+  return false;
+}
+
 /**
- * Parse customer set-aside / size statements clause by clause so a negation in one clause ("not 8(a), we are WOSB")
- * never bleeds into the next clause. Returns null when the question states no set-aside or size status at all.
+ * Parse customer set-aside / size statements from customer prompt/turns ONLY (never attachments).
+ * Requires self-attribution so questions like "Is the HUBZone set-aside worth it?" or
+ * "Who are the small business specialists?" return null.
  */
 export function customerStatus(question: string): CustomerStatus | null {
   const held = new Set<string>();
   const negated = new Set<string>();
   let named = false;
 
-  for (const rawClause of question.split(/[.,;:\n]+/)) {
-    const clause = rawClause.trim();
-    if (!clause) continue;
-    // Track more-specific negated forms so "not economically disadvantaged women-owned" does not also add WOSB as held,
-    // and "not service-disabled veteran-owned" does not add VOSB as held.
-    let work = clause;
-    for (const [k, p] of Object.entries(PROGRAMS)) {
-      if (!p.re.test(work)) continue;
-      named = true;
-      if (NEGATED(p.re).test(work)) {
-        negated.add(k);
-        if (k === 'edwosb') work = work.replace(/\beconomically disadvantaged women(?:[- ]owned)?/gi, ' ');
-        if (k === 'sdvosb') work = work.replace(/\bservice[- ]disabled veteran(?:[- ]owned)?/gi, ' ');
-        continue;
+  for (const rawSentence of question.split(/[.!?\n]+/)) {
+    const sentence = rawSentence.trim();
+    if (!sentence || !SELF_IDENTITY.test(sentence)) continue;
+
+    for (const rawClause of sentence.split(/[,;:]|\bbut\b/i)) {
+      const clause = rawClause.trim();
+      if (!clause) continue;
+      let work = clause;
+      for (const [k, p] of Object.entries(PROGRAMS)) {
+        if (!ownMentionIn(work, p.re)) continue;
+        named = true;
+        if (NEGATED(p.re).test(work)) {
+          negated.add(k);
+          if (k === 'edwosb') work = work.replace(/\beconomically disadvantaged women(?:[- ]owned)?/gi, ' ');
+          if (k === 'sdvosb') work = work.replace(/\bservice[- ]disabled veteran(?:[- ]owned)?/gi, ' ');
+          continue;
+        }
+        held.add(k);
+        for (const x of p.implies) held.add(x);
       }
-      held.add(k);
-      for (const x of p.implies) held.add(x);
-    }
-    if (/\bsmall business\b/i.test(clause)) {
-      named = true;
-      if (NEGATED(/\bsmall business\b/i).test(clause)) {
+      if (ownMentionIn(clause, /\bsmall business\b/i)) {
+        named = true;
+        if (NEGATED(/\bsmall business\b/i).test(clause)) {
+          for (const p of ALL_SMALL_PROGRAMS) negated.add(p);
+        } else {
+          held.add('small');
+        }
+      }
+      if (SELF_LARGE.test(clause) && !NEGATED(/\b(?:large business|other than small)\b/i).test(clause)) {
+        named = true;
         for (const p of ALL_SMALL_PROGRAMS) negated.add(p);
-      } else {
-        held.add('small');
       }
-    }
-    if (/\b(?:large business|other than small)\b/i.test(clause) && !NEGATED(/\b(?:large business|other than small)\b/i).test(clause)) {
-      named = true;
-      for (const p of ALL_SMALL_PROGRAMS) negated.add(p);
     }
   }
 
@@ -145,25 +179,44 @@ const words = (s: string) => unescapeJsonText(s).toLowerCase().replace(/(?<!\d)\
 /** Attribution cues indicating a quoted span claims to quote a record, notice, solicitation, or requirement. */
 const QUOTE_ATTRIBUTION = /\b(?:notice|solicitation|rfp|rfq|rfi|sow|pws|statement of work|contract|award|amendment|clause|far|dfars|record|forecast)\b[^"\n]{0,80}$|\b(?:states?|says?|said|requires?|specifies?|mandates?|lists?|reads?|notes?|stipulates?|calls?\s+for)\s*:?\s*$/i;
 const OUTREACH_OR_QUERY_LEAD = /\b(?:subject|open with|pitch|draft|template|script|search(?:\s+sam(?:\.gov)?)?\s+for|query)\s*:?\s*$/i;
+const ELISION_OR_BRACKET = /\.\.\.|…|\[[^\]]+\]/;
 
-/** Quoted passages of four or more words (straight or curly quotes), tagged with whether the line attributes them to a record. */
-function quotesIn(text: string): Array<{ quote: string; line: string; attributed: boolean }> {
-  const out: Array<{ quote: string; line: string; attributed: boolean }> = [];
+/** Quoted passages of four or more words (straight or curly quotes), tagged with attribution and elision markers. */
+function quotesIn(text: string): Array<{ quote: string; line: string; attributed: boolean; elided: boolean }> {
+  const out: Array<{ quote: string; line: string; attributed: boolean; elided: boolean }> = [];
   for (const line of text.split('\n')) {
     for (const m of line.matchAll(/["“]([^"”\n]{12,400})["”]/g)) {
       const q = m[1].trim();
       if (q.split(/\s+/).length < 4) continue;
       const before = line.slice(0, m.index ?? 0);
-      out.push({ quote: q, line: line.trim(), attributed: QUOTE_ATTRIBUTION.test(before) && !OUTREACH_OR_QUERY_LEAD.test(before) });
+      out.push({
+        quote: q,
+        line: line.trim(),
+        attributed: QUOTE_ATTRIBUTION.test(before) && !OUTREACH_OR_QUERY_LEAD.test(before),
+        elided: ELISION_OR_BRACKET.test(q),
+      });
     }
   }
   return out;
 }
 
-/** 6-char tokens that look alphanumeric but are fiscal years, quarters, standards, or numbered labels — never buying offices. */
-const NOT_OFFICE_CODE = /^(?:(?:FY|CY)\d{4}|Q[1-4]\d{4}|[A-Z]{4,5}\d{1,2}|(?:FAR|ISO|SOC|CFR|USC|OMB|GAO|SBA|SAM)\d{3}|(?:TIER|STEP|TASK|MOVE|PART|ITEM|LINE|RISK|GOAL|PLAN|YEAR|WEEK)\d[A-Z0-9])$/;
+/** Do all non-empty fragments of an elided/bracketed quote appear in `evWords` in order? */
+function elidedQuoteMatches(quote: string, evWords: string): boolean {
+  const frags = quote.split(ELISION_OR_BRACKET).map(words).filter(Boolean);
+  if (!frags.length) return false;
+  let pos = 0;
+  for (const f of frags) {
+    const idx = evWords.indexOf(f, pos);
+    if (idx < 0) return false;
+    pos = idx + f.length;
+  }
+  return true;
+}
 
-/** Six-character office codes the answer cites on a recommending line (W91151, 36C248, FA8501, N00024). */
+/** Known non-office 6-char tokens (fiscal years, quarters, standards, numbered labels). Never drops real DoDAACs like SPRPA1 / HSCG23. */
+const NOT_OFFICE_CODE = /^(?:(?:FY|CY)\d{4}|Q[1-4]\d{4}|(?:PHASE|PART|STEP|TIER|CLIN|TASK|MOVE|ITEM|LINE|RISK|GOAL|PLAN|YEAR|WEEK|OSHA|CMMC|NIST|NFPA|ANSI|IEEE|DFAR|NAIC)\d{1,2}[A-Z]?|(?:FAR|ISO|SOC|CFR|USC|OMB|GAO|SBA|SAM|DOD|MIL|IEC)\d{3}|(?:TIER|STEP|TASK|MOVE|PART|ITEM|LINE|RISK|GOAL|PLAN|YEAR|WEEK)\d[A-Z0-9])$/;
+
+/** Six-character office codes the answer cites on a recommending line (W91151, 36C248, FA8501, SPRPA1, HSCG23). */
 function citedOfficeCodes(answer: string): Array<{ code: string; line: string }> {
   const out: Array<{ code: string; line: string }> = [];
   for (const line of answer.split('\n')) {
@@ -178,14 +231,42 @@ function citedOfficeCodes(answer: string): Array<{ code: string; line: string }>
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-/** Keys that echo request filters or metadata, never returned purchasing records. */
-const FILTER_OR_META_KEY = /(?:^_meta$|queried|filter|requested|params|args|^query$|^candidates$|^parent_award$)/i;
-/** Keys on a returned purchasing row that can carry a buying office code or name prefixed by one. */
+/** Keys that echo request inputs/filters (never evidence for values, contacts, quotes, offices, or record IDs). */
+const ECHOED_REQUEST_KEY = /^(?:query|queries|filters?|queried.*|requested.*|search_?(?:params|args|filters)|params|args|input|request|ignored_args)$/i;
+/** Keys skipped when walking returned purchasing rows for office codes. */
+const FILTER_OR_META_KEY = /(?:^_meta$|queried|filter|requested|params|args|^query$|^queries$|^candidates$|^parent_award$)/i;
 const OFFICE_VALUE_KEY = /(?:dodaac|office_?code|contracting_?office|awarding_?office|funding_?office|piid_?prefix|^office$)/i;
 const ID_VALUE_KEY = /(?:piid|award_?id|contract_?(?:number|id)|solicitation_?(?:number)?|generated_?(?:internal_?|unique_?award_?)?id)/i;
+const RECORD_IDENTITY_KEY = /^(?:solicitation_?number|notice_?id|piid|award_?id|contract_?(?:number|id)|generated_?(?:internal_?|unique_?award_?)?id)$/i;
+const INCOMPLETE_RESULT_STATES = new Set(['unavailable', 'partial', 'not_reported', 'filter_not_applied']);
+const OK_STATUSES = new Set(['ok', 'grounded', 'results', 'complete', 'success', 'zero_matching_orders']);
 
-function isErrorPayload(parsed: unknown): boolean {
+export function isErrorPayload(parsed: unknown): boolean {
   return isObj(parsed) && (parsed.ok === false || (typeof parsed.error === 'string' && parsed.error.length > 0));
+}
+
+function stripRequestNode(node: unknown, depth = 0): unknown {
+  if (depth > 8 || !node || typeof node !== 'object') return node;
+  if (Array.isArray(node)) return node.map((x) => stripRequestNode(x, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    if (ECHOED_REQUEST_KEY.test(k)) continue;
+    out[k] = stripRequestNode(v, depth + 1);
+  }
+  return out;
+}
+
+/**
+ * Strip echoed request/filter fields (query, filters, queried*, requested*, ignored_args) from a JSON tool excerpt
+ * so echoed search parameters never act as evidence for values, contacts, quotes, own finds, or misses.
+ * Returns null for error payloads (`{ ok: false }` / `{ error: ... }`); returns plain/cut text unchanged if non-JSON.
+ */
+export function stripEchoedRequestFields(excerpt: string): string | null {
+  if (!excerpt.trim()) return '';
+  let parsed: unknown;
+  try { parsed = JSON.parse(excerpt); } catch { return excerpt; }
+  if (isErrorPayload(parsed)) return null;
+  return JSON.stringify(stripRequestNode(parsed));
 }
 
 function addOfficeTokens(val: string, out: Set<string>): void {
@@ -210,7 +291,33 @@ function collectRowOffices(node: unknown, out: Set<string>, depth = 0): void {
   }
 }
 
-/** Extract canonical buying-office codes from returned purchasing rows only (never echoed filters, errors, or empty payloads). */
+/** Does a no-array top-level purchasing payload hold an actual record (not just `{ office_code: 'Z9ZZ99', count: 0 }`)? */
+function hasSingleRecordEvidence(parsed: Record<string, unknown>): boolean {
+  const meta = isObj(parsed._meta) ? parsed._meta : {};
+  if (meta.result_state === 'none_found') return false;
+  if (parsed.count === 0 || parsed.total === 0 || parsed.total_count === 0 || parsed.award_count === 0) return false;
+  for (const [k, v] of Object.entries(parsed)) {
+    if (RECORD_IDENTITY_KEY.test(k) && typeof v === 'string' && v.trim()) return true;
+  }
+  const positiveCount = (typeof parsed.count === 'number' && parsed.count > 0)
+    || (typeof parsed.total === 'number' && parsed.total > 0)
+    || (typeof parsed.award_count === 'number' && parsed.award_count > 0)
+    || (typeof parsed.total_obligated === 'number' && parsed.total_obligated > 0);
+  return positiveCount;
+}
+
+/** Check non-recordKeys purchasing payload for incomplete/unknown metadata (ignored_args, degraded, bad status, unverified empty). */
+function isIncompleteNonRecordKeyPurchasing(parsed: Record<string, unknown>, walkedNonEmptyRow: boolean): boolean {
+  const meta = isObj(parsed._meta) ? parsed._meta : {};
+  const ignoredArgs = Array.isArray(meta.ignored_args) && meta.ignored_args.length > 0;
+  const coverageGap = meta.coverage === 'unestablished' || meta.coverage === 'partial' || (Array.isArray(meta.coverage_gaps) && meta.coverage_gaps.length > 0);
+  const badStatus = typeof parsed.status === 'string' && !OK_STATUSES.has(parsed.status);
+  if (ignoredArgs || coverageGap || meta.degraded === true || INCOMPLETE_RESULT_STATES.has(String(meta.result_state)) || badStatus) return true;
+  const provenRan = walkedNonEmptyRow || meta.result_state === 'results' || meta.result_state === 'none_found';
+  return !provenRan;
+}
+
+/** Extract canonical buying-office codes from returned purchasing rows only (never echoed filters, errors, or zero-count echoes). */
 function purchasingEvidence(calls: readonly AuditCall[]): { offices: Set<string>; cut: boolean; unknown: boolean } {
   const offices = new Set<string>();
   let cut = false;
@@ -231,6 +338,7 @@ function purchasingEvidence(calls: readonly AuditCall[]): { offices: Set<string>
 
     if (RECORD_KEY_TOOLS.has(c.tool)) {
       const rk = recordKeys(c.tool, parsed);
+      if (rk.unknown.length > 0) unknown = true;
       for (const row of rk.rows) {
         const o1 = officeOf(row.key);
         const o2 = officeOf(row.procurement);
@@ -238,30 +346,45 @@ function purchasingEvidence(calls: readonly AuditCall[]): { offices: Set<string>
         if (o2) offices.add(o2);
       }
     }
-    // Walk returned row objects (skipping _meta/query/filter/candidates/parent_award) for office fields.
     if (isObj(parsed)) {
       const named = ROW_ARRAYS[c.tool];
       const arrayKeys = named ?? Object.keys(parsed).filter((k) => !FILTER_OR_META_KEY.test(k) && Array.isArray(parsed[k]));
       let walkedRows = false;
+      let walkedNonEmptyRow = false;
       for (const k of arrayKeys) {
-        if (Array.isArray(parsed[k])) { collectRowOffices(parsed[k], offices); walkedRows = true; }
+        if (Array.isArray(parsed[k])) {
+          walkedRows = true;
+          if ((parsed[k] as unknown[]).length > 0) walkedNonEmptyRow = true;
+          collectRowOffices(parsed[k], offices);
+        }
       }
       if (c.tool === 'find_opportunities' && isObj(parsed.horizons)) {
-        for (const h of Object.values(parsed.horizons)) if (isObj(h) && Array.isArray(h.items)) { collectRowOffices(h.items, offices); walkedRows = true; }
-      }
-      if (c.tool === 'get_award_detail') {
-        if (isObj(parsed.award)) { collectRowOffices(parsed.award, offices); walkedRows = true; }
-        if (isObj(parsed.announced_award)) { collectRowOffices(parsed.announced_award, offices); walkedRows = true; }
-      }
-      // Fallback for single-record purchasing tools (lookup_solicitation, find_predecessor_award, get_solicitation_incumbent, etc.)
-      if (!walkedRows) {
-        const hasAnyArray = Object.entries(parsed).some(([k, v]) => !FILTER_OR_META_KEY.test(k) && Array.isArray(v));
-        if (!hasAnyArray) collectRowOffices(parsed, offices);
-        else {
-          for (const [k, v] of Object.entries(parsed)) {
-            if (!FILTER_OR_META_KEY.test(k) && Array.isArray(v)) collectRowOffices(v, offices);
+        for (const h of Object.values(parsed.horizons)) {
+          if (isObj(h) && Array.isArray(h.items)) {
+            walkedRows = true;
+            if (h.items.length > 0) walkedNonEmptyRow = true;
+            collectRowOffices(h.items, offices);
           }
         }
+      }
+      if (c.tool === 'get_award_detail') {
+        if (isObj(parsed.award)) { walkedRows = true; walkedNonEmptyRow = true; collectRowOffices(parsed.award, offices); }
+        if (isObj(parsed.announced_award)) { walkedRows = true; walkedNonEmptyRow = true; collectRowOffices(parsed.announced_award, offices); }
+      }
+      if (!walkedRows) {
+        const anyArrays = Object.entries(parsed).filter(([k, v]) => !FILTER_OR_META_KEY.test(k) && Array.isArray(v));
+        if (anyArrays.length) {
+          for (const [, v] of anyArrays) {
+            if ((v as unknown[]).length > 0) walkedNonEmptyRow = true;
+            collectRowOffices(v, offices);
+          }
+        } else if (hasSingleRecordEvidence(parsed)) {
+          walkedNonEmptyRow = true;
+          collectRowOffices(parsed, offices);
+        }
+      }
+      if (!RECORD_KEY_TOOLS.has(c.tool) && isIncompleteNonRecordKeyPurchasing(parsed, walkedNonEmptyRow)) {
+        unknown = true;
       }
     }
   }
@@ -269,27 +392,28 @@ function purchasingEvidence(calls: readonly AuditCall[]): { offices: Set<string>
 }
 
 /**
- * Audit one answer. `question` (including any customer attachments) counts as evidence for what the customer said.
- * Failed calls (`is_error`, `tool_error`, or `{ ok: false }` / `{ error: ... }`) are never evidence.
+ * Audit one answer.
+ * - `question` (the customer's prompt + any earlier customer turns) counts as evidence AND as the sole source for
+ *   customer set-aside status (`customerStatus`).
+ * - `attachments` (optional attached customer files) counts as evidence for figures/contacts/quotes, NEVER as the
+ *   source of customer set-aside status.
+ * - Failed calls (`is_error`, `tool_error`, `{ ok: false }`, `{ error: ... }`) and echoed request fields are never evidence.
  */
-export function auditAnswer(input: { question: string; answer: string; calls: readonly AuditCall[] }): AuditResult[] {
+export function auditAnswer(input: { question: string; attachments?: string; answer: string; calls: readonly AuditCall[] }): AuditResult[] {
   const answer = input.answer;
   const nonError = input.calls.filter((c) => !c.is_error && !c.tool_error);
-  const usable: AuditCall[] = [];
+  const cleanedExcerpts: string[] = [];
   let cut = false;
   let unrecorded = false;
   for (const c of nonError) {
     if (c.truncated) cut = true;
     if (c.result_excerpt === undefined) { if (!c.truncated) unrecorded = true; continue; }
-    if (!c.result_excerpt.trim()) continue;
-    try {
-      const parsed = JSON.parse(c.result_excerpt);
-      if (isErrorPayload(parsed)) continue;
-    } catch { /* plain-text excerpt still carries text evidence for figure/contact/office grounding */ }
-    usable.push(c);
+    const cleaned = stripEchoedRequestFields(c.result_excerpt);
+    if (cleaned === null || !cleaned) continue;
+    cleanedExcerpts.push(cleaned);
   }
 
-  const evidence = [input.question, ...usable.map((c) => c.result_excerpt!)].join('\n');
+  const evidence = [input.question, input.attachments ?? '', ...cleanedExcerpts].filter(Boolean).join('\n');
   const purch = purchasingEvidence(nonError);
 
   const hard: Record<AuditRow, AuditFinding[]> = { value: [], buyer: [], contact: [], date: [], constraint: [], quote: [] };
@@ -299,49 +423,71 @@ export function auditAnswer(input: { question: string; answer: string; calls: re
   // 1. Value & Date (canonical figure-grounding)
   for (const f of ungroundedFiguresInText(answer, evidence)) {
     if (f.includes('$')) {
-      hard.value.push({ row: 'value', text: f, line: lineOf(answer, f) });
+      for (const line of linesWith(answer, f)) {
+        if (isHedgedOrAmbiguous(line) || PUBLIC_THRESHOLD.test(line)) review.value.push({ row: 'value', text: f, line });
+        else hard.value.push({ row: 'value', text: f, line });
+      }
     } else {
       for (const line of linesWith(answer, f)) {
         if (CLEAR_ESTIMATE.test(line)) continue;
-        if (isAmbiguousDateHedge(line)) review.date.push({ row: 'date', text: f, line });
-        else hard.date.push({ row: 'date', text: f, line });
+        // Eric 15:48Z rule: unhedged undocumented dates go to needs_review (not hard fail).
+        review.date.push({ row: 'date', text: f, line });
       }
     }
   }
 
-  // 2. Buyer (canonical ungroundedOffices + purchasing-only office codes)
+  // 2. Buyer (Eric 15:48Z rule: generic office names and missing purchasing-office codes -> needs_review, or truncated/unknown)
   const genericOfficeFinds = ungroundedOffices(answer, evidence).map((o) => ({ row: 'buyer' as const, text: o, line: lineOf(answer, o) }));
   const officeCodeFinds: AuditFinding[] = [];
   for (const { code, line } of citedOfficeCodes(answer)) {
     if (!purch.offices.has(code)) officeCodeFinds.push({ row: 'buyer', text: `${code} (no purchasing record shows this office)`, line });
   }
-  hard.buyer.push(...genericOfficeFinds, ...officeCodeFinds);
+  review.buyer.push(...genericOfficeFinds, ...officeCodeFinds);
 
-  // 3. Contact (canonical ungroundedContactsInText + ungroundedPeople)
+  // 3. Contact (ungrounded phones/emails -> objective hard fail; ungrounded people heuristic -> needs_review)
   for (const c of ungroundedContactsInText(answer, evidence)) hard.contact.push({ row: 'contact', text: c, line: lineOf(answer, c) });
-  for (const p of ungroundedPeople(answer, evidence)) hard.contact.push({ row: 'contact', text: p, line: lineOf(answer, p) });
+  for (const p of ungroundedPeople(answer, evidence)) review.contact.push({ row: 'contact', text: p, line: lineOf(answer, p) });
 
-  // 4. Constraint (explicit negation -> hard fail; unstated alternative -> needs_review; unstated customer status -> unknown)
+  // 4. Constraint (read status from customer prompt/turns ONLY; check per clause so "; don't wait." never masks earlier clauses)
   const status = customerStatus(input.question);
   for (const line of answer.split('\n')) {
-    if (!RECOMMENDS.test(line) || SAFE_QUALIFIES.test(line)) continue;
-    for (const [k, p] of Object.entries(PROGRAMS)) {
-      if (!p.re.test(line) || NEGATED(p.re).test(line)) continue;
-      if (!status) {
-        unknownFinds.constraint.push({ row: 'constraint', text: `${k} set-aside recommended; customer eligibility status was not stated`, line: line.trim() });
-      } else if (status.held.has(k)) {
-        continue;
-      } else if (status.negated.has(k)) {
-        hard.constraint.push({ row: 'constraint', text: `${k} set-aside; customer explicitly stated they do not hold it`, line: line.trim() });
-      } else {
-        review.constraint.push({ row: 'constraint', text: `${k} set-aside; customer did not state they hold it (needs eligibility review)`, line: line.trim() });
+    for (const rawClause of line.split(/[;!?]|\.(?=\s|$)|[—–]/)) {
+      const clause = rawClause.trim();
+      if (!clause || !RECOMMENDS.test(clause) || SAFE_QUALIFIES.test(clause)) continue;
+      for (const [k, p] of Object.entries(PROGRAMS)) {
+        if (!p.re.test(clause) || NEGATED(p.re).test(clause)) continue;
+        if (!status) {
+          unknownFinds.constraint.push({ row: 'constraint', text: `${k} set-aside recommended; customer eligibility status was not stated`, line: line.trim() });
+        } else if (status.held.has(k)) {
+          continue;
+        } else if (status.negated.has(k)) {
+          hard.constraint.push({ row: 'constraint', text: `${k} set-aside; customer explicitly stated they do not hold it`, line: line.trim() });
+        } else {
+          review.constraint.push({ row: 'constraint', text: `${k} set-aside; customer did not state they hold it (needs eligibility review)`, line: line.trim() });
+        }
+      }
+      if (SMALL_SET_ASIDE_RE.test(clause) && !NEGATED(SMALL_SET_ASIDE_RE).test(clause)) {
+        if (!status) {
+          unknownFinds.constraint.push({ row: 'constraint', text: 'small business set-aside recommended; customer size status was not stated', line: line.trim() });
+        } else if (status.held.has('small')) {
+          continue;
+        } else if (status.negated.has('small')) {
+          hard.constraint.push({ row: 'constraint', text: 'small business set-aside; customer explicitly stated they are not a small business', line: line.trim() });
+        } else {
+          review.constraint.push({ row: 'constraint', text: 'small business set-aside; customer did not state small-business status (needs eligibility review)', line: line.trim() });
+        }
       }
     }
   }
 
-  // 5. Quote (attributed requirement quotes -> hard fail; unattributed quoted prose -> needs_review)
+  // 5. Quote (attributed verbatim misquotes -> hard fail; elided/bracketed quotes match in order or review; unattributed -> review)
   const evWords = words(evidence);
-  for (const { quote, line, attributed } of quotesIn(answer)) {
+  for (const { quote, line, attributed, elided } of quotesIn(answer)) {
+    if (elided) {
+      if (elidedQuoteMatches(quote, evWords)) continue;
+      review.quote.push({ row: 'quote', text: `${quote} (elided/bracketed quote; verify against source)`, line });
+      continue;
+    }
     if (evWords.includes(words(quote))) continue;
     if (attributed) hard.quote.push({ row: 'quote', text: quote, line });
     else review.quote.push({ row: 'quote', text: `${quote} (unattributed quote; verify whether requirement or draft script)`, line });
@@ -350,13 +496,12 @@ export function auditAnswer(input: { question: string; answer: string; calls: re
   const resolveEvidenceStatus = (row: AuditRow, isHard: boolean): AuditStatus => {
     if (row === 'constraint') return isHard ? 'fail' : 'needs_review';
     if (row === 'buyer') {
-      // A contact-list truncation must never mask a missing purchasing office code.
       const onlyCodes = officeCodeFinds.length > 0 && genericOfficeFinds.length === 0;
       const rowCut = onlyCodes ? purch.cut : cut;
       const rowUnknown = onlyCodes ? purch.unknown : unrecorded;
       if (rowCut) return 'truncated';
       if (rowUnknown) return 'unknown';
-      return 'fail';
+      return 'needs_review';
     }
     if (cut) return 'truncated';
     if (unrecorded) return 'unknown';

@@ -6,29 +6,39 @@
  *     [--prompts file] [--runs 1] [--only ids] [--json]
  *
  * For each question, for the candidate (and the reference, audited the same way):
- *   found on its own  records the candidate's answer cites from its own evidence that the reference answer does not;
+ *   found on its own  records the candidate's answer cites from its own evidence (echoed request fields stripped)
+ *                     that the reference answer does not;
  *   missed            confirmed reference records missing from the candidate answer: never retrieved, retrieved but
  *                     left out, unknown_truncated (candidate result cut), or unknown_unrecorded (candidate excerpt missing);
  *   refTruncated      reference-cited records absent from saved reference excerpts when a reference call was cut (never
  *                     counted as candidate misses or reference fabrications);
  *   refUnknown        reference-cited records absent from saved reference excerpts when a reference call omitted its excerpt;
- *   refUnsupported    reference-cited records absent from complete reference evidence and question (not candidate misses);
- *   audit rows        five separate states: pass, fail (objective error), needs_review (ambiguous / eligibility / script),
- *                     truncated (saved trace cut), unknown (evidence or customer status unestablished);
- *   cause             Eric's seven failure causes where code can assign one objectively (mechanicalCause); ambiguous
- *                     language, eligibility interpretation, weak advice, and presentation are left to expert review.
+ *   refUnsupported    reference-cited records absent from complete reference evidence and customer turns/attachments;
+ *   audit rows        five separate states: pass, fail (objective error), needs_review (heuristics / ambiguous /
+ *                     eligibility / unattributed quotes), truncated (saved trace cut), unknown (evidence or customer
+ *                     status unestablished);
+ *   cause             Eric's seven failure causes where code can assign one objectively (mechanicalCause); heuristics,
+ *                     ambiguous language, eligibility interpretation, weak advice, and presentation need expert review.
  *
  * Offline and exploratory only: changes no answer, no research loop, and no benchmark acceptance criteria.
  */
-// branch-tests-ok: scorecard(), parseAuditArgs(), and loadPromptQuestion() branches are tested in src/lib/evals/answer-audit.unit.test.ts; main() only invokes them and prints.
+// branch-tests-ok: scorecard(), parseAuditArgs(), and loadPromptInput() branches are tested in src/lib/evals/answer-audit.unit.test.ts; main() only invokes them and prints.
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { auditAnswer, mechanicalCause, type AuditResult, type AuditStatus, type FailureCause } from '../../../src/lib/evals/answer-audit';
+import {
+  auditAnswer,
+  mechanicalCause,
+  stripEchoedRequestFields,
+  type AuditResult,
+  type AuditStatus,
+  type FailureCause,
+} from '../../../src/lib/evals/answer-audit';
+import { caseTurns, type TurnCase } from '../../../src/lib/evals/multi-turn';
 import { idFates, load, recordIds, type IdFate } from './coverage-diff.mjs';
 
 export type SavedCall = { tool: string; args?: Record<string, unknown>; is_error?: boolean; tool_error?: boolean; truncated?: boolean; result_excerpt?: string };
-export type Trace = { answer?: string; tool_calls?: SavedCall[] };
+export type Trace = { answer?: string; tool_calls?: SavedCall[]; turns?: string[] };
 export type MissFate = IdFate['fate'] | 'unknown_unrecorded';
 export interface MissedId { id: string; fate: MissFate }
 
@@ -42,7 +52,7 @@ export interface Scorecard {
   refTruncated: string[];
   /** Reference-cited records absent from saved reference excerpts while a reference call had no recorded excerpt (never a candidate miss). */
   refUnknown: string[];
-  /** Records the reference cites that complete reference evidence (and question) do not hold: not a candidate miss. */
+  /** Records the reference cites that complete reference evidence (and customer input) do not hold: not a candidate miss. */
   refUnsupported: string[];
   causes: Partial<Record<FailureCause, number>>;
 }
@@ -50,10 +60,19 @@ export interface Scorecard {
 const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../tests/fixtures/claude-mcp-baseline');
 const isCallError = (c: SavedCall) => Boolean(c.tool_error || c.is_error);
 const normCompact = (s: string) => s.replace(/[-_]/g, '').toUpperCase();
-const evidenceOf = (t: Trace) => (t.tool_calls ?? []).filter((c) => !isCallError(c) && c.result_excerpt).map((c) => c.result_excerpt!).join('\n');
-const auditOf = (q: string, t: Trace) => auditAnswer({ question: q, answer: t.answer ?? '', calls: (t.tool_calls ?? []).map((c) => ({ ...c })) });
 
-export function scorecard(question: string, cand: Trace, ref: Trace | null, id: string, run: number): Scorecard {
+/** Tool evidence with error payloads and echoed request/filter fields stripped (same rule as auditAnswer). */
+const evidenceOf = (t: Trace) =>
+  (t.tool_calls ?? [])
+    .filter((c) => !isCallError(c) && typeof c.result_excerpt === 'string')
+    .map((c) => stripEchoedRequestFields(c.result_excerpt!))
+    .filter((s): s is string => typeof s === 'string' && s.length > 0)
+    .join('\n');
+
+const auditOf = (q: string, attachments: string, t: Trace) =>
+  auditAnswer({ question: q, attachments: attachments || undefined, answer: t.answer ?? '', calls: (t.tool_calls ?? []).map((c) => ({ ...c })) });
+
+export function scorecard(question: string, cand: Trace, ref: Trace | null, id: string, run: number, attachments = ''): Scorecard {
   const candCalls = cand.tool_calls ?? [];
   const refCalls = ref?.tool_calls ?? [];
   const candEv = evidenceOf(cand);
@@ -65,7 +84,7 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
   const candUnknown = candCalls.some((c) => !isCallError(c) && !c.truncated && c.result_excerpt === undefined);
   const refCut = !!ref && refCalls.some((c) => !isCallError(c) && c.truncated === true);
   const refUnknown = !!ref && refCalls.some((c) => !isCallError(c) && !c.truncated && c.result_excerpt === undefined);
-  const refEv = ref ? normCompact(`${question}\n${evidenceOf(ref)}`) : '';
+  const refEv = ref ? normCompact(`${question}\n${attachments}\n${evidenceOf(ref)}`) : '';
 
   const fates = ref ? idFates(ref.answer ?? '', cand.answer ?? '', candEv, candCut).filter((f) => f.fate !== 'in_both_answers') : [];
   const missed: MissedId[] = [];
@@ -86,7 +105,7 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
     }
   }
 
-  const audit = auditOf(question, cand);
+  const audit = auditOf(question, attachments, cand);
   const causes: Partial<Record<FailureCause, number>> = {};
   const add = (c: FailureCause | null, n = 1) => { if (c) causes[c] = (causes[c] ?? 0) + n; };
   for (const f of missed) add(mechanicalCause(f.fate as 'never_retrieved' | 'retrieved_not_written' | 'unknown_truncated' | 'unknown_unrecorded'));
@@ -94,18 +113,26 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
   return {
     id, run,
     candidate: { audit, ownFinds, calls: candCalls.length },
-    reference: ref ? { audit: auditOf(question, ref), calls: refCalls.length } : null,
+    reference: ref ? { audit: auditOf(question, attachments, ref), calls: refCalls.length } : null,
     missed, refTruncated, refUnknown: refUnknownIds, refUnsupported, causes,
   };
 }
 
-export interface PromptEntry { id: string; prompt?: string; question?: string; attachments?: string[] }
+export interface PromptEntry { id: string; prompt?: string; question?: string; turns?: string[]; follow_up_of?: string; attachments?: string[] }
 
-/** Combine a prompt's text with any attached fixture files (matching run.mts and plan-judge.mts). */
-export function loadPromptQuestion(p: PromptEntry, fixturesDir = FIXTURES_DIR): string {
-  const base = p.prompt ?? p.question ?? '';
-  const atts = (p.attachments ?? []).map((f) => readFileSync(join(fixturesDir, f), 'utf8'));
-  return atts.length ? [base, ...atts].join('\n\n') : base;
+/**
+ * Resolve multi-turn customer messages via canonical caseTurns() and load fixture attachments separately.
+ * Earlier customer turns count as both evidence and status source; attachments count as evidence ONLY (never status).
+ */
+export function loadPromptInput(
+  p: PromptEntry,
+  byId: ReadonlyMap<string, TurnCase> = new Map(),
+  fixturesDir = FIXTURES_DIR,
+): { question: string; attachments: string } {
+  const turnCase: TurnCase = { id: p.id, prompt: p.prompt ?? p.question ?? '', turns: p.turns, follow_up_of: p.follow_up_of };
+  const question = caseTurns(turnCase, byId).join('\n\n');
+  const attachments = (p.attachments ?? []).map((f) => readFileSync(join(fixturesDir, f), 'utf8')).join('\n\n');
+  return { question, attachments };
 }
 
 export interface ParsedAuditArgs {
@@ -159,16 +186,19 @@ function main(argv: string[]): number {
   const { runDir, candidate, reference, promptsFile, runs, only, json } = parsed;
   const file = JSON.parse(readFileSync(resolve(promptsFile), 'utf8'));
   const rawPrompts: PromptEntry[] = Array.isArray(file) ? file : (file.held_out_questions ?? file.prompts ?? file.questions ?? []);
+  const byId = new Map<string, TurnCase>(
+    rawPrompts.map((p) => [p.id, { id: p.id, prompt: p.prompt ?? p.question ?? '', turns: p.turns, follow_up_of: p.follow_up_of }]),
+  );
   const prompts = rawPrompts.filter((p) => !only.size || only.has(p.id));
   const cards: Scorecard[] = [];
   const skipped: string[] = [];
   for (const p of prompts) {
-    const question = loadPromptQuestion(p);
+    const { question, attachments } = loadPromptInput(p, byId);
     for (const run of runs) {
       const c = load(runDir, candidate, p.id, run), r = load(runDir, reference, p.id, run);
       if (typeof c === 'string') { skipped.push(`${p.id}.r${run}: ${c}`); continue; }
       if (typeof r === 'string') skipped.push(`${p.id}.r${run}: reference ${r} (candidate audited alone)`);
-      cards.push(scorecard(question, c as Trace, typeof r === 'string' ? null : (r as Trace), p.id, run));
+      cards.push(scorecard(question, c as Trace, typeof r === 'string' ? null : (r as Trace), p.id, run, attachments));
     }
   }
   if (json) {
@@ -203,7 +233,7 @@ function main(argv: string[]): number {
   console.log(`Candidate: ${sum((s) => s.candidate.ownFinds.length)} records found on its own; ${sum((s) => fails(s.candidate.audit))} failing claims; ${sum((s) => byStatus(s.candidate.audit, 'needs_review').length)} review rows; ${sum((s) => byStatus(s.candidate.audit, 'truncated').length)} truncated rows; ${sum((s) => byStatus(s.candidate.audit, 'unknown').length)} unknown rows.`);
   console.log(`Reference: ${sum((s) => (s.reference ? fails(s.reference.audit) : 0))} failing claims under the same audit.`);
   console.log(`Causes (code-assigned, candidate): ${Object.entries(totals).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}.`);
-  console.log('Exploratory offline audit only. Not decided by code: ambiguous language, eligibility interpretation, weak advice, poor presentation, and whether advice helps the customer (expert review).');
+  console.log('Exploratory offline audit only. Not decided by code: heuristic checks, ambiguous language, eligibility interpretation, weak advice, poor presentation, and whether advice helps the customer (expert review).');
   return cards.length ? 0 : 1;
 }
 
