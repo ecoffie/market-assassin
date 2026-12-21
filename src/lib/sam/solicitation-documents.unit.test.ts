@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const fetchFiles = vi.fn(async () => ({ found: true, degraded: false, trace: [], documents: [] }));
 const resolveSolicitation = vi.fn();
 const LATEST_ID = '3186bcea31ad46b684256aa4865b6f5d';
+// Non-empty so the adopted notice is served from storage: an empty body would call the live SAM description fetch.
+const STORED_DESCRIPTION = 'Preventive, unscheduled and emergency maintenance for DeCA Vogelweh HQ.';
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
@@ -20,7 +22,7 @@ vi.mock('@supabase/supabase-js', () => ({
           if (prop === 'maybeSingle' || prop === 'single') {
             return async () => ({
               data: notice === LATEST_ID
-                ? { notice_id: LATEST_ID, title: 'HQ Maintenance Services', solicitation_number: 'HQC01026QE022', description: '', sow_text: '', attachments: [], raw_data: {} }
+                ? { notice_id: LATEST_ID, title: 'HQ Maintenance Services', solicitation_number: 'HQC01026QE022', description: STORED_DESCRIPTION, sow_text: '', attachments: [], raw_data: {} }
                 : null,
             });
           }
@@ -75,5 +77,6 @@ describe('getSolicitationDocuments known-ID resolution branch', () => {
     expect(r.mentioned_in).toBeUndefined();
     expect(r.notice_id).toBe(LATEST_ID);
     expect(r.title).toBe('HQ Maintenance Services');
+    expect(r.description).toBe(STORED_DESCRIPTION);
   });
 });
