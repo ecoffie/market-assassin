@@ -15,13 +15,21 @@ const origin = (args[0] || 'https://getmindy.ai').replace(/\/$/, '');
 if (waitFor) {
   const deadline = Date.now() + 40 * 60_000;
   for (;;) {
-    const serving = await servingDeployment().catch((e: Error) => ({ sha: null, reason: e.message }));
-    if (serving.sha && (await containsCommit(serving.sha, waitFor).catch(() => false))) {
-      console.log(`getmindy.ai serves ${serving.sha.slice(0, 9)}, which contains ${waitFor.slice(0, 9)}`);
-      break;
+    // A failed read is "not known yet", logged with its reason and retried; it is never read as "not deployed".
+    let state: string;
+    try {
+      const serving = await servingDeployment();
+      if (serving.sha && (await containsCommit(serving.sha, waitFor))) {
+        console.log(`getmindy.ai serves ${serving.sha.slice(0, 9)}, which contains ${waitFor.slice(0, 9)}`);
+        break;
+      }
+      state = serving.sha ? `serving ${serving.sha.slice(0, 9)}` : `unknown: ${serving.reason}`;
+    } catch (e) {
+      state = `read failed: ${(e as Error).message}`;
     }
+    console.log(`waiting for ${waitFor.slice(0, 9)} (${state})`);
     if (Date.now() > deadline) {
-      console.error(`gave up: getmindy.ai did not serve ${waitFor.slice(0, 9)} within 40 min (${serving.sha ?? serving.reason})`);
+      console.error(`gave up: getmindy.ai did not serve ${waitFor.slice(0, 9)} within 40 min (${state})`);
       process.exit(1);
     }
     await sleep(60_000);
