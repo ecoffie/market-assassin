@@ -334,6 +334,8 @@ describe('work states and trade codes are compared whole (Codex review of #3544)
   it('an acronym or an office-kind word is not a place; a lower-case question\'s place counts only where the work is (Neon nits)', () => {
     const q = digestFocus('Build a fire protection plan for NASA Kennedy Space Center work, (HVAC too).');
     expect(q.places).toEqual(['kennedy']);
+    expect(digestFocus("Plan for NASA's Kennedy Space Center fire work.").places).toEqual(['kennedy']);
+    expect(digestFocus('Janitorial work near the post (Killeen) for my firm.').places).toEqual(['killeen']);
     expect(placeFitOf({ piid: '80NSSC24X', awardingOffice: 'NASA SHARED SERVICES CENTER', popCity: 'Huntsville', popState: 'AL' }, q)).toBe(false);
     expect(placeFitOf({ piid: '80MSFC24X', awardingOffice: 'NASA MARSHALL SPACE FLIGHT CENTER' }, q)).toBe(false);
     expect(placeFitOf({ piid: '80KSC024X', awardingOffice: 'NASA KENNEDY SPACE CENTER' }, q)).toBe(true);
@@ -359,6 +361,14 @@ describe('work states and trade codes are compared whole (Codex review of #3544)
     expect(placeFitOf({ piid: 'X1', popCity: 'Columbus', popState: 'OH' }, moore)).toBe(false);
     expect(placeFitOf({ piid: 'X2', popCity: 'Columbus', popState: 'GA' }, moore)).toBe(true);
     expect(placeFitOf({ piid: 'X3', popCity: 'Fayetteville', popState: 'AR' }, digestFocus('Work at Fort Liberty'))).toBe(false);
+  });
+
+  it('a key record whose line is only its id has empty context, never a clipped id (Neon nit)', () => {
+    const q = digestFocus('Janitorial plan for Killeen, Texas.');
+    const rows = [{ piid: 'W9115123P0001', top_places: [{ city: 'Killeen', state: 'TX' }], top_naics: [{ code: '561720', description: 'Janitorial Services' }] }];
+    const key = keyRecords('draft', [{ tool: 'search_past_contracts', result_excerpt: JSON.stringify({ contracts: rows }) }], q);
+    expect(key.map((k) => k.id)).toEqual(['W9115123P0001']);
+    expect(key[0].context.includes('9115123P0001')).toBe(false);
   });
 
   it('a buying office\'s codes in top_naics[] count for trade fit', () => {

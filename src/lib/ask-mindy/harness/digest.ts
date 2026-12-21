@@ -126,9 +126,9 @@ export function digestFocus(question: string): DigestFocus {
     const t = m[2].toLowerCase().replace(/'s$/, '');
     // A sentence's first word is capitalised for grammar, not because it is a name. An acronym (NASA, HVAC) is an
     // agency or trade, and a word like Space or Department names a kind of office, not a place (Neon nit on #3544:
-    // NASA put 80NSSC and 80MSFC in place for a Kennedy question).
+    // NASA put 80NSSC and 80MSFC in place for a Kennedy question). A possessive (NASA's) is still an acronym (Neon nit).
     if (/^(|[.!?:]\s+)$/.test(m[1]) || !words.has(t)) continue;
-    if (/^[A-Z'-]+$/.test(m[2]) || NOT_PLACE.has(t)) continue;
+    if (/^[A-Z'-]+$/.test(m[2].replace(/'s$/, '')) || NOT_PLACE.has(t)) continue;
     places.add(t);
   }
   // A renamed Army post is still Fort Hood in older records and in their office names (MICC FT HOOD), and its awards
