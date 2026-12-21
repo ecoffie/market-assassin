@@ -19,12 +19,20 @@
  *     fit; check binding barriers; strict date order; the question's company, not the saved profile). In the terminal's
  *     run-1 ablation this one change made the model search on its own for what its moves needed (AP7: 2 -> 9 of 10
  *     Fable records, all before the first draft) and scored 11.56 vs Fable 11.44 (3 wins, 6 losses, 9 pairs).
+ *   - digest (Eric 2026-12-20, priority 1 after the miss forensics): a large record list gets a ranked header of the
+ *     rows that fit the question, every other row's number and the buying office codes, before the full result
+ *     (digest.ts). 117 of 278 records Fable cited and Haiku left out were already in Haiku's own results.
+ *   - search_args (priority 2): the search arguments Fable used and Haiku did not, stated before research, filled in
+ *     from the question: place of performance, the buying office by its code, 4-digit NAICS and PSC, short keywords,
+ *     40+ rows, events 9 months ahead, the leaned-on award opened (digest.ts searchArgsMethod).
+ *   - leads (priority 3): once, before the plan is final, buying offices that this turn's records tie to the
+ *     customer's place and that no search used yet are searched by code (digest.ts officeLeads).
  */
 import { extractIds } from '@/lib/chat/eval/grade';
 import type { Req, ToolCallEvidence } from './requirements';
 
-export type HarnessFeature = 'history_strict' | 'widen_thin' | 'ledger' | 'open_fit' | 'judgment';
-export const HARNESS_FEATURES: readonly HarnessFeature[] = ['history_strict', 'widen_thin', 'ledger', 'open_fit', 'judgment'];
+export type HarnessFeature = 'history_strict' | 'widen_thin' | 'ledger' | 'open_fit' | 'judgment' | 'digest' | 'search_args' | 'leads';
+export const HARNESS_FEATURES: readonly HarnessFeature[] = ['history_strict', 'widen_thin', 'ledger', 'open_fit', 'judgment', 'digest', 'search_args', 'leads'];
 
 type Env = Record<string, string | undefined>;
 

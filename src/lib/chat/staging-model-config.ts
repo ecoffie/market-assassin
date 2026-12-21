@@ -115,9 +115,14 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   ...harnessArm('ledger', 'ledger'),
   ...harnessArm('openfit', 'open_fit'),
   ...harnessArm('judgment', 'judgment'),
+  ...harnessArm('digest', 'digest'),
+  ...harnessArm('search-args', 'search_args'),
+  ...harnessArm('leads', 'leads'),
+  // Eric's three search-gap priorities together (2026-12-20): evidence digest, search arguments, leads.
+  ...harnessArm('search', 'digest,search_args,leads'),
   // The two levers that won on their own in the terminal's run-1 ablation (ledger, judgment), without the others.
   ...harnessArm('ledger-judgment', 'ledger,judgment'),
-  ...harnessArm('all', 'history_strict,widen_thin,ledger,open_fit,judgment'),
+  ...harnessArm('all', 'history_strict,widen_thin,ledger,open_fit,judgment,digest,search_args,leads'),
   // Eval (#2970 step 2D): the current model selection with a fixed tool list, compared with `current`.
   'current-fixed-tools': { env: {}, fixedToolOrder: true },
 };

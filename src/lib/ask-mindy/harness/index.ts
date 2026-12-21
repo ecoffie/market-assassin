@@ -28,6 +28,7 @@ import {
   claimFixV2, continuationV2, DEPTH_METHOD, FIRST_VALUE_NUDGE, FIRST_VALUE_RULES, FIRST_VALUE_TOOLS, firstValueStyle, finalStepV2, NO_EXTRA_PASSES, promptRequirementsV2, requirementsForV2, statusV2, UNCITED, type ToolCallEvidence,
 } from './requirements';
 import { isActionPlan } from './requirements';
+import { digestFocus, digestResult, leadsStep, officeLeads, searchArgsMethod } from './digest';
 import { PLAN_JUDGMENT_METHOD, ledgerBlock, ledgerStep, openFitStep, strictHistory, thinRequirements, unopenedLeads, unusedRecords, widenStep, type HarnessFeature } from './features';
 
 export { harnessFeatures, type HarnessFeature } from './features';
@@ -79,6 +80,11 @@ export interface HarnessController {
   log: HarnessLogEntry[];
   /** When set, the only tools this turn is offered (first value: find_opportunities). */
   onlyTools?: string[];
+  /**
+   * When set (feature `digest`), the header the model sees in front of a large tool result (digest.ts), or null to show
+   * the result as it is. Presentation only: the raw result stays the evidence.
+   */
+  digest?(tool: string, content: string): string | null;
 }
 
 /**
@@ -135,11 +141,26 @@ export function createHarness(
   const log: HarnessLogEntry[] = [];
   if (feat.has('history_strict')) log.push({ step: 'feature', feature: 'history_strict', detail: ['history'] });
   if (feat.has('judgment')) log.push({ step: 'feature', feature: 'judgment', detail: ['criteria'] });
+  const asked = digestFocus(question);
+  const focus = feat.has('digest') ? asked : null;
+  let leadsChecked = false;
+  if (feat.has('search_args')) log.push({ step: 'feature', feature: 'search_args', detail: ['method'] });
   return {
     type: reqs.type,
-    systemAddition: NO_EXTRA_PASSES.has(reqs.type) ? FIRST_VALUE_RULES : `Research method:\n${DEPTH_METHOD}\n\n${promptRequirementsV2(reqs.requirements)}${feat.has('judgment') ? `\n\n${PLAN_JUDGMENT_METHOD}` : ''}`,
+    systemAddition: NO_EXTRA_PASSES.has(reqs.type) ? FIRST_VALUE_RULES : `Research method:\n${DEPTH_METHOD}\n\n${promptRequirementsV2(reqs.requirements)}${feat.has('judgment') ? `\n\n${PLAN_JUDGMENT_METHOD}` : ''}${feat.has('search_args') ? `\n\n${searchArgsMethod(asked)}` : ''}`,
     log,
     ...(NO_EXTRA_PASSES.has(reqs.type) ? { onlyTools: FIRST_VALUE_TOOLS } : {}),
+    ...(focus ? {
+      digest(tool: string, content: string) {
+        const d = digestResult(tool, content, focus);
+        if (d) {
+          // One log entry per turn; its detail lists each digested result's tool, in order.
+          const e = log.find((x): x is Extract<HarnessLogEntry, { step: 'feature' }> => x.step === 'feature' && x.feature === 'digest');
+          if (e) e.detail.push(tool); else log.push({ step: 'feature', feature: 'digest', detail: [tool] });
+        }
+        return d;
+      },
+    } : {}),
     onAnswer(answer, calls) {
       const st = statusV2(reqs.requirements, calls);
       // Never after the final step (Gemini review of #3355): the turn is being written up, not researched further.
@@ -161,6 +182,12 @@ export function createHarness(
         widened = true;
         const thin = thinRequirements(reqs.requirements, calls);
         if (thin.length) { continuations++; log.push({ step: 'feature', feature: 'widen_thin', detail: thin.map((x) => x.id) }); return widenStep(thin, answer); }
+      }
+      // Leads: buying offices this turn's records tie to the customer's place, never searched by code (once, its own budget).
+      if (feat.has('leads') && !leadsChecked && !finalised) {
+        leadsChecked = true;
+        const leads = officeLeads(calls, asked);
+        if (leads.length) { log.push({ step: 'feature', feature: 'leads', detail: leads.map((l) => l.office) }); return leadsStep(leads, answer); }
       }
       // D: the records the draft leads with are opened before they are recommended (once, its own budget).
       if (feat.has('open_fit') && !leadsOpened && !finalised) {

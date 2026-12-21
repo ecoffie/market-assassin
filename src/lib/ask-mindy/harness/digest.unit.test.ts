@@ -1,0 +1,208 @@
+/**
+ * Evidence digest (Eric 2026-12-20, priority 1). Fixtures copy the shape of the Dec 20 misses: the record Fable cited
+ * sat deep inside a long Haiku result (Tampa VA 36C24823P0010 at 57%, Fort Hood W9115123D0003 at 67%).
+ */
+import { describe, it, expect } from 'vitest';
+import { digestFocus, digestResult, officeLeads, officeOf, searchArgsMethod, DIGEST_FROM_CHARS, DIGEST_TOP_ROWS } from './digest';
+import { createHarness } from './index';
+
+const TAMPA_Q = 'Build me an action plan to win VA janitorial contracts in Tampa, Florida for my small cleaning company over the next 12 months.';
+
+/** One get_expiring_contracts-like row. */
+const row = (i: number, over: Record<string, unknown> = {}) => ({
+  contract_id: `36C25${i % 4}24P${1000 + i}`,
+  description: `CUSTODIAL SERVICES BUILDING ${i}`,
+  awarding_office: 'NETWORK CONTRACT OFFICE 16 (36C256)',
+  place_of_performance: { city: 'Jackson', state: 'MS' },
+  naics_code: '561720',
+  recipient_name: `Vendor ${i} LLC`,
+  current_end_date: '2027-03-31',
+  total_obligated: 250000 + i,
+  set_aside: 'SDVOSB',
+  usaSpendingUrl: `https://www.usaspending.gov/award/CONT_AWD_X${i}`,
+  ...over,
+});
+
+const big = (rows: unknown[]) => {
+  const s = JSON.stringify({ total: rows.length, contracts: rows });
+  expect(s.length).toBeGreaterThanOrEqual(DIGEST_FROM_CHARS);
+  return s;
+};
+
+describe('digestFocus', () => {
+  it('takes the place, state and trade words from the question and drops filler', () => {
+    const f = digestFocus(TAMPA_Q);
+    expect(f.states).toEqual(['FL']);
+    expect(f.words).toEqual(expect.arrayContaining(['tampa', 'janitorial', 'cleaning']));
+    expect(f.words).not.toEqual(expect.arrayContaining(['plan', 'contracts', 'company', 'florida']));
+  });
+
+  it('reads a state code only in capitals after a comma or a city, and codes the question names', () => {
+    expect(digestFocus('HVAC work at JBSA in San Antonio, TX under NAICS 238220 or PSC J041').states).toEqual(['TX']);
+    expect(digestFocus('HVAC work at JBSA in San Antonio, TX under NAICS 238220 or PSC J041').codes).toEqual(expect.arrayContaining(['238220', 'J041']));
+    expect(digestFocus('how do i win in or near the base').states).toEqual([]);
+  });
+});
+
+describe('digestResult', () => {
+  const rows = Array.from({ length: 60 }, (_, i) => row(i));
+  // The Tampa award sits at row 35 of 60 (the miss: 57% of the way into the result).
+  rows[35] = row(35, { contract_id: '36C24823P0010', awarding_office: 'NETWORK CONTRACT OFFICE 8 (36C248)', place_of_performance: { city: 'Tampa', state: 'FL' }, description: 'JANITORIAL SERVICES JAMES A. HALEY VAMC' });
+  const content = big(rows);
+
+  it('puts the record that fits the question first, with its decision facts on one line', () => {
+    const d = digestResult('get_expiring_contracts', content, digestFocus(TAMPA_Q))!;
+    const lines = d.split('\n');
+    expect(lines[0]).toMatch(/^\[Digest of this get_expiring_contracts result: 60 records/);
+    expect(lines[1]).toMatch(/^1\. 36C24823P0010 \| /);
+    expect(lines[1]).toContain('2027-03-31');
+    expect(lines[1]).toContain('$250,035');
+    expect(lines[1]).toContain('Tampa');
+    expect(lines[1]).toContain('561720');
+    expect(lines[1]).toContain('Vendor 35 LLC');
+    expect(lines[1]).toContain('SDVOSB');
+    expect(d).not.toMatch(/usaspending/i);
+    expect(d.endsWith('[Full result]')).toBe(true);
+  });
+
+  it('names every record: the top rows in full, every other record by number', () => {
+    const d = digestResult('get_expiring_contracts', content, digestFocus(TAMPA_Q))!;
+    for (const r of rows) expect(d).toContain(r.contract_id as string);
+    expect(d.split('\n').filter((l) => /^\d+\. /.test(l))).toHaveLength(DIGEST_TOP_ROWS);
+  });
+
+  it('lists the buying office codes the records come from, most records first', () => {
+    const d = digestResult('get_expiring_contracts', content, digestFocus(TAMPA_Q))!;
+    expect(d).toMatch(/Buying office codes these records come from \(records each\): 36C250 \(15\), 36C251 \(15\), 36C252 \(15\), 36C253 \(14\), 36C248 \(1\)\./);
+    expect(d).toContain('36C248 (1)');
+  });
+
+  it('with no fit, the tool\'s own order stands', () => {
+    const d = digestResult('get_expiring_contracts', content, digestFocus('Help me grow.'))!;
+    expect(d.split('\n')[1]).toMatch(/^1\. 36C25024P1000 \| /);
+  });
+
+  it('a missing value is left out of the line, never shown as zero', () => {
+    const rs = Array.from({ length: 60 }, (_, i) => row(i, { total_obligated: null }));
+    const d = digestResult('get_expiring_contracts', big(rs), digestFocus(TAMPA_Q))!;
+    expect(d).not.toMatch(/\$0\b/);
+    expect(d).not.toContain('$');
+  });
+
+  it('a small result, a non-JSON result or a result with too few records gets no digest', () => {
+    expect(digestResult('t', JSON.stringify({ contracts: rows.slice(0, 3) }), digestFocus(TAMPA_Q))).toBeNull();
+    expect(digestResult('t', 'x'.repeat(DIGEST_FROM_CHARS + 1), digestFocus(TAMPA_Q))).toBeNull();
+    const few = JSON.stringify({ note: 'y'.repeat(DIGEST_FROM_CHARS), contracts: rows.slice(0, 4) });
+    expect(digestResult('t', few, digestFocus(TAMPA_Q))).toBeNull();
+  });
+
+  it('timestamps, counts and officer contacts are not read as dates, values or offices', () => {
+    const rs = Array.from({ length: 60 }, (_, i) => row(i, { updated_at: '2026-12-01T00:00:00Z', total_offers: 3, contracting_officer_email: 'co@va.gov' }));
+    const line = digestResult('get_expiring_contracts', big(rs), digestFocus(TAMPA_Q))!.split('\n')[1];
+    expect(line).not.toContain('updated_at');
+    expect(line).not.toContain('$3');
+    expect(line).toContain('co@va.gov');
+    expect(line).toContain('NETWORK CONTRACT OFFICE 16 (36C256)');
+  });
+
+  it('the same record twice is listed once', () => {
+    const dup = [...rows, rows[35]];
+    const d = digestResult('get_expiring_contracts', big(dup), digestFocus(TAMPA_Q))!;
+    expect(d.match(/36C24823P0010/g)).toHaveLength(1);
+    expect(d).toMatch(/: 60 records/);
+  });
+});
+
+describe('harness feature digest', () => {
+  const content = big(Array.from({ length: 60 }, (_, i) => row(i)));
+
+  it('is offered only when switched on, and only for action plans', () => {
+    expect(createHarness(TAMPA_Q).digest).toBeUndefined();
+    const h = createHarness(TAMPA_Q, { features: new Set(['digest']) });
+    expect(h.digest!('get_expiring_contracts', content)).toMatch(/^\[Digest/);
+    expect(createHarness('What is NAICS 561720?', { features: new Set(['digest']) }).digest).toBeUndefined();
+  });
+
+  it('logs one entry per turn listing each digested tool', () => {
+    const h = createHarness(TAMPA_Q, { features: new Set(['digest']) });
+    h.digest!('get_expiring_contracts', content);
+    h.digest!('search_past_contracts', content);
+    h.digest!('search_past_contracts', 'small');
+    expect(h.log.filter((e) => e.step === 'feature' && e.feature === 'digest')).toEqual([
+      { step: 'feature', feature: 'digest', detail: ['get_expiring_contracts', 'search_past_contracts'] },
+    ]);
+  });
+});
+
+const HOOD_Q = 'Give me an action plan to win construction work at Fort Hood in Killeen, TX for my 8(a) general contractor.';
+/** A search_past_contracts-like row (Fort Hood: office W91151; elsewhere: W9126G Fort Worth district). */
+const award = (piid: string, city: string, state = 'TX') => ({ piid, description: 'BARRACKS RENOVATION', pop_city: city, pop_state: state, naics: '236220', recipient: 'Builder LLC', amount: 1_000_000 });
+
+describe('officeOf', () => {
+  it('is the first six characters of a federal contract number, else null', () => {
+    expect(officeOf('W9115123D0005')).toBe('W91151');
+    expect(officeOf('FA301625P0168')).toBe('FA3016');
+    expect(officeOf('36C24823P0010')).toBe('36C248');
+    expect(officeOf('GS21F0185X')).toBeNull();
+  });
+});
+
+describe('officeLeads (feature leads)', () => {
+  const result = JSON.stringify({ awards: [award('W9115123D0005', 'Fort Hood'), award('W9115126CA011', 'Killeen'), award('W9126G24D0010', 'Fort Worth'), award('W912DY25C0001', 'Huntsville', 'AL')] });
+  const calls = [{ tool: 'search_past_contracts', result_excerpt: result, args: { keyword: 'barracks', state: 'TX' } }];
+
+  it('names offices whose records are at the customer\'s place, most records first', () => {
+    const leads = officeLeads(calls, digestFocus(HOOD_Q));
+    expect(leads.map((l) => l.office)).toEqual(['W91151', 'W9126G']);
+    expect(leads[0]).toMatchObject({ records: 2, example: 'W9115123D0005' });
+  });
+
+  it('never names an office a call already used, an office elsewhere, or an office from a failed call', () => {
+    expect(officeLeads([...calls, { tool: 'search_past_contracts', result_excerpt: '{}', args: { piid_prefix: 'W91151' } }], digestFocus(HOOD_Q)).map((l) => l.office)).toEqual(['W9126G']);
+    expect(officeLeads(calls, digestFocus(HOOD_Q)).map((l) => l.office)).not.toContain('W912DY');
+    expect(officeLeads(calls.map((c) => ({ ...c, is_error: true })), digestFocus(HOOD_Q))).toEqual([]);
+  });
+
+  it('reads a DoDAAC field on an office row (get_buying_offices)', () => {
+    const offices = JSON.stringify({ offices: [{ office_name: 'MICC FORT HOOD', dodaac: 'W91151', city: 'Fort Hood', state: 'TX' }] });
+    expect(officeLeads([{ tool: 'get_buying_offices', result_excerpt: offices, args: {} }], digestFocus(HOOD_Q)).map((l) => l.office)).toEqual(['W91151']);
+  });
+
+  it('the harness sends the leads step once, before the final step, only when switched on', () => {
+    const ev = calls.map((c) => ({ ...c }));
+    // Every message the harness sends until it accepts the answer (continuations come first, then the leads step).
+    const run = (h: ReturnType<typeof createHarness>) => {
+      const out: string[] = [];
+      for (let i = 0; i < 8; i++) { const m = h.onAnswer('Plan: bid on Fort Hood barracks work.', ev); if (!m) break; out.push(m); }
+      return out;
+    };
+    const on = createHarness(HOOD_Q, { features: new Set(['leads']) });
+    const sent = run(on);
+    const leads = sent.filter((m) => m.startsWith('Mindy lead check'));
+    expect(leads).toHaveLength(1);
+    expect(leads[0]).toContain('piid_prefix "W91151"');
+    expect(leads[0]).toContain('dodaac "W91151"');
+    expect(on.log).toContainEqual({ step: 'feature', feature: 'leads', detail: ['W91151', 'W9126G'] });
+    const fin = on.log.findIndex((e) => e.step === 'final');
+    expect(fin === -1 || on.log.findIndex((e) => e.step === 'feature' && e.feature === 'leads') < fin).toBe(true);
+    expect(run(createHarness(HOOD_Q)).some((m) => m.startsWith('Mindy lead check'))).toBe(false);
+  });
+});
+
+describe('searchArgsMethod (feature search_args)', () => {
+  it('states the argument rules, with the question\'s state', () => {
+    const m = searchArgsMethod(digestFocus(HOOD_Q));
+    expect(m).toContain('Where the work is: TX.');
+    expect(m).toMatch(/state_scope "pop"/);
+    expect(m).toMatch(/piid_prefix/);
+    expect(m).toMatch(/4-digit NAICS group/);
+    expect(m).toMatch(/at most 10 letters/);
+    expect(m).toMatch(/months_ahead 9/);
+  });
+
+  it('is added to the research method only when switched on, and only for action plans', () => {
+    expect(createHarness(HOOD_Q, { features: new Set(['search_args']) }).systemAddition).toContain('How to search for this plan');
+    expect(createHarness(HOOD_Q).systemAddition).not.toContain('How to search for this plan');
+    expect(createHarness('What is NAICS 236220?', { features: new Set(['search_args']) }).systemAddition).not.toContain('How to search for this plan');
+  });
+});

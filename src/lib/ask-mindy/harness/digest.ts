@@ -1,0 +1,264 @@
+/**
+ * Evidence digest for action-plan research (Eric 2026-12-20, priority 1: "present relevant contract evidence in a
+ * compact, structured, prioritized format that preserves important facts and provides access to the full records").
+ *
+ * Why: in the Dec 20 miss forensics (36 Haiku vs Fable 5.2 comparisons), 117 of 278 records Fable cited and Haiku
+ * left out were already in Haiku's own tool results, most of them deep inside 30-80k-character get_expiring_contracts
+ * and search_past_contracts payloads (the Tampa VA award 36C24823P0010 at 57% of one result, Fort Hood W9115123D0003 at
+ * 67%, JBSA FA301625P0168 at 41%).
+ *
+ * What: a large row-list result gets a short header in front of it, and the full result follows unchanged:
+ *   - the rows that best fit the question first (place, office, trade code), one line each with the decision facts:
+ *     number, dates, value, title, buying office, place, NAICS/PSC, holder, set-aside, contact;
+ *   - every other row's number, so no record is only reachable by reading to the end;
+ *   - the office codes (first six characters of the contract numbers) the rows come from, the lead for the next search.
+ * A missing fact is left out of the line, never shown as zero. The digest is presentation only: the raw result is
+ * what the answer is checked against.
+ *
+ * Pure: no I/O, deterministic for the same question and result.
+ */
+import { STATE_NAMES } from '@/lib/utils/state-expansion';
+import { recordIdsIn } from './features';
+
+/** A result shorter than this is shown as it is: the model reads it whole. */
+export const DIGEST_FROM_CHARS = 8_000;
+/** A result with fewer rows than this has nothing to prioritise. */
+export const DIGEST_MIN_ROWS = 6;
+/** Rows written out in full in the digest. */
+export const DIGEST_TOP_ROWS = 15;
+/** Row numbers listed after the top rows (the rest are counted). */
+export const DIGEST_MAX_IDS = 200;
+
+export interface DigestFocus {
+  /** Lower-case words from the question that can name a place, buyer or trade (stop words removed). */
+  words: string[];
+  /** Two-letter states the question names (by name or code). */
+  states: string[];
+  /** NAICS / PSC / office codes the question names, upper-case. */
+  codes: string[];
+}
+
+const STOP = new Set(('a about above action after again against all also am an and any are as at be because been before being '
+  + 'below between both but by can could did do does doing down during each few for from further get give had has have having '
+  + 'help here how i if in into is it its just like make me more most my need next no nor not now of off on once only or other '
+  + 'our out over own plan same should so some such than that the their them then there these they this those through to too '
+  + 'under until up very want was we were what when where which while who whom why will with would you your company firm '
+  + 'business small contract contracts contracting federal government work win bid bids next months year years step steps '
+  + 'build give create write detailed please opportunities opportunity agency agencies office offices services service').split(/\s+/));
+
+const STATE_BY_NAME = new Map(Object.entries(STATE_NAMES).map(([code, name]) => [name.toLowerCase(), code]));
+
+/** What in the question a row can match. */
+export function digestFocus(question: string): DigestFocus {
+  const q = String(question || '');
+  const lower = q.toLowerCase();
+  const states = new Set<string>();
+  for (const [name, code] of STATE_BY_NAME) if (new RegExp(`\\b${name.replace(/ /g, '\\s+')}\\b`).test(lower)) states.add(code);
+  // A bare two-letter code counts only in capitals after a comma or a capitalised place name ("Tampa, FL", "Killeen
+  // TX"), so the agency in "win VA janitorial contracts" is not Virginia.
+  for (const m of q.matchAll(/(?:,\s*|\b[A-Z][a-z]+\s)([A-Z]{2})\b/g)) if (STATE_NAMES[m[1]]) states.add(m[1]);
+  const codes = new Set<string>();
+  for (const m of q.matchAll(/\b(\d{4,6}|[A-Z]\d{3}|[A-Z]{1,2}\d{4}|[A-Z]\d{5}|\d{2}C\d{3})\b/g)) codes.add(m[1].toUpperCase());
+  const words = new Set<string>();
+  for (const w of lower.match(/[a-z][a-z'-]{2,}/g) ?? []) {
+    const t = w.replace(/'s$/, '');
+    if (t.length >= 3 && !STOP.has(t) && !STATE_BY_NAME.has(t)) words.add(t);
+  }
+  return { words: [...words], states: [...states], codes: [...codes] };
+}
+
+// ---- rows ---------------------------------------------------------------------------------------------------------
+
+type Row = Record<string, unknown>;
+
+/** The largest list of objects anywhere in the payload (depth-first, first wins on ties). */
+function largestRowList(v: unknown, depth = 0): Row[] {
+  if (depth > 5 || !v || typeof v !== 'object') return [];
+  let best: Row[] = Array.isArray(v) && v.length && v.every((x) => x && typeof x === 'object' && !Array.isArray(x)) ? (v as Row[]) : [];
+  const kids = Array.isArray(v) ? v : Object.values(v as Row);
+  for (const k of kids) {
+    const r = largestRowList(k, depth + 1);
+    if (r.length > best.length) best = r;
+  }
+  return best;
+}
+
+/** Scalar fields of a row, nested objects flattened one level ("place.city"). */
+function fields(row: Row): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  const add = (k: string, v: unknown) => {
+    if (v == null || v === '') return;
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out.push([k, String(v)]);
+    else if (Array.isArray(v) && v.every((x) => typeof x === 'string' || typeof x === 'number')) { if (v.length) out.push([k, v.join(', ')]); }
+  };
+  for (const [k, v] of Object.entries(row)) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) for (const [k2, v2] of Object.entries(v as Row)) add(`${k}.${k2}`, v2);
+    else add(k, v);
+  }
+  return out;
+}
+
+/** Fact kinds, in the order a line shows them. The first matching kind takes a field. */
+const KINDS: Array<{ kind: string; key: RegExp; max: number }> = [
+  { kind: 'dates', key: /(end|expir|deadline|response|due|close|start|signed|posted|award_?date|period|date)/i, max: 2 },
+  { kind: 'value', key: /(amount|value|obligat|ceiling|price|dollars)/i, max: 1 },
+  { kind: 'title', key: /(title|description|requirement|subject|program|^name$)/i, max: 1 },
+  { kind: 'office', key: /(office(?!r)|dodaac|awarding|funding|agency|buyer|department|command)/i, max: 2 },
+  { kind: 'place', key: /(city|state|place|pop|location|zip|installation|base)/i, max: 2 },
+  { kind: 'code', key: /(naics|psc|product_?service)/i, max: 2 },
+  { kind: 'holder', key: /(recipient|vendor|incumbent|awardee|contractor|holder|company)/i, max: 1 },
+  { kind: 'setaside', key: /(set_?aside|socio|eligib)/i, max: 1 },
+  { kind: 'contact', key: /(email|phone|contact|officer|poc)/i, max: 2 },
+];
+/** Fields that are links, internal keys or scores: never shown. */
+const SKIP = /(url|link|uuid|_id$|^id$|generated|score|rank|hash|raw|internal|lineage|candidates|updated|created|synced|fetched|cached|count|offers)/i;
+
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const money = (s: string) => (/^-?\d+(\.\d+)?$/.test(s) ? `$${Math.round(Number(s)).toLocaleString('en-US')}` : s);
+
+/** The buying office code of a federal contract number: its first six characters (W91151, FA3016, 36C248, 80KSC0). */
+export function officeOf(compactId: string): string | null {
+  return /^[A-Z0-9]{6}\d{2}[A-Z]/.test(compactId) ? compactId.slice(0, 6) : null;
+}
+
+interface DigestRow { id: string; line: string; score: number; office: string | null; order: number; placeFit: boolean }
+
+function digestRow(row: Row, order: number, focus: DigestFocus): DigestRow | null {
+  const json = JSON.stringify(row);
+  const id = recordIdsIn(json.replace(/CONT_(?:AWD|IDV)_[A-Za-z0-9_-]+/g, ' '))[0];
+  if (!id) return null;
+  const fs = fields(row);
+  const picked = new Map<string, string[]>();
+  for (const [k, v] of fs) {
+    if (SKIP.test(k) || v.replace(/-/g, '').toUpperCase() === id.replace(/-/g, '')) continue;
+    const kind = KINDS.find((x) => x.key.test(k));
+    if (!kind) continue;
+    const have = picked.get(kind.kind) ?? [];
+    if (have.length >= kind.max) continue;
+    const label = kind.kind === 'value' ? money(v) : kind.kind === 'dates' ? `${k.replace(/^.*\./, '')} ${clip(v, 10)}` : clip(v, kind.kind === 'title' ? 80 : 50);
+    if (!have.includes(label)) have.push(label);
+    picked.set(kind.kind, have);
+  }
+  const parts = [id, ...KINDS.flatMap((x) => (picked.get(x.kind)?.length ? [picked.get(x.kind)!.join('; ')] : []))];
+  // Fit to the question: place and office words count most, then trade codes, then any other mention.
+  const lower = json.toLowerCase();
+  const where = [...(picked.get('place') ?? []), ...(picked.get('office') ?? []), ...(picked.get('title') ?? [])].join(' ').toLowerCase();
+  let score = 0;
+  for (const w of focus.words) if (lower.includes(w)) score += where.includes(w) ? 3 : 1;
+  for (const s of focus.states) if (new RegExp(`(^|[^A-Z])${s}([^A-Z]|$)`).test(json) || lower.includes(STATE_NAMES[s].toLowerCase())) score += 2;
+  for (const c of focus.codes) if (json.toUpperCase().includes(c)) score += 3;
+  const compact = id.replace(/-/g, '').toUpperCase();
+  const office = officeOf(compact);
+  // The record is where the customer works: a question word in its place or office, or the question's state in its place.
+  const placeText = (picked.get('place') ?? []).join(' ');
+  const placeOffice = `${placeText} ${(picked.get('office') ?? []).join(' ')}`.toLowerCase();
+  const placeFit = focus.words.some((w) => placeOffice.includes(w))
+    || focus.states.some((st) => new RegExp(`(^|[^A-Z])${st}([^A-Z]|$)`).test(placeText) || placeText.toLowerCase().includes(STATE_NAMES[st].toLowerCase()));
+  return { id, line: parts.join(' | '), score, office, order, placeFit };
+}
+
+/**
+ * The digest header for one tool result, or null when the result is small, not JSON, or not a list of records.
+ * The caller puts the full result after it.
+ */
+export function digestResult(tool: string, content: string, focus: DigestFocus): string | null {
+  if (!content || content.length < DIGEST_FROM_CHARS) return null;
+  let data: unknown;
+  try { data = JSON.parse(content); } catch { return null; }
+  const rows = largestRowList(data);
+  if (rows.length < DIGEST_MIN_ROWS) return null;
+  const seen = new Set<string>();
+  const list: DigestRow[] = [];
+  rows.forEach((r, i) => {
+    const d = digestRow(r, i, focus);
+    if (!d || seen.has(d.id)) return;
+    seen.add(d.id);
+    list.push(d);
+  });
+  if (list.length < DIGEST_MIN_ROWS) return null;
+  // Best fit first; the tool's own order breaks ties (it is already sorted by date or value).
+  const ranked = [...list].sort((a, b) => b.score - a.score || a.order - b.order);
+  const top = ranked.slice(0, DIGEST_TOP_ROWS);
+  const rest = ranked.slice(DIGEST_TOP_ROWS);
+  const offices = new Map<string, number>();
+  for (const d of list) if (d.office) offices.set(d.office, (offices.get(d.office) ?? 0) + 1);
+  const officeLine = [...offices.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 12).map(([o, n]) => `${o} (${n})`).join(', ');
+  const listed = rest.slice(0, DIGEST_MAX_IDS).map((d) => d.id);
+  const more = rest.length - listed.length;
+  return [
+    `[Digest of this ${tool} result: ${list.length} records. The ${top.length} that best fit the question come first, one line each; every record, with all its fields, is in the full result below.]`,
+    ...top.map((d, i) => `${i + 1}. ${d.line}`),
+    ...(listed.length ? [`Other records in this result: ${listed.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`] : []),
+    ...(officeLine ? [`Buying office codes these records come from (records each): ${officeLine}.`] : []),
+    '[Full result]',
+  ].join('\n');
+}
+
+// ---- leads: buying offices the results point to ---------------------------------------------------------------------
+
+/** A buying office that this turn's results tie to the customer's place, and that no search has used yet. */
+export interface OfficeLead { office: string; records: number; example: string }
+
+const OFFICE_FIELD = /(dodaac|office_?code|contracting_?office_?id|awarding_?office_?code)/i;
+
+/**
+ * Buying offices worth a search of their own (Eric 2026-12-20, priority 3: "follow verified leads discovered during
+ * research"). A lead is verified when a returned record shows it: an office code (the first six characters of a
+ * contract number, or a DoDAAC / office-code field) on records whose place or office matches the question. In the
+ * Dec 20 misses Fable searched these offices by code (FA3016 at JBSA, W91151 at Fort Hood, 80KSC at Kennedy) and
+ * Haiku, with the same codes in its own results, never did. An office already used in any call's arguments is done.
+ */
+export function officeLeads(
+  calls: ReadonlyArray<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }>,
+  focus: DigestFocus,
+  max = 2,
+): OfficeLead[] {
+  const used = calls.map((c) => JSON.stringify(c.args ?? {}).toUpperCase().replace(/[-_]/g, '')).join(' ');
+  const count = new Map<string, OfficeLead>();
+  const add = (office: string, example: string) => {
+    if (used.includes(office)) return;
+    const e = count.get(office) ?? { office, records: 0, example };
+    e.records++;
+    count.set(office, e);
+  };
+  for (const c of calls) {
+    if (c.is_error) continue;
+    let data: unknown;
+    try { data = JSON.parse(c.result_excerpt); } catch { continue; }
+    largestRowList(data).forEach((r, i) => {
+      const d = digestRow(r, i, focus);
+      const codes = fields(r).filter(([k, v]) => OFFICE_FIELD.test(k) && /^[A-Z0-9]{6}$/i.test(v)).map(([, v]) => v.toUpperCase());
+      const fit = d ? d.placeFit : focus.words.some((w) => JSON.stringify(r).toLowerCase().includes(w)) && codes.length > 0;
+      if (!fit) return;
+      const offices = new Set([...(d?.office ? [d.office] : []), ...codes]);
+      for (const o of offices) add(o, d?.id ?? o);
+    });
+  }
+  return [...count.values()].sort((a, b) => b.records - a.records || a.office.localeCompare(b.office)).slice(0, max);
+}
+
+/** The one continuation that sends the model to the leads it found, in the shape of the other harness steps. */
+export function leadsStep(leads: OfficeLead[], draft: string): string {
+  return [
+    'Mindy lead check: your own results point to buying offices near the customer that no search has used yet. Search each one by its code before the plan is final:',
+    ...leads.map((l) => `- Office ${l.office} (${l.records} of the records you found, e.g. ${l.example}): search_past_contracts with piid_prefix "${l.office}" (the trade's 4-digit NAICS group, the last three years, limit 40), and search_federal_contacts with dodaac "${l.office}".`),
+    'Use what they return where it changes a move (a recent award and its holder, a contracting officer, an order ending soon), and say why in one line. If nothing changes, keep the moves.',
+    'Then return your answer. Your current draft is below.',
+    '--- CURRENT DRAFT ---', draft, '--- END DRAFT ---',
+  ].join('\n');
+}
+
+/** Search-argument method for action plans (feature `search_args`), filled in from the question. */
+export function searchArgsMethod(focus: DigestFocus): string {
+  const st = focus.states.length ? focus.states.join(', ') : null;
+  return [
+    'How to search for this plan (the arguments matter more than the number of calls):',
+    `- Where the work is: ${st ? `${st}. ` : ''}Search by place of performance: the state with state_scope "pop" on search_past_contracts and search_idv_contracts, and the state on get_expiring_contracts and search_federal_events.`,
+    '- Who buys it: find the buying office for the city or installation in the question first (get_buying_offices with the city or installation and the state), then search that office by its code: search_past_contracts with piid_prefix set to the code (the first six characters of its contract numbers, such as W91151 or FA3016) and search_federal_contacts with dodaac set to the code.',
+    '- What it is: search by the 4-digit NAICS group (5415, 5617, 2382; 23 for construction) and also by the PSC service code, not only a list of 6-digit codes. Use an exact 6-digit code only when the customer named it.',
+    '- Keywords: one or two short words of at most 10 letters each (janitorial, HVAC, fire alarm), never a phrase or a sentence.',
+    '- List size: ask for at least 40 rows (limit) on past-award and expiring-contract searches for the place.',
+    '- What is coming: call search_federal_events for the buying agency (and the state) with months_ahead 9, and get_agency_forecasts with the 4-digit NAICS group.',
+    '- Related awards: open (get_award_detail) the award your plan leans on most; its parent vehicle and its orders are leads.',
+  ].join('\n');
+}
