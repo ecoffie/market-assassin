@@ -300,6 +300,58 @@ export function codexStatus(reviews: PullReview[], login: string | null | undefi
   return { state: 'pass', reason: `${who} verdict ${latest.verdict} on ${headSha.slice(0, 9)}` };
 }
 
+// ── Unfinished requested reviews (every tier) ─────────────────────────────────────────────────────────────────────
+//
+// #3553 (2026-12-21) merged at 15:22:10 while Codex, started by ready-for-review at 15:21:51, was still running: its
+// summary appeared at 15:22:06 and its review, with an unresolved finding, at 15:24:18. A review that has started or
+// been asked for is part of the evidence, so the gate waits for it at every tier. Codex keeps ONE summary comment and
+// rewrites it in place, so its running state is visible only while it runs; an `@codex review` request is the other
+// durable signal. A review handed to a person or another model by label (`next:max`) is not read here.
+
+/** A comment that asks Codex for a review. Inside backticks (quoted, not asked) it does not count. */
+export function isCodexReviewRequest(body: string): boolean {
+  const unquoted = body.replace(/`[^`\n]*`/g, '');
+  return /(^|[^\w@])@codex\s+review\b/i.test(unquoted);
+}
+
+/** The Codex summary's code_review.status, or null when this is not a summary or its state cannot be read. */
+function codexSummaryStatus(body: string): string | null {
+  if (!body.includes('<!-- codex-pull-request-review-summary -->')) return null;
+  const m = body.match(/<!-- codex-review-state:v1 (\{[\s\S]*?\}) -->/);
+  if (!m) return null;
+  try {
+    const code = (JSON.parse(m[1]!) as { code_review?: { status?: unknown } }).code_review;
+    return code && typeof code.status === 'string' ? code.status : null;
+  } catch { // trap-ok: unreadable is never 'completed', so it can never answer a request; HIGH also fails it in codexStatus
+    return null;
+  }
+}
+
+/** A Codex item that ends a review: a summary whose status is exactly `completed`, a receipt naming the reviewed commit, or a verdict line. */
+function isCodexResult(body: string): boolean {
+  if (body.includes('<!-- codex-pull-request-review-summary -->')) return codexSummaryStatus(body) === 'completed';
+  return body.includes('<!-- codex-review-receipt') || /Reviewed commit:/i.test(body) || /^[ \t]*Codex verdict:/im.test(body);
+}
+
+/**
+ * Why a requested review is unfinished, or null. Blocks at every tier:
+ * - a Codex summary reports a status other than `completed` (still running);
+ * - the newest `@codex review` request has no Codex result posted after it.
+ * A result counts at its last edit when Codex rewrote its own summary in place.
+ */
+export function unfinishedReview(reviews: PullReview[], headSha: string, login: string | null | undefined): string | null {
+  const who = codexLoginOf(login) ?? DEFAULT_CODEX_LOGIN;
+  const short = headSha.slice(0, 9);
+  const codexItems = reviews.filter((r) => isCodexActor(r, who));
+  const running = codexItems.map((r) => codexSummaryStatus(r.body ?? '')).find((s) => s !== null && s !== 'completed');
+  if (running) return `a requested ${who} review is still running (status ${running}) on ${short}`;
+  const requests = reviews.filter((r) => !isCodexActor(r, who) && isCodexReviewRequest(r.body ?? '')).map((r) => r.submittedAt).sort();
+  const lastRequest = requests.at(-1);
+  if (!lastRequest) return null;
+  const answered = codexItems.some((r) => isCodexResult(r.body ?? '') && (r.lastEditedAt && codexEditTrusted(r, who) ? r.lastEditedAt : r.submittedAt) >= lastRequest);
+  return answered ? null : `a ${who} review requested at ${lastRequest} has not finished on ${short}`;
+}
+
 export function codexApproved(reviews: PullReview[], login: string | null | undefined, headSha: string): { ok: boolean; reason: string } {
   const status = codexStatus(reviews, login, headSha);
   return { ok: status.state === 'pass', reason: status.reason };
@@ -559,6 +611,8 @@ export function evaluateMergeGate(input: MergeGateInput): MergeGateResult {
   if (input.verify !== 'success') problems.push(`verify is ${input.verify}`);
   const changes = unresolvedChangesRequested(input.reviews ?? [], input.headSha);
   if (changes) problems.push(changes);
+  const unfinished = unfinishedReview(input.reviews ?? [], input.headSha, input.codexLogin);
+  if (unfinished) problems.push(unfinished);
   let review: CrossFamilyResult | null = null;
   if (merge.needsCodex) {
     review = crossFamilyApproval(input.reviews ?? [], input.headSha, { codexLogin: input.codexLogin, authorFamilies: input.authorFamilies });

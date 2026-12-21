@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, authorFamiliesFromCommits, codexApproved, codexStatus, codexTimestamps, crossFamilyApproval, evaluateMergeGate, modelFamilyOf, reviewerHeaderVerdict, reviewerVerdictsOn, type MergeGateInput, type PullReview } from './merge-gate';
+import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, authorFamiliesFromCommits, codexApproved, codexStatus, codexTimestamps, crossFamilyApproval, evaluateMergeGate, isCodexReviewRequest, unfinishedReview, modelFamilyOf, reviewerHeaderVerdict, reviewerVerdictsOn, type MergeGateInput, type PullReview } from './merge-gate';
 
 /** Exact summary comment body from market-assassin#1616 comment 7312548077. */
 const NATIVE_SHA = 'e3603c18dc74ef302b879800bf4cc0601f2cffb4';
@@ -944,5 +944,68 @@ describe('main ruleset', () => {
     expect(pr.parameters.dismiss_stale_reviews_on_push).toBe(true);
     expect(pr.parameters.required_review_thread_resolution).toBe(false);
     expect(ruleset.rules.map((r: { type: string }) => r.type)).toEqual(expect.arrayContaining(['deletion', 'non_fast_forward', 'pull_request']));
+  });
+});
+
+describe('unfinished requested reviews block at every tier (#3553 on 2026-12-21)', () => {
+  const ask = (at: string, text = '@codex review') => reviewer({ text: `New head \`${HEAD}\`.\n\n${text}`, submittedAt: at });
+  const summary = (status: string, at: string, over: Partial<PullReview> = {}) => codex({
+    commitId: null,
+    submittedAt: at,
+    body: `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${HEAD}","has_any_findings":false,"has_unresolved_findings":false,"status":"${status}"},"security_review":{"commit_sha":null}} -->`,
+    ...over,
+  });
+  const receipt = (at: string) => codex({ commitId: null, submittedAt: at, body: `<!-- codex-review-receipt:v1 -->\n\nCodex Review: Didn't find any major issues.\n\n**Reviewed commit:** \`${HEAD.slice(0, 10)}\`` });
+  const HIGH_FILES = ['src/lib/release/merge-gate.ts'];
+
+  it('HIGH with Grok and Gemini PASS still waits for a Codex review someone asked for', () => {
+    const reviews = [ask('2025-06-21T14:43:00Z'), reviewerA('PASS', { submittedAt: '2025-06-21T15:08:00Z' }), reviewerB('PASS', { submittedAt: '2025-06-21T15:04:00Z' })];
+    const r = gate({ files: HIGH_FILES, reviews });
+    expect(r.pass).toBe(false);
+    expect(r.summary).toMatch(/requested at 2025-06-21T14:43:00Z has not finished/);
+  });
+
+  it('the same PR passes once Codex finishes clean after the request', () => {
+    const reviews = [ask('2025-06-21T14:43:00Z'), reviewerA('PASS', { submittedAt: '2025-06-21T15:08:00Z' }), reviewerB('PASS', { submittedAt: '2025-06-21T15:04:00Z' }), summary('completed', '2025-06-21T15:22:06Z')];
+    expect(gate({ files: HIGH_FILES, reviews }).pass).toBe(true);
+  });
+
+  it('LOW waits too: a docs PR with an unanswered request fails, and passes after the receipt', () => {
+    expect(gate({ reviews: [ask('2025-06-21T10:00:00Z')] }).pass).toBe(false);
+    expect(gate({ reviews: [ask('2025-06-21T10:00:00Z'), receipt('2025-06-21T10:02:00Z')] }).pass).toBe(true);
+  });
+
+  it('#3553 shape: Codex started on ready-for-review with no request comment; its running summary blocks', () => {
+    const r = gate({ reviews: [summary('in_progress', '2025-06-21T10:00:00Z')] });
+    expect(r.pass).toBe(false);
+    expect(r.summary).toMatch(/still running \(status in_progress\)/);
+  });
+
+  it('a result posted before the newest request does not answer it', () => {
+    expect(unfinishedReview([receipt('2025-06-21T09:00:00Z'), ask('2025-06-21T10:00:00Z')], HEAD, null)).toMatch(/has not finished/);
+  });
+
+  it('a summary Codex rewrote in place after the request answers it; one rewritten by someone else does not', () => {
+    const byCodex = summary('completed', '2025-06-21T09:00:00Z', { lastEditedAt: '2025-06-21T10:05:00Z', editorLogin: DEFAULT_CODEX_LOGIN, editorType: 'Bot' });
+    const byOther = summary('completed', '2025-06-21T09:00:00Z', { lastEditedAt: '2025-06-21T10:05:00Z', editorLogin: 'ecoffie', editorType: 'User' });
+    expect(unfinishedReview([ask('2025-06-21T10:00:00Z'), byCodex], HEAD, null)).toBeNull();
+    expect(unfinishedReview([ask('2025-06-21T10:00:00Z'), byOther], HEAD, null)).toMatch(/has not finished/);
+  });
+
+  it('a summary whose state cannot be read is not a finished review', () => {
+    const broken = codex({ commitId: null, submittedAt: '2025-06-21T10:05:00Z', body: '<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {not json} -->' });
+    expect(unfinishedReview([ask('2025-06-21T10:00:00Z'), broken], HEAD, null)).toMatch(/has not finished/);
+  });
+
+  it('only a real request counts: quoted in backticks or an email address is not one', () => {
+    expect(isCodexReviewRequest('@codex review')).toBe(true);
+    expect(isCodexReviewRequest('Thanks.\n\n@Codex Review please')).toBe(true);
+    expect(isCodexReviewRequest('run `@codex review` once the head settles')).toBe(false);
+    expect(isCodexReviewRequest('mail bot@codex review-team')).toBe(false);
+    expect(unfinishedReview([ask('2025-06-21T10:00:00Z', 'Next: post `@codex review`.')], HEAD, null)).toBeNull();
+  });
+
+  it("Codex's own comments never count as a request", () => {
+    expect(unfinishedReview([codex({ commitId: null, body: 'To review again, comment @codex review.' })], HEAD, null)).toBeNull();
   });
 });
