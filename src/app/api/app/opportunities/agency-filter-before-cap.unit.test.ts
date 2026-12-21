@@ -203,18 +203,32 @@ describe('GET /api/app/opportunities — applies confirmed target-agency boundar
     expect(res.status).toBe(500);
   });
 
-  it('preserves intentional ALL SAM keywordOnly=true searches outside confirmed target agencies', async () => {
+  it('generic keywordOnly=true search does NOT silently override confirmed target agencies; explicit scope=all does', async () => {
     state.market = buildMarket(10, 3);
 
-    const req = new NextRequest(
+    // Generic keyword search (AlertsPanel sends keywordOnly=true to widen NAICS): MUST keep confirmed HHS boundary.
+    const genericReq = new NextRequest(
       'http://localhost/api/app/opportunities?email=hhs@example.com&q=engineering&keywordOnly=true&limit=25',
     );
-    const res = await GET(req);
-    expect(res.status).toBe(200);
-    const body = await res.json();
+    const genericRes = await GET(genericReq);
+    expect(genericRes.status).toBe(200);
+    const genericBody = await genericRes.json();
+    const genericIds: string[] = genericBody.opportunities.map((o: { id: string }) => o.id);
+    expect(genericIds).toEqual(['hhs-000', 'hhs-001', 'hhs-002']);
+    expect(genericIds.some((id) => id.startsWith('dod-'))).toBe(false);
+    expect(state.rangeCalls).toBeGreaterThan(0);
 
-    const ids: string[] = body.opportunities.map((o: { id: string }) => o.id);
-    expect(ids.some((id) => id.startsWith('dod-'))).toBe(true);
+    // Explicit broader search scope (?scope=all): allows out-of-boundary DoD results.
+    state.rangeCalls = 0;
+    state.limitCalls = 0;
+    const broaderReq = new NextRequest(
+      'http://localhost/api/app/opportunities?email=hhs@example.com&q=engineering&keywordOnly=true&scope=all&limit=25',
+    );
+    const broaderRes = await GET(broaderReq);
+    expect(broaderRes.status).toBe(200);
+    const broaderBody = await broaderRes.json();
+    const broaderIds: string[] = broaderBody.opportunities.map((o: { id: string }) => o.id);
+    expect(broaderIds.some((id) => id.startsWith('dod-'))).toBe(true);
     expect(state.rangeCalls).toBe(0);
     expect(state.limitCalls).toBe(1);
   });

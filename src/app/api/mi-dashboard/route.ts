@@ -387,11 +387,17 @@ export async function GET(request: NextRequest) {
     // scope the DEFAULT view; an explicit search escapes them and hits the full
     // corpus. (An explicit ?naics= / ?state= URL filter still applies — that's a
     // deliberate filter, not the passive profile.)
+    const scopeParam = (searchParams.get('scope') || '').toLowerCase();
     const isActiveSearch = Boolean(search && search.trim());
-    // Explicit customer target agencies are a hard constraint in the passive profile-scoped view
-    // (mirrors /api/app/opportunities). An explicit ?search= or ?agency= URL filter escapes the
-    // passive profile scope just like NAICS/states do.
-    const compiledAgencies = !isActiveSearch && !agency
+    // Explicit customer target agencies are a hard constraint even on generic keyword searches
+    // (`?email=...&search=cyber`). Only an explicit broader search scope (`scope=all`, omitting
+    // `email` via the "All Opportunities" toggle, an explicit `?agency=` filter, or a pasted SAM
+    // link) escapes the confirmed target-agency boundary.
+    const explicitBroaderScope =
+      scopeParam === 'all' ||
+      Boolean(agency && agency.trim()) ||
+      Boolean(linkedNoticeId);
+    const compiledAgencies = !explicitBroaderScope
       ? compileProfileAgencies(userAgencies, {
           agenciesSource: userAgenciesSource,
           logContext: 'mi-dashboard',

@@ -299,16 +299,30 @@ describe('FedCiv confirmed target-agency boundary — durable regression fixture
     expect(unchangedPatch).not.toHaveProperty('agencies_source');
   });
 
-  it('preserves intentional searches outside confirmed agency preferences (?search= and ?agency= on /api/mi-dashboard)', async () => {
-    const searchReq = new NextRequest(
+  it('generic keyword search in profile mode does NOT override confirmed agencies, while explicit broader scope (?scope=all, omitted email, or ?agency=) does', async () => {
+    // Generic keyword search in "Your Profile" mode (?email=...&search=Warehouse): MUST preserve FedCiv boundary (0 DoD).
+    const profileSearchReq = new NextRequest(
       `http://localhost/api/mi-dashboard?email=${encodeURIComponent(state.profile.user_email)}&search=Warehouse&limit=50`,
     );
-    const searchRes = await getMiDashboard(searchReq);
-    expect(searchRes.status).toBe(200);
-    const searchBody = await searchRes.json();
-    const searchIds = (searchBody.opportunities || []).map((o: { notice_id: string }) => o.notice_id);
-    expect(searchIds).toContain('dod-navy-warehouse-001');
+    const profileSearchRes = await getMiDashboard(profileSearchReq);
+    expect(profileSearchRes.status).toBe(200);
+    const profileSearchBody = await profileSearchRes.json();
+    const profileSearchIds = (profileSearchBody.opportunities || []).map((o: { notice_id: string }) => o.notice_id);
+    expect(profileSearchIds.length).toBe(4);
+    expect(profileSearchIds.every((id: string) => id.startsWith('fedciv-'))).toBe(true);
+    expect(profileSearchIds).not.toContain('dod-navy-warehouse-001');
 
+    // Explicit broader scope #1: ?scope=all (or omitting email via "All Opportunities" toggle) allows DoD results.
+    const broaderScopeReq = new NextRequest(
+      `http://localhost/api/mi-dashboard?email=${encodeURIComponent(state.profile.user_email)}&scope=all&search=Warehouse&limit=50`,
+    );
+    const broaderScopeRes = await getMiDashboard(broaderScopeReq);
+    expect(broaderScopeRes.status).toBe(200);
+    const broaderScopeBody = await broaderScopeRes.json();
+    const broaderScopeIds = (broaderScopeBody.opportunities || []).map((o: { notice_id: string }) => o.notice_id);
+    expect(broaderScopeIds).toContain('dod-navy-warehouse-001');
+
+    // Explicit broader scope #2: explicit ?agency=Defense filter overrides passive agency boundary.
     const agencyReq = new NextRequest(
       `http://localhost/api/mi-dashboard?email=${encodeURIComponent(state.profile.user_email)}&agency=Defense&limit=50`,
     );
