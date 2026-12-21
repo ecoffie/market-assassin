@@ -27,6 +27,7 @@ import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { alertsAskAdapter, type AlertsAskParams } from '@/lib/app/tab-ask-adapters/alerts';
 import ClosedSection from '@/components/app/ClosedSection';
 import { splitByDue } from '@/lib/app/split-by-due';
+import { FeedbackLabel } from '@/components/app/motion';
 
 interface AlertsPanelProps {
   email: string | null;
@@ -1747,13 +1748,20 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
                         }}
                         data-tip="alerts-save"
                         disabled={savingAlertIds.has(alert.id) || savedAlertIds.has(alert.id)}
-                        className="text-xs text-blue-300 hover:text-blue-200 disabled:text-faint disabled:cursor-default px-3 py-2 md:px-2 md:py-1 hover:bg-blue-500/10 rounded min-h-[44px] md:min-h-0 inline-flex items-center"
+                        className="text-xs text-blue-300 hover:text-blue-200 disabled:text-faint disabled:cursor-default px-3 py-2 md:px-2 md:py-1 hover:bg-blue-500/10 rounded min-h-[44px] md:min-h-0 inline-flex items-center transition-transform active:scale-95"
                       >
-                        {savedAlertIds.has(alert.id)
-                          ? 'Saved'
-                          : savingAlertIds.has(alert.id)
-                            ? 'Saving...'
-                            : 'Save'}
+                        {(() => {
+                          const saveState = savedAlertIds.has(alert.id)
+                            ? 'saved'
+                            : savingAlertIds.has(alert.id)
+                              ? 'saving'
+                              : 'idle';
+                          return (
+                            <FeedbackLabel state={saveState} pulseOn="saved">
+                              {saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving...' : 'Save'}
+                            </FeedbackLabel>
+                          );
+                        })()}
                       </button>
                     ) : (
                       // Free / alerts-only: one-tap "Interested" — the collab
@@ -1768,11 +1776,11 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
                         }}
                         data-tip="alerts-save"
                         disabled={interestedAlertIds.has(alert.id)}
-                        className="text-xs text-cyan-300 hover:text-cyan-200 disabled:text-cyan-500/60 disabled:cursor-default px-3 py-2 md:px-2 md:py-1 hover:bg-cyan-500/10 rounded min-h-[44px] md:min-h-0 inline-flex items-center"
+                        className="text-xs text-cyan-300 hover:text-cyan-200 disabled:text-cyan-500/60 disabled:cursor-default px-3 py-2 md:px-2 md:py-1 hover:bg-cyan-500/10 rounded min-h-[44px] md:min-h-0 inline-flex items-center transition-transform active:scale-95"
                       >
                         {interestedAlertIds.has(alert.id)
-                          ? <span className="inline-flex items-center gap-1"><Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} /> Tracking</span>
-                          : <span className="inline-flex items-center gap-1"><Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} /> Interested</span>}
+                          ? <FeedbackLabel state="tracking" pulseOn="tracking" className="inline-flex items-center gap-1"><Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} /> Tracking</FeedbackLabel>
+                          : <FeedbackLabel state="interested" className="inline-flex items-center gap-1"><Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} /> Interested</FeedbackLabel>}
                       </button>
                     )}
                     <a

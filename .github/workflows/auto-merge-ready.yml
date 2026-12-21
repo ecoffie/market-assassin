@@ -1,6 +1,11 @@
-# Auto-merge ready pull requests. The owner dropped the human-approval step on 2026-12-17.
-# Any open pull request that is NOT a draft merges once its `verify` check has passed on
-# its current head commit. Drafts wait. Conflicts wait. A failed or missing verify waits.
+# Auto-merge ready pull requests. The owner dropped the human-approval step on 2026-12-17,
+# then limited it to LOW and MEDIUM on 2026-12-19 ("Limit to LOW MEDIUM").
+# An open pull request that is NOT a draft merges once its `verify` check has passed on its
+# current head commit AND the merge-gate check (posted by the mindy-merge-gate app) on that
+# same head names its tier LOW or MEDIUM AND passed (conclusion success). HIGH and ERIC_ONLY
+# wait for a person, as does a missing, running or failed merge-gate verdict (for LOW and
+# MEDIUM a failure means an unresolved changes-requested review). A pull request labelled
+# no-auto-merge waits. Drafts wait. Conflicts wait. A failed or missing verify waits.
 # A pull request that changes the database (supabase/migrations or supabase/rollbacks) waits,
 # because its migration must be applied by a person before the code ships.
 #
@@ -36,21 +41,62 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
+          # merge-gate summaries start with the tier: "LOW: ...", "MEDIUM: ...", "HIGH: ...",
+          # "HIGH (also eric-only): ...", "ERIC_ONLY: ...". Only these may merge unattended.
+          ALLOWED_TIER_RE: '^(LOW|MEDIUM):'
+          MERGE_GATE_APP: mindy-merge-gate
         run: |
           set -u
           gh pr list --repo "$REPO" --state open --limit 200 \
-            --json number,headRefOid,isDraft,mergeable \
-            -q '.[] | select(.isDraft == false and .mergeable != "CONFLICTING") | "\(.number) \(.headRefOid)"' \
-          | while read -r pr sha; do
+            --json number,headRefOid,isDraft,mergeable,labels \
+            -q '.[] | select(.isDraft == false and .mergeable != "CONFLICTING") | "\(.number) \(.headRefOid) \(if ([.labels[].name] | index("no-auto-merge")) then "hold" else "ok" end)"' \
+          | while read -r pr sha hold; do
+              if [ "$hold" != "ok" ]; then
+                echo "#$pr: labelled no-auto-merge, waiting for a person"
+                continue
+              fi
               verify=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=verify&per_page=100" \
                 -q '[.check_runs[] | select(.status == "completed" and .conclusion != "skipped")] | sort_by(.completed_at) | last | .conclusion // "none"')
               if [ "$verify" != "success" ]; then
                 echo "#$pr: verify=$verify, waiting"
                 continue
               fi
-              db=$(gh api "repos/$REPO/pulls/$pr/files?per_page=100" --paginate \
-                -q '[.[] | select(.filename | startswith("supabase/migrations/") or startswith("supabase/rollbacks/"))] | length' \
-                | awk '{s+=$1} END {print s+0}')
+              # Any merge-gate run on this head still queued or in progress (a re-run after a label
+              # change) means the verdict is not settled: wait for it.
+              tier=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=merge-gate&per_page=100" \
+                -q "[.check_runs[] | select(.app.slug == \"$MERGE_GATE_APP\")] as \$r | if ([\$r[] | select(.status != \"completed\")] | length) > 0 then \"PENDING: merge-gate still running\" else ([\$r[]] | sort_by(.completed_at) | last | \"\\(.conclusion // \"none\")|\\(.output.summary // \"none\")\") // \"none|none\" end")
+              # The newest completed run gives "conclusion|summary". A still-running gate gives
+              # "PENDING: ..." with no conclusion, which fails both tests below.
+              gate=${tier%%|*}
+              [ "$gate" = "$tier" ] && gate=none
+              tier=${tier#*|}
+              # Judge the FIRST line only, in bash (no pipe): a later line of a HIGH summary that
+              # starts with "LOW:" must never pass, and grep -q under pipefail can misfire.
+              tier_head=${tier%%$'\n'*}
+              if ! [[ "$tier_head" =~ $ALLOWED_TIER_RE ]]; then
+                echo "#$pr: merge-gate tier is not LOW or MEDIUM (${tier_head%%:*}), waiting for a person"
+                continue
+              fi
+              if [ "$gate" != "success" ]; then
+                echo "#$pr: merge-gate did not pass ($gate: $tier_head), waiting for a person"
+                continue
+              fi
+              # Page by hand: --paginate can stop after the first page without an error, which would
+              # hide a migration listed after file 100. Every file the PR reports must be seen.
+              want=$(gh api "repos/$REPO/pulls/$pr" -q '.changed_files // -1')
+              seen=0; db=0; page=1
+              while [ "$page" -le 30 ]; do
+                got=$(gh api "repos/$REPO/pulls/$pr/files?per_page=100&page=$page" \
+                  -q '"\(length) \([.[] | select(.filename | startswith("supabase/migrations/") or startswith("supabase/rollbacks/"))] | length)"')
+                n=${got%% *}; d=${got#* }
+                seen=$((seen + n)); db=$((db + d))
+                [ "$n" -lt 100 ] && break
+                page=$((page + 1))
+              done
+              if [ "$want" -lt 0 ] || [ "$seen" != "$want" ]; then
+                echo "#$pr: could read $seen of $want changed files, waiting for a person"
+                continue
+              fi
               if [ "$db" != "0" ]; then
                 echo "#$pr: changes the database, waiting for a person"
                 continue

@@ -51,6 +51,13 @@ function claudeArm(name: string, model: string, effort: ClaudeEffort): Record<st
   return { [name]: { env: { CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: model, CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerProvider: 'anthropic', answerPrimary: model, claudeEffort: effort } };
 }
 
+const HARNESS_ARM_ENV = { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', ASK_MINDY_HARNESS_MODEL: 'claude-haiku-5-5', ASK_MINDY_HARNESS_EFFORT: 'medium', ASK_MINDY_HARNESS_FEATURES: '' };
+
+/** research-haiku-5.5-harness plus action-plan features (one arm per harness change, measured on its own). */
+function harnessArm(suffix: string, features: string): Record<string, StagingModelConfig> {
+  return { [`research-haiku-5.5-harness-${suffix}`]: { env: { ...HARNESS_ARM_ENV, ASK_MINDY_HARNESS_FEATURES: features } } };
+}
+
 export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>> = {
   // Current production model selection (gpt-4o planner + answer), with this branch's default fallback.
   current: { env: {} },
@@ -100,7 +107,25 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   // research mode on Haiku at medium effort (the effort harness v2 was evaluated at) with the harness gate on.
   // This overlay exists only where the trace gate is on (never production). Allowlist '*' is for this preview arm only;
   // production also needs ASK_MINDY_HARNESS_PRODUCTION (allowlist = named accounts only, all = everyone; Eric sets it).
-  'research-haiku-5.5-harness': { env: { ASK_MINDY_HARNESS: 'true', ASK_MINDY_HARNESS_ALLOWLIST: '*', ASK_MINDY_HARNESS_MODEL: 'claude-haiku-5-5', ASK_MINDY_HARNESS_EFFORT: 'medium' } },
+  'research-haiku-5.5-harness': { env: { ...HARNESS_ARM_ENV } },
+  // Action-plan arms (Eric 2026-12-20: measure each harness change on its own, then together, before any goes live).
+  // Same arm as above plus ASK_MINDY_HARNESS_FEATURES (src/lib/ask-mindy/harness/features.ts); action plans only.
+  ...harnessArm('history', 'history_strict'),
+  ...harnessArm('widen', 'widen_thin'),
+  ...harnessArm('ledger', 'ledger'),
+  ...harnessArm('openfit', 'open_fit'),
+  ...harnessArm('judgment', 'judgment'),
+  ...harnessArm('digest', 'digest'),
+  ...harnessArm('search-args', 'search_args'),
+  ...harnessArm('leads', 'leads'),
+  // Eric's three search-gap priorities together (2026-12-20): evidence digest, search arguments, leads.
+  ...harnessArm('search', 'digest,search_args,leads'),
+  // Step 13 follow-up (Dec 21): the search arm plus the key-records check before the final step.
+  ...harnessArm('key-records', 'key_records'),
+  ...harnessArm('search-key', 'digest,search_args,leads,key_records'),
+  // The two levers that won on their own in the terminal's run-1 ablation (ledger, judgment), without the others.
+  ...harnessArm('ledger-judgment', 'ledger,judgment'),
+  ...harnessArm('all', 'history_strict,widen_thin,ledger,open_fit,judgment,digest,search_args,leads,key_records'),
   // Eval (#2970 step 2D): the current model selection with a fixed tool list, compared with `current`.
   'current-fixed-tools': { env: {}, fixedToolOrder: true },
 };

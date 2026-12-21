@@ -50,6 +50,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bqQuery, BQ_TABLES } from '@/lib/bigquery/client';
+import { runDistrictFactsMerge } from '@/lib/district-profile/facts-ingest';
 import { runCompletenessGate } from '@/lib/awards-ingest/completeness-gate-run';
 import { classifyIngestFailure, preflightBigQueryCredentials } from '@/lib/bigquery/credential-error';
 import {
@@ -93,6 +94,8 @@ import {
   maxPollIterations,
   parseAcquisitionPollMinutes,
   pollBulkDownloadUntilReady,
+  downloadWithRetry,
+  TransientHttpError,
   type AwardsIngestClocks,
 } from '@/lib/awards-ingest';
 
@@ -306,6 +309,8 @@ async function main() {
         pollMinutesForTimeoutMessage: pollMinutes,
         fetchStatus: async (statusUrl) => {
           const resp = await fetch(statusUrl);
+          // 429 / 5xx are retried by the poller (a dropped connection too); any other non-2xx fails at once.
+          if (resp.status === 429 || resp.status >= 500) throw new TransientHttpError(resp.status, `[${label}] bulk-download status`);
           if (!resp.ok) {
             throw new Error(`[${label}] bulk-download status failed: ${resp.status}`);
           }
@@ -318,7 +323,7 @@ async function main() {
       // behind a contracts-only filename filter.
       mkdirSync(dir, { recursive: true });
       const zipPath = join(dir, 'awards.zip');
-      const buf = Buffer.from(await (await fetch(pollResult.fileUrl)).arrayBuffer());
+      const buf = await downloadWithRetry(pollResult.fileUrl, { log: (message) => log(`[${label}] ${message}`) });
       writeFileSync(zipPath, buf);
       const memberPaths = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8' })
         .split(/\r?\n/)
@@ -449,6 +454,26 @@ async function main() {
 
     const after = await currentWatermark();
     log(`MERGE complete. Awards source max is now ${after} (was ${watermark}). Loaded ~${totalRows} transactions.`);
+
+    // DISTRICT FACTS (tasks/district-profile): the same staged rows → award_district_facts on txn_id.
+    // A no-op until that table exists; a failure is logged and never undoes or fails the awards MERGE.
+    const factsJobId = `${jobIds.script}_district_facts`;
+    const facts = runDistrictFactsMerge({
+      run: (bqArgs, stdin) => execFileSync('bq', bqArgs, { input: stdin, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }),
+      log,
+      project: PROJECT,
+      dataset: DATASET,
+      stagingTable: STAGING_TABLE,
+      jobId: factsJobId,
+    });
+    if (facts.status !== 'skipped_table_absent') {
+      // Billed bytes of the facts MERGE, read back like the awards MERGE's. Reporting never fails the run.
+      try {
+        log(formatJobBytes('district-facts', parseJobBytes(execFileSync('bq',
+          ['--project_id=' + PROJECT, '--location=US', 'show', '--format=json', '-j', factsJobId],
+          { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }))));
+      } catch (e) { log(`[bytes] district-facts unmeasured: ${e instanceof Error ? e.message.split('\n')[0] : e}`); }
+    }
 
     // ADVANCEMENT RECORD (2026-11-29, src/lib/awards-ingest/advancement.ts): what this run actually changed, written
     // BEFORE the gates below so a run that later fails still records it. check-data-freshness alerts on zero

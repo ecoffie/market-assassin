@@ -36,6 +36,10 @@ describe('guardForecastInserts — may the DAILY SYNC create these new rows?', (
     expect(g.allow).toBe(false);
     expect(g.reason).toMatch(/--suspend/);
   });
+  it('a permission error or an error about the _log table is not absence: it refuses', async () => {
+    expect((await guardForecastInserts(floorDb(null, { code: '42501', message: 'permission denied for table forecast_publisher_alert_floor' }), 'DHS', 10)).allow).toBe(false);
+    expect((await guardForecastInserts(floorDb(null, { code: '42P01', message: 'relation "forecast_publisher_alert_floor_log" does not exist' }), 'DHS', 10)).allow).toBe(false);
+  });
   it('a floor read failure refuses (never guesses toward an alert burst)', async () => {
     expect((await guardForecastInserts(floorDb(null, { message: 'connection reset' }), 'DHS', 10)).allow).toBe(false);
   });

@@ -66,7 +66,8 @@ const RESEARCH_NOTICE = 'engine:research_mode';
 function engineError(config: string, notices: readonly string[], model: string | null): string | null {
   if (!config.startsWith('research-')) return null;
   if (!notices.includes(RESEARCH_NOTICE)) return `engine not proven: expected ${RESEARCH_NOTICE}, notices ${JSON.stringify(notices)}`;
-  if (!config.endsWith('-harness')) return null;
+  // Any harness arm (research-haiku-5.5-harness and its action-plan feature arms) sets the harness gate.
+  if (STAGING_MODEL_CONFIGS[config]?.env?.ASK_MINDY_HARNESS !== 'true') return null;
   const want = STAGING_MODEL_CONFIGS[config]?.env?.ASK_MINDY_HARNESS_MODEL;
   if (!want) return `engine not proven: ${config} sets no ASK_MINDY_HARNESS_MODEL`;
   if (model !== want) return `engine not proven: harness model ${want} expected, answer model ${model ?? 'not reported'}`;

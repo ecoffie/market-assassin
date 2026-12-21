@@ -16,6 +16,8 @@ import { normalizeStateCode } from '@/lib/utils/us-states';
 import { buildSearchOr, rankSearchResults, queryWords } from '@/lib/mi-dashboard/search';
 import { noticeIdFromSamLink } from '@/lib/sam/sam-link';
 import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
+import { compileProfileAgencies } from '@/lib/alerts/agency-match';
+import { scanAgencyScopedStats, DEFAULT_MAX_STATS_SCAN, type StatsScanRow } from '@/lib/mi-dashboard/agency-stats';
 
 // Lazy initialization to avoid build-time errors
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -236,7 +238,7 @@ export async function GET(request: NextRequest) {
   const agency = searchParams.get('agency') || '';
   const urgency = searchParams.get('urgency') || '';
   const setAside = searchParams.get('setAside') || '';
-  let naics = searchParams.get('naics') || '';
+  const naics = searchParams.get('naics') || '';
   const state = searchParams.get('state') || '';
   // status: 'active' (default — biddable now), 'inactive' (the archive — expired/
   // closed, for recompete intel + mining old SOW/PWS), or 'all'. Mirrors SAM.gov's
@@ -254,9 +256,12 @@ export async function GET(request: NextRequest) {
   // Last-good snapshot key for THIS view. Include EVERY input that changes the
   // result — crucially `email`, because a coach viewing a client scopes the feed
   // to that client's profile; a shared key would leak one user's view to another.
+  // `scope` too: `scope=all` escapes the confirmed target-agency boundary, so its
+  // snapshot must never be served to a boundary-constrained request (or vice versa).
+  const scopeParam = (searchParams.get('scope') || '').toLowerCase();
   const snapshotKey = `mi-dashboard:${new URLSearchParams({
     search, noticeType, agency, urgency, setAside, naics, state, status,
-    page: String(page), limit: String(limit), mode, email,
+    page: String(page), limit: String(limit), mode, email, scope: scopeParam,
   }).toString()}`;
 
   try {
@@ -273,6 +278,8 @@ export async function GET(request: NextRequest) {
     let userStates: string[] = [];
     let userPscCodes: string[] = [];
     let userKeywords: string[] = [];
+    let userAgencies: string[] = [];
+    let userAgenciesSource: string | null = null;
     if (email) {
       // Coach Mode: when a coach has switched to a client, scope the dashboard to
       // the CLIENT's profile, not the coach's (mirrors /api/app/opportunities,
@@ -281,12 +288,28 @@ export async function GET(request: NextRequest) {
       // construction client (Eric, Jun 25).
       const { workspaceId: activeWsId, asClient } = await resolveActiveWorkspace(email, request);
       const profileEmail = asClient ? clientNotificationEmail(activeWsId) : email;
-      const { data: profile, error: profileErr } = await supabase
+      let { data: profile, error: profileErr } = await supabase
         .from('user_notification_settings')
-        .select('naics_codes, location_states, psc_codes, keywords')
+        .select('naics_codes, location_states, psc_codes, keywords, agencies, agencies_source')
         .eq('user_email', profileEmail)
         .maybeSingle();
-      if (profileErr) console.error('[mi-dashboard] profile query error:', profileErr.message);
+      if (profileErr && /agencies_source/.test(profileErr.message || '')) {
+        const retry = await supabase
+          .from('user_notification_settings')
+          .select('naics_codes, location_states, psc_codes, keywords, agencies')
+          .eq('user_email', profileEmail)
+          .maybeSingle();
+        profile = retry.data ? { ...retry.data, agencies_source: null } : null;
+        profileErr = retry.error;
+      }
+      if (profileErr) {
+        // Fail CLOSED. Continuing with profile=null would drop a user_confirmed agency boundary, return
+        // out-of-scope (DoD) rows, and save that unfiltered payload over the constrained last-good snapshot.
+        // Throwing an Error routes through the outer catch: serve the existing constrained snapshot on an
+        // upstream timeout, otherwise an error — never an unfiltered query or snapshot write.
+        console.error('[mi-dashboard] profile query error:', profileErr.message);
+        throw new Error(`profile read failed: ${profileErr.message || 'unknown error'}`);
+      }
 
       if (profile?.naics_codes?.length > 0 && !naics) {
         userNaicsCodes = profile.naics_codes;
@@ -294,6 +317,10 @@ export async function GET(request: NextRequest) {
       if (profile?.location_states?.length > 0 && !state) {
         userStates = profile.location_states;
       }
+      if (Array.isArray(profile?.agencies) && profile.agencies.length > 0) {
+        userAgencies = profile.agencies.filter(Boolean).map(String);
+      }
+      userAgenciesSource = typeof profile?.agencies_source === 'string' ? profile.agencies_source : null;
       // PSC + keywords widen the SAME profile scope as NAICS. An explicit ?naics=
       // filter is a deliberate narrowing, so it suppresses these too — otherwise
       // "show me 541512" would quietly return PSC/keyword matches as well.
@@ -317,9 +344,13 @@ export async function GET(request: NextRequest) {
     // A pasted SAM.gov link (or bare notice id) names ONE notice: look it up exactly, whatever
     // its status, instead of keyword-matching the URL text ("sam.gov", "opp", "view").
     const linkedNoticeId = noticeIdFromSamLink(search);
+    // List mode never reads the DB count (it uses the deduped total), so no `count: 'exact'`; the light
+    // columns are selected ONCE here. The scan loop below only sets `.range()` — PostgREST builders mutate
+    // in place, so select()/order() inside the loop would stack params and Prefer tokens on every page.
+    const lightCols = 'id,notice_id,solicitation_number,title,department,sub_tier,response_deadline,posted_date,has_sow_doc,description';
     let query = supabase
       .from('sam_opportunities')
-      .select('*', { count: 'exact' });
+      .select(lightCols);
     if (linkedNoticeId) {
       // Exact notice lookup — no active/deadline gate, so a closed notice is still found.
     } else if (status === 'inactive') {
@@ -371,6 +402,26 @@ export async function GET(request: NextRequest) {
     // corpus. (An explicit ?naics= / ?state= URL filter still applies — that's a
     // deliberate filter, not the passive profile.)
     const isActiveSearch = Boolean(search && search.trim());
+    // Explicit customer target agencies are a hard constraint even on generic keyword searches
+    // (`?email=...&search=cyber`). Only an explicit broader search scope (`scope=all`, omitting
+    // `email` via the "All Opportunities" toggle, an explicit `?agency=` filter, or a pasted SAM
+    // link) escapes the confirmed target-agency boundary.
+    const explicitBroaderScope =
+      scopeParam === 'all' ||
+      Boolean(agency && agency.trim()) ||
+      Boolean(linkedNoticeId);
+    const compiledAgencies = !explicitBroaderScope
+      ? compileProfileAgencies(userAgencies, {
+          agenciesSource: userAgenciesSource,
+          logContext: 'mi-dashboard',
+        })
+      : null;
+    if (compiledAgencies?.reason === 'all_unresolvable') {
+      console.warn(
+        `[agency-filter] [mi-dashboard] All ${compiledAgencies.unresolvedTerms.length} profile agency entries matched no known agency — falling back to unfiltered results`,
+      );
+    }
+    const applyProfileAgencyBoundary = Boolean(compiledAgencies?.applied);
 
     // Apply the user's profile scope (NAICS ∪ PSC ∪ keywords) — ONLY when not
     // actively searching. One combined or(): see buildProfileScopeOr.
@@ -399,6 +450,77 @@ export async function GET(request: NextRequest) {
     if (mode === 'stats') {
       const now = new Date().toISOString();
       const sevenDaysFromNow = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+      if (applyProfileAgencyBoundary && compiledAgencies) {
+        // Compute stats over the agency-filtered active profile rows so stat tiles and
+        // topAgencies agree with the confirmed target-agency boundary enforced in list mode.
+        // Scans to exhaustion; if the safety ceiling is ever reached before exhaustion,
+        // returns HTTP 503 with truncated:true rather than reporting partial counts as exact.
+        const scan = await scanAgencyScopedStats({
+          sevenDaysFromNowIso: sevenDaysFromNow,
+          matchesAgency: (dept, subTier) => compiledAgencies.matches(dept, subTier),
+          fetchPage: async (from, to, includeExactCount) => {
+            let q = supabase
+              .from('sam_opportunities')
+              .select(
+                'id, department, sub_tier, notice_type, response_deadline',
+                includeExactCount ? { count: 'exact' } : undefined,
+              )
+              .eq('active', true)
+              .gt('response_deadline', now)
+              .order('id', { ascending: false })
+              .range(from, to);
+            if (profileScopeOr) q = q.or(profileScopeOr);
+            if (userStates.length > 0) {
+              const stateConditions = userStates.map(s => `pop_state.eq.${s.toUpperCase()}`);
+              q = q.or(stateConditions.join(','));
+            }
+            const { data: chunk, count: pageCount, error: chunkErr } = await q;
+            return {
+              rows: (chunk || []) as StatsScanRow[],
+              exactTotal: includeExactCount && typeof pageCount === 'number' ? pageCount : null,
+              error: chunkErr,
+            };
+          },
+        });
+        if (!scan.complete) {
+          console.warn(
+            `[mi-dashboard] stats scan truncated at ${scan.scannedRows} rows (exactTotal=${scan.exactTotal}) — refusing to report partial counts as exact`,
+          );
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'Agency-scoped stats exceeded scan ceiling before completing population',
+              truncated: true,
+              scannedRows: scan.scannedRows,
+              exactTotal: scan.exactTotal,
+            },
+            { status: 503 },
+          );
+        }
+        const topAgencies = Object.entries(scan.agencyCounts)
+          .map(([department, count]) => ({ department, count }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 10);
+        return NextResponse.json({
+          success: true,
+          stats: {
+            totalActive: scan.totalActive,
+            urgentCount: scan.urgentCount,
+            byNoticeType: Object.entries(scan.typeCounts)
+              .filter(([, count]) => count > 0)
+              .sort((a, b) => b[1] - a[1])
+              .map(([code, count]) => ({
+                code,
+                label: NOTICE_TYPE_INFO[code]?.label || code,
+                count,
+                color: NOTICE_TYPE_INFO[code]?.color || '#64748b',
+              })),
+            topAgencies,
+            bySetAside: [],
+          },
+        });
+      }
 
       // Helper to build base query with user profile filters
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -588,6 +710,9 @@ export async function GET(request: NextRequest) {
       ascending: sort !== 'furthest',
       nullsFirst: false,
     });
+    query = query
+      .order('posted_date', { ascending: false, nullsFirst: false })
+      .order('id', { ascending: false });
 
     // DEDUP-BEFORE-PAGINATE (the Recompete vehicle-rollup pattern). SAM publishes
     // the same solicitation as many notices (amendments, re-posts) — measured 9.9%
@@ -598,7 +723,6 @@ export async function GET(request: NextRequest) {
     // survivor-tiebreak columns), collapse by solicitation_number to ONE canonical
     // row, THEN paginate the deduped list and hydrate only that page to full rows.
     const SCAN_CAP = 6000; // guards a runaway no-filter scan; well above any real filtered set
-    const lightCols = 'id,notice_id,solicitation_number,title,department,sub_tier,response_deadline,posted_date,has_sow_doc,description';
     // ⚠️ PostgREST hard-caps a single response at 1000 rows, so `.range(0, 5999)` silently
     // returned only the FIRST 1000 matches — in an ARBITRARY order (no `.order()` was applied).
     // That quietly broke multi-word relevance ranking: a real query like Andre's "cyber cloud
@@ -610,21 +734,37 @@ export async function GET(request: NextRequest) {
     // order (posted_date desc, id desc as a stable tiebreak) so pagination doesn't skip/repeat
     // rows and the freshest matches lead when the set exceeds the cap. (Eric, live 2026-08-02.)
     const PAGE = 1000;
+    // With the confirmed-agency boundary the JS matcher runs AFTER the fetch, so excluded-agency rows spend
+    // raw-scan budget. Use the same runaway ceiling as mode=stats (~3x the whole active corpus) so they cannot
+    // starve out in-boundary rows, and say so (pagination.truncated) if even that ceiling stops the scan.
+    const MAX_RAW_SCAN = applyProfileAgencyBoundary ? DEFAULT_MAX_STATS_SCAN : SCAN_CAP;
     const lightRows: Array<Record<string, unknown>> = [];
     let lightErr: unknown = null;
-    for (let off = 0; off < SCAN_CAP; off += PAGE) {
-      const { data: chunk, error: chunkErr } = await query
-        .select(lightCols)
-        .order('posted_date', { ascending: false, nullsFirst: false })
-        .order('id', { ascending: false })
-        .range(off, off + PAGE - 1);
+    let scanExhausted = false;
+    for (let off = 0; off < MAX_RAW_SCAN && lightRows.length < SCAN_CAP; off += PAGE) {
+      const { data: chunk, error: chunkErr } = await query.range(off, off + PAGE - 1);
       if (chunkErr) { lightErr = chunkErr; break; }
-      if (!chunk || chunk.length === 0) break;
-      lightRows.push(...(chunk as Array<Record<string, unknown>>));
-      if (chunk.length < PAGE) break; // last page
+      if (!chunk || chunk.length === 0) { scanExhausted = true; break; }
+      if (applyProfileAgencyBoundary && compiledAgencies) {
+        for (const row of chunk as Array<Record<string, unknown>>) {
+          if (compiledAgencies.matches(row.department as string | null, row.sub_tier as string | null)) {
+            lightRows.push(row);
+            if (lightRows.length >= SCAN_CAP) break;
+          }
+        }
+      } else {
+        lightRows.push(...(chunk as Array<Record<string, unknown>>));
+      }
+      if (chunk.length < PAGE) { scanExhausted = true; break; } // last page
     }
     if (lightErr) {
       throw lightErr;
+    }
+    const agencyScanTruncated = applyProfileAgencyBoundary && (!scanExhausted || lightRows.length >= SCAN_CAP);
+    if (agencyScanTruncated) {
+      console.warn(
+        `[mi-dashboard] confirmed-agency list scan stopped before exhausting the profile scope (matched ${lightRows.length}); pagination.total is a lower bound`,
+      );
     }
 
     type LightRow = {
@@ -814,6 +954,7 @@ export async function GET(request: NextRequest) {
         limit,
         total: count || 0,
         totalPages: Math.ceil((count || 0) / limit),
+        ...(agencyScanTruncated ? { truncated: true } : {}),
       },
       noticeTypeInfo: NOTICE_TYPE_INFO,
     };

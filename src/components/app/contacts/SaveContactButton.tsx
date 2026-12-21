@@ -12,6 +12,7 @@
  */
 import { useState, useCallback } from 'react';
 import { authedFetch } from '@/components/app/authHeaders';
+import { FeedbackLabel } from '@/components/app/motion';
 
 export interface SaveableContact {
   full_name: string;
@@ -74,7 +75,10 @@ export default function SaveContactButton({
     }
   }, [email, contact, state, onSaved]);
 
-  const pad = size === 'xs' ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-xs';
+  // Small on desktop to fit dense rows; on phones it gets a finger-sized target (Fitts's law).
+  const pad = size === 'xs'
+    ? 'px-1.5 py-0.5 text-[10px] max-sm:px-3 max-sm:py-2 max-sm:text-xs'
+    : 'px-2 py-1 text-xs max-sm:px-3 max-sm:py-2';
   const label =
     state === 'saved' ? '✓ Saved'
     : state === 'saving' ? 'Saving…'
@@ -87,7 +91,7 @@ export default function SaveContactButton({
       onClick={save}
       disabled={state === 'saving' || state === 'saved' || !email}
       title={state === 'saved' ? 'Saved to My Target List' : 'Save to My Target List under this agency'}
-      className={`shrink-0 rounded font-medium transition-colors ${pad} ${
+      className={`shrink-0 rounded font-medium transition-[color,background-color,transform] active:scale-95 ${pad} ${
         state === 'saved'
           ? 'bg-emerald-500/15 text-emerald-300 cursor-default'
           : state === 'error'
@@ -95,7 +99,7 @@ export default function SaveContactButton({
           : 'bg-purple-500/15 text-purple-300 hover:bg-purple-500/25'
       } ${className}`}
     >
-      {label}
+      <FeedbackLabel state={state} pulseOn="saved">{label}</FeedbackLabel>
     </button>
   );
 }

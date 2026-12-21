@@ -74,7 +74,9 @@ export const TEMPLATES_V2: Template[] = [
     r('measured', 'measured competition: offers received, bidder counts or incumbent concentration', COMPETITION, true),
     r('buyers', 'which agencies or locations buy it, with contract sizes', BUYERS, false),
   ] },
-  { type: 'eligibility_goal', match: /\b(sdvosb|8\(a\)|hubzone|wosb|edwosb|service-disabled|veteran-owned|set-asides?|small business share)\b/i, requirements: [
+  // "8(a)" ends in ")", so a closing \b never matched it before a space or the end ("I own an 8(a) IT firm" fell to
+  // general: action-plan benchmark 2026-12-19, AP3). The status words keep \b; 8(a) needs only no letter after it.
+  { type: 'eligibility_goal', match: /\b(?:sdvosb|hubzone|wosb|edwosb|service-disabled|veteran-owned|set-asides?|small business share)\b|\b8\(a\)s?(?!\w)/i, requirements: [
     r('open', 'open set-aside opportunities for this status in the place asked', OPEN, true),
     r('recompete', 'contracts of that kind coming back there, and their incumbents', RECOMPETE, true),
     r('goal', 'the statutory goal and how agencies perform against it', GOALS, false),
@@ -125,12 +127,58 @@ export function requirementsForV2(question: string): { type: string; requirement
   if (intent === 'KNOWN_ID' && !WIDER_SEARCH.test(question)) return { type: 'known_solicitation', requirements: [record] };
   if (intent === 'KNOWN_ID') return { type: 'known_solicitation_plus', requirements: [record, ...(t?.requirements ?? [r('open', 'other open notices that match', OPEN, true)])] };
   if (intent === 'HISTORICAL' && OWN_PAST_BID.test(question)) return { type: 'known_solicitation', requirements: [record] };
-  if (intent === 'CURRENT_FIND' && FIRST_VALUE_OVER.has(t?.type ?? 'general') && !FULL_ASK.test(question)) {
+  // A plan phrased without the word "plan" ("what should I do this week ... to win") is never first value (Neon review of #3527).
+  if (intent === 'CURRENT_FIND' && FIRST_VALUE_OVER.has(t?.type ?? 'general') && !FULL_ASK.test(question) && !isActionPlan(question)) {
     return { type: 'first_value', requirements: [r('find', 'where the money is: one find_opportunities call, every horizon it returns', ['find_opportunities'], true)] };
   }
   // No template: any tool that answers the question is evidence ('*'). With only market-search tools counted, a
   // keyword, pricing or award-history question was pushed into find_opportunities by the continuation (gate r10:R3, R6).
-  return t ? { type: t.type, requirements: t.requirements } : { type: 'general', requirements: [r('evidence', 'retrieved evidence for every claim', [ANY_TOOL], true)] };
+  const base = t ? { type: t.type, requirements: t.requirements } : { type: 'general', requirements: [r('evidence', 'retrieved evidence for every claim', [ANY_TOOL], true)] };
+  return isActionPlan(question) ? withPlanRequirements(base) : base;
+}
+
+/**
+ * Action plans (benchmark 2026-12-19, docs/benchmarks/action-plan/prompts.json): Haiku + harness lost to Fable 4-2-21 on
+ * coverage, not invented facts. Fable found open notices due within weeks (AP3: three DHS notices) and the buyer's
+ * recently expired order (AP7: Kennedy fire alarm order); Haiku did not look. A plan's first steps turn on exactly
+ * those records, but the templates left them optional or let one call cover them: AP1 and AP3 matched no template
+ * (any single call passed), AP2 and AP5 had open notices as optional, AP7's one "demand" line was met by any one search.
+ */
+const PLAN_ASK = /\b(?:action plan|capture plan|game plan|\d+[- ]day (?:action )?plan|plan (?:to|for) (?:win|compet|bid|break|approach|get|enter|land)\w*|(?:my|our) first steps)\b/i;
+/** Sequence words count only with a way into work ("what should I do this week ... to win"): bare "this week" or
+ * "first steps of FAR part 15" is not a plan (Neon review of #3527). */
+// No bare "this week / this quarter": those are date filters ("what bids are due this week?"), and the verbs are
+// verbs only, so "window", "winner", "competitors", "bids" and "approaching" are not a way into work (Neon re-review).
+const PLAN_SEQUENCE = /\b(?:step[- ]by[- ]step|first steps|next steps|what should (?:i|we) do|what (?:i|we) should do)\b/i;
+const WIN_INTENT = /\b(?:win|winning|compete|competing|bid on|bidding|break(?:ing)? into|approach|target|enter|entering|land|get (?:into|my first|our first|work|a contract))\b/i;
+
+export function isActionPlan(question: string): boolean {
+  return PLAN_ASK.test(question) || (PLAN_SEQUENCE.test(question) && WIN_INTENT.test(question));
+}
+
+/** What every action plan needs evidenced, whatever else the question asks. */
+export const PLAN_REQUIREMENTS: Req[] = [
+  r('open', 'open notices from this buyer for this kind of work right now, with response deadlines (search the buyer named and the work itself; a notice due in the next weeks is the first step of the plan)', OPEN, true),
+  r('recompete', 'this buyer\'s current contracts for this work that are coming back, with end dates and incumbents', RECOMPETE, true),
+  r('history', 'who did this work for this buyer (or in this market) before: past awards and orders with numbers, amounts and end dates, including ones that recently ended', [...AWARDS, 'find_predecessor_award', 'get_award_detail'], true),
+  r('contact', 'who to contact first: the small business office or named buyer contacts', CONTACTS, true),
+];
+
+/**
+ * Adds the plan requirements to a question's template. A template requirement on the same dimension (same id, or any
+ * contact tool) is replaced by the plan's, so its tools are the plan's too: a template "open" that also counts
+ * get_agency_forecasts would let a forecast alone stand for open notices (Neon review of #3527). A missing one is
+ * added. With no template, the plan requirements replace the catch-all "evidence" line.
+ */
+export function withPlanRequirements(base: { type: string; requirements: Req[] }): { type: string; requirements: Req[] } {
+  const general = base.type === 'general';
+  const reqs = general ? [] : base.requirements.map((x) => ({ ...x }));
+  for (const p of PLAN_REQUIREMENTS) {
+    const i = reqs.findIndex((x) => x.id === p.id || (p.id === 'contact' && x.tools.some((t) => CONTACTS.includes(t))));
+    if (i >= 0) reqs[i] = { ...p, tools: [...p.tools] };
+    else reqs.push({ ...p, tools: [...p.tools] });
+  }
+  return { type: general ? 'action_plan' : base.type, requirements: reqs };
 }
 
 /** P2 first value under the harness: the same rules the standard path and the MCP host follow. */
@@ -196,7 +244,8 @@ function stateOf(text: string): Status {
 }
 
 /** One tool call of the turn. `is_error`: the executor marked it failed (timeout, refusal) — never evidence. */
-export type ToolCallEvidence = { tool: string; result_excerpt: string; is_error?: boolean };
+/** One tool call as the harness sees it. `args` (optional) is what the model asked for, used to tell which record an opener inspected. */
+export type ToolCallEvidence = { tool: string; result_excerpt: string; is_error?: boolean; args?: unknown };
 
 /** Mindy's evidence status per requirement, from the calls made so far. */
 export function statusV2(reqs: Req[], calls: ToolCallEvidence[]) {

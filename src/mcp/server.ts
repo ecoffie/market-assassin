@@ -311,14 +311,21 @@ server.registerTool(
       '(often a maximum or ceiling), not money obligated; a multiple_award shared_ceiling_usd is shared by every listed ' +
       'contractor. When parse_status is "partial", state which fields are not stated rather than asserting them as fact. ' +
       'related_announced_actions are orders or modifications referencing that contract: each amount is that action\'s value, ' +
-      'never the award\'s; never present them as the parent award.',
+      'never the award\'s; never present them as the parent award. ' +
+      'When one contract number names several awards (task-order PIIDs are reused under different vehicles), award is null and ' +
+      'candidates lists them (recipient, parentPiid, agency, dates, generatedId): never present one candidate as the award; ask which ' +
+      'one is meant, or call again with parent_piid, recipient, recipient_uei or agency, or the chosen generatedId as id.',
     inputSchema: {
       piid: z.string().optional().describe('Contract number (PIID), e.g. "140F0822D0024".'),
       id: z.string().optional().describe('USASpending generated_internal_id, if already known (skips the resolve).'),
+      parent_piid: z.string().optional().describe('Parent vehicle PIID, to pick one award when the contract number is shared.'),
+      agency: z.string().optional().describe('Awarding agency or sub-agency (name or acronym), to narrow a shared contract number.'),
+      recipient: z.string().optional().describe('Recipient (vendor) name, to narrow a shared contract number.'),
+      recipient_uei: z.string().optional().describe('Recipient UEI, to narrow a shared contract number exactly.'),
     },
   },
-  async ({ piid, id }) => {
-    const result = await getAwardDetail({ piid, id });
+  async ({ piid, id, parent_piid, agency, recipient, recipient_uei }) => {
+    const result = await getAwardDetail({ piid, id, parent_piid, agency, recipient, recipient_uei });
     return {
       content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
       structuredContent: result as unknown as Record<string, unknown>,
@@ -883,6 +890,8 @@ server.registerTool(
     inputSchema: {
       state: z.string().optional().describe('State — full name ("Florida") or 2-letter code ("FL").'),
       state_scope: z.enum(['pop', 'recipient', 'both']).optional().describe('Which location to match (default "pop").'),
+      congressional_district: z.string().optional().describe('Congressional district, e.g. "MS-02", "AK-AL"; or "02" with state. Same side as state_scope.'),
+      district_basis: z.enum(['current', 'original']).optional().describe('"current" (default) = today\'s district lines; "original" = district reported at the time of award.'),
       naics: z.string().optional().describe('NAICS — 6-digit exact or 2-5 digit prefix.'),
       psc: z.string().optional().describe('Product/Service Code.'),
       agency: z.string().optional().describe('Awarding agency name (military departments matched as sub-tier).'),
@@ -897,8 +906,8 @@ server.registerTool(
       include_status: z.boolean().optional().describe('Also return status_checks (active/expired, days to end, likely successor) for the top 3 matches.'),
     },
   },
-  async ({ state, state_scope, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status }) => {
-    const result = await searchPastContracts({ state, state_scope, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status });
+  async ({ state, state_scope, congressional_district, district_basis, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status }) => {
+    const result = await searchPastContracts({ state, state_scope, congressional_district, district_basis, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status });
     annotateLag('search_past_contracts', result, { state, naics, psc, agency, recipient, date_from, date_to });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },

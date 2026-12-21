@@ -16,9 +16,16 @@
  * MCP get_award_detail as dod_announcement): the matching DoD announcement beside the record, each field with the
  * record's value first and the announcement's beside it, labelled with its source; only empty record fields are filled,
  * never an amount. Read-time display only.
+ *
+ * Shared contract numbers (#3465): a task-order PIID can name many awards. The route never picks one:
+ *   409 { success: false, ambiguous: true, capped, candidates, candidates_total, piid_matches }  — several awards; choose
+ *   409 { success: false, ambiguous: false, capped: true, candidates, ... }                      — search capped, 0-1 left
+ *   503 { success: false, unavailable: true }                                                    — USAspending failed
+ * Optional narrowing params (same as the MCP tool): parent_piid, agency, recipient, recipient_uei. The announced-award
+ * fallback runs only on a confirmed miss, never on an ambiguous or capped number.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchAwardDetail, resolvePiidToId, type AwardDetail } from '@/lib/usaspending/award-detail';
+import { fetchAwardDetailChecked, resolvePiidToIdChecked, type AwardDetail } from '@/lib/usaspending/award-detail';
 import { buildRecordChecksBlock, fetchParentAwardContext } from '@/lib/usaspending/award-detail-context';
 import {
   ANNOUNCED_NOT_PUBLISHED_LABEL,
@@ -81,10 +88,45 @@ export async function GET(request: NextRequest) {
   // Accept EITHER a generated_internal_id (`id`) OR a raw display PIID (`piid`).
   // Surfaces that only carry the PIID (Expiring Contracts) pass piid; we resolve
   // it to the generated id first (#53).
-  let id = request.nextUrl.searchParams.get('id');
-  const piid = request.nextUrl.searchParams.get('piid');
-  const wantAnnounced = request.nextUrl.searchParams.get('announced') === '1' && !!piid;
-  if (!id && piid) id = await resolvePiidToId(piid);
+  const q = request.nextUrl.searchParams;
+  let id = q.get('id');
+  const piid = q.get('piid');
+  const wantAnnounced = q.get('announced') === '1' && !!piid;
+  if (!id && piid) {
+    const r = await resolvePiidToIdChecked(piid, fetch, {
+      parentPiid: q.get('parent_piid'), agency: q.get('agency'), recipient: q.get('recipient'), recipientUei: q.get('recipient_uei'),
+    });
+    if (r.state === 'ambiguous' || r.state === 'capped') {
+      return NextResponse.json({
+        success: false,
+        ambiguous: r.state === 'ambiguous',
+        capped: r.state === 'capped' || (r.state === 'ambiguous' && r.capped),
+        piid_matches: r.matched,
+        candidates_total: r.candidates.length,
+        // Every candidate, never a first page (Codex on #3471): the app chooser has no pagination, so a truncated list
+        // would hide the award the user means. The search itself bounds this (PIID_SEARCH_PAGE_SIZE x MAX_PAGES per group).
+        candidates: r.candidates,
+        error: r.state === 'ambiguous'
+          ? `Contract number ${piid} names ${r.candidates.length} different awards. Choose one.`
+          : `Contract number ${piid} matched more awards than the search returns; narrow it with the parent vehicle.`,
+      }, { status: 409 });
+    }
+    if (r.state === 'unavailable') {
+      console.error('[award-detail] USASpending unavailable:', r.reason);
+      return NextResponse.json({ success: false, unavailable: true, error: 'USASpending could not be reached. Try again.' }, { status: 503 });
+    }
+    if (r.state === 'not_found' && r.matched > 0) {
+      // Filters removed every award of a contract number USAspending HAS (Reviewer A on #3471): say so, and never fall
+      // back to announced awards, which could only attach an unrelated record.
+      return NextResponse.json({
+        success: false,
+        narrowing_excluded_all: true,
+        piid_matches: r.matched,
+        error: `Contract number ${piid} matched ${r.matched} award${r.matched === 1 ? '' : 's'}, but none fit the filters given.`,
+      }, { status: 409 });
+    }
+    id = r.state === 'found' ? r.value : null;
+  }
   if (!id) {
     const notFound = NextResponse.json({ success: false, error: piid ? 'Could not resolve this award on USASpending' : 'id or piid is required' }, { status: piid ? 404 : 400 });
     return wantAnnounced ? announcedResponse(piid!, notFound) : notFound;
@@ -111,11 +153,18 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, cached: true, detail: cached.detail, record_checks, parent_award, ...(cached.announcement ? { announcement: cached.announcement } : {}) });
   }
 
-  const detail = await fetchAwardDetail(id);
-  if (!detail) {
+  // fetchAwardDetailChecked: an upstream 5xx is UNAVAILABLE (503, retry), never "not found" plus an announced
+  // fallback (Reviewer B P3 on #3471).
+  const checked = await fetchAwardDetailChecked(id);
+  if (checked.state === 'unavailable') {
+    console.error('[award-detail] USASpending unavailable:', checked.reason);
+    return NextResponse.json({ success: false, unavailable: true, error: 'USASpending could not be reached. Try again.' }, { status: 503 });
+  }
+  if (checked.state === 'not_found') {
     const notFound = NextResponse.json({ success: false, error: 'Award not found on USASpending' }, { status: 404 });
     return wantAnnounced ? announcedResponse(piid!, notFound) : notFound;
   }
+  const detail = checked.value;
 
   const announcement = await announcementBlock(detail, piid);
   // An unavailable check is not cached, so the next open retries it.

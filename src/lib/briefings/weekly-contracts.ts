@@ -17,6 +17,7 @@ export type WeeklyContract = {
   contractNumber: string;
   contractName: string;
   agency: string;
+  subAgency?: string;
   incumbent: string;
   value: number;
   naicsCode: string;
@@ -79,7 +80,7 @@ export function scoreWeeklyContract(
     }
   }
 
-  if (matchProfileAgencies(args.agencies, contract.agency, null).length > 0) {
+  if (matchProfileAgencies(args.agencies, contract.agency, contract.subAgency ?? null).length > 0) {
     score += 15;
     matchFactors.push('Agency');
   }
@@ -212,7 +213,7 @@ async function fetchUSASpendingContracts(params: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         filters,
-        fields: ['Award ID', 'Recipient Name', 'Start Date', 'End Date', 'Award Amount', 'Awarding Agency', 'generated_internal_id'],
+        fields: ['Award ID', 'Recipient Name', 'Start Date', 'End Date', 'Award Amount', 'Awarding Agency', 'Awarding Sub Agency', 'generated_internal_id'],
         page: 1,
         limit: 8,
         sort: 'Award Amount',
@@ -238,10 +239,16 @@ async function fetchUSASpendingContracts(params: {
           // Not reported → undefined + 'unknown' — never "0 bids" (offers.ts).
           const numberOfBids = reportedOffers(contractData.number_of_offers_received) ?? undefined;
 
+          const subAgency =
+            detail.awarding_agency?.subtier_agency?.name ||
+            award['Awarding Sub Agency'] ||
+            undefined;
+
           contracts.push({
             contractNumber: detail.piid || award['Award ID'],
             contractName: detail.description || '',
             agency: detail.awarding_agency?.toptier_agency?.name || award['Awarding Agency'] || '',
+            ...(subAgency ? { subAgency } : {}),
             incumbent: detail.recipient?.recipient_name || award['Recipient Name'] || '',
             value: detail.total_obligation || Number(award['Award Amount']) || 0,
             naicsCode: detail.latest_transaction_contract_data?.naics || params.naics_code || '',

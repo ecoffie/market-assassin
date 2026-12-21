@@ -1,18 +1,22 @@
 # Deterministic merge gate. No model calls. A new push is a new SHA, so nothing carries over.
 #
-# This file is trusted only once it is on the default branch. pull_request and
-# pull_request_review are not triggers here: those events run the workflow file
-# from the pull request. A review is heard by merge-gate-on-review.yml, which
-# has no secrets and dispatches THIS workflow on main (workflow_dispatch).
-# pull_request_target, check_run, check_suite and workflow_run run the default
-# branch copy. The job checks out that branch and never the pull request head.
-# issue_comment also runs the default-branch file. It is limited to the Codex
-# bot, whose verdict is a comment, not an APPROVED review.
+# This file is trusted only once it is on the default branch. pull_request,
+# pull_request_target and pull_request_review are not triggers here:
+# pull_request and pull_request_review run the workflow file from the pull
+# request, and pull_request_target has been startup_failure on every run since
+# 2026-12-11. A pull request change (push, label, edit) or a review is heard by
+# merge-gate-on-review.yml, which has no secrets and dispatches THIS workflow on
+# main (workflow_dispatch). check_run, check_suite and workflow_run run the
+# default branch copy. The job checks out that branch and never the pull request head.
+# issue_comment also runs the default-branch file. It is limited to the accounts
+# whose comments carry a verdict: the Codex bot, and ecoffie / cursor[bot], which
+# post the Reviewer A/B verdicts (src/lib/release/merge-gate.ts REVIEWER_POSTERS).
+# A verdict is a comment, not an APPROVED review.
 # check_run does not fire for GitHub Actions checks, so verify finishing is
 # heard through workflow_run on decision-chain.
-# An owner approval or decline does not arrive as a Codex comment, and check_run
-# is suppressed when the head SHA already has Actions checks. Orbital dispatches
-# THIS workflow on main after either decision (inputs.pr). HTTP 204 is success.
+# check_run is suppressed when the head SHA already has Actions checks, so
+# merge-gate-on-review.yml dispatches THIS workflow on main (inputs.pr) on a review
+# and on every pull request push, label change or edit. HTTP 204 is success.
 #
 # The App private key is an environment secret on orbital-merge-gate, and that
 # environment allows the main branch only. A same-repo pull_request workflow
@@ -23,8 +27,6 @@
 name: merge-gate
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
   check_run:
     types: [completed]
   check_suite:
@@ -55,11 +57,11 @@ jobs:
     # Job level, so an event the `if` below skips never takes the slot or replaces a queued run.
     # The key is the PR number where the event has one, else the head SHA, else the run id (never collapses PRs).
     concurrency:
-      group: merge-gate-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr || github.event.workflow_run.pull_requests[0].number || github.event.check_run.pull_requests[0].number || github.event.check_suite.pull_requests[0].number || github.event.workflow_run.head_sha || github.event.check_run.head_sha || github.event.check_suite.head_sha || github.run_id }}
+      group: merge-gate-${{ github.event.issue.number || inputs.pr || github.event.workflow_run.pull_requests[0].number || github.event.check_run.pull_requests[0].number || github.event.check_suite.pull_requests[0].number || github.event.workflow_run.head_sha || github.event.check_run.head_sha || github.event.check_suite.head_sha || github.run_id }}
       cancel-in-progress: false
     if: >-
       (github.event_name != 'check_run' || (github.event.check_run.name != 'merge-gate' && github.event.check_run.name != 'record-merge-gate'))
-      && (github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && github.event.comment.user.login == 'chatgpt-codex-connector[bot]'))
+      && (github.event_name != 'issue_comment' || (github.event.issue.pull_request && contains(fromJSON('["chatgpt-codex-connector[bot]","cursor[bot]","ecoffie"]'), github.event.comment.user.login)))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

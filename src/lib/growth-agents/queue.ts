@@ -248,7 +248,8 @@ export async function lastActivityAt(sb: SupabaseClient, email: string): Promise
 }
 
 /**
- * Distinct UTC days in the last `days` on which this person used Mindy (any non-email engagement event).
+ * Distinct UTC days in the last `days` on which this person used Mindy (non-email product engagement;
+ * excludes `email_%` and `link_click` events so clicking tracked email links does not count as product usage).
  * Null when the read fails: unknown, never 0.
  */
 export async function activeDaysWithin(sb: SupabaseClient, email: string, days: number, now: Date = new Date()): Promise<number | null> {
@@ -258,6 +259,7 @@ export async function activeDaysWithin(sb: SupabaseClient, email: string, days: 
     .select('created_at, event_type')
     .eq('user_email', email.toLowerCase())
     .not('event_type', 'like', 'email_%')
+    .neq('event_type', 'link_click')
     .gte('created_at', cutoff)
     .order('created_at', { ascending: false })
     .limit(1000); // PostgREST cap; a capped read is a lower bound, so it can only miss an offer, never invent one
@@ -266,8 +268,9 @@ export async function activeDaysWithin(sb: SupabaseClient, email: string, days: 
 }
 
 /**
- * How many OTHER people with this company email domain used Mindy in the last `days`. Counts only; never returns
- * who. Null when the read fails. The domain must already be a company domain (see companyDomainOf).
+ * How many OTHER people with this company email domain used Mindy in the last `days` (excludes `email_%` and
+ * `link_click` events). Counts only; never returns who. Null when the read fails. The domain must already be a
+ * company domain (see companyDomainOf).
  */
 export async function coworkersActiveOnDomain(
   sb: SupabaseClient, email: string, domain: string, days = 30, now: Date = new Date(),
@@ -280,6 +283,7 @@ export async function coworkersActiveOnDomain(
     .select('user_email, event_type')
     .like('user_email', `%@${domain}`)
     .not('event_type', 'like', 'email_%')
+    .neq('event_type', 'link_click')
     .gte('created_at', cutoff)
     .limit(1000); // PostgREST cap; a lower bound is enough (the rule only needs one coworker)
   if (error) return null;

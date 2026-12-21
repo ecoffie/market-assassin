@@ -9,8 +9,9 @@ import { NextRequest } from 'next/server';
 const state = vi.hoisted(() => ({ checks: 0, outcomes: [] as Array<'unavailable' | 'matched'> }));
 
 vi.mock('@/lib/usaspending/award-detail', () => ({
-  fetchAwardDetail: vi.fn(async (id: string) => ({ generatedId: id, awardId: 'W912DR26DA026', recordChecks: null, parentIdvId: null, parentIdvPiid: null })),
-  resolvePiidToId: vi.fn(async () => null),
+  // The route reads the checked API (#3465): a found award arrives as { state: 'found', value }.
+  fetchAwardDetailChecked: vi.fn(async (id: string) => ({ state: 'found', value: { generatedId: id, awardId: 'W912DR26DA026', recordChecks: null, parentIdvId: null, parentIdvPiid: null } })),
+  resolvePiidToIdChecked: vi.fn(async () => ({ state: 'not_found', matched: 0 })),
 }));
 vi.mock('@/lib/usaspending/award-detail-context', () => ({
   buildRecordChecksBlock: vi.fn(() => null),

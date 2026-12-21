@@ -1,5 +1,6 @@
 import { BOOK_CALL_URL, BOOK_CALL_LABEL } from '@/lib/mindy/book-call';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
+import { CANCEL_PATH } from '@/lib/account/cancel-link';
 import {
   accountAvatarInnerHtml,
   accountMenuAriaLabel,
@@ -11,7 +12,7 @@ import {
  *
  * Zillow-style: a profile avatar top-right (the user's Google photo when we have
  * it, initials otherwise) that opens an account dropdown — App · Help Desk Ticket ·
- * Settings · Free how-to course · Talk to the team · Sign out. Reused verbatim by all
+ * Settings · Cancel plan · Free how-to course · Talk to the team · Sign out. Reused verbatim by all
  * three pages so the chrome is identical everywhere (GOS #9 — one build, dropped
  * in every surface) and the map's own route.ts edit stays a few lines.
  *
@@ -134,7 +135,7 @@ export type AccountMenuItem = {
 };
 
 /**
- * The signed-in account menu, in order (owner, 2026-12-03). Sign out is appended after these.
+ * The signed-in account menu, in order (owner, 2026-12-03; Cancel plan added 2026-12-20). Sign out is appended after these.
  * Free how-to course: /course is the free course route (src/app/course). Its layout shows a
  * "Coming soon" page while COURSE_LIVE (src/lib/course/course-live.ts) is false.
  */
@@ -144,6 +145,9 @@ export const ACCOUNT_MENU_ITEMS: readonly AccountMenuItem[] = [
   // ONE Settings everywhere (Eric, 2026-11-09). Inside /app it switches panels in place via
   // window.__mindyOpenSettings (wired in ACCOUNT_MENU_JS); elsewhere it navigates.
   { id: 'mindyAcctSettings', label: 'Settings', href: '/app?panel=settings', icon: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>' },
+  // Cancel plan (owner, 2026-12-20): back in the menu after trial users told the help desk they could
+  // not find how to cancel. /account/cancel opens Settings → Billing (signing in first if needed).
+  { id: 'mindyAcctCancel', label: 'Cancel plan', href: CANCEL_PATH, icon: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>' },
   { id: 'mindyAcctCourse', label: 'Free how-to course', href: '/course', icon: '<path d="M2 7l10-4 10 4-10 4z"/><path d="M6 9v5c0 1.7 2.7 3 6 3s6-1.3 6-3V9"/><path d="M22 7v6"/>' },
   { id: 'mindyAcctCall', label: BOOK_CALL_LABEL, href: BOOK_CALL_URL, external: true, icon: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' },
 ];
@@ -170,8 +174,8 @@ export function accountMenuHtml(identity?: { email?: string | null; name?: strin
   + '</button>'
   + '<div class="mindy-acct-menu" id="mindyAcctMenu" role="menu">'
   + '<div class="mindy-acct-hd" id="mindyAcctHd" style="display:' + hdDisplay + '"><div class="nm" id="mindyAcctNm">' + escText(hdName) + '</div><div class="em" id="mindyAcctEm">' + escText(hdEmail) + '</div><div class="pl" id="mindyAcctPlanLine" style="display:none"></div></div>'
-  // EXACTLY five items + Sign out (owner, 2026-12-03): App · Help Desk Ticket · Settings · Free how-to
-  // course · Talk to the team. Everything else (Map pages, Vault, credits, billing, prompts, roadmap…)
+  // EXACTLY six items + Sign out (owner, 2026-12-03; Cancel plan added 2026-12-20): App · Help Desk Ticket ·
+  // Settings · Cancel plan · Free how-to course · Talk to the team. Everything else (Map pages, Vault, credits, billing, prompts, roadmap…)
   // was removed from this menu — those pages still exist and are reached from their own navigation.
   // ACCOUNT_MENU_ITEMS is the single list; account-menu-items.unit.test.ts pins it on every surface.
   + ACCOUNT_MENU_ITEMS.map(accountMenuItemHtml).join('')
