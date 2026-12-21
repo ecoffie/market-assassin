@@ -20,7 +20,8 @@ import type { DeterministicGrade, Verdict } from './benchmark-grade';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
 export const JUDGE_MODEL_DEFAULT = 'claude-sonnet-5-5';
-const CALL_TIMEOUT_MS = 90_000;
+// A reasoning judge (Gemini 4 Neon) can spend minutes inside a 32k ceiling; matches the pooled graders' 300 s.
+const CALL_TIMEOUT_MS = 300_000;
 
 export type FactKind = 'open_notice' | 'incumbent' | 'end_date' | 'contracting_officer' | 'eligibility_gate' | 'other';
 export const DECISION_CRITICAL_KINDS: ReadonlySet<FactKind> = new Set(['open_notice', 'incumbent', 'end_date', 'contracting_officer', 'eligibility_gate']);
@@ -150,6 +151,15 @@ export function openRouterJudgeClient(apiKey = process.env.OPENROUTER_API_KEY, f
   return { messages: { create } } as unknown as Client;
 }
 
+/**
+ * The direct Anthropic judge client. A client-level timeout is required: with none, the SDK estimates a non-streaming
+ * call from max_tokens and throws before sending once that passes 10 minutes (32,000 tokens -> ~15 min), whatever
+ * per-request timeout is passed (Neon on #3590; same trap as research-client.ts).
+ */
+export function judgeAnthropicClient(opts: ConstructorParameters<typeof Anthropic>[0] = {}): Client {
+  return new Anthropic({ timeout: CALL_TIMEOUT_MS, ...opts });
+}
+
 async function callJson<T>(client: Client, model: string, system: string, schema: unknown, content: string, onUsage?: JudgeUsageHook): Promise<T> {
   const msg = await client.messages.create({
     model, max_tokens: JUDGE_MAX_TOKENS, system,
@@ -177,7 +187,7 @@ export async function judgeBenchmark(
 ): Promise<JudgeResult> {
   const model = opts.model ?? process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT;
   if (opts.answeringModel && opts.answeringModel === model) throw new Error(`judge model ${model} is the answering model; use a different one (ASK_MINDY_BENCHMARK_JUDGE_MODEL)`);
-  const client = opts.client ?? (isOpenRouterJudge(model) ? openRouterJudgeClient() : new Anthropic());
+  const client = opts.client ?? (isOpenRouterJudge(model) ? openRouterJudgeClient() : judgeAnthropicClient());
   let unsupported = 0;
 
   const supported: BaselineFact[] = [];

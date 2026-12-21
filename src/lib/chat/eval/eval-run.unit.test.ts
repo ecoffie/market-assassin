@@ -124,6 +124,14 @@ describe('turnUsage prices a research turn request by request (Dec 16 Haiku cost
     expect(u.unpriced_steps).toBe(1);
   });
 
+  it('an empty or unrecognised request entry is unknown: the research sum over the tier stays unpriced (Neon on #3590)', () => {
+    for (const requests of [[req, {}], [{}, {}], [req, { foo: 1 }]]) {
+      const u = turnUsage(event({ usage: sum, requests }));
+      expect(u.cost_usd).toBe(0);
+      expect(u.unpriced_steps).toBe(1);
+    }
+  });
+
   it('one real request over 100k keeps the long-tier price', () => {
     const big = { prompt_tokens: 120_000, completion_tokens: 2_000 };
     expect(turnUsage(event({ usage: big, requests: [big] })).cost_usd).toBeCloseTo((120_000 * 0.5 + 2_000 * 2.5) / 1e6, 6);

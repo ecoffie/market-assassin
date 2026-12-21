@@ -127,11 +127,15 @@ function sb() {
  * One row that sums several model requests (a research loop) is priced request by request when every request's usage
  * is known: a long-context tier (Haiku 5.5 above 100,000 prompt tokens) bills each request by its own size, so pricing
  * the sum as one request overcharged a loop of mid-sized requests (2 x 60k prompts logged at the 120k long rate, 5x).
- * Undefined (the summed price is used, as before) when the list is missing, empty or holds an unknown request.
+ * Undefined (the summed price is used, as before) when the list is missing or empty, or any entry is null, empty or
+ * unrecognised (no tokens).
  */
 function perRequestCost(model: string, requests: RecordLlmUsageParams['requests']): number | undefined {
-  if (!requests || !requests.length || requests.some((r) => !r)) return undefined;
-  return Number(requests.reduce((sum, r) => sum + costOf(model, normalizeUsage(r!) ?? undefined), 0).toFixed(5));
+  if (!requests || !requests.length) return undefined;
+  // Normalize first: an empty or unrecognised entry has no tokens, which is unknown usage, never a $0 request.
+  const us = requests.map((r) => (r ? normalizeUsage(r) ?? undefined : undefined));
+  if (!us.every((u) => hasTokens(u))) return undefined;
+  return Number(us.reduce((sum, u) => sum + costOf(model, u), 0).toFixed(5));
 }
 
 /** The usage row, legacy columns first. Exported for tests. */

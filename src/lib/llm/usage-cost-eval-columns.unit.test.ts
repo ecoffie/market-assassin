@@ -143,6 +143,11 @@ describe('usageRow prices a summed research row request by request (Dec 16 Haiku
     expect(usageRow({ tool: 'chat', model: 'claude-haiku-5-5', usage: sum, requests: [] }).legacy.cost_usd).toBe(0.065);
     expect(usageRow({ tool: 'chat', model: 'claude-haiku-5-5', usage: sum, requests: [req, req], costUsd: 0.5 }).legacy.cost_usd).toBe(0.5);
   });
+  it('an empty or unrecognised request is unknown usage: the summed price is kept, never $0 or half (Neon on #3590)', () => {
+    for (const requests of [[{}, {}], [req, {}], [req, { foo: 1 }], [{ prompt_tokens: 0, completion_tokens: 0 }]]) {
+      expect(usageRow({ tool: 'chat', model: 'claude-haiku-5-5', usage: sum, requests }).legacy.cost_usd).toBe(0.065);
+    }
+  });
   it('an unpriced model still logs NULL, never a per-request $0', () => {
     expect(usageRow({ tool: 'chat', model: 'mystery-model', usage: sum, requests: [req, req] }).legacy.cost_usd).toBeNull();
   });

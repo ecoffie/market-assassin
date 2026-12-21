@@ -6,7 +6,7 @@
  * Pass rule (#2970 §3): a candidate passes only with NO scenario regression vs the baseline (a missing, errored or
  * fallback-answered item counts as a regression) AND median time to first answer token ≤ baseline + 1.5 s.
  */
-import { costOf } from '@/lib/llm/usage-cost';
+import { costOf, hasTokens } from '@/lib/llm/usage-cost';
 import { normalizeUsage } from '@/lib/llm/usage-normalize';
 import { aggregateCrossesTier } from '@/lib/evals/inapp-arm';
 import { RESEARCH_ENGINE_NOTICE } from './longest-output';
@@ -48,8 +48,9 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
   // Every turn has an answer step; one that is absent from the report (e.g. every answer attempt failed without
   // reporting usage) leaves the turn's cost partial, never complete.
   if (!e.answer || typeof e.answer !== 'object') unpriced++;
-  // Only a research turn's usage is a SUM of several requests; a standard-chat step is one request, so its usage is
-  // priced as reported even above a long-context threshold (Codex on #3590).
+  // Only a research turn is known to report a SUM of several requests. A standard-chat step carries no request list
+  // and is priced as reported (Codex on #3590): usually one request; a multi-round planner sum above a long-context
+  // threshold can still be overstated, a known limit until the standard path sends per-request usage.
   const summed = Array.isArray(e.notices) && e.notices.includes(RESEARCH_ENGINE_NOTICE);
   for (const s of steps) {
     // The route sends normalized TokenUsage (#2971); normalizeUsage also accepts a raw provider object.
@@ -64,9 +65,10 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
     // when every request reported). A long-context tier (Haiku 5.5 above 100k prompt tokens) bills each request by its
     // own size, so the sum is priced request by request; a research sum over the tier with no per-request list is unpriced,
     // never charged at the long rate (it overstated research cost about 5x on the Dec 16 run).
-    const reqs = Array.isArray(s.requests) && s.requests.length ? s.requests.map((r) => normalizeUsage(r)) : null;
+    // Every entry must carry tokens: an empty or unrecognised entry is unknown usage, never a $0 request (Neon on #3590).
+    const reqs = Array.isArray(s.requests) && s.requests.length ? s.requests.map((r) => normalizeUsage(r) ?? undefined) : null;
     let c: number;
-    if (reqs && reqs.every((r) => !!r)) c = reqs.reduce((sum, r) => sum + costOf(model, r!), 0);
+    if (reqs && reqs.every((r) => hasTokens(r))) c = reqs.reduce((sum, r) => sum + costOf(model, r), 0);
     else if (summed && model && aggregateCrossesTier(model, u)) { unpriced++; continue; }
     else c = costOf(model, u);
     if ((u.prompt_tokens || 0) + (u.completion_tokens || 0) > 0 && !(c > 0)) unpriced++;

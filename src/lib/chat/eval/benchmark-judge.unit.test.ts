@@ -112,3 +112,31 @@ describe('judgeRubricSha256: a hash of exactly what the judge is sent (W0-2a)', 
     expect(judgeRubricSha256({ ...r, max_tokens: 6000 })).not.toBe(base);
   });
 });
+
+describe('direct Anthropic judge client sends a 32k-ceiling call (Neon on #3590)', () => {
+  const stub = (sent: string[]) => (async (url: RequestInfo | URL) => {
+    sent.push(String(url));
+    return new Response(JSON.stringify({
+      id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5',
+      content: [{ type: 'text', text: JSON.stringify({ checks: [], invented_entities: [] }) }],
+      stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 },
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+
+  it('a bare SDK client refuses the judge call before sending (the trap)', async () => {
+    const Anthropic = (await import('@anthropic-ai/sdk')).default;
+    const sent: string[] = [];
+    const client = new Anthropic({ apiKey: 'test', fetch: stub(sent), maxRetries: 0 }) as unknown as Parameters<typeof judgeBenchmark>[1]['client'];
+    await expect(judgeBenchmark({ ask: { answer: 'a', evidence: 'e' }, baseline: null }, { client, model: 'claude-sonnet-5-5' })).rejects.toThrow(/Streaming is required/);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('judgeAnthropicClient() sends it and the grade comes back', async () => {
+    const { judgeAnthropicClient } = await import('./benchmark-judge');
+    const sent: string[] = [];
+    const client = judgeAnthropicClient({ apiKey: 'test', fetch: stub(sent), maxRetries: 0 }) as Parameters<typeof judgeBenchmark>[1]['client'];
+    const r = await judgeBenchmark({ ask: { answer: 'a', evidence: 'e' }, baseline: null }, { client, model: 'claude-sonnet-5-5' });
+    expect(sent).toHaveLength(1);
+    expect(r.invented_entities).toEqual([]);
+  });
+});
