@@ -139,6 +139,8 @@ describe('trap scan', () => {
       'const fit = focus.states.includes(row.recipientState);',
       "{ kind: 'place', key: /(city|state|place|pop|location)/i, max: 2 },",
     ]);
+    // A comment that quotes the pattern is not code (Neon on #3547).
+    expect(scanTraps({ 'src/lib/ask-mindy/harness/digest.ts': ['// never use /(city|state)/i on rows'] }).findings).toEqual([]);
     // A contractor-HQ search in the data layer reads recipient_state on purpose: not place-of-work logic.
     expect(scanTraps({ 'src/lib/bigquery/recipients.ts': ["if (state) conds.push('recipient_state = @state');"] }).findings).toEqual([]);
   });
@@ -327,6 +329,9 @@ describe('S7 unknown matrix and file-scoped waivers (Eric 2026-12-21, after Neon
     const help = ['console.log("waive with unknown-matrix-ok: <why> or state-matrix-ok: <why>");'];
     expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null {'], 'scripts/self-check.mjs': help, 'docs/agents/known-traps.md': help })).toEqual(['src/lib/a.ts']);
     expect(stateMatrixGaps({ 'src/lib/a.ts': ['if (p._meta.degraded) x();'], 'scripts/self-check.mjs': help }).missing.length).toBeGreaterThan(0);
+  });
+  it('S7 ignores a tristate signature in a comment (Neon on #3547)', () => {
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['// returns (x): boolean | null when the row has no state'] })).toEqual([]);
   });
   it('S7 reads only the test named for the file, the same rule as S3 (Neon on #3547)', () => {
     const src = ['export function isMatch(x: unknown): boolean | null { return false; }'];

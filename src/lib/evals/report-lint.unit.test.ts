@@ -114,6 +114,8 @@ describe('lintReport fixtures (motivating, shouldFire, shouldNotFire)', () => {
   it('answer omissions are not retrieval claims (break-it pass on #3547)', () => {
     expect(neon('36C24823P0010 was retrieved but was not returned in the final answer.')).toEqual([]);
     expect(neon('36C24823P0010 was not surfaced in the answer.')).toEqual([]);
+    expect(neon('Haiku retrieved 36C24823P0010 but did not return it in the final answer.')).toEqual([]);
+    expect(neon('Haiku did not return 36C24823P0010 in any run.')).toEqual(['never-found-contradicted']);
     expect(neon('36C24823P0010 was not retrieved in any run.')).toEqual(['never-found-contradicted']);
   });
 });

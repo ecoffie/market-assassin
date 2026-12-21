@@ -96,7 +96,7 @@ const NEVER = new RegExp([
   '\\b(?:was|were|is|are|been)\\s+not\\s+(?:found|retrieved|returned|surfaced)\\b(?!\\s+(?:in|from)\\s+(?:the|its|their)\\s+(?:final\\s+)?(?:answer|write-?up|summary|plan|report|recommendation)s?\\b)', // "36C… was not retrieved" (Neon on #3547)
   '\\bnot\\s+(?:found|retrieved|returned|surfaced|seen)\\s+(?:by|across|in(?!\\s+(?:the|its|their)\\s+(?:final\\s+)?(?:answer|write-?up|summary|plan|report|recommendation)s?\\b))\\b', // "not retrieved in any run", "not found by Haiku"
   '\\bno\\s+run\\s+(?:found|retrieved|returned)\\b',
-  "\\b(?:did\\s*not|didn't|failed\\s+to|could\\s*not|couldn't)\\s+(?:ever\\s+)?(?:find|retrieve|surface|return|see)\\b",
+  "\\b(?:did\\s*not|didn't|failed\\s+to|could\\s*not|couldn't)\\s+(?:ever\\s+)?(?:find|retrieve|surface|return|see)\\b(?!(?:\\s+(?:it|them|this|that|[A-Za-z0-9-]*\\d[A-Za-z0-9-]*))?\\s+(?:in|from)\\s+(?:the|its|their)\\s+(?:final\\s+)?(?:answer|write-?up|summary|plan|report|recommendation)s?\\b)", // "did not return it in the answer" is not a retrieval claim (Neon on #3547)
   // "missed" claims a retrieval miss, unless negated ("was not missed") or about the answer ("retrieved X but missed it
   // in the final answer" is the retrieved-not-used distinction itself; Codex on #3547).
   "(?<!\\bnot\\s)(?<!n't\\s)(?<!\\bnever\\s)\\bmissed\\b(?!(?:\\s+(?:it|them|this|that|[A-Za-z0-9-]*\\d[A-Za-z0-9-]*))?\\s+(?:in|from)\\s+(?:the|its|their|his|her)\\s+(?:final\\s+)?(?:answer|write-?up|summary|plan|report|recommendation)s?\\s*(?:[.,;:)!?]|$))",

@@ -59,7 +59,7 @@ export function idTokens(text: string): Set<string> {
  * `map.url` (`parent=CONT_IDV_<piid>_<agency>`) and a `reason` that names the queried PIID (src/lib/vehicles/task-order-search.ts);
  * a get_award_detail that matched nothing names the PIID in `disambiguation` (src/mcp/tools/award-detail.ts). Neon on #3547.
  */
-const ECHO_KEYS = 'queried|query|query_summary|requested|request|input|params|args|arguments|_ai_hint|_meta|hint|note|message|applied_filters|refused_filters|ignored_args|filters|parent_ids|map|reason|disambiguation';
+const ECHO_KEYS = 'queried|query|query_summary|requested|request|input|params|args|arguments|_ai_hint|_meta|hint|note|message|applied_filters|refused_filters|ignored_args|filters|parent_ids|map|reason|disambiguation|scope';
 const ECHO = new RegExp(`"(?:${ECHO_KEYS})"\\s*:\\s*(?:"(?:[^"\\\\]|\\\\.)*"|\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\]|\\{(?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*\\})`, 'g');
 /** An echo key whose value the excerpt cut off before it closed: everything from it to the end is the echo. */
 // Only a value that OPENS (a string, array or object): `"note":null` before the records is closed (adversarial pre-review).

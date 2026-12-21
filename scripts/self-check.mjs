@@ -51,7 +51,7 @@ export const TRAPS = [
     lines: [
       // #3544 (Codex): a Florida company working in Alabama was a "Florida lead"; get_buying_offices top_places[] missed.
       { re: /^(?!\s*(?:\/\/|\*|\/\*))(?=.*\b(?:(?:recipient|vendor|company|incumbent|contractor|office|awardee)_?(?:[Ss]tate|[Cc]ity|[Ll]ocation|_state|_city|_location)\b(?![(:])|(?:recipient|vendor|company|incumbent|contractor|office|awardee)_?[Aa]ddress\??\.(?:state|city)\b))(?=.*(?:\bstates\b|\bplaces?\b|\bregion|\bfocus\b|\bwant|\.includes\(|\.has\(|===|\.test\())/, paths: PLACE_LOGIC, why: 'place logic reads the company or office address: match where the work is done with placeOfWork()/workIsIn() (src/lib/records/place-of-work.ts)' },
-      { re: /\/\^?\((?:\?:)?[^/\n)]*(?:\bcity\b[^/\n)]*\|[^/\n)]*\bstate\b|\bstate\b[^/\n)]*\|[^/\n)]*\bcity\b)[^/\n]*\/[gimsuy]*/, paths: PLACE_LOGIC, why: 'a field-name pattern for place keys (city|state…) also matches recipientState / office_state: read named work-place fields with placeOfWork()' },
+      { re: /^(?!\s*(?:\/\/|\*|\/\*)).*\/\^?\((?:\?:)?[^/\n)]*(?:\bcity\b[^/\n)]*\|[^/\n)]*\bstate\b|\bstate\b[^/\n)]*\|[^/\n)]*\bcity\b)[^/\n]*\/[gimsuy]*/, paths: PLACE_LOGIC, why: 'a field-name pattern for place keys (city|state…) also matches recipientState / office_state: read named work-place fields with placeOfWork()' },
     ],
   },
   {
@@ -285,7 +285,7 @@ const UNKNOWN_OK = waiver('unknown-matrix-ok');
 const EXPECTS_UNKNOWN = /\.toBeNull\(\)|\.to(?:Strict)?(?:Equal|Be)\(\s*(?:null|['"`]unknown['"`])\s*\)/;
 export function unknownMatrixGaps(files, readTests = null, readSource = null) {
   const readers = Object.entries(files).filter(([f, lines]) =>
-    CODE.test(f) && !IS_TEST.test(f) && f !== 'scripts/self-check.mjs' && lines.some((l) => TRISTATE_DECL.test(l))).map(([f]) => f)
+    CODE.test(f) && !IS_TEST.test(f) && f !== 'scripts/self-check.mjs' && lines.some((l) => !/^\s*(?:\/\/|\*|\/\*)/.test(l) && TRISTATE_DECL.test(l))).map(([f]) => f)
     .filter((f) => !waivedFile(files, f, UNKNOWN_OK, readSource));
   if (!readers.length) return [];
   const diffTests = Object.entries(files).filter(([f]) => IS_TEST.test(f));

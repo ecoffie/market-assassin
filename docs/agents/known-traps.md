@@ -63,7 +63,7 @@ return:
 
 The self-check fails when a diff adds such a reader and its tests show none of a state. The tests must also name each
 tool's row array and id fields as that tool writes them. `record-keys.unit.test.ts` checks every named array against
-its producer's source. Waive only with `state-matrix-ok: <why>`. Why: on #3539 Codex passed a head where a SAM
+its producer's source. Waive only with a `// state-matrix-ok: <why>` comment in that file (a waiver anywhere else does not count). Why: on #3539 Codex passed a head where a SAM
 outage, a partial-coverage forecast search, an unsearched award lookup and a timed-out search all read as 0.
 
 ### S2 New checks: measure the whole repo first

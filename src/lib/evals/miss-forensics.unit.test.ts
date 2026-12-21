@@ -210,6 +210,8 @@ describe('missForensics', () => {
     expect(JSON.stringify(scope)).toContain('"label":"CONT_IDV_W9115123D0003_9700"');
     const empty = { search_type: 'task_orders', contracts: [], status: 'no_parent_orders', scope, applied_filters: appliedFilters(params), map: { url: scopedMapUrl(params), mapped_total: 0 } };
     expect(fate(JSON.stringify(empty))).toBe('never_retrieved');
+    // A vehicle scope lists its solicitations: scope is the request, not returned records (Neon on #3547).
+    expect(fate(JSON.stringify({ contracts: [], status: 'zero_matching_orders', scope: { ...scope, solicitations: ['W9115123R0007'] } }), false, 'W9115123R0007')).toBe('never_retrieved');
     // A bare PIID the population cannot resolve: the reason names it.
     expect(fate(JSON.stringify({ contracts: [], status: 'empty', reason: 'No orders in the population record PIID W9115123D0003 as their parent, so its agency cannot be established. Pass the full id CONT_IDV_W9115123D0003_<AGENCY>.' }))).toBe('never_retrieved');
     // An order row points at its parent; the order is the record, the parent is not.
