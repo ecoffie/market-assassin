@@ -9,6 +9,7 @@
  *
  * Pure: no I/O. Inputs are saved trace text (answers and tool-result excerpts), so it works offline on any run dir.
  */
+import { normalizeRecordId } from '../records/record-keys';
 
 /**
  * Record ids: a letter-and-digit token of 8 to 40 characters with at least 3 digits and 2 letters (80KSC024FA110,
@@ -35,7 +36,10 @@ export function idTokens(text: string): Set<string> {
   for (const t of text.split(/[^A-Za-z0-9_-]+/)) {
     if (!t) continue;
     out.add(normId(t)); // 80XYZ027VABHB3_RFI as written
-    if (t.includes('_')) for (const part of t.split('_')) if (part) out.add(normId(part)); // the PIID inside CONT_AWD_<piid>_...
+    // A generated award key CONT_AWD_<piid>_<agency>_<parent piid>_<agency> is ONE record, its own PIID: the parent
+    // vehicle in it was not returned (Codex on #3547), so parse it as record-keys does.
+    if (/^CONT_(?:AWD|IDV)_/i.test(t)) { out.add(normId(normalizeRecordId(t))); continue; }
+    if (t.includes('_')) for (const part of t.split('_')) if (part) out.add(normId(part)); // 80XYZ027VABHB3_RFI
     // W912DY24C0001-P00001 (a PIID with its modification): every hyphen prefix, so the base PIID matches while
     // W912DY24C00010 still does not (break-it pass on #3547). Prefixes, not parts: W912DY-25-R-0001 is one id.
     if (t.includes('-')) { const parts = t.split('-'); for (let i = 1; i < parts.length; i++) out.add(normId(parts.slice(0, i).join('-'))); }

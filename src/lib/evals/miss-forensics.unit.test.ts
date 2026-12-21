@@ -142,6 +142,15 @@ describe('missForensics', () => {
     expect(g.records[0].fate).toBe('retrieved_not_used');
     expect(g.records[0].retrievedBy).toEqual(['get_award_detail']);
   });
+  it('a task order\'s generated key does not count its parent vehicle as retrieved (Codex on #3547)', () => {
+    const ev = JSON.stringify({ piid: 'N0018921F3006', generatedId: 'CONT_AWD_N0018921F3006_9700_N0017819D7162_9700' });
+    const f = missForensics('Teams on N0017819D7162 won N0018921F3006.', [{ run: 'r1', answer: '', calls: [{ tool: 'search_past_contracts', evidence: ev }] }]);
+    expect(f.records.find((r) => r.id === 'N0017819D7162')!.fate).toBe('never_retrieved');
+    expect(f.records.find((r) => r.id === 'N0018921F3006')!.fate).toBe('retrieved_not_used');
+    // The order's own PIID is still read from the key alone.
+    const g = missForensics('Bid N0018921F3006.', [{ run: 'r1', answer: '', calls: [{ tool: 'search_past_contracts', evidence: '{"generatedId":"CONT_AWD_N0018921F3006_9700_N0017819D7162_9700"}' }] }]);
+    expect(g.records[0].fate).toBe('retrieved_not_used');
+  });
   it('runs that crashed or answered nothing make missing records unknown, not never retrieved (break-it pass on #3547)', () => {
     const dead: ForensicRun[] = [1, 2, 3].map((n) => ({ run: `r${n}`, answer: '', calls: [], incomplete: true }));
     const f = missForensics('Bid 80SSC027K0001.', dead);
