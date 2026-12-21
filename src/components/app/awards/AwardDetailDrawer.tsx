@@ -263,10 +263,11 @@ export function AwardAnnouncementSection({ block }: { block: AwardAnnouncement }
   }
   if (!block.matched) {
     // No base announcement matched, but a correction for this contract exists: show it rather than hide the section.
-    if (!block.unmatched_corrections?.length && !hasRelatedCorrections(block.related)) return null;
+    if (!block.note && !block.unmatched_corrections?.length && !hasRelatedCorrections(block.related)) return null;
     return (
       <div className="mt-3 border-t border-hairline pt-3" data-testid="award-announcement">
         <div className="text-[10px] uppercase tracking-wider text-sky-300">DoD announcement</div>
+        {block.note && <div className="mt-1 text-[11px] text-amber-300" data-testid="award-announcement-note">{block.note}</div>}
         <UnmatchedCorrections notes={block.unmatched_corrections} />
         <RelatedCorrections related={block.related} />
       </div>

@@ -202,3 +202,28 @@ describe('an amount match must also be the action the correction names (Codex P2
     expect(r.unmatched_corrections).toBeUndefined();
   });
 });
+
+describe('a contract-number correction renames the award it names, whichever number was looked up (Codex P2 on #3364)', () => {
+  const firm = [{ name: 'Acme Ship Repair Inc.', location: 'Norfolk, Virginia', small_business: false }];
+  const original = row({ id: 'o', announcement_date: '2025-10-14', contractors: firm, amount_usd: 9000000, action: 'award',
+    contract_numbers: ['N00024-26-C-7001'], primary_contract_number: 'N00024-26-C-7001' });
+  const fix = row({ id: 'f', announcement_date: '2025-10-20', parse_status: 'unparsed', contractors: [], amount_usd: null, action: null, contract_numbers: [], primary_contract_number: null,
+    raw_text: 'CORRECTION: The $9,000,000 firm-fixed-price contract (N00024-26-C-7001) announced on Oct. 14, 2025, to Acme Ship Repair Inc., Norfolk, Virginia, was announced with the incorrect contract number. The correct contract number is N00024-26-C-7002.' });
+  const src = (): DodAwardsSource => ({ byContractNumbers: async () => [original], byText: async () => [fix], search: async () => [] });
+
+  it('a lookup by the OLD number returns the award under the corrected number, the old one kept as superseded', async () => {
+    const r = await lookupAnnouncedByContractNumber(src(), 'N0002426C7001');
+    if (r.state !== 'found') throw new Error(r.state);
+    expect(r.awards).toHaveLength(1);
+    expect(r.awards[0].contract_number).toBe('N00024-26-C-7002');
+    expect(r.awards[0].contract_numbers).not.toContain('N00024-26-C-7001');
+    expect(r.awards[0].superseded_contract_numbers).toEqual(['N00024-26-C-7001']);
+    expect(r.awards[0].corrections?.[0].correct_contract_number).toBe('N00024-26-C-7002');
+  });
+
+  it('the shared resolution still finds the award by its old number and presents the corrected one', async () => {
+    const res = await resolveAnnouncedForContract(src(), 'N0002426C7001');
+    expect(res.announced?.contract_number).toBe('N00024-26-C-7002');
+    expect(res.result_state).toBe('results');
+  });
+});

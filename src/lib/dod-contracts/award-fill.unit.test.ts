@@ -140,3 +140,42 @@ describe('stated facts beside the record (coordinator acceptance run, 2026-12-13
     expect(same.find((x) => x.field === 'offers')?.conflict).toBeUndefined();
   });
 });
+
+describe('a reused order number fills only from the announcement that IS this award (Codex P2 on #3364)', () => {
+  // Order N00024-26-F-7001 exists under two vehicles: Alpha's under D4312 is announced, Beta's under D9999 is the record.
+  const alpha = row({
+    id: 'alpha', action: 'order', contract_numbers: ['N00024-26-F-7001', 'N00024-21-D-4312'], primary_contract_number: 'N00024-26-F-7001',
+    contractors: [{ name: 'Alpha Marine LLC', location: 'Norfolk, Virginia', small_business: false }],
+    raw_text: 'Alpha Marine LLC, Norfolk, Virginia, was awarded a $4,000,000 order (N00024-26-F-7001) against contract N00024-21-D-4312 for ship repair. Work will be performed in Norfolk, Virginia, and is expected to be completed by June 2027.',
+    work_locations: 'Norfolk, Virginia', completion_date: '2027-06-30',
+  });
+  const beta = { ...DOD, awardId: 'N0002426F7001', recipientName: 'BETA SHIPWORKS INC', parentIdvPiid: 'N0002421D9999', description: '', popCity: null, popState: null, popPotentialEnd: null };
+
+  it('a different parent vehicle: disclosed with the reason, nothing filled', async () => {
+    const b = await announcementForAward(source([alpha]), beta, 'N0002426F7001');
+    expect(b.check).toBe('found');
+    expect(b.matched).toBeNull();
+    expect(b.fields).toEqual([]);
+    expect(b.note).toMatch(/different parent contract \(N00024-21-D-4312\).*N0002421D9999/);
+    expect(b.related.map((a) => a.contractors[0]?.name)).toEqual(['Alpha Marine LLC']);
+  });
+
+  it('a different recipient (parent unknown): disclosed, nothing filled', async () => {
+    const b = await announcementForAward(source([alpha]), { ...beta, parentIdvPiid: null }, 'N0002426F7001');
+    expect(b.matched).toBeNull();
+    expect(b.fields).toEqual([]);
+    expect(b.note).toMatch(/names Alpha Marine LLC, not this award's recipient \(BETA SHIPWORKS INC\)/);
+  });
+
+  it('the same firm under the same vehicle still fills (name suffixes and case differ)', async () => {
+    const b = await announcementForAward(source([alpha]), { ...beta, recipientName: 'ALPHA MARINE, L.L.C.', parentIdvPiid: 'N0002421D4312' }, 'N0002426F7001');
+    expect(b.matched?.contractors[0]?.name).toBe('Alpha Marine LLC');
+    expect(b.note).toBeUndefined();
+    expect(b.fields.find((f) => f.field === 'work_location')).toMatchObject({ official: null, announced: 'Norfolk, Virginia', filled: true });
+  });
+
+  it('a masked recipient is not contradicted by the firm name: the parent check alone decides', async () => {
+    const b = await announcementForAward(source([alpha]), { ...beta, recipientName: 'MULTIPLE RECIPIENTS', recipientMasked: true, parentIdvPiid: 'N0002421D4312' }, 'N0002426F7001');
+    expect(b.matched).not.toBeNull();
+  });
+});

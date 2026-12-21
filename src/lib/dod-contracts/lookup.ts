@@ -74,6 +74,11 @@ export interface AnnouncedAward {
   also_announced_on?: string[];
   /** DoD CORRECTION paragraphs about this award, oldest first. Present only when DoD published one. */
   corrections?: AnnouncedCorrection[];
+  /**
+   * Numbers a DoD correction said were wrong for this award. `contract_number` is the corrected one; a lookup by a
+   * superseded number still finds the award (and shows the corrected number).
+   */
+  superseded_contract_numbers?: string[];
 }
 
 /** A DoD correction to an announced award, as published (text verbatim). */
@@ -141,7 +146,7 @@ const COLUMNS = [
   'work_locations', 'completion_date', 'contracting_activity', 'competed', 'offers_received', 'obligated_at_award_usd',
 ] as const;
 
-const compact = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+export const compact = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 
 /**
  * Every stored form a typed contract number can take: the canonical hyphenated DoD form ("SP4701-26-D-0035") and the
@@ -397,8 +402,20 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
         targets = awards.filter((a) => onOriginalDate(a) && byFirm(a)
           && (!c.contract_numbers.length || a.contract_numbers.some((n) => c.contract_numbers.includes(n))));
       }
-      if (targets.length) for (const a of targets) a.corrections = [...(a.corrections ?? []), note];
-      else unmatched.push(note);
+      if (targets.length) {
+        for (const a of targets) {
+          a.corrections = [...(a.corrections ?? []), note];
+          // A number correction renames the action it names, whichever number the caller looked up (Codex P2): the
+          // replaced number is kept as superseded, never presented as current.
+          const fix = c.correct_contract_number;
+          const old = c.replaced_contract_number;
+          if (fix && old && compact(fix) !== compact(old) && a.contract_numbers.some((n) => compact(n) === compact(old))) {
+            a.contract_number = compact(a.contract_number ?? '') === compact(old) || !a.contract_number ? fix : a.contract_number;
+            a.contract_numbers = [...new Set([fix, ...a.contract_numbers.filter((n) => compact(n) !== compact(old))])];
+            a.superseded_contract_numbers = [...new Set([...(a.superseded_contract_numbers ?? []), old])];
+          }
+        }
+      } else unmatched.push(note);
     }
     // A correction is a published notice even when no award or modification for it is on file: keep it (Codex P2).
     return awards.length || unmatched.length
@@ -430,7 +447,8 @@ export function bestAnnouncedMatch(awards: AnnouncedAward[], piid: string): Anno
 export function announcedMatches(awards: AnnouncedAward[], piid: string): AnnouncedAward[] {
   const want = new Set(contractNumberCandidates(piid).map(compact));
   const wants = (n: string | null | undefined) => !!n && want.has(compact(n));
-  const base = awards.filter((a) => a.action === 'award' && !a.multiple_award && wants(a.contract_number));
+  // A number DoD corrected away still identifies its award: the award is returned under its corrected number.
+  const base = awards.filter((a) => a.action === 'award' && !a.multiple_award && (wants(a.contract_number) || (a.superseded_contract_numbers ?? []).some(wants)));
   if (base.length) return base;
   const multi = awards.filter((a) => a.action === 'award' && a.multiple_award && (wants(a.contract_number) || a.contract_numbers.some(wants)));
   if (multi.length) return multi;

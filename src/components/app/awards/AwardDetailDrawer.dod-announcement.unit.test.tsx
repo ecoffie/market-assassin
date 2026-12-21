@@ -98,4 +98,13 @@ describe('AwardDetailDrawer — DoD announcement beside the record', () => {
       expect(box?.textContent).toMatch(/DoD correction, 2025-11-03: .*correct amount is \$15,000,000/);
     }
   });
+
+  it('an announcement for another firm or vehicle under a reused number: the reason is shown, nothing is filled (Codex P2)', async () => {
+    const note = "The DoD announcement for N0002426F7001 is under a different parent contract (N00024-21-D-4312), not this award's N0002421D9999. Shown for reference; nothing from it is used to fill this record.";
+    reply({ success: true, detail, announcement: { check: 'found', source: 'dod_contract_announcements', matched: null, fields: [], note, related: [{ description: 'Alpha Marine LLC ship repair' }] } });
+    act(() => root.render(<AwardDetailDrawer awardId="CONT_AWD_N0002426F7001" email="u@example.com" />));
+    await flush();
+    expect(host.querySelector('[data-testid="award-announcement-note"]')?.textContent).toMatch(/different parent contract/);
+    expect(host.querySelector('[data-testid="award-announcement-description"]')).toBeNull();
+  });
 });

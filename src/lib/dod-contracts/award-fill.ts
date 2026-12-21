@@ -15,6 +15,7 @@ import {
   ANNOUNCED_SOURCE_TAG,
   SHARED_CONTRACT_NUMBER_NOTE,
   announcedMatches,
+  compact,
   lookupAnnouncedByContractNumber,
   type AnnouncedAward,
   type AnnouncedCorrection,
@@ -35,6 +36,8 @@ export interface OfficialAwardFields {
   awardingAgency?: string | null;
   /** Offers received, as the record reports them (null = not reported). */
   competition?: { offers_received?: number | null } | null;
+  /** The parent vehicle (IDV) this award was placed under, when the record names one. */
+  parentIdvPiid?: string | null;
 }
 
 export type FillField = 'description' | 'work_location' | 'work_location_statement' | 'completion_date' | 'firms' | 'offers';
@@ -147,6 +150,27 @@ export function announcementFields(award: OfficialAwardFields, a: AnnouncedAward
   return out;
 }
 
+const NAME_NOISE = /\b(?:the|inc|incorporated|llc|l\s*l\s*c|corp|corporation|co|company|ltd|limited|lp|llp|plc|pc)\b/g;
+const firmKey = (name: string | null | undefined) =>
+  String(name ?? '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(NAME_NOISE, ' ').replace(/\s+/g, ' ').trim();
+
+/** Why an announcement that names this contract number is NOT this award, or null when nothing contradicts it. */
+export function identityMismatch(award: OfficialAwardFields, a: AnnouncedAward, number: string): string | null {
+  // Parent vehicle: an order announcement that names its parent contract must name THIS award's parent.
+  const parent = award.parentIdvPiid ? compact(award.parentIdvPiid) : '';
+  const others = a.contract_numbers.map(compact).filter((n) => n && n !== compact(number));
+  if (parent && a.action === 'order' && others.length && !others.includes(parent)) {
+    return `The DoD announcement for ${number} is under a different parent contract (${a.contract_numbers.filter((n) => compact(n) !== compact(number)).join(', ')}), not this award's ${award.parentIdvPiid}.`;
+  }
+  // Recipient: when the record names a real recipient and the announcement names firms, one must be the same firm.
+  const recipient = award.recipientMasked ? '' : firmKey(award.recipientName);
+  const firms = a.contractors.map((c) => firmKey(c.name)).filter(Boolean);
+  if (recipient && firms.length && !firms.some((f) => f === recipient || f.includes(recipient) || recipient.includes(f))) {
+    return `The DoD announcement for ${number} names ${a.contractors.map((c) => c.name).join('; ')}, not this award's recipient (${award.recipientName}).`;
+  }
+  return null;
+}
+
 /** The announcement block for an award that is in the record. Never throws: a failed check is `unavailable`. */
 export async function announcementForAward(source: DodAwardsSource | null, award: OfficialAwardFields, piid: string | null | undefined): Promise<AwardAnnouncement> {
   const none = (check: AwardAnnouncement['check'], note?: string): AwardAnnouncement =>
@@ -161,10 +185,15 @@ export async function announcementForAward(source: DodAwardsSource | null, award
   if (matches.length > 1) {
     return { check: 'found', matched: null, fields: [], shared: matches, related: found.awards.filter((a) => !matches.includes(a)), note: SHARED_CONTRACT_NUMBER_NOTE, source: ANNOUNCED_SOURCE_TAG, ...unmatched };
   }
-  const matched = matches[0] ?? null;
+  const candidate = matches[0] ?? null;
+  // A reused number (a task-order PIID under more than one vehicle) can name another firm's award: fill only from an
+  // announcement that is this award; otherwise disclose it with the reason and fill nothing (Codex P2).
+  const mismatch = candidate ? identityMismatch(award, candidate, number) : null;
+  const matched = mismatch ? null : candidate;
   return {
     check: 'found',
     matched,
+    ...(mismatch ? { note: `${mismatch} Shown for reference; nothing from it is used to fill this record.` } : {}),
     fields: matched ? announcementFields(award, matched) : [],
     related: found.awards.filter((a) => a !== matched),
     source: ANNOUNCED_SOURCE_TAG,
