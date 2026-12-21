@@ -10,21 +10,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 type Row = Record<string, unknown>;
-const db: { settings: Row | null; writes: Row[]; missingAgenciesSourceCol: boolean } = {
+const db: { settings: Row | null; writes: Row[]; missingAgenciesSourceCol: boolean; beforeWrite: null | (() => void) } = {
   settings: null,
   writes: [],
   missingAgenciesSourceCol: false,
+  beforeWrite: null,
 };
 let seededAgencies: string[] = [];
 
 function builder(table: string) {
-  const state: { op: 'select' | 'update' | 'insert'; payload?: Row } = { op: 'select' };
+  const state: { op: 'select' | 'update' | 'insert'; payload?: Row; cols?: string; filtered?: boolean } = { op: 'select' };
   const result = () => {
     if (table === 'user_notification_settings') {
+      if (state.op === 'select' && db.missingAgenciesSourceCol && (state.cols ?? '').includes('agencies_source')) {
+        return { data: null, error: { message: 'column user_notification_settings.agencies_source does not exist' } };
+      }
       if (state.op === 'update' || state.op === 'insert') {
-        if (db.missingAgenciesSourceCol && 'agencies_source' in (state.payload ?? {})) {
+        if (db.beforeWrite) { const hook = db.beforeWrite; db.beforeWrite = null; hook(); }
+        if (db.missingAgenciesSourceCol && ('agencies_source' in (state.payload ?? {}) || state.filtered)) {
           return { data: null, error: { message: 'column "agencies_source" of relation "user_notification_settings" does not exist' } };
         }
+        // The confirmed-list guard (agencies-write-guard.ts NOT_CONFIRMED_FILTER).
+        if (state.filtered && db.settings?.agencies_source === 'user_confirmed') return { data: null, error: null, count: 0 };
         db.writes.push(state.payload!);
         db.settings = { ...(db.settings ?? {}), ...state.payload };
         return { data: null, error: null };
@@ -34,7 +41,8 @@ function builder(table: string) {
     return { data: null, error: null };
   };
   const b: Record<string, unknown> = {
-    select: () => b,
+    select: (cols?: string) => { if (state.op === 'select') state.cols = cols; return b; },
+    or: () => { state.filtered = true; return b; },
     eq: () => b,
     limit: () => b,
     order: () => b,
@@ -79,7 +87,8 @@ async function post(body: Row) {
     headers: { 'content-type': 'application/json' },
   }));
   expect(res.status).toBe(200);
-  return db.writes[0]!;
+  // The agencies of an automatic list land in their own guarded write: merge all writes.
+  return Object.assign({}, ...db.writes) as Row;
 }
 
 beforeEach(() => {
@@ -96,6 +105,7 @@ beforeEach(() => {
   };
   db.writes = [];
   db.missingAgenciesSourceCol = false;
+  db.beforeWrite = null;
   seededAgencies = [];
 });
 
@@ -185,4 +195,22 @@ describe('POST /api/app/profile — agencies provenance', () => {
     });
     expect(wEmpty).not.toHaveProperty('agencies_source');
   });
+
+  it('an auto-seed never replaces a list confirmed while the seed was being derived (guard in the write)', async () => {
+    seededAgencies = ['Department of Defense'];
+    db.beforeWrite = () => {
+      db.settings = { ...db.settings, agencies: ['Department of Health and Human Services'], agencies_source: 'user_confirmed' };
+    };
+    await post({ naicsCodes: ['541512'], precise: true });
+    expect(db.settings!.agencies).toEqual(['Department of Health and Human Services']);
+    expect(db.settings!.agencies_source).toBe('user_confirmed');
+  });
+
+  it('an onboarding auto-confirm never replaces a confirmed list or downgrades it', async () => {
+    db.settings = { ...db.settings, agencies: ['Department of Health and Human Services'], agencies_source: 'user_confirmed' };
+    await post({ targetAgencies: ['Department of Defense'], agenciesSource: 'auto_seeded' });
+    expect(db.settings!.agencies).toEqual(['Department of Health and Human Services']);
+    expect(db.settings!.agencies_source).toBe('user_confirmed');
+  });
 });
+

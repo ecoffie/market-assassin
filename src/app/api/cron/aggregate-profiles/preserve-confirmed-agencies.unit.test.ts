@@ -15,6 +15,8 @@ const state = {
   inserts: [] as Row[],
   missingAgenciesSourceCol: false,
   settingsReadError: null as string | null,
+  /** Runs once, just before the first settings update lands (a confirmation racing the cron). */
+  beforeFirstUpdate: null as null | (() => void),
 };
 
 function makeBuilder(table: string) {
@@ -24,6 +26,7 @@ function makeBuilder(table: string) {
   let updatePayload: Row | null = null;
   let insertPayload: Row | null = null;
   let rangeBounds: [number, number] | null = null;
+  let orFilter: string | null = null;
 
   const execute = () => {
     if (table === 'user_search_history') {
@@ -53,10 +56,19 @@ function makeBuilder(table: string) {
       }
 
       if (op === 'update' && eqEmail && updatePayload) {
-        state.updates.push({ email: eqEmail, payload: { ...updatePayload } });
+        if (state.beforeFirstUpdate) {
+          const hook = state.beforeFirstUpdate;
+          state.beforeFirstUpdate = null;
+          hook();
+        }
+        if (state.missingAgenciesSourceCol && (orFilter || 'agencies_source' in updatePayload)) {
+          return { data: null, error: { message: 'column user_notification_settings.agencies_source does not exist' } };
+        }
         const cur = state.settingsByEmail.get(eqEmail) ?? {};
+        if (orFilter && cur.agencies_source === 'user_confirmed') return { data: null, error: null, count: 0 };
+        state.updates.push({ email: eqEmail, payload: { ...updatePayload } });
         state.settingsByEmail.set(eqEmail, { ...cur, ...updatePayload });
-        return { data: null, error: null };
+        return { data: null, error: null, count: 1 };
       }
 
       if (op === 'insert' && insertPayload) {
@@ -78,6 +90,10 @@ function makeBuilder(table: string) {
     },
     eq: (col: string, val: string) => {
       if (col === 'user_email') eqEmail = val;
+      return b;
+    },
+    or: (f: string) => {
+      orFilter = f;
       return b;
     },
     gte: () => b,
@@ -138,6 +154,7 @@ beforeEach(() => {
   state.inserts = [];
   state.missingAgenciesSourceCol = false;
   state.settingsReadError = null;
+  state.beforeFirstUpdate = null;
 });
 
 describe('GET /api/cron/aggregate-profiles — preserves user_confirmed agencies', () => {
@@ -239,5 +256,44 @@ describe('GET /api/cron/aggregate-profiles — preserves user_confirmed agencies
     expect(state.updates).toHaveLength(0);
     expect(state.inserts).toHaveLength(0);
     expect(state.settingsByEmail.get(email)?.agencies).toEqual(['HHS']);
+  });
+
+  it('a list confirmed between the cron\'s read and its write is kept (the guard is in the write)', async () => {
+    const email = 'race@example.com';
+    const nowIso = new Date().toISOString();
+    state.searchHistory = [
+      { user_email: email, search_type: 'agency', search_value: 'Department of Defense', tool: 'oh', created_at: nowIso },
+    ];
+    state.settingsByEmail.set(email, { id: 'row-race', user_email: email, agencies: [], agencies_source: null });
+    state.beforeFirstUpdate = () => {
+      state.settingsByEmail.set(email, {
+        ...state.settingsByEmail.get(email)!,
+        agencies: ['Department of Health and Human Services'],
+        agencies_source: 'user_confirmed',
+      });
+    };
+
+    const res = await runAggregateProfiles();
+    expect(res.status).toBe(200);
+    const stored = state.settingsByEmail.get(email)!;
+    expect(stored.agencies).toEqual(['Department of Health and Human Services']);
+    expect(stored.agencies_source).toBe('user_confirmed');
+  });
+
+  it('never retries without the guard when the column exists and the guarded write fails', async () => {
+    const email = 'guard-err@example.com';
+    const nowIso = new Date().toISOString();
+    state.searchHistory = [
+      { user_email: email, search_type: 'agency', search_value: 'Department of Defense', tool: 'oh', created_at: nowIso },
+    ];
+    state.settingsByEmail.set(email, { id: 'row-g', user_email: email, agencies: ['Old'], agencies_source: null });
+    // The read saw the column; then every write that names it fails with an error that
+    // MENTIONS agencies_source but is not a missing column (e.g. a check constraint).
+    state.beforeFirstUpdate = () => { state.missingAgenciesSourceCol = true; };
+
+    const res = await runAggregateProfiles();
+    expect(res.status).toBe(200);
+    expect(state.settingsByEmail.get(email)!.agencies).toEqual(['Old']);
+    expect(state.updates.some((u) => 'agencies' in u.payload)).toBe(false);
   });
 });

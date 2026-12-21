@@ -188,7 +188,11 @@ not the retry (#3438), the oldest successful CI run read instead of the newest (
 After a write that matters, read back and check it. When a PR gates behaviour on a stored field, list every
 writer and reader of that field across the repo, not only the files in the diff: on #3506 the nightly job that
 overwrote confirmed agencies and the workspace seed were both outside the diff. Pin the writer list in a test
-(`src/lib/profile/agencies-writers-inventory.unit.test.ts` is the pattern).
+(`src/lib/profile/agencies-writers-inventory.unit.test.ts` is the pattern). Check the scan in both directions (every
+classified file is still found), and let it see a const table name and SQL, not only a literal. Put the guard in the
+write itself (a filter on the stored field), not only in an earlier read. Drop a guard on fallback only for the exact
+error that proves it unnecessary (a missing column proved by a read), never for any error that mentions the field
+(#3588: `src/lib/profile/agencies-write-guard.ts`).
 
 **Ask yourself.** Is there a second way to reach this action that skips my check? Who else writes this field?
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { clearUnsubscribeSuppression, frequencyToRestore } from '@/lib/email/unsubscribe-apply';
 import { naicsSourceForUserWrite } from '@/lib/profile/naics-provenance';
 import { agenciesSourceForUserWrite } from '@/lib/profile/agencies-provenance';
+import { writeAutomaticAgencies } from '@/lib/profile/agencies-write-guard';
 import { KEYWORD_MAX_COUNT, validateKeywordSave } from '@/lib/keywords/sanitize';
 import { createClient } from '@supabase/supabase-js';
 import { hashNaicsProfile } from '@/lib/briefings/naics-profile-hash';
@@ -414,7 +415,9 @@ export async function POST(request: NextRequest) {
     const hasSignal = effectiveKeywords.length > 0 || effectiveNaics.length > 0;
     const callerSetAgencies = targetAgencies !== undefined;
     const existingAgencies = Array.isArray(existing?.agencies) ? (existing!.agencies as string[]) : [];
-    if (hasSignal && !callerSetAgencies && existingAgencies.length === 0) {
+    let automaticAgencies: { agencies: string[]; agencies_source: 'auto_seeded' } | null = null;
+    // A failed read is UNKNOWN, not empty: never seed against it.
+    if (hasSignal && !callerSetAgencies && existingAgencies.length === 0 && !existingErr) {
       try {
         const { deriveAgenciesFromProfile } = await import('@/lib/app/derive-agencies-from-naics');
         const base = new URL(request.url).origin;
@@ -422,8 +425,14 @@ export async function POST(request: NextRequest) {
           { keywords: effectiveKeywords, naics: effectiveNaics }, base, 10,
         );
         if (seeded.length > 0) {
-          record.agencies = seeded;
-          record.agencies_source = 'auto_seeded';
+          if (existing) {
+            // Automatic list on an existing row: written after the save, guarded in the
+            // write, so a list confirmed meanwhile (the derive call takes seconds) is kept.
+            automaticAgencies = { agencies: seeded, agencies_source: 'auto_seeded' };
+          } else {
+            record.agencies = seeded;
+            record.agencies_source = 'auto_seeded';
+          }
         }
       } catch (e) {
         console.warn('[preferences] agency auto-seed skipped:', (e as Error).message);
@@ -542,6 +551,14 @@ export async function POST(request: NextRequest) {
         { success: false, error: 'Failed to save preferences' },
         { status: 500 }
       );
+    }
+
+    if (automaticAgencies) {
+      // Best-effort, like the seed itself: a failure leaves agencies empty.
+      const seedOutcome = await writeAutomaticAgencies(getSupabase(), rowEmail, automaticAgencies);
+      if (seedOutcome === 'written' && data && typeof data === 'object') {
+        data = { ...data, ...automaticAgencies };
+      }
     }
 
     // Mirror the business description to user_business_profiles — PARTIAL update:

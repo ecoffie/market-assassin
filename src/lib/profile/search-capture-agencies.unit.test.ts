@@ -10,7 +10,7 @@ type Row = Record<string, unknown>;
  * `onFirstWrite` runs before the first write lands: it simulates the member confirming
  * their list between our read and our write.
  */
-function fakeDb(initial: Row | null, opts: { onFirstWrite?: (row: Row | null) => void; noProvenanceColumn?: boolean; readError?: boolean } = {}) {
+function fakeDb(initial: Row | null, opts: { onFirstWrite?: (row: Row | null) => void; noProvenanceColumn?: boolean; readError?: boolean; constraintError?: boolean } = {}) {
   const state = { row: initial ? { ...initial } : null as Row | null, writes: [] as Array<{ op: string; payload: Row; filtered: boolean }> };
   let wrote = false;
   const beforeWrite = () => { if (!wrote) { wrote = true; opts.onFirstWrite?.(state.row); } };
@@ -38,11 +38,14 @@ function fakeDb(initial: Row | null, opts: { onFirstWrite?: (row: Row | null) =>
       const run = (filter: string | null) => {
         beforeWrite();
         if (opts.noProvenanceColumn && ('agencies_source' in payload || filter)) return { error: colErr };
+        if (opts.constraintError && filter) {
+          return { error: { code: '23514', message: 'new row violates check constraint "user_notification_settings_agencies_source_check"' } };
+        }
         state.writes.push({ op: 'update', payload, filtered: !!filter });
         if (!state.row) return { error: null };
-        if (filter === NOT_CONFIRMED_FILTER && state.row.agencies_source === 'user_confirmed') return { error: null };
+        if (filter === NOT_CONFIRMED_FILTER && state.row.agencies_source === 'user_confirmed') return { error: null, count: 0 };
         state.row = { ...state.row, ...payload };
-        return { error: null };
+        return { error: null, count: 1 };
       };
       return {
         eq: () => {
@@ -73,9 +76,28 @@ describe('captureSearchedAgency — a search never widens a confirmed agency lis
       { agencies: [], agencies_source: null, aggregated_profile: {} },
       { onFirstWrite: (row) => { row!.agencies = ['NASA']; row!.agencies_source = 'user_confirmed'; } },
     );
-    await captureSearchedAgency(sb, 'm@example.com', 'Department of Defense', NOW);
+    expect(await captureSearchedAgency(sb, 'm@example.com', 'Department of Defense', NOW)).toBe('confirmed_during_write');
     expect(state.row!.agencies).toEqual(['NASA']);
     expect(state.writes[0]?.filtered).toBe(true);
+    // the search is still kept as signal, never in the confirmed list
+    expect((state.row!.aggregated_profile as Record<string, unknown>).agencies).toEqual(['Department of Defense']);
+  });
+
+  it('a guarded write that fails for another reason is never retried without the guard', async () => {
+    const { sb, state } = fakeDb(
+      { agencies: ['NASA'], agencies_source: null, aggregated_profile: {} },
+      { constraintError: true },
+    );
+    expect(await captureSearchedAgency(sb, 'm@example.com', 'Department of Defense', NOW)).toBe('profile_update_failed');
+    expect(state.row!.agencies).toEqual(['NASA']);
+    expect(state.writes.filter((w) => !w.filtered)).toEqual([]);
+  });
+
+  it('an unconfirmed append keeps signal that lives only in aggregated_profile', async () => {
+    const { sb, state } = fakeDb({ agencies: ['NASA'], agencies_source: null, aggregated_profile: { agencies: ['Department of Energy'] } });
+    expect(await captureSearchedAgency(sb, 'm@example.com', 'Department of Defense', NOW)).toBe('appended');
+    expect((state.row!.aggregated_profile as Record<string, unknown>).agencies)
+      .toEqual(['Department of Energy', 'NASA', 'Department of Defense']);
   });
 
   it('unconfirmed list: the agency is appended and provenance is untouched', async () => {

@@ -18,6 +18,8 @@ import { fetchMultisiteForUser, MultisiteOpportunity, ScoredMultisiteOpportunity
 import { extractAndParseJSON, generateBriefingJson } from './llm-router';
 import { extractAnglesFromBriefing, persistAngles, getRecentAngles, formatAnglesForPrompt } from '../angle-history';
 import { pickBriefingLenses, formatLensesForPrompt, seedFromString } from '../lenses';
+import { profileTargetAgencies } from '@/lib/profile/agencies-provenance';
+import { readSettingsWithAgenciesSource } from '@/lib/profile/agencies-write-guard';
 
 // Types for AI-generated briefings
 export interface AIBriefingOpportunity {
@@ -195,11 +197,11 @@ export async function generateAIBriefing(
   try {
     // Step 1: Get user profile from unified table
     let stepStart = Date.now();
-    const { data: profileData, error: profileErr } = await supabase
-      .from('user_notification_settings')
-      .select('aggregated_profile, naics_codes, agencies, keywords, primary_industry')
-      .eq('user_email', userEmail)
-      .maybeSingle();
+    const { data: profileData, error: profileErr } = await readSettingsWithAgenciesSource(
+      supabase,
+      userEmail,
+      'aggregated_profile, naics_codes, agencies, keywords, primary_industry',
+    );
     if (profileErr) console.error(`[AIBriefingGen] profile query error for ${userEmail}:`, profileErr.message);
     timings.profileFetch = Date.now() - stepStart;
 
@@ -567,7 +569,8 @@ function buildProfile(profileData: Record<string, unknown>): {
 
   return {
     naics_codes: extractArray(aggregated?.naics_codes || profileData.naics_codes),
-    agencies: extractArray(aggregated?.agencies || profileData.agencies),
+    // A confirmed list wins over search-derived agencies (#3588).
+    agencies: profileTargetAgencies(profileData),
     keywords: extractArray(aggregated?.keywords || profileData.keywords),
     business_description: typeof profileData.business_description === 'string' ? profileData.business_description : null,
     watched_companies: extractArray(aggregated?.watched_companies || profileData.watched_companies),

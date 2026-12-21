@@ -1,0 +1,124 @@
+/**
+ * Write-time guard for AUTOMATIC agency writes to user_notification_settings.
+ *
+ * An automatic write is any agency list the customer did not choose in this request:
+ * Mindy's auto-seed, a workspace owner's defaults, a searched agency, the nightly
+ * search aggregation, an onboarding auto-confirm. Such a write must never replace or
+ * downgrade a list the customer confirmed (agencies_source = 'user_confirmed', the hard
+ * agency filter of #3506).
+ *
+ * Two rules (#3588 review, Neon P1):
+ *   1. The guard is IN THE WRITE (`agencies_source IS NULL OR <> 'user_confirmed'`), so a
+ *      list confirmed between our read and our write is not touched.
+ *   2. The guard is dropped ONLY when the database has no agencies_source column yet
+ *      (before migration 20261216_agencies_source_provenance.sql no list can be
+ *      confirmed). That must be proved by a READ failing with a missing-column error.
+ *      A write that fails for any other reason (a filter parse error, a permission or
+ *      check-constraint error, a stale schema cache after the column exists) is reported
+ *      as failed and never retried without the guard.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+const TABLE = 'user_notification_settings';
+
+/** Rows whose agency list was NOT confirmed by the customer (NULL included explicitly). */
+export const NOT_CONFIRMED_FILTER = 'agencies_source.is.null,agencies_source.neq.user_confirmed';
+
+type DbError = { message?: string; code?: string } | null | undefined;
+
+/**
+ * True only for "the agencies_source column does not exist": Postgres 42703, PostgREST
+ * PGRST204 / "Could not find the 'agencies_source' column", or the Postgres message.
+ * Any other error that merely mentions agencies_source is NOT a missing column.
+ */
+export function isMissingAgenciesSourceColumn(err: DbError): boolean {
+  if (!err) return false;
+  const msg = err.message || '';
+  if (!msg.includes('agencies_source')) return false;
+  if (err.code === '42703' || err.code === 'PGRST204') return true;
+  return /column\s+\S*agencies_source\S*(\s+of relation\s+\S+)?\s+does not exist/i.test(msg)
+    || /could not find the '?agencies_source'? column/i.test(msg);
+}
+
+/** What a read told us about the column: present, proved missing, or not read yet. */
+export type ProvenanceColumn = 'present' | 'missing' | 'unknown';
+
+export type AutomaticAgenciesOutcome =
+  | 'written'
+  | 'kept_confirmed' // the row is (or became) customer-confirmed; nothing written
+  | 'no_row'
+  | 'failed';
+
+/**
+ * Write an automatic agency list to one row, never over a confirmed list. Include
+ * agencies_source in the patch to set it ('auto_seeded', or null to clear); leave it out
+ * to keep the row's current (unconfirmed) provenance. Pass `column` when the caller's own read already selected
+ * agencies_source; otherwise the helper reads it first.
+ */
+export async function writeAutomaticAgencies(
+  sb: SupabaseClient,
+  email: string,
+  patch: { agencies: string[]; agencies_source?: 'auto_seeded' | null; [extra: string]: unknown },
+  column: ProvenanceColumn = 'unknown',
+): Promise<AutomaticAgenciesOutcome> {
+  let state = column;
+  if (state === 'unknown') {
+    const probe = await sb.from(TABLE).select('agencies_source').eq('user_email', email).maybeSingle();
+    if (probe.error) {
+      if (!isMissingAgenciesSourceColumn(probe.error)) {
+        console.error('[agencies-write-guard] provenance read error:', probe.error.message);
+        return 'failed';
+      }
+      state = 'missing';
+    } else {
+      if (!probe.data) return 'no_row';
+      if ((probe.data as { agencies_source?: unknown }).agencies_source === 'user_confirmed') return 'kept_confirmed';
+      state = 'present';
+    }
+  }
+
+  if (state === 'missing') {
+    // Proved by a read: the column does not exist, so no list can be confirmed yet.
+    const { agencies_source: _drop, ...withoutSource } = patch;
+    void _drop;
+    const { error } = await sb.from(TABLE).update(withoutSource).eq('user_email', email);
+    if (error) {
+      console.error('[agencies-write-guard] agencies write error:', error.message);
+      return 'failed';
+    }
+    return 'written';
+  }
+
+  const { error, count } = await sb
+    .from(TABLE)
+    .update(patch, { count: 'exact' })
+    .eq('user_email', email)
+    .or(NOT_CONFIRMED_FILTER);
+  if (error) {
+    // Never retry without the guard: the column exists, so confirmed lists can exist.
+    console.error('[agencies-write-guard] guarded agencies write error:', error.message);
+    return 'failed';
+  }
+  return count === 0 ? 'kept_confirmed' : 'written';
+}
+
+/**
+ * Read one settings row including agencies_source. Before the migration the column does
+ * not exist: the row is re-read without it and agencies_source is null (unknown = not
+ * enforced, the legacy behaviour), never an error.
+ */
+export async function readSettingsWithAgenciesSource(
+  sb: SupabaseClient,
+  email: string,
+  columns: string,
+): Promise<{ data: Record<string, unknown> | null; error: DbError }> {
+  const first = await sb.from(TABLE).select(`${columns}, agencies_source`).eq('user_email', email).maybeSingle();
+  if (!isMissingAgenciesSourceColumn(first.error)) {
+    return { data: (first.data as unknown as Record<string, unknown> | null) ?? null, error: first.error };
+  }
+  const retry = await sb.from(TABLE).select(columns).eq('user_email', email).maybeSingle();
+  return {
+    data: retry.data ? { ...(retry.data as unknown as Record<string, unknown>), agencies_source: null } : null,
+    error: retry.error,
+  };
+}

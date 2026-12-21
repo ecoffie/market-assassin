@@ -14,6 +14,11 @@ import { createClient } from '@supabase/supabase-js';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { reportCronOutcome } from '@/lib/cron-self-report';
 import { shouldEnforceAgencyFilter } from '@/lib/profile/agencies-provenance';
+import {
+  isMissingAgenciesSourceColumn,
+  writeAutomaticAgencies,
+  type ProvenanceColumn,
+} from '@/lib/profile/agencies-write-guard';
 
 const CRON_SECRET = process.env.CRON_SECRET;
 
@@ -122,7 +127,9 @@ export async function GET(request: NextRequest) {
           .maybeSingle();
 
         // Pre-migration column-guard: if agencies_source has not been migrated yet, retry without it.
-        if (existingErr && /agencies_source/.test(existingErr.message || '')) {
+        let provenanceColumn: ProvenanceColumn = 'present';
+        if (isMissingAgenciesSourceColumn(existingErr)) {
+          provenanceColumn = 'missing';
           const retry = await supabase
             .from('user_notification_settings')
             .select('id, agencies')
@@ -142,9 +149,10 @@ export async function GET(request: NextRequest) {
           // Preserve customer-confirmed target agencies and provenance: never overwrite
           // `agencies` (or downgrade `agencies_source`) when agencies_source === 'user_confirmed'.
           const preserveConfirmedAgencies = shouldEnforceAgencyFilter(existing.agencies_source);
+          // `agencies` is written separately below, with the confirmed-list guard IN the
+          // write, so a list confirmed between this read and the write is kept (#3588).
           const updatePayload: Record<string, unknown> = {
             naics_codes: aggregated.naics_codes,
-            ...(preserveConfirmedAgencies ? {} : { agencies: aggregated.agencies }),
             keywords: aggregated.keywords,
             zip_codes: aggregated.zip_codes,
             watched_companies: aggregated.watched_companies,
@@ -160,8 +168,12 @@ export async function GET(request: NextRequest) {
             .update(updatePayload)
             .eq('user_email', email);
 
-          if (updateError) {
-            console.error(`[Cron] Error updating profile for ${email}:`, updateError);
+          const agenciesOutcome = updateError || preserveConfirmedAgencies
+            ? null
+            : await writeAutomaticAgencies(supabase, email, { agencies: aggregated.agencies }, provenanceColumn);
+
+          if (updateError || agenciesOutcome === 'failed') {
+            console.error(`[Cron] Error updating profile for ${email}:`, updateError ?? 'agencies write failed');
             errors++;
           } else {
             updated++;
