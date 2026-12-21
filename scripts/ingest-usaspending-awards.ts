@@ -94,6 +94,8 @@ import {
   maxPollIterations,
   parseAcquisitionPollMinutes,
   pollBulkDownloadUntilReady,
+  downloadWithRetry,
+  TransientHttpError,
   type AwardsIngestClocks,
 } from '@/lib/awards-ingest';
 
@@ -307,6 +309,8 @@ async function main() {
         pollMinutesForTimeoutMessage: pollMinutes,
         fetchStatus: async (statusUrl) => {
           const resp = await fetch(statusUrl);
+          // 429 / 5xx are retried by the poller (a dropped connection too); any other non-2xx fails at once.
+          if (resp.status === 429 || resp.status >= 500) throw new TransientHttpError(resp.status, `[${label}] bulk-download status`);
           if (!resp.ok) {
             throw new Error(`[${label}] bulk-download status failed: ${resp.status}`);
           }
@@ -319,7 +323,7 @@ async function main() {
       // behind a contracts-only filename filter.
       mkdirSync(dir, { recursive: true });
       const zipPath = join(dir, 'awards.zip');
-      const buf = Buffer.from(await (await fetch(pollResult.fileUrl)).arrayBuffer());
+      const buf = await downloadWithRetry(pollResult.fileUrl, { log: (message) => log(`[${label}] ${message}`) });
       writeFileSync(zipPath, buf);
       const memberPaths = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8' })
         .split(/\r?\n/)

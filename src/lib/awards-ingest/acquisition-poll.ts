@@ -82,6 +82,72 @@ export function assertWorkflowTimeoutCoversAcquisition(
   }
 }
 
+/**
+ * Transient network failure tolerance (run 50660891377, 2026-12-20): ONE status poll hit `fetch failed` about 30 s
+ * into the job and the whole weekly ingest ended before USAspending had even built the file. A dropped connection,
+ * a timeout, HTTP 429 or a 5xx is retried; a 4xx (the job or file is gone) still fails at once.
+ */
+export const MAX_CONSECUTIVE_STATUS_FAILURES = 6;
+export const DOWNLOAD_ATTEMPTS = 4;
+const TRANSIENT_CODES = /^(ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|EAI_AGAIN|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|UND_ERR_[A-Z_]+)$/;
+
+/** Thrown for an HTTP status worth retrying (429 / 5xx). */
+export class TransientHttpError extends Error {
+  constructor(readonly status: number, what: string) {
+    super(`${what} HTTP ${status}`);
+    this.name = 'TransientHttpError';
+  }
+}
+
+/** A dropped connection, timeout, DNS blip, 429 or 5xx: worth another try. */
+export function isTransientFetchError(err: unknown): boolean {
+  if (err instanceof TransientHttpError) return true;
+  const e = err as { name?: string; message?: string; code?: string; cause?: { code?: string; name?: string } } | null;
+  if (!e) return false;
+  if (e.name === 'AbortError' || e.name === 'TimeoutError') return true;
+  const code = e.code ?? e.cause?.code ?? '';
+  if (TRANSIENT_CODES.test(code)) return true;
+  return e.name === 'TypeError' && /fetch failed|terminated|socket/i.test(e.message ?? '');
+}
+
+/** `fetch failed` alone hides the reason: add the cause's code and message (the silent-failure follow-up). */
+export function describeFetchError(err: unknown): string {
+  const e = err as { message?: string; cause?: { code?: string; message?: string } } | null;
+  const base = e?.message ?? String(err);
+  const c = e?.cause;
+  return c ? `${base} (cause: ${[c.code, c.message].filter(Boolean).join(' ')})` : base;
+}
+
+const backoffMs = (n: number) => Math.min(60_000, 5_000 * 2 ** (n - 1)); // 5 s, 10 s, 20 s, 40 s, 60 s, 60 s
+
+/**
+ * GET a finished download with retries on transient failures. Returns the body bytes. A 4xx fails at once.
+ */
+export async function downloadWithRetry(url: string, opts: {
+  fetchImpl?: typeof fetch;
+  attempts?: number;
+  sleep?: (ms: number) => Promise<void>;
+  log?: (message: string) => void;
+} = {}): Promise<Buffer> {
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const attempts = opts.attempts ?? DOWNLOAD_ATTEMPTS;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetchImpl(url);
+      if (res.status === 429 || res.status >= 500) throw new TransientHttpError(res.status, 'download');
+      if (!res.ok) throw new Error(`download HTTP ${res.status}`);
+      return Buffer.from(await res.arrayBuffer());
+    } catch (err) {
+      if (!isTransientFetchError(err) || attempt >= attempts) {
+        throw new Error(`download failed after ${attempt} attempt(s): ${describeFetchError(err)}`, { cause: err });
+      }
+      opts.log?.(`  download attempt ${attempt} failed (${describeFetchError(err)}); retrying`);
+      await sleep(backoffMs(attempt));
+    }
+  }
+}
+
 export async function pollBulkDownloadUntilReady(options: {
   statusUrl: string;
   initialFileUrl: string;
@@ -96,8 +162,22 @@ export async function pollBulkDownloadUntilReady(options: {
   const pollIntervalMs = options.pollIntervalMs ?? ACQUISITION_POLL_INTERVAL_MS;
   const initialFileUrl = options.initialFileUrl;
 
+  let consecutiveFailures = 0;
   for (let i = 0; ; i++) {
-    const st = await options.fetchStatus(options.statusUrl);
+    let st: BulkDownloadPollStatus;
+    try {
+      st = await options.fetchStatus(options.statusUrl);
+      consecutiveFailures = 0;
+    } catch (err) {
+      consecutiveFailures++;
+      if (!isTransientFetchError(err) || consecutiveFailures >= MAX_CONSECUTIVE_STATUS_FAILURES) {
+        throw new Error(`USASpending download status failed (${consecutiveFailures} in a row): ${describeFetchError(err)}`, { cause: err });
+      }
+      if (i >= options.maxIterations) throw new Error(acquisitionPollTimeoutMessage(options.pollMinutesForTimeoutMessage));
+      options.log?.(`  status poll failed (${describeFetchError(err)}); retry ${consecutiveFailures}/${MAX_CONSECUTIVE_STATUS_FAILURES - 1}`);
+      await sleep(backoffMs(consecutiveFailures));
+      continue;
+    }
     if (st.status === 'finished') {
       return {
         fileUrl: st.file_url || initialFileUrl,
