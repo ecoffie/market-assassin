@@ -775,7 +775,7 @@ describe('PR #3569 Reviewer B round 6 (5 P2 + 3 P3)', () => {
       ['We lost our last bid as an SDVOSB.', 'sdvosb'],
     ] as const) {
       const st = customerStatus(q)!;
-      expect(st.held.has(prog), q).toBe(true);
+      expect(st.held.has(prog), q).toBe(false);
       expect(st.negated.has(prog), q).toBe(false);
     }
     // Genuine negation of the status itself, including "not certified as a ...", still negates.
@@ -939,5 +939,83 @@ describe('PR #3569 Codex round 8 (dash ranges vs statement-separating dashes)', 
     expect(rows(audit('Expected around 2026 \u2014 $2M was awarded.', ev)).value).toBe('fail');
     // Dollar figure before spaced dash + bare year after dash is not a dollar range.
     expect(rows(audit('Estimated value is $1M \u2014 2027 award worth $2M.', ev)).value).toBe('fail');
+  });
+});
+
+describe('PR #3569 Reviewer A round 9 (constraint passes only on a plain affirmative status claim)', () => {
+  const heldList = (q: string) => [...(customerStatus(q)?.held ?? [])].sort();
+  const constraint = (answer: string, q: string) => rows(audit(answer, [award], q)).constraint;
+
+  it('P1-1: a copula inside an epistemic or pending list never makes a later programme held', () => {
+    for (const [q, a, prog] of [
+      ['We do not know if our 8(a) and HUBZone certifications are active.', 'Pursue the HUBZone set-aside order.', 'hubzone'],
+      ['We are not sure whether our HUBZone and 8(a) certifications are current.', 'Pursue the 8(a) sole-source order.', '8(a)'],
+      ['We are applying for 8(a) and HUBZone certifications are submitted.', 'Pursue the HUBZone set-aside order.', 'hubzone'],
+    ] as const) {
+      const st = customerStatus(q)!;
+      expect(st.held.size, q).toBe(0);
+      expect(st.held.has(prog), q).toBe(false);
+      expect(st.negated.size, q).toBe(0);
+      expect(constraint(a, q), q).toBe('needs_review');
+    }
+    // Controls: coordinated pending list, and a clean affirmative predicate after a pending item, still behave.
+    expect(heldList('We are applying for 8(a) and HUBZone certification.')).toEqual([]);
+    expect(heldList('We are not sure if we are HUBZone and 8(a).')).toEqual([]);
+    expect(heldList('We are applying for 8(a) and are HUBZone certified.')).toEqual(['hubzone', 'small']);
+    expect(heldList('We are not sure if we are 8(a), but we are HUBZone certified.')).toEqual(['hubzone', 'small']);
+    expect(constraint('Pursue the HUBZone set-aside order.', 'We are HUBZone certified.')).toBe('pass');
+  });
+
+  it('P1-2: an unrelated negation before "as a/an <programme>" leaves the status unstated, so the recommendation needs review', () => {
+    for (const [q, a] of [
+      ['We have no past performance as an 8(a) firm.', 'Pursue the 8(a) sole-source order.'],
+      ['We have never won a federal contract as a HUBZone company.', 'Pursue the HUBZone set-aside order.'],
+      ['We lost our last bid as an SDVOSB.', 'Pursue the SDVOSB set-aside order.'],
+    ] as const) {
+      const st = customerStatus(q)!;
+      expect(st.held.size, q).toBe(0);
+      expect(constraint(a, q), q).toBe('needs_review');
+    }
+    expect(constraint('Pursue the HUBZone set-aside order.', 'We are certified as a HUBZone firm.')).toBe('pass');
+    expect(customerStatus('We are not certified as a HUBZone firm.')!.negated.has('hubzone')).toBe(true);
+  });
+
+  it('a later unsure turn resets an earlier held status to unknown instead of keeping the pass', () => {
+    const q = ['We are HUBZone certified.', 'We do not know if we are still HUBZone certified.'];
+    expect(customerStatus(q)!.held.has('hubzone')).toBe(false);
+    expect(customerStatus(q)!.conflict.has('hubzone')).toBe(false);
+    expect(constraint('Pursue the HUBZone set-aside order.', q.join('\n'))).toBe('needs_review');
+  });
+
+  it('P1/P2-3: an estimated range with a hedged upper bound stays one hedged clause', () => {
+    const ev = [{ tool: 'lookup_solicitation', result_excerpt: JSON.stringify({ solicitation_number: 'W1AB1227RA003', description: 'No amounts here.', _meta: { result_state: 'results' } }) }];
+    for (const a of [
+      'Estimated value is $1 million \u2013 about $2 million.',
+      'Estimated value is $1M \u2014 about $2M.',
+      'Estimated value is $1M \u2013 roughly $2M.',
+      'Estimated value is $1M - about $2M.',
+      'Estimated value is $1M\u2013$2M.',
+    ]) {
+      const v = audit(a, ev).find((x) => x.row === 'value')!;
+      expect(v.status, a).toBe('needs_review');
+      expect(v.findings.some((f) => f.severity === 'hard'), a).toBe(false);
+    }
+    expect(rows(audit('The contract is worth about $2M.', ev)).value).toBe('needs_review');
+    expect(rows(audit('The contract is worth $2M.', ev)).value).toBe('fail');
+    expect(rows(audit('Estimated value is $1M \u2014 the ceiling is $2M.', ev)).value).toBe('fail');
+  });
+
+  it('P2-5: "!=" and "\u2260" never ground "=", and "=>" is not ">="', () => {
+    const sol = (description: string): AuditCall => ({
+      tool: 'lookup_solicitation',
+      result_excerpt: JSON.stringify({ solicitation_number: 'W1AB1227RA003', description, _meta: { result_state: 'results' } }),
+    });
+    const quote = (ev: string, t: string) => rows(audit(`The solicitation says "${t}".`, [sol(ev)])).quote;
+    const neq = 'The error rate != 5 percent is the acceptance limit for this lot.';
+    expect(quote(neq, 'the error rate = 5 percent is the acceptance limit')).toBe('fail');
+    expect(quote(neq, 'the error rate != 5 percent is the acceptance limit')).toBe('pass');
+    expect(quote(neq, 'the error rate \u2260 5 percent is the acceptance limit')).toBe('pass');
+    expect(quote('The error rate = 5 percent is the acceptance limit for this lot.', 'the error rate != 5 percent is the acceptance limit')).toBe('fail');
+    expect(quote('Key personnel must have >= 5 years of experience.', 'Key personnel must have => 5 years of experience')).toBe('fail');
   });
 });

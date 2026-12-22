@@ -51,7 +51,7 @@ const PURCHASING_TOOLS = new Set([
 const RECORD_KEY_TOOLS = new Set(['find_opportunities', 'get_award_detail', ...Object.keys(ROW_ARRAYS)]);
 
 /** Unambiguous estimate markers that mark an undocumented date or dollar figure as an estimate. */
-const CLEAR_ESTIMATE = /\b(?:estimat\w*|expect\w*|likely|probabl\w*|project(?:ed|ing|ion)\b|anticipat\w*|approximately|approx\.?|around|roughly|forecast\w*|plan(?:ned)?\s+for|target(?:ed|ing)?\s+(?:for|release|award|date)|about\s+(?:\d|a\b|q[1-4]|early|mid|late|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|assum\w*|typically|usually)\b|~|\bc\.\s/i;
+const CLEAR_ESTIMATE = /\b(?:estimat\w*|expect\w*|likely|probabl\w*|project(?:ed|ing|ion)\b|anticipat\w*|approximately|approx\.?|around|roughly|forecast\w*|plan(?:ned)?\s+for|target(?:ed|ing)?\s+(?:for|release|award|date)|about\s+(?:[*_`]*~?\$|\d|a\b|q[1-4]|early|mid|late|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|assum\w*|typically|usually)\b|~|\bc\.\s/i;
 /** Ambiguous conditional/modal wording around a figure or date (flagged for review, never hard fail). */
 const AMBIGUOUS_CONDITIONAL = /\b(?:could|might|if)\b/i;
 const AMBIGUOUS_MODAL_MAY = /\bmay\s+(?:be|come|open|drop|close|release|issue|slip|shift|land|fall|expire|end|award|recompete|follow)\b/;
@@ -182,8 +182,20 @@ const LIST_SEPARATOR = /^(?:,|and)$/i;
 const CLAUSE_PREDICATE = /\b(?:we|i|you|they|are|am|is|was|were|have|has|had|hold|holds|own|owns|run|runs|our|my)\b/i;
 const NEG_CUE_RE = new RegExp(NEG_CUE, 'i');
 const PENDING_CUE_RE = new RegExp(PENDING_CUE, 'i');
+/**
+ * Uncertainty about a status ("not sure if", "do not know whether", "unclear", "I think"): everything after it up to
+ * the next contrast is inside that doubt, whatever subject or copula a later list item carries.
+ */
+const EPISTEMIC_CUE_RE = /\b(?:not\s+(?:sure|certain|positive|confident|clear|aware)|unsure|uncertain|unclear|unknown|(?:do(?:es)?\s+not|don'?t|doesn'?t|didn'?t)\s+know|wonder(?:ing)?|if|whether|(?:i|we)\s+(?:think|believe|suppose|guess|assume)|maybe|perhaps|possibly|probably|might|(?:not|never)\s+(?:yet\s+)?(?:been\s+)?(?:confirmed|verified|determined|checked))\b/i;
 /** A list item with no subject, verb, or modifier of its own ("... applying for 8(a) and HUBZone"): it inherits the list's modifier. */
 const isBareContinuation = (clause: string) => !CLAUSE_PREDICATE.test(clause) && !NEG_CUE_RE.test(clause) && !PENDING_CUE_RE.test(clause);
+/** A list item that restarts the statement with a first-person subject or a bare finite verb ("... and are HUBZone certified", "... and we hold WOSB"). */
+const STARTS_FRESH_PREDICATE = /^(?:also\s+)?(?:(?:we|i|they|you)\b|(?:are|am|is|was|were|have|has|had|hold|holds|own|owns|run|runs)\b)/i;
+/**
+ * A list item with its own noun subject ("... and HUBZone certifications are submitted"): it cannot be read as a fresh
+ * affirmative claim, so it stays inside the modifier of the list it follows.
+ */
+const isOwnSubjectContinuation = (clause: string) => !STARTS_FRESH_PREDICATE.test(clause) && !NEG_CUE_RE.test(clause) && !PENDING_CUE_RE.test(clause);
 
 /** Sentence carries a first-person / company-identity cue rather than merely asking about a government program. */
 const SELF_IDENTITY = /\b(?:i(?:'m| am| own| run| hold| have| don'?t| do not| am not| graduated| lost)|we(?:'re| are| own| run| hold| have| don'?t| do not| aren'?t| haven'?t| lack| graduated| lost)|(?:my|our)\s+(?:company|firm|business|shop|team|org(?:anization)?|(?:[\w()/-]+\s+){0,3}(?:certification|status|eligibility))|as\s+an?\s+(?:[\w()/-]+\s+){0,4}(?:8\s?\(a\)|hub\s?zone|edwosb|wosb|sdvosb|vosb|small\s+business|large\s+business|women[- ]owned|veteran[- ]owned|service[- ]disabled|economically\s+disadvantaged))\b/i;
@@ -232,6 +244,7 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
   for (const turn of turns) {
     const turnHeld = new Set<string>();
     const turnNegated = new Set<string>();
+    const turnUnsure = new Set<string>();
 
     for (const rawSentence of turn.split(/[.!?]+/)) {
       const sentence = rawSentence.trim();
@@ -239,15 +252,23 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
 
       let sep: 'none' | 'list' | 'contrast' = 'contrast';
       let prevMode: ClauseMode = null;
+      let epistemic = false;
       for (const [i, part] of sentence.split(CLAUSE_TOKENS).entries()) {
         if (i % 2 === 1) {
-          if (!LIST_SEPARATOR.test(part)) sep = 'contrast';
-          else if (sep !== 'contrast') sep = 'list';
+          if (!LIST_SEPARATOR.test(part)) {
+            sep = 'contrast';
+            epistemic = false;
+          } else if (sep !== 'contrast') sep = 'list';
           continue;
         }
         const clause = part.trim();
         if (!clause) continue;
-        const inherited: ClauseMode = sep === 'list' && prevMode && isBareContinuation(clause) ? prevMode : null;
+        if (EPISTEMIC_CUE_RE.test(clause)) epistemic = true;
+        let inherited: ClauseMode = null;
+        if (sep === 'list' && prevMode) {
+          if (isBareContinuation(clause)) inherited = prevMode;
+          else if (isOwnSubjectContinuation(clause)) inherited = 'pending';
+        }
         sep = 'none';
 
         let mode: ClauseMode = inherited;
@@ -257,14 +278,17 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
           if (!ownMentionIn(work, p.re)) continue;
           named = true;
           namedProgram = true;
-          const negatedHere = inherited === 'negated' || isNegatedIn(work, p.re);
-          const pendingHere = !negatedHere && (inherited === 'pending' || PENDING(p.re).test(work));
+          const negatedHere = !epistemic && (inherited === 'negated' || isNegatedIn(work, p.re));
+          const pendingHere = !negatedHere && (epistemic || inherited === 'pending' || PENDING(p.re).test(work));
+          // A negation that does not govern this programme ("no past performance as an 8(a) firm") leaves its status unstated.
+          const unrelatedNegation = !negatedHere && !pendingHere && NEG_CUE_RE.test(work);
           work = stripLongForm(k, work);
           if (negatedHere) {
             turnNegated.add(k);
             mode = 'negated';
-          } else if (pendingHere) {
+          } else if (pendingHere || unrelatedNegation) {
             mode ??= 'pending';
+            if (epistemic || unrelatedNegation) turnUnsure.add(k);
           } else {
             turnHeld.add(k);
           }
@@ -272,16 +296,20 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
         if (ownMentionIn(clause, SMALL_BUSINESS_RE)) {
           named = true;
           namedProgram = true;
-          if (inherited === 'negated' || isNegatedIn(clause, SMALL_BUSINESS_RE)) {
+          if (!epistemic && (inherited === 'negated' || isNegatedIn(clause, SMALL_BUSINESS_RE))) {
             for (const p of ALL_SMALL_PROGRAMS) turnNegated.add(p);
             mode = 'negated';
-          } else if (inherited === 'pending' || PENDING(SMALL_BUSINESS_RE).test(clause)) {
+          } else if (epistemic || inherited === 'pending' || PENDING(SMALL_BUSINESS_RE).test(clause)) {
             mode ??= 'pending';
+            if (epistemic) turnUnsure.add('small');
+          } else if (NEG_CUE_RE.test(clause)) {
+            mode ??= 'pending';
+            turnUnsure.add('small');
           } else {
             turnHeld.add('small');
           }
         }
-        if (SELF_LARGE.test(clause) && !isNegatedIn(clause, /\b(?:large business|other than small)\b/i)) {
+        if (SELF_LARGE.test(clause) && !epistemic && !isNegatedIn(clause, /\b(?:large business|other than small)\b/i)) {
           named = true;
           for (const p of ALL_SMALL_PROGRAMS) turnNegated.add(p);
         }
@@ -290,11 +318,15 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
       }
     }
 
-    const touched = new Set([...turnHeld, ...turnNegated]);
+    const touched = new Set([...turnHeld, ...turnNegated, ...turnUnsure]);
     for (const k of touched) {
       const inH = turnHeld.has(k);
       const inN = turnNegated.has(k);
-      if (inH && inN) {
+      if (turnUnsure.has(k) && !inH && !inN) {
+        explicitHeld.delete(k);
+        negated.delete(k);
+        conflict.delete(k);
+      } else if (turnUnsure.has(k) || (inH && inN)) {
         explicitHeld.delete(k);
         negated.delete(k);
         conflict.add(k);
@@ -337,9 +369,10 @@ const TRAILING_NUM_OR_MONTH = /(?<!\$\s*)\b(?:\d[\d,.]*%?|(?:jan|feb|mar|apr|may
 const LEADING_NUM_OR_MONTH = /^\s*[*_`]*~?(?:\d[\d,.]*%?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d)/i;
 
 /** True when an en/em dash at `idx` joins two figures into one range rather than separating two statements. */
+const RANGE_UPPER_HEDGE = /^\s*[*_`]*(?:about|approximately|approx\.?|around|roughly|nearly|almost|circa)\s+(?=[*_`]*~?[$\d])/i;
 function isRangeDash(line: string, idx: number): boolean {
   const before = line.slice(0, idx);
-  const after = line.slice(idx + 1);
+  const after = line.slice(idx + 1).replace(RANGE_UPPER_HEDGE, '');
   if (TRAILING_DOLLAR.test(before)) {
     if (LEADING_DOLLAR.test(after)) return true;
     // Unspaced "$100–200" is a dollar range; spaced "$1M — 2027 award" is a separate clause.
@@ -397,8 +430,8 @@ const lineOf = (text: string, needle: string) => clausesWith(text, needle)[0]?.l
 /** Unescape JSON string whitespace/quotes and normalize text for verbatim-quote comparison (keeps decimal dots only). */
 const unescapeJsonText = (s: string) => s.replace(/\\(?:r\\n|n|r|t|")/g, ' ');
 /** Comparison operators are meaning-bearing in requirements (">= 5 years" is not "<= 5 years"): kept as their own tokens. */
-const OPERATOR = /≥|≤|[<>]=?|=[<>]|=/g;
-const canonicalOperator = (op: string) => (op === '≥' || op === '=>' ? '>=' : op === '≤' || op === '=<' ? '<=' : op);
+const OPERATOR = /!=|≠|≥|≤|[<>]=?|=[<>]|=/g;
+const canonicalOperator = (op: string) => (op === '≥' ? '>=' : op === '≤' ? '<=' : op === '!=' || op === '≠' ? 'notequal' : op);
 /** A leading minus sign on a number is meaning-bearing ("-5 percent" is not "5 percent"); a hyphen between words or figures is not. */
 const SIGNED_NUMBER = /(?<![a-z0-9])[-\u2212](?=\$?\d)/g;
 const words = (s: string) =>
