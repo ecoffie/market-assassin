@@ -11,15 +11,20 @@
  *   npx tsx scripts/promote-legacy-agencies-source.ts                    # dry run (default)
  *   npx tsx scripts/promote-legacy-agencies-source.ts --go --limit 5     # canary
  *   npx tsx scripts/promote-legacy-agencies-source.ts --go               # every planned row
- *   npx tsx scripts/promote-legacy-agencies-source.ts --rollback <manifest.json> [--go]
+ *   npx tsx scripts/promote-legacy-agencies-source.ts --rollback <manifest.jsonl> [--go]
+ *   (`--flag=value` and `--flag value` are both accepted; any other token is an error.)
  *
  * Safety:
  *   - Dry run by default: reads, plans, prints counts per reason and a hashed row id; writes nothing.
  *   - A write needs --go AND the operator's own env (.env.local). Never run it from an agent.
  *   - Every update is compare-and-set: `agencies_source IS NULL` AND the list still equals the one
  *     that was planned, so a customer who saved in the meantime is never overwritten.
- *   - --go writes a manifest (tmp/, never committed: it holds emails) BEFORE the first update.
- *   - Rollback restores NULL only where the row is still 'user_confirmed' with the planned list.
+ *   - --go writes a manifest (tmp/, never committed: it holds emails) BEFORE the first update, then
+ *     appends one `written` line (with the exact `updated_at` the backfill stamped) after EACH update
+ *     that changed a row, so a mid-run failure still leaves an exact record of what was written.
+ *   - Rollback restores NULL only for rows recorded as written, and only while the row is still
+ *     'user_confirmed', still has the written list AND still carries the backfill's exact
+ *     `updated_at`: a customer save after the backfill (even an identical one) is never reverted.
  *   - Only `agencies_source` (and updated_at) is written; `agencies` is never modified.
  */
 import crypto from 'node:crypto';
@@ -27,7 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   planLegacyAgenciesPromotion,
   type LegacyPromotionReason,
@@ -52,18 +57,23 @@ export interface PlannedPromotion {
   evidence: string[];
 }
 
+export interface SetSourceRequest {
+  email: string;
+  agencies: string[];
+  from: 'user_confirmed' | null;
+  to: 'user_confirmed' | null;
+  /** The `updated_at` this write stamps. */
+  updatedAt: string;
+  /** When set, the row must still carry exactly this `updated_at` (rollback CAS). */
+  expectUpdatedAt?: string;
+}
+
 export interface PromotionDb {
   readLegacyRows: () => Promise<LegacyRow[]>;
   /** lowercase email -> the customer's own agency searches. */
   readAgencySearches: () => Promise<Map<string, string[]>>;
   /** Compare-and-set. Returns the number of rows updated (0 = the row changed since it was planned). */
-  setSource: (
-    email: string,
-    agencies: string[],
-    from: 'user_confirmed' | null,
-    to: 'user_confirmed' | null,
-    updatedAt: string,
-  ) => Promise<number>;
+  setSource: (req: SetSourceRequest) => Promise<number>;
 }
 
 export interface PromotionReport {
@@ -78,22 +88,62 @@ export interface PromotionReport {
 }
 
 const USAGE =
-  'Usage: npx tsx scripts/promote-legacy-agencies-source.ts [--go] [--limit <n>] | --rollback <manifest.json> [--go]';
+  'Usage: npx tsx scripts/promote-legacy-agencies-source.ts [--go] [--limit <n>] | --rollback <manifest.jsonl> [--go]';
 
+const VALUE_FLAGS = new Set(['limit', 'rollback']);
+const BOOLEAN_FLAGS = new Set(['go']);
+
+/** Fail closed: an unknown flag, a stray token or a conflicting combination throws instead of being ignored. */
 export function parsePromotionArgs(argv: readonly string[]): PromotionArgs {
-  const value = (name: string): string | null => {
-    const i = argv.indexOf(`--${name}`);
-    if (i === -1) return null;
-    const next = argv[i + 1];
-    if (!next || next.startsWith('--')) throw new Error(`--${name} needs a value.\n${USAGE}`);
-    return next;
-  };
-  const rawLimit = value('limit');
-  const limit = rawLimit === null ? null : Number(rawLimit);
-  if (limit !== null && (!Number.isInteger(limit) || limit < 1)) {
-    throw new Error(`--limit must be a positive integer.\n${USAGE}`);
+  const values = new Map<string, string>();
+  let go = false;
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    const m = /^--([^=]+)(?:=([\s\S]*))?$/.exec(token);
+    if (!m) throw new Error(`Unexpected argument ${JSON.stringify(token)}.\n${USAGE}`);
+    const [, name, inline] = m;
+    if (BOOLEAN_FLAGS.has(name)) {
+      if (inline !== undefined) throw new Error(`--${name} takes no value.\n${USAGE}`);
+      if (go) throw new Error(`--${name} was given twice.\n${USAGE}`);
+      go = true;
+    } else if (VALUE_FLAGS.has(name)) {
+      if (values.has(name)) throw new Error(`--${name} was given twice.\n${USAGE}`);
+      let value = inline;
+      if (value === undefined) {
+        const next = argv[i + 1];
+        if (next === undefined || next.startsWith('--')) throw new Error(`--${name} needs a value.\n${USAGE}`);
+        value = next;
+        i++;
+      }
+      if (value === '') throw new Error(`--${name} needs a value.\n${USAGE}`);
+      values.set(name, value);
+    } else {
+      throw new Error(`Unknown flag --${name}.\n${USAGE}`);
+    }
   }
-  return { go: argv.includes('--go'), limit, rollback: value('rollback') };
+
+  const rawLimit = values.get('limit') ?? null;
+  let limit: number | null = null;
+  if (rawLimit !== null) {
+    if (!/^[0-9]+$/.test(rawLimit) || Number(rawLimit) < 1 || !Number.isSafeInteger(Number(rawLimit))) {
+      throw new Error(`--limit must be a positive integer.\n${USAGE}`);
+    }
+    limit = Number(rawLimit);
+  }
+  const rollback = values.get('rollback') ?? null;
+  if (rollback !== null && limit !== null) {
+    throw new Error(`--limit cannot be combined with --rollback (a rollback reverts every written row).\n${USAGE}`);
+  }
+  return { go, limit, rollback };
+}
+
+/**
+ * A Postgres array literal for a text[] filter value: every element double-quoted, with `\` and `"`
+ * escaped. PostgREST's array helpers join unquoted, so a comma ("COMMERCE, DEPARTMENT OF"), a quote or
+ * a leading/trailing space would split or corrupt the value (22P02 or a CAS that never matches).
+ */
+export function toPgArrayLiteral(values: readonly string[]): string {
+  return `{${values.map((v) => `"${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`;
 }
 
 const hashId = (email: string) => crypto.createHash('sha256').update(email.toLowerCase()).digest('hex').slice(0, 8);
@@ -122,6 +172,17 @@ export async function planPromotions(
   }
   return { plan, scanned: rows.length, byReason };
 }
+
+export interface WrittenRow {
+  user_email: string;
+  agencies: string[];
+  /** The exact `updated_at` the backfill stamped on this row. */
+  updated_at: string;
+}
+
+const MANIFEST_VERSION = 2;
+
+const appendLine = (file: string, entry: Record<string, unknown>) => fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
 
 export async function runPromotion(
   args: PromotionArgs,
@@ -156,17 +217,56 @@ export async function runPromotion(
 
   const manifestDir = opts.manifestDir ?? path.resolve('tmp');
   fs.mkdirSync(manifestDir, { recursive: true });
-  const manifestPath = path.join(manifestDir, `agencies-source-promotion-${now().toISOString().replace(/[:.]/g, '-')}.json`);
-  fs.writeFileSync(manifestPath, JSON.stringify({ createdAt: now().toISOString(), host, rows: plan }, null, 2));
+  const manifestPath = path.join(manifestDir, `agencies-source-promotion-${now().toISOString().replace(/[:.]/g, '-')}.jsonl`);
+  // One JSON object per line. `planned` lines are what MAY be written; a rollback never trusts them.
+  // A `written` line is appended only after an update changed a row.
+  fs.writeFileSync(manifestPath, `${JSON.stringify({ kind: 'header', version: MANIFEST_VERSION, createdAt: now().toISOString(), host })}\n`);
+  for (const p of plan) appendLine(manifestPath, { kind: 'planned', ...p });
   report.manifestPath = manifestPath;
 
   for (const p of plan) {
-    const updated = await db.setSource(p.user_email, p.agencies, null, 'user_confirmed', now().toISOString());
-    if (updated === 1) report.written++;
-    else report.changedSincePlanned++;
+    const updatedAt = now().toISOString();
+    const updated = await db.setSource({ email: p.user_email, agencies: p.agencies, from: null, to: 'user_confirmed', updatedAt });
+    if (updated >= 1) {
+      appendLine(manifestPath, { kind: 'written', written: true, user_email: p.user_email, agencies: p.agencies, updated_at: updatedAt });
+      report.written++;
+      if (updated > 1) throw new Error(`Update matched ${updated} rows for one email; stopped. The manifest records every write so far.`);
+    } else {
+      report.changedSincePlanned++;
+    }
   }
   log(JSON.stringify({ written: report.written, changedSincePlanned: report.changedSincePlanned, manifestPath }, null, 2));
   return report;
+}
+
+/** Reads the rows a backfill actually wrote. Planned-only rows are never returned. */
+export function readWrittenRows(manifestPath: string): { host: string; written: WrittenRow[] } {
+  const lines = fs.readFileSync(manifestPath, 'utf8').split('\n').filter((l) => l.trim() !== '');
+  const parsed = lines.map((l, i) => {
+    try {
+      return JSON.parse(l) as Record<string, unknown>;
+    } catch {
+      throw new Error(`Manifest line ${i + 1} is not valid JSON; refusing to roll back.`);
+    }
+  });
+  const header = parsed[0];
+  if (!header || header.kind !== 'header' || header.version !== MANIFEST_VERSION || typeof header.host !== 'string') {
+    throw new Error('Not a v2 promotion manifest (missing header); refusing to roll back.');
+  }
+  const written: WrittenRow[] = [];
+  for (const entry of parsed.slice(1)) {
+    if (entry.kind !== 'written' || entry.written !== true) continue;
+    if (
+      typeof entry.user_email !== 'string' ||
+      typeof entry.updated_at !== 'string' ||
+      !entry.updated_at ||
+      !Array.isArray(entry.agencies)
+    ) {
+      throw new Error('Manifest has a malformed written row; refusing to roll back.');
+    }
+    written.push({ user_email: entry.user_email, agencies: entry.agencies.map((a) => String(a)), updated_at: entry.updated_at });
+  }
+  return { host: header.host, written };
 }
 
 export async function runRollback(
@@ -178,21 +278,28 @@ export async function runRollback(
 ): Promise<{ restored: number; skipped: number; mode: 'dry-run' | 'execute' }> {
   const log = opts.log ?? console.log;
   const now = opts.now ?? (() => new Date());
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { host?: string; rows: PlannedPromotion[] };
-  if (!Array.isArray(manifest.rows)) throw new Error('Manifest has no rows.');
+  if (args.limit !== null) throw new Error('--limit cannot be combined with --rollback.');
+  const manifest = readWrittenRows(manifestPath);
   const host = extractHost(supabaseUrl);
   if (manifest.host !== host) {
-    throw new Error(`Manifest was written for host ${String(manifest.host)}, not ${host}; refusing to roll back.`);
+    throw new Error(`Manifest was written for host ${manifest.host}, not ${host}; refusing to roll back.`);
   }
   if (!args.go) {
-    log(`DRY-RUN: would restore agencies_source to NULL on up to ${manifest.rows.length} rows. Nothing was written.`);
+    log(`DRY-RUN: would restore agencies_source to NULL on up to ${manifest.written.length} written rows. Nothing was written.`);
     return { restored: 0, skipped: 0, mode: 'dry-run' };
   }
   assertWriteAllowed(supabaseUrl, args.go);
   let restored = 0;
   let skipped = 0;
-  for (const p of manifest.rows) {
-    const updated = await db.setSource(p.user_email, p.agencies, 'user_confirmed', null, now().toISOString());
+  for (const w of manifest.written) {
+    const updated = await db.setSource({
+      email: w.user_email,
+      agencies: w.agencies,
+      from: 'user_confirmed',
+      to: null,
+      updatedAt: now().toISOString(),
+      expectUpdatedAt: w.updated_at,
+    });
     if (updated === 1) restored++;
     else skipped++;
   }
@@ -203,23 +310,33 @@ export async function runRollback(
 const TABLE = 'user_notification_settings';
 const PAGE = 500;
 
-function createSupabaseDb(supabaseUrl: string, serviceRoleKey: string): PromotionDb {
-  const sb = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+/** The slice of the supabase-js client this script uses (injectable for tests). */
+export type PromotionSupabase = Pick<SupabaseClient, 'from'>;
+
+export function createPromotionDb(sb: PromotionSupabase): PromotionDb {
   return {
     async readLegacyRows() {
-      const out: LegacyRow[] = [];
-      // Pages under PostgREST's 1,000-row cap, ordered so a page boundary never drops or repeats a row.
-      for (let from = 0; ; from += PAGE) {
-        const { data, error } = await sb
+      // Keyset pages under PostgREST's 1,000-row cap: unlike OFFSET, a row inserted or removed
+      // between pages can neither repeat nor skip a neighbour. Deduped by email as a belt and braces.
+      const byEmail = new Map<string, LegacyRow>();
+      let last: string | null = null;
+      for (;;) {
+        let q = sb
           .from(TABLE)
           .select('user_email, agencies, agencies_source')
           .is('agencies_source', null)
           .not('agencies', 'is', null)
           .order('user_email', { ascending: true })
-          .range(from, from + PAGE - 1);
+          .limit(PAGE);
+        if (last !== null) q = q.gt('user_email', last);
+        const { data, error } = await q;
         if (error) throw new Error(`Read failed: ${error.message}`);
-        out.push(...((data ?? []) as LegacyRow[]));
-        if (!data || data.length < PAGE) return out;
+        const page = (data ?? []) as LegacyRow[];
+        for (const row of page) if (!byEmail.has(row.user_email)) byEmail.set(row.user_email, row);
+        if (page.length < PAGE) return [...byEmail.values()];
+        const next = page[page.length - 1].user_email;
+        if (next === last) throw new Error('Read failed: pagination did not advance.');
+        last = next;
       }
     },
     async readAgencySearches() {
@@ -239,19 +356,29 @@ function createSupabaseDb(supabaseUrl: string, serviceRoleKey: string): Promotio
         if (!data || data.length < PAGE) return map;
       }
     },
-    async setSource(email, agencies, from, to, updatedAt) {
+    async setSource({ email, agencies, from, to, updatedAt, expectUpdatedAt }) {
+      const literal = toPgArrayLiteral(agencies);
       let q = sb
         .from(TABLE)
         .update({ agencies_source: to, updated_at: updatedAt }, { count: 'exact' })
         .eq('user_email', email)
-        .contains('agencies', agencies)
-        .containedBy('agencies', agencies);
+        .contains('agencies', literal)
+        .containedBy('agencies', literal);
       q = from === null ? q.is('agencies_source', null) : q.eq('agencies_source', from);
+      if (expectUpdatedAt !== undefined) q = q.eq('updated_at', expectUpdatedAt);
       const { error, count } = await q;
       if (error) throw new Error(`Update failed: ${error.message}`);
-      return count ?? 0;
+      // An unknown count is never zero: treating it as 0/1 would mis-record what was written.
+      if (count === null || count === undefined) {
+        throw new Error(`Update for a row returned no count; the write cannot be confirmed. Stop and inspect.`);
+      }
+      return count;
     },
   };
+}
+
+function createSupabaseDb(supabaseUrl: string, serviceRoleKey: string): PromotionDb {
+  return createPromotionDb(createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } }));
 }
 
 async function main(): Promise<void> {

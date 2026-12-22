@@ -37,12 +37,18 @@ positive evidence the customer wrote the list.
 2. an entry in a form Mindy's automatic writers never produce: a quick-pick chip (`VA`, `DHS`, `Army Corps`
    ...) or a bare acronym typed into the free-text box (`DOI`, `dhs`), and that entry is not one the
    customer only searched (`captureSearchedAgency` appends searched strings, an inferred preference);
-3. every entry resolves to a known agency (the boundary silently ignores unresolved entries, and the
-   alias table has no `DoW`, so promoting such a list would drop DoD for a customer who wrote "DoW");
+3. every entry resolves to a known agency (the boundary silently ignores unresolved entries, so promoting
+   a list with one would narrow the feed to the resolved subset);
 4. no entry resolves to a DoD component (this change is for customers who chose non-DoD agencies; a list
-   naming DoD is a wider, separate decision).
+   naming DoD is a wider, separate decision). DoD components include the combatant commands (`SOCOM`,
+   `CENTCOM`, `AFRICOM`, `EUCOM`, `INDOPACOM`/`PACOM`, `NORTHCOM`, `SOUTHCOM`, `STRATCOM`, `TRANSCOM`,
+   `CYBERCOM`, `SPACECOM`), `NGB`/National Guard and `NSA`, and the Department of War names (`DoW`,
+   "Department of War"), which are aliases of `Department of Defense` in `src/data/agency-aliases.json`.
+   Matching ignores case and surrounding whitespace.
 
-Dry run against the 1,377 production lists on 2026-12-22 (agency strings only, planner run offline):
+Dry run against the 1,377 production lists on 2026-12-22 (agency strings only, planner run offline), BEFORE
+the combatant-command / NGB / NSA / DoW alias fix. Re-run the dry run: lists that name those entries move
+from `customer_authored` or `unresolved_entries` to `includes_defense`, so the promote count can only fall:
 
 | Outcome | Rows |
 |---|---|
@@ -59,24 +65,50 @@ npx tsx scripts/promote-legacy-agencies-source.ts --go --limit 5  # canary
 npx tsx scripts/promote-legacy-agencies-source.ts --go            # the rest
 ```
 
+Arguments fail closed: `--flag value` and `--flag=value` both work, and any unknown or mistyped flag
+(`--limt 5`), stray positional, repeated flag or `--rollback` combined with `--limit` exits non-zero before
+anything is read or written, so a mistyped canary can never become a full run.
+
 Safeguards: only `agencies_source` (and `updated_at`) is written, never `agencies`; every update is
-compare-and-set (`agencies_source IS NULL` and the list still equals the planned one); the manifest is
-written to `tmp/` before the first update (gitignored, it holds emails).
+compare-and-set (`agencies_source IS NULL` and the list still equals the planned one, the list compared as a
+quoted Postgres array literal so commas, quotes and backslashes in an agency name cannot break the match);
+the manifest (`tmp/agencies-source-promotion-<ts>.jsonl`, gitignored, it holds emails) is written before the
+first update and then gets one `written` line, carrying the exact `updated_at` the backfill stamped, after
+each update that changed a row. A crash mid-run therefore leaves an exact record of what was written. (A
+crash in the instant between an update and its manifest line would leave one row written but unrecorded;
+reconcile by comparing `agencies_source = 'user_confirmed'` with the manifest count after any aborted run.)
 
 ## Rollback
 
 ```bash
-npx tsx scripts/promote-legacy-agencies-source.ts --rollback tmp/agencies-source-promotion-<ts>.json --go
+npx tsx scripts/promote-legacy-agencies-source.ts --rollback tmp/agencies-source-promotion-<ts>.jsonl --go
 ```
 
-Restores NULL only where the row is still `user_confirmed` with the planned list. A customer who has
-edited since is left alone.
+Reverts only rows the manifest records as `written` (a `planned` line, or a row the backfill's own
+compare-and-set skipped, is never reverted), and only while the row is still `user_confirmed`, still has the
+written list and still carries the backfill's exact `updated_at`. A customer who saved after the backfill,
+even with an identical list, is left alone. Rollback refuses a manifest from another host and takes no `--limit`.
 
 ## Verify after a real run
 
 Read-only: `agencies_source = 'user_confirmed'` count equals 2 plus the written count; the next daily
 alert and briefing for a promoted customer contain no DoD notice; a customer with a NULL derived list
 still receives the same mix as before.
+
+## Known precision limits
+
+The evidence test cannot see who typed a chip-shaped entry before provenance was recorded:
+
+- `inferProfileSuggestions` (`src/app/app/onboarding/page.tsx`) turns keywords in the business description
+  into chip-shaped agency suggestions (`GSA`, `DHS`, `DOE` ...). Before migration `20261216` such a list
+  looks exactly like a typed one. Most of its suggestions include `DoD` and are excluded by gate 4, but one
+  without `DoD` could be promoted although the customer only accepted a default.
+- `seedMemberWorkspaceDefaults` (`src/lib/profile/workspace-member-seed.ts`) wrote the workspace owner's
+  default agencies onto a member's row. Before the column existed (its `column === 'missing'` path) no
+  provenance was recorded, so a member row can carry the owner's typed chips as NULL.
+
+Both leave the boundary on a list the member did not choose; the dry-run sample is the place to spot-check
+them before `--go`. Rows written after the migration carry their own provenance and are not in scope.
 
 ## Not covered (decision needed)
 

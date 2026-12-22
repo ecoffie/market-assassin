@@ -73,6 +73,42 @@ describe('planLegacyAgenciesPromotion', () => {
     expect(listIncludesDefense(['DHS', 'VA', 'GSA'])).toBe(false);
   });
 
+  it.each([
+    'SOCOM', 'USSOCOM', 'CENTCOM', 'AFRICOM', 'EUCOM', 'INDOPACOM', 'PACOM', 'NORTHCOM', 'SOUTHCOM',
+    'STRATCOM', 'TRANSCOM', 'CYBERCOM', 'SPACECOM', 'NGB', 'National Guard', 'National Guard Bureau',
+    'NSA', 'National Security Agency',
+  ])('%s is a DoD component: it counts as defense and its list is never promoted', (term) => {
+    expect(listIncludesDefense([term])).toBe(true);
+    expect(listIncludesDefense(['DHS', term])).toBe(true);
+    const plan = planLegacyAgenciesPromotion(legacy(['DHS', term]));
+    expect(plan.promote).toBe(false);
+    expect(plan.reason).not.toBe('customer_authored');
+  });
+
+  it('typed combatant-command / NGB / NSA lists land on includes_defense, not unresolved or customer_authored', () => {
+    expect(planLegacyAgenciesPromotion(legacy(['SOCOM']))).toMatchObject({ promote: false, reason: 'includes_defense' });
+    // 7 letters is not a typed-acronym form, so a lone CENTCOM has no authorship evidence; never promoted either way.
+    expect(planLegacyAgenciesPromotion(legacy(['CENTCOM']))).toMatchObject({ promote: false, reason: 'no_authorship_evidence' });
+    expect(planLegacyAgenciesPromotion(legacy(['NGB']))).toMatchObject({ promote: false, reason: 'includes_defense' });
+    expect(planLegacyAgenciesPromotion(legacy(['NSA']))).toMatchObject({ promote: false, reason: 'includes_defense' });
+    expect(planLegacyAgenciesPromotion(legacy(['DHS', 'CENTCOM']))).toMatchObject({ promote: false, reason: 'includes_defense' });
+  });
+
+  it.each(['DoW', 'DOW', 'dow', '  DoW  ', 'Department of War', 'DEPARTMENT OF WAR', 'war department', 'dod', '  DoD  ', 'DOD', 'socom', ' CentCom '])(
+    'DoD name/spelling %j is recognised as defense regardless of case and whitespace',
+    (term) => {
+      expect(listIncludesDefense([term])).toBe(true);
+      expect(planLegacyAgenciesPromotion(legacy(['DHS', term])).promote).toBe(false);
+    },
+  );
+
+  it('non-defense neighbours are not swept in (DHS, CISA, ODNI, NNSA, Coast Guard)', () => {
+    for (const term of ['DHS', 'CISA', 'ODNI', 'NNSA', 'USCG', 'VA', 'GSA']) {
+      expect(listIncludesDefense([term]), term).toBe(false);
+    }
+    expect(planLegacyAgenciesPromotion(legacy(['DHS', 'ODNI'])).promote).toBe(true);
+  });
+
   it('never promotes when an entry is unresolved: the boundary would silently drop it and narrow the feed', () => {
     const plan = planLegacyAgenciesPromotion(legacy(['DHS', 'GOV']));
     expect(plan).toMatchObject({ promote: false, reason: 'unresolved_entries' });
