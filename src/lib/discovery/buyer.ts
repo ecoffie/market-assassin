@@ -93,8 +93,15 @@ const DEPARTMENT_KEYS = new Set(
     .map((v) => setKey(identityWords(v)))
     .filter(Boolean),
 );
-const isDepartmentNeedle = (n: string) =>
-  !MILITARY_DEPARTMENT.test(n) && (DEPARTMENT_FORM.test(n) || DEPARTMENT_KEYS.has(setKey(identityWords(n))));
+/**
+ * A needle is a department only when its identity IS one of the executive departments above. Saying
+ * "Department" is not enough: "Department of Defense Education Activity" (DoDEA) is a DoD component, and
+ * anchoring it to department spellings dropped its own "DEPT OF DEFENSE EDUCATION ACTIVITY (DODEA)" rows
+ * (Codex P2 on #3624). Other agencies keep whole-word matching.
+ */
+const isDepartmentNeedle = (n: string) => !MILITARY_DEPARTMENT.test(n) && DEPARTMENT_KEYS.has(setKey(identityWords(n)));
+/** The executive departments the boundary anchors (tests pin this at the 15). */
+export const ANCHORED_DEPARTMENT_KEYS: ReadonlySet<string> = DEPARTMENT_KEYS;
 
 /**
  * "Department of the Interior" / "INTERIOR, DEPARTMENT OF THE" → "the interior"; "HOMELAND SECURITY" → "homeland

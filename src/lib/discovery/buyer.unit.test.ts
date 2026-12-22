@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import aliasData from '@/data/agency-aliases.json';
 import prunedFixture from './__fixtures__/buyer-pruned-singles.json';
-import { resolveBuyer, buyerMatches, buyerPredicate } from './buyer';
+import { resolveBuyer, buyerMatches, buyerPredicate, ANCHORED_DEPARTMENT_KEYS } from './buyer';
 import componentRules from '@/data/component-agency-rules.json';
 import { AGENCY_PRESETS, NON_CABINET_AGENCY_PRESET_MATCHES } from '@/app/opportunity-map/agency-presets';
 
@@ -398,5 +398,27 @@ describe('the article comes from the department, not from how the customer typed
     const b = [resolveBuyer(buyer)];
     expect(buyerMatches(b, [sam], ['department'])).toBe(true);
     expect(buyerMatches(b, [rec], ['awarding_agency'])).toBe(true);
+  });
+});
+
+describe('only the 15 executive departments are anchored; other "Department …" names keep whole-word matching (Codex P2 #2 on #3624)', () => {
+  it.each([
+    ['DEPT OF DEFENSE EDUCATION ACTIVITY (DODEA)', 'DEPT OF DEFENSE', 'DEPT OF DEFENSE EDUCATION ACTIVITY (DODEA)'],
+    ['Department of Defense Education Activity', 'Department of Defense', 'Department of Defense Education Activity'],
+  ])('%s still matches its own row', (buyer, dept, sub) => {
+    const b = resolveBuyer(buyer);
+    expect(b.anchored).toBeUndefined();
+    expect(buyerMatches([b], [dept, sub])).toBe(true);
+  });
+  it('the anchored set is exactly the 15 executive departments', () => {
+    expect([...ANCHORED_DEPARTMENT_KEYS].sort()).toEqual([
+      'affairs veterans', 'agriculture', 'commerce', 'defense', 'development housing urban', 'education', 'energy',
+      'health human services', 'homeland security', 'interior', 'justice', 'labor', 'state', 'transportation', 'treasury',
+    ]);
+  });
+  it('a cabinet department is still anchored (and still keeps DoDEA out)', () => {
+    const ed = resolveBuyer('Department of Education');
+    expect(ed.anchored).toEqual(['education']);
+    expect(buyerMatches([ed], ['DEPT OF DEFENSE', 'DEPT OF DEFENSE EDUCATION ACTIVITY (DODEA)'])).toBe(false);
   });
 });
