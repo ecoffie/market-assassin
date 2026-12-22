@@ -157,7 +157,8 @@ export async function solicitationDocuments(
 
   // Hand back the EXACT continuation call rather than making the agent compute
   // offsets. Only documents with text still unread are listed.
-  const more = res.documents.filter((d) => d.text_window.has_more && d.text_window.next_offset !== null);
+  // A scan (no_text_layer) has nothing more to read, so it never gets a next page.
+  const more = res.documents.filter((d) => d.text_window.has_more && d.text_window.next_offset !== null && d.text_availability !== 'no_text_layer');
   const nextPageBase =
     more.length > 0
       ? {
