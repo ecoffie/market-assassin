@@ -6,6 +6,7 @@ import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isMindyAppSubscription, isTeamSubscription } from '@/lib/billing/app-subscription-end';
 import { collectFunnel } from './funnel';
+import { collectOutcomes, type OutcomeReport } from './outcomes';
 
 export interface Lever { value: number | null; unit: string; target: string; phase: number; source: string; note?: string }
 
@@ -100,6 +101,16 @@ export async function collectScorecard(stripe: Stripe, sb: SupabaseClient, now: 
   }
   const funnelLever = (id: string, fallback: Lever): Lever => funnel[id] ?? fallback;
 
+  // Did each email do its job? Sent vs shadow (no-email baseline). A failure reports null with the reason.
+  let outcomes: OutcomeReport | null = null;
+  let outcomesError: string | null = null;
+  try {
+    outcomes = await collectOutcomes(stripe, sb, now);
+  } catch (e) {
+    outcomesError = e instanceof Error ? e.message : String(e);
+    console.error('[growth-agents] outcomes collect failed:', outcomesError);
+  }
+
   const levers: Record<string, Lever> = {
     '1_monthly_paid_churn': { value: pct(canceled30, startBase), unit: '%', target: '≤ 4%', phase: 1, source: 'Stripe: Mindy app subs ended in last 30d / (live + ended)' },
     '2_failed_payment_share': { value: pct(pastDue, paying), unit: '% of paying past due', target: '< 2%', phase: 1, source: 'Stripe live subscriptions', note: `${canceledFailedPayment30} cancellations in 30d were payment_failed` },
@@ -122,5 +133,7 @@ export async function collectScorecard(stripe: Stripe, sb: SupabaseClient, now: 
     levers,
     workflows_last_7d: qerr ? null : workflows,
     workflow_state: serr ? null : states,
+    outcomes,
+    ...(outcomesError ? { outcomes_error: outcomesError } : {}),
   };
 }
