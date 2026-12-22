@@ -1342,9 +1342,9 @@ describe('a verdict the gate cannot read is named, never credited (#3590, 2026-1
     const r = evaluateMergeGate({ files: ['package.json'], headSha: H3590, verify: 'success', reviews: [pass3590, comment(grok), comment(neon)], codexLogin: DEFAULT_CODEX_LOGIN });
     expect(r.pass).toBe(false);
     expect(r.summary).toContain('only gpt');
-    expect(r.summary).toContain(`a comment starting "PASS WITH NITS @${H3590}" names this head but its first line is not`);
+    expect(r.summary).toContain(`a comment starting \`PASS WITH NITS @${H3590}\` names this head but its first line is not`);
     expect(r.summary).toContain('so it does not count');
-    expect(r.summary).toContain('a comment starting "PASS WITH NITS 524bef6b3 — Independent review (Gemini 4 Neon / Antigravity)');
+    expect(r.summary).toContain('a comment starting `PASS WITH NITS 524bef6b3 — Independent review (Gemini 4 Neon / Antigravity)');
     expect(reviewerVerdictsOn([comment(grok), comment(neon)], H3590).verdicts).toEqual([]);
   });
 
@@ -1381,6 +1381,21 @@ describe('a verdict the gate cannot read is named, never credited (#3590, 2026-1
     const emoji = unreadVerdictLine(`PASS @${H3590} ${'x'.repeat(20)}${'😀'.repeat(40)}`, H3590)!;
     expect(emoji.endsWith('...')).toBe(true);
     expect(emoji).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it('any first line stays literal in the Markdown summary: HTML, emphasis, links and backslashes cannot escape its code span', () => {
+    const nasty = [
+      `PASS @${H3590} <details><summary>x`,
+      `FAIL @${H3590} **bold _and_ [link](https://x.test) \\`,
+      `PASS @${H3590} \`\`\` fence and " quote ${'😀'.repeat(50)}`,
+    ];
+    const r = evaluateMergeGate({ files: ['package.json'], headSha: H3590, verify: 'success', reviews: [pass3590, ...nasty.map(comment)], codexLogin: DEFAULT_CODEX_LOGIN });
+    const ticks = (r.summary.match(/`/g) ?? []).length;
+    expect(ticks % 2).toBe(0);
+    // Every quoted line and every template sits in its own code span: split on backticks, odd segments are code.
+    const code = r.summary.split('`').filter((_, i) => i % 2 === 1);
+    expect(code.filter((c) => c === 'Reviewer A|B (<model>) — PASS|FAIL @<sha>')).toHaveLength(3);
+    expect(code.filter((c) => c.startsWith('PASS @') || c.startsWith('FAIL @'))).toHaveLength(3);
   });
 
   it('builder status comments are not verdicts: prose pass, fail-open, code spans, and a word that looks like hex', () => {

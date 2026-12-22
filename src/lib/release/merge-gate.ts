@@ -707,7 +707,7 @@ const UNREAD_VERDICT = new RegExp(`(?<![\\w-])(?:PASS|${LOOSE_VERDICT.slice(3, -
  * The first line of a comment that reads like a verdict on this head, but is not a Reviewer A|B header; else null.
  * "Reads like a verdict": an upper-case verdict word (PASS, FAIL, NEEDS CHANGES, NEEDS WORK, CHANGES REQUESTED, ISSUES
  * FOUND) and a whole-word sha of 7+ characters that prefixes the head, both outside code spans. The line is returned safe to
- * quote in Markdown: backticks and double quotes become `'`, and it is cut to 80 characters (whole code points). It is
+ * quote in a Markdown code span: backticks and double quotes become `'`, and it is cut to 80 characters (whole code points). It is
  * REPORTED only, never credited and never blocking: the gate says why the review did not count instead of leaving the
  * reviewer to guess (#3590, 2026-12-21: two real PASS reviews headed `PASS WITH NITS @<sha>` earned no credit and the
  * gate said only "only gpt").
@@ -791,7 +791,8 @@ export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts
       families.length ? `only ${families.join(', ')}` : 'none',
       ...(sameAsAuthor.size ? [`${[...sameAsAuthor].sort().join(', ')} wrote the PR, so does not count`] : []),
       ...(unplaced.length ? [`${unplaced.join(', ')} names no single model family`] : []),
-      ...unread.map((line) => `a comment starting "${line}" names this head but its first line is not a \`Reviewer A|B (<model>) — PASS|FAIL @<sha>\` header, so it does not count; post a new comment with that header`),
+      // The line has no backticks (unreadVerdictLine), so one backtick pair makes it literal: no HTML, emphasis or link in it renders.
+      ...unread.map((line) => `a comment starting \`${line}\` names this head but its first line is not a \`Reviewer A|B (<model>) — PASS|FAIL @<sha>\` header, so it does not count; post a new comment with that header`),
     ];
     problems.push(`needs PASS verdicts at ${short} from two different model families (${notes.join('; ')})`);
   }
