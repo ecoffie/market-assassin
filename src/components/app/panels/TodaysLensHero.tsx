@@ -57,6 +57,7 @@ export default function TodaysLensHero({ email }: { email: string }) {
     finally { setLoading(false); }
   }, [email]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch-on-mount; load() resets to the skeleton when the account changes
   useEffect(() => { load(); }, [load]);
 
   // Never let the hero break the page â on any failure, render nothing (the rest of Today's Intel stands).

@@ -58,6 +58,7 @@ const PROFILES: Row[] = [
   { user_email: 'confirmed@example.com', ...CIVILIAN, agencies_source: 'user_confirmed' },
   { user_email: 'seeded@example.com', ...CIVILIAN, agencies_source: 'auto_seeded' },
   { user_email: 'unknown@example.com', ...CIVILIAN, agencies_source: null },
+  { user_email: 'typos@example.com', naics_codes: ['493110'], agencies: ['IT services'], agencies_source: 'user_confirmed' },
   { user_email: 'none-open@example.com', naics_codes: ['493110'], agencies: ['NASA'], agencies_source: 'user_confirmed' },
 ];
 
@@ -76,12 +77,15 @@ function matchOr(row: Row, expr: string): boolean {
     return m[2] === 'eq' ? v === m[3] : v.startsWith(m[3].replace(/%$/, ''));
   });
 }
+let sourceColumnMissing = false;
 function from(table: string) {
   const src = table === 'sam_opportunities' ? SAM : table === 'user_notification_settings' ? PROFILES : [];
   const preds: Array<(r: Row) => boolean> = [];
-  let withCount = false, head = false, lo = 0, hi = Infinity;
+  let cols = '', withCount = false, head = false, lo = 0, hi = Infinity;
+  // Only the selected columns come back, as from PostgREST.
+  const pick = (r?: Row) => (r ? Object.fromEntries(cols.split(',').map((c) => [c.trim(), r[c.trim()] ?? null])) : null);
   const q = {
-    select: (_c: string, o?: { count?: string; head?: boolean }) => { withCount = !!o?.count; head = !!o?.head; return q; },
+    select: (c: string, o?: { count?: string; head?: boolean }) => { cols = c; withCount = !!o?.count; head = !!o?.head; return q; },
     eq: (c: string, v: unknown) => { preds.push((r) => r[c] === v); return q; },
     gt: (c: string, v: string) => { preds.push((r) => String(r[c] ?? '') > v); return q; },
     gte: (c: string, v: number) => { preds.push((r) => r[c] != null && (r[c] as number) >= v); return q; },
@@ -93,7 +97,9 @@ function from(table: string) {
     order: () => q,
     limit: (n: number) => { hi = Math.min(hi, n - 1); return q; },
     range: (a: number, b: number) => { lo = a; hi = b; return q; },
-    maybeSingle: async () => ({ data: src.filter((r) => preds.every((p) => p(r)))[0] ?? null, error: null }),
+    maybeSingle: async () => sourceColumnMissing && cols.includes('agencies_source')
+      ? { data: null, error: { code: '42703', message: 'column user_notification_settings.agencies_source does not exist' } }
+      : ({ data: pick(src.filter((r) => preds.every((p) => p(r)))[0]), error: null }),
     then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => {
       try {
         const all = src.filter((r) => preds.every((p) => p(r)))
@@ -115,7 +121,7 @@ const { computeTodaysLens } = await import('./todays-lens');
 const { todaysLensMapPath } = await import('./todays-lens-link');
 const { GET } = await import('@/app/api/app/opportunity-map/route');
 
-beforeEach(() => { process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://t.supabase.co'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'k'; });
+beforeEach(() => { sourceColumnMissing = false; process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://t.supabase.co'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'k'; });
 
 async function mapApi(path: string) {
   const u = new URL(path, 'https://getmindy.ai');
@@ -175,5 +181,21 @@ describe('a confirmed agency list bounds the lens, its link and the Map it opens
     expect(lens.totalOpen).toBe(5);
     expect(lens.lensAgencies).toEqual([]);
     expect(todaysLensMapPath(lens, { src: 'alert' })).not.toContain('agency=');
+  });
+
+  it('a confirmed list naming no known agency falls back to unfiltered, like the alert list', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const lens = await computeTodaysLens('typos@example.com');
+    expect(lens.totalOpen).toBe(5);
+    expect(lens.lensAgencies).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[todays-lens] All 1 profile agency entries'));
+    warn.mockRestore();
+  });
+
+  it('before the agencies_source migration the lens still renders, unbounded', async () => {
+    sourceColumnMissing = true;
+    const lens = await computeTodaysLens('confirmed@example.com');
+    expect(lens.totalOpen).toBe(5);
+    expect(lens.lensAgencies).toEqual([]);
   });
 });

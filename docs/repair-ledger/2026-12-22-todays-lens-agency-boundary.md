@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-12-22 | Today's Lens (daily alert email, Today's Intel hero) | A confirmed agency list bounded the alert's opportunity list but not the lens block in the same email: its counts and map link covered every agency. The lens now uses the same boundary matcher and its link carries the agencies. | `boundary.matches(r.department, r.sub_tier)` → `src/lib/dashboard/todays-lens.ts` | `todays-lens-map-snapshot.unit.test.ts` runs the real lens and the real Map route; its boundary cases fail on the old code. Production delivery not yet verified. | PR |

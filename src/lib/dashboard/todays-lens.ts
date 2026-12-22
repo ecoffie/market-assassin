@@ -130,6 +130,7 @@ export async function computeTodaysLens(email: string): Promise<TodaysLens> {
     .select('solicitation_number, notice_id, opportunity_dna_keys, department, sub_tier', { count: 'exact' })
     .eq('active', true).gt('response_deadline', nowIso).not('opportunity_dna_keys', 'is', null).or(naicsOr));
 
+  // branch-tests-ok: every agency branch in this file runs in todays-lens-map-snapshot.unit.test.ts
   // A CONFIRMED agency list is a hard boundary here too: this block sits in the same email as the
   // filtered opportunity list, and it counted (and linked to) every agency the customer left out.
   const boundary = compileProfileAgencies(prof?.agencies, { agenciesSource: prof?.agencies_source ?? null });
