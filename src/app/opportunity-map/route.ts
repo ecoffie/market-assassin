@@ -2366,7 +2366,7 @@ const VIEWPORT_JS = `<script>
     var _hl2=(window.__mapMode!=='dla'&&window.__hierarchyLimit)?window.__hierarchyLimit(FILT):null;
     if(_hl2){ hz=hz.filter(function(h){ return _hl2.supported.indexOf(h)>-1; }); }
     var c0=map.getCenter(), z0=map.getZoom(), sig0=window.__mapIntentSig?window.__mapIntentSig():null;
-    Promise.all(hz.map(function(h){ return fetch(_buildOppUrl(h,WORLD_BOX)).then(function(r){ return r.ok?r.json():null; }).catch(function(){ return null; }); }))
+    Promise.all(hz.map(function(h){ return (function(u){ return fetch(u,_profileAuthInit(u)); })(_buildOppUrl(h,WORLD_BOX)).then(function(r){ return r.ok?r.json():null; }).catch(function(){ return null; }); }))
       .then(function(rs){
         if(opts.deadline&&Date.now()>opts.deadline)return done({ok:false,reason:'timeout'});
         if(opts.unlessMoved){
@@ -2738,6 +2738,20 @@ const VIEWPORT_JS = `<script>
     var hc=horizonCount(d);
     return {m:m,pins:(d.pins||[]).map(function(p){return toRow(p,m);}),total:hc.total,count:hc,capped:!!d.capped,inview:(typeof d.totalInView==='number'?d.totalInView:(d.pins||[]).length),unplaced:(d.unplaced||[]).map(unplacedToRow),unplacedTotal:(typeof d.unplacedTotal==='number'?d.unplacedTotal:(d.unplacedTotal===null?null:0)),unmappedTotal:(typeof d.unmappedForFilters==='number'?d.unmappedForFilters:(d.unmappedForFilters===null?null:0))};
   }
+  // Shown when the API refuses "Matched to my profile" for lack of the owner's session (same look as the
+  // players-gate notice). The horizon itself still reads "couldn't load", never 0.
+  function _profileSignInNotice(){
+    try{
+      var el=document.getElementById('profileSignInNotice');
+      if(!el){
+        el=document.createElement('div'); el.id='profileSignInNotice'; el.setAttribute('role','status');
+        el.style.cssText='position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:3400;background:#0b1220;color:#fff;padding:12px 18px;border-radius:11px;font:600 13.5px Inter,system-ui,sans-serif;box-shadow:0 10px 30px -8px rgba(8,15,26,.5);max-width:92vw';
+        document.body.appendChild(el);
+      }
+      el.textContent='Sign in to see opportunities matched to your profile.'; el.style.transition=''; el.style.opacity='1';
+      clearTimeout(el._t); el._t=setTimeout(function(){ el.style.transition='opacity .4s'; el.style.opacity='0'; }, 8000);
+    }catch(e){}
+  }
   // Load ONE horizon for this round: cache → join an identical in-flight request → network.
   // Resolves {d, t, src} on success, {failed:true} on error, {aborted:true} when superseded.
   function _loadHorizon(m,url){
@@ -2751,8 +2765,8 @@ const VIEWPORT_JS = `<script>
     // Market truth already held for this exact intent → ask for the viewport pins only.
     var reqUrl=url+(truth?'&counts=0':'');
     try{ window.__btrace&&window.__btrace('request',{m:m,counts:!truth}); }catch(e){}
-    var pr=fetch(reqUrl,ctrl?{signal:ctrl.signal}:undefined).then(function(r){return r.json();}).then(function(d){
-      if(!d||!d.success)return {failed:true};
+    var pr=fetch(reqUrl,_profileAuthInit(reqUrl,ctrl?{signal:ctrl.signal}:undefined)).then(function(r){return r.json();}).then(function(d){
+      if(!d||!d.success)return {failed:true,signIn:!!(d&&d.signInRequired)};
       var t=(truth&&d.countsSkipped)?truth.t:_truthOf(d);
       // An UNKNOWN count (the count query failed → null) is not market truth: caching it would send counts=0 on
       // every pan for HZ_TTL_MS and freeze the header at "unknown". Leave it uncached so the next round re-asks.
@@ -2803,6 +2817,17 @@ const VIEWPORT_JS = `<script>
   // filter and a world-wide box. Same builder, so the two can never disagree about the filters.
   // box: an optional bbox string; omitted = the viewport (bbox()), as every round uses it.
   function _merge(a,b){ return [a,b].filter(Boolean).join(','); }
+  // PROFILE SCOPE REQUIRES THE SIGNED-IN OWNER (the API refuses scope=profile without the owner's session):
+  // a request that carries scope=profile sends this page's Mindy session token. Every other request is unchanged.
+  function _profileAuthInit(url,init){
+    if(String(url).indexOf('scope=profile')<0)return init;
+    var t=''; try{ t=localStorage.getItem('mi_beta_auth_token')||''; }catch(e){}
+    if(!t)return init;
+    var o={}; if(init){ for(var k in init)o[k]=init[k]; }
+    var h={}; if(o.headers){ for(var k2 in o.headers)h[k2]=o.headers[k2]; }
+    h['x-mi-auth-token']=t; o.headers=h;
+    return o;
+  }
   // Build the fetch URL for ONE opportunity horizon (mode = open|recompete|forecast|grants).
   // Parameterized on m so the same builder serves every horizon (was hardcoded to global MODE).
   function _buildOppUrl(m,box){
@@ -2820,7 +2845,9 @@ const VIEWPORT_JS = `<script>
     if(FILT.agency)url+='&agency='+encodeURIComponent(FILT.agency);
     if(m==='open'){
       if(FILT.fullOpen)url+='&fullOpen=1';
-      if(FILT.scope==='profile'){ var _pe=_uemail(); if(_pe)url+='&scope=profile&email='+encodeURIComponent(_pe); }
+      // Always send scope=profile when it is chosen: with no stored email the API answers "sign in" (401),
+      // never the whole market. Dropping it here silently showed a signed-out visitor every opportunity.
+      if(FILT.scope==='profile'){ var _pe=_uemail(); url+='&scope=profile'+(_pe?'&email='+encodeURIComponent(_pe):''); }
       var _nt=_merge(FILT.noticeType, FILT.noticeMulti);
       if(_nt)url+='&noticeType='+encodeURIComponent(_nt);
       if(FILT.state)url+='&state='+encodeURIComponent(FILT.state);
@@ -3059,6 +3086,8 @@ const VIEWPORT_JS = `<script>
         if(gen!==_fetchGen)return;            // superseded — an older action never paints
         if(!r||r.aborted)return;
         round.parts[m]=r.failed?{m:m,pins:[],total:0,capped:false,inview:0,unplaced:[],unplacedTotal:0,unmappedTotal:0,failed:true}:_partFrom(m,r.d,r.t);
+        // "Matched to my profile" without the owner's session: say so plainly (the horizon itself reads "couldn't load").
+        if(r.signIn)_profileSignInNotice();
         if(!r.failed)_lastPainted[m]={sig:round.sigs[m],d:r.d,t:r.t};
         // Scope banner from THIS round's answer — cached, joined or network alike (the pins cache key is
         // the full URL, scope included, so a cached entry can only describe its own scope).
