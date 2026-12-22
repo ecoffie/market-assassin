@@ -7,9 +7,9 @@
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** `derived` wins on its own keys; every other key already stored is kept. */
-export function mergeSearchDerivedProfile<T extends Record<string, unknown>>(
+export function mergeSearchDerivedProfile(
   existing: unknown,
-  derived: T,
+  derived: object,
 ): Record<string, unknown> {
   return { ...(isRecord(existing) ? existing : {}), ...derived };
 }
