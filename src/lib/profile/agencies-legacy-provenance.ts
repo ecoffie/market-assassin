@@ -102,16 +102,30 @@ const DEFENSE_TERMS: ReadonlySet<string> = new Set([
   'DOW', 'DEPARTMENT OF WAR', 'WAR DEPARTMENT',
 ]);
 
-/** Uppercase, drop punctuation and a leading "U.S."/"US", collapse whitespace and hyphens. */
+/**
+ * Uppercase, drop parentheticals and punctuation and a leading "U.S."/"US"/"United States", collapse whitespace
+ * and hyphens: "U.S. Africa Command (AFRICOM)" and "Africa Command" are the same key.
+ */
 const defenseKey = (term: string) =>
-  term.toUpperCase().replace(/[.()]/g, ' ').replace(/-/g, ' ').replace(/\s+/g, ' ').trim().replace(/^U ?S /, '').trim();
+  term
+    .toUpperCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[.,;:'"]/g, ' ')
+    .replace(/-/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(?:UNITED STATES|U S|US) /, '')
+    .trim();
 
 /** True when a list resolves to any DoD department or component (Army Corps, Navy, DISA, SOCOM, NGB, NSA, DoW ...). */
 export function listIncludesDefense(list: readonly string[]): boolean {
   return list.some((term) => {
     if (DEFENSE_TERMS.has(defenseKey(term))) return true;
     const id = profileAgencyIdentity(term);
-    return id.resolved && (id.toptier === DEFENSE || id.parentToptier === DEFENSE);
+    if (!id.resolved) return false;
+    if (id.toptier === DEFENSE || id.parentToptier === DEFENSE) return true;
+    // An alias the shared table resolves to a command name ("Special Ops" -> U.S. Special Operations Command).
+    return [...id.orgNames].some((n) => DEFENSE_TERMS.has(defenseKey(n)));
   });
 }
 

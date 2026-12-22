@@ -220,6 +220,12 @@ describe('scripts/promote-legacy-agencies-source', () => {
       expect(q.some((c) => c.method === 'eq' && c.args[0] === 'updated_at')).toBe(false);
     });
 
+    it('readAgencySearches refuses a page that does not advance instead of looping forever', async () => {
+      const stuck = Array.from({ length: 500 }, () => ({ id: 7, user_email: 'a@x.invalid', search_value: 'VA' }));
+      const { client } = fakeClient([{ data: stuck }, { data: stuck }]);
+      await expect(createPromotionDb(client).readAgencySearches()).rejects.toThrow(/did not advance/);
+    });
+
     it('readAgencySearches pages by keyset on id (no OFFSET) and lowercases the email key', async () => {
       const page1 = Array.from({ length: 500 }, (_, i) => ({ id: i + 1, user_email: 'A@x.invalid', search_value: `s${i}` }));
       const page2 = [{ id: 501, user_email: 'b@x.invalid', search_value: 'VA' }];
@@ -508,6 +514,14 @@ describe('scripts/promote-legacy-agencies-source', () => {
       await expect(
         runPromotion({ go: true, limit: null, rollback: null }, LOCAL, t.db, { manifestDir: dir, log: vi.fn() }),
       ).rejects.toThrow(/stored updated_at was not returned/);
+    });
+
+    it('the backfill reports a multi-row match as such, not as a missing updated_at', async () => {
+      const t = makeTable(rows());
+      t.db.setSource = vi.fn(async () => ({ count: 2, updatedAt: null }));
+      await expect(
+        runPromotion({ go: true, limit: null, rollback: null }, LOCAL, t.db, { manifestDir: dir, log: vi.fn() }),
+      ).rejects.toThrow(/matched 2 rows/);
     });
 
     it('rollback stops, like the backfill, when one email matches more than one row', async () => {

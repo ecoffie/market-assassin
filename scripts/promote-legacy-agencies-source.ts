@@ -242,11 +242,13 @@ export async function runPromotion(
   for (const p of plan) {
     const sent = now().toISOString();
     const { count: updated, updatedAt: stored } = await db.setSource({ email: p.user_email, agencies: p.agencies, from: null, to: 'user_confirmed', updatedAt: sent });
-    if (updated >= 1) {
+    if (updated > 1) {
+      throw new Error(`Update matched ${updated} rows for one email; stopped before recording it. The manifest records every earlier write; inspect this email's rows by hand.`);
+    }
+    if (updated === 1) {
       if (!stored) throw new Error('Update succeeded but the stored updated_at was not returned; stopped. Rollback needs the exact value.');
       appendLine(manifestPath, { kind: 'written', written: true, user_email: p.user_email, agencies: p.agencies, updated_at: stored });
       report.written++;
-      if (updated > 1) throw new Error(`Update matched ${updated} rows for one email; stopped. The manifest records every write so far.`);
     } else {
       report.changedSincePlanned++;
     }

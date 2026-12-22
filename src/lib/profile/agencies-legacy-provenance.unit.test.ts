@@ -121,6 +121,19 @@ describe('planLegacyAgenciesPromotion', () => {
     expect(agencySearchKeywords('DoD')).toContain('Defense');
   });
 
+  it('every alias key and canonical target the shared table resolves to a command or the National Guard is defense', () => {
+    const aliases = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/data/agency-aliases.json'), 'utf8')) as { aliases: Record<string, string> }).aliases;
+    const isComponent = (target: string) => / Command \(/.test(target) || target === 'National Guard Bureau';
+    const targets = [...new Set(Object.values(aliases).filter(isComponent))];
+    const keys = Object.entries(aliases).filter(([, v]) => isComponent(v)).map(([k]) => k);
+    expect(targets).toHaveLength(12); // 11 combatant commands + National Guard Bureau; a new one must be reviewed here
+    for (const t of [...targets, ...keys, 'United States Special Operations Command', 'Special Ops', 'Special Operations']) {
+      expect(listIncludesDefense([t]), t).toBe(true);
+      expect(listIncludesDefense(['DHS', t]), `DHS + ${t}`).toBe(true);
+      expect(planLegacyAgenciesPromotion(legacy(['DHS', t])).promote, `plan DHS + ${t}`).toBe(false);
+    }
+  });
+
   it('non-defense neighbours are not swept in (DHS, CISA, ODNI, NNSA, Coast Guard)', () => {
     for (const term of ['DHS', 'CISA', 'ODNI', 'NNSA', 'USCG', 'VA', 'GSA']) {
       expect(listIncludesDefense([term]), term).toBe(false);
