@@ -16,6 +16,7 @@ This file is the rule set. Procedure, runner flags, cost logging and the frozen 
 - Nothing mandatory is invented or omitted.
 - Stated requirements stay separate from interpretation: report what the notice says, label any reading of it as interpretation, and never present it as a requirement.
 - Missing information is said to be missing.
+- This applies to every claim, not only quoted requirements: ground each in source text or verified output, mark an absent fact missing, and never invent it or assume an unrun check passed.
 
 ## Prompt
 

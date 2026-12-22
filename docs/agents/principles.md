@@ -59,6 +59,7 @@ Freedom in execution. Discipline in verification. Permanent memory of failures.
   - missing information is said to be missing.
 
   A quote that is not in the source fails. Fluency is not accuracy.
+- **Every claim gets the Notice Verify rule.** Each claim, not only a quoted requirement, is grounded in source text or verified output; a fact that is absent is marked missing, never invented, and a check that did not run is never assumed to pass.
 - **Mindy Verification** (`.cursor/skills/mindy-verification/SKILL.md`, and `.claude/skills/verify-ask-mindy/SKILL.md` for Ask Mindy answers) is the standard for engineering changes and customer-facing behavior. Exercise the customer experience, not only the function. Keep code correctness distinct from a verified customer outcome.
 - Verification skills are safeguards, not scripts:
   - they set the standard of proof, not the research process, structure or implementation;
