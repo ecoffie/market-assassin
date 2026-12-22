@@ -16,6 +16,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { todaysLensMapPath } from '@/lib/dashboard/todays-lens-link';
+import { AGENCY_PRESETS } from './agency-presets'; // the table route.ts ships, never a stand-in
 
 const MAP = readFileSync(join(__dirname, 'route.ts'), 'utf8');
 const cook = (s: string) => s.replace(/\\\\/g, '\\');
@@ -41,11 +42,6 @@ const AGENCY_PILL = slice(
   "  (function(){\n    var btn=document.getElementById('agencyBtn')",
   '    ensureInit(); setLabel();\n  })();\n',
 );
-
-// The REAL preset table the page ships (window.__AGENCY_PRESETS = JSON.stringify(AGENCY_PRESETS)), parsed
-// out of route.ts — never a hand-copied or empty stand-in, so a preset change is exercised here too.
-const PRESETS_SRC = /const AGENCY_PRESETS[^=]*=\s*(\[[\s\S]*?\n\]);/.exec(MAP);
-const AGENCY_PRESETS: { name: string; match: string }[] = new Function(`return ${PRESETS_SRC![1]};`)();
 
 const STRANDS = ['repeat_buyer', 'sb_friendly', 'sources_sought', 'closes_soon', 'set_aside'];
 const LABELS: Record<string, string> = {
@@ -296,7 +292,8 @@ const appliedAgency = (agencies: string[]) => {
 };
 
 describe('the real AGENCY_PRESETS table is what these tests run against', () => {
-  it('is parsed out of route.ts and non-empty (never the [] stand-in)', () => {
+  it('is the table route.ts injects into the page, and non-empty', () => {
+    expect(MAP).toContain("html.replace('__AGENCY_PRESETS__', () => JSON.stringify(AGENCY_PRESETS))");
     expect(AGENCY_PRESETS.length).toBeGreaterThanOrEqual(10);
     expect(AGENCY_PRESETS).toContainEqual({ name: 'Department of Defense', match: 'DEFENSE' });
     expect(AGENCY_PRESETS).toContainEqual({ name: 'Department of Transportation', match: 'TRANSPORTATION' });
