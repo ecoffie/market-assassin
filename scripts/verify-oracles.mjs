@@ -34,7 +34,8 @@
  * Run:  npm run verify:oracles          (needs .env.local — vercel env pull)
  *       npm run verify:oracles -- --json
  *       npm run verify:oracles -- --only contacts   (run one check while iterating)
- *       --only <scope|report|contacts|alert|pricing|mwin|filters|strategy|freshness|recompete-count|forecast-match|awards-schema|players|events|lens-link>
+ *       --only <scope|report|contacts|alert|pricing|mwin|filters|strategy|freshness|recompete-count|forecast-match|awards-schema|players|events|lens-link|agency-boundary>
+ *       --fixed-on <YYYY-MM-DD>, --customer <email>  (with --only agency-boundary) split date; limit to one customer
  *       --lens-map-host <origin>  (with --only lens-link) also compare against that deployed Map API
  *       --players-preview  (with --only players) build Players in an ephemeral BQ session — code proof, not acceptance
  */
@@ -701,6 +702,54 @@ if (want('lens-link')) {
       + (fallbackSeen ? '' : '; fallback profile NOT measured'));
   } catch (e) {
     record('lens-link: count vs map', false, 'threw: ' + (e?.message || e), 'unmeasured');
+  }
+}
+
+// ── AGENCY BOUNDARY — what we DELIVERED stays inside the agencies a customer confirmed ─────────
+// Customer report, 2026-12: a civilian-only customer's alerts carried Navy notices. Reads the delivery
+// logs for every customer with a confirmed list, before and since the fix. Prints counts only, never a
+// customer. Items whose notice can't be looked up are reported as unjudged (not a pass).
+if (want('agency-boundary')) {
+  try {
+    const { auditAgencyBoundary, boundaryVerdict, deliveredItems, deliveredNoticeId } = await import('@/lib/alerts/agency-boundary-audit');
+    const { fetchAllPaged, fetchAllByKeys } = await import('@/lib/supabase/paged-read');
+    const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
+    const fixedOn = arg('--fixed-on') || '2026-12-20'; // the day after #3528 completed the alert + briefing filters
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fixedOn)) throw new Error('--fixed-on must be YYYY-MM-DD');
+    const customer = arg('--customer')?.toLowerCase();
+    const since = new Date(Date.parse(fixedOn) - 14 * 86400000).toISOString().slice(0, 10);
+    const profiles = await fetchAllPaged(() => {
+      // unranged-ok: fetchAllPaged ranges every page
+      const q = sb.from('user_notification_settings').select('user_email,agencies,agencies_source').eq('agencies_source', 'user_confirmed');
+      return (customer ? q.eq('user_email', customer) : q).order('user_email');
+    });
+    const deliveries = [];
+    for (let i = 0; i < profiles.length; i += 50) {
+      const emails = profiles.slice(i, i + 50).map((p) => p.user_email);
+      const [alerts, briefs] = await Promise.all([
+        // unranged-ok: fetchAllPaged ranges every page
+        fetchAllPaged(() => sb.from('alert_log').select('user_email,alert_date,alert_type,opportunities_data').in('user_email', emails)
+          .eq('delivery_status', 'sent').gte('alert_date', since).order('user_email').order('alert_date').order('alert_type'), 200),
+        // unranged-ok: fetchAllPaged ranges every page
+        fetchAllPaged(() => sb.from('briefing_log').select('user_email,briefing_date,briefing_type,opportunities:briefing_content->opportunities').in('user_email', emails)
+          .eq('delivery_status', 'sent').gte('briefing_date', since).order('user_email').order('briefing_date').order('briefing_type'), 200),
+      ]);
+      for (const a of alerts) deliveries.push({ user_email: a.user_email, date: a.alert_date, surface: `${a.alert_type} alert`, items: a.opportunities_data });
+      for (const b of briefs) deliveries.push({ user_email: b.user_email, date: b.briefing_date, surface: `${b.briefing_type} briefing`, items: b.opportunities });
+    }
+    const ids = deliveries.flatMap((d) => deliveredItems(d.items).map(deliveredNoticeId)).filter(Boolean);
+    // unranged-ok: notice_id is unique, so a chunk of 150 ids returns at most 150 rows
+    const { data: notices, error: nErr } = await fetchAllByKeys(ids, (chunk) => sb.from('sam_opportunities').select('notice_id,department,sub_tier').in('notice_id', chunk), 150);
+    if (nErr) throw new Error(`notice lookup failed: ${nErr}`);
+    const report = auditAgencyBoundary(profiles, deliveries, new Map(notices.map((n) => [n.notice_id, n])), fixedOn);
+    const line = (c) => `${c.outside}/${c.judged} items outside, ${c.customersOutside}/${c.customers} customers, ${c.unjudged} unjudged`;
+    if (!Object.keys(report).length) record('agency-boundary: deliveries to customers with confirmed agencies', false, `${profiles.length} confirmed profile(s), no deliveries since ${since}`, 'unmeasured');
+    for (const [surface, { before, after }] of Object.entries(report).sort()) {
+      const v = boundaryVerdict(after);
+      record(`agency-boundary: ${surface}`, v === 'pass', `since ${fixedOn}: ${line(after)} · before: ${line(before)}`, v);
+    }
+  } catch (e) {
+    record('agency-boundary: deliveries', false, 'threw: ' + (e?.message || e), 'unmeasured');
   }
 }
 
