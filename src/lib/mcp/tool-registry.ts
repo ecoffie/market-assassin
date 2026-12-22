@@ -1717,7 +1717,7 @@ const AGENCY_OPPS_BY_OFFICE_TOOL_DEF = {
       type: 'object',
       properties: {
         agency: { type: 'string', description: 'Command / agency / sub-agency name, e.g. "USACE", "Naval Sea Systems Command".' },
-        dodaac: { type: 'string', description: 'A known 6-char DoDAAC (e.g. "W912PL"); takes precedence over agency.' },
+        dodaac: { type: 'string', description: 'A known 6-char office code that starts the office\'s solicitation numbers: a DoDAAC (e.g. "W912PL") or a civilian office code (e.g. "36C262", "1240BG"); takes precedence over agency. A code that is not 6 letters and digits is not applied and is reported in the result.' },
         naics: { type: 'string', description: 'NAICS filter; ≤4 digits = prefix, 6 = exact.' },
         state: { type: 'string', description: '2-letter place-of-performance state.' },
         limit: { type: 'number', description: 'Max results (default 25, max 100).' },

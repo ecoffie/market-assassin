@@ -32,6 +32,8 @@ export interface AgencyOppsByOfficeResult {
     dodaac_count: number;
     count: number;
     total: number;
+    /** The office code the caller passed when it was not usable; the search ran without it. Absent = none ignored. */
+    ignored_dodaac?: { value: string; note: string };
   };
 }
 
@@ -56,6 +58,9 @@ export async function searchAgencyOppsByOffice(input: AgencyOppsByOfficeInput): 
       dodaac_count: res.dodaacs.length,
       count: res.opportunities.length,
       total: res.total,
+      ...(res.ignored_dodaac !== undefined
+        ? { ignored_dodaac: { value: res.ignored_dodaac, note: `"${res.ignored_dodaac}" is not a 6-character office code, so it was not applied: these results are not limited to that office, and an empty result does not mean that office has nothing open.` } }
+        : {}),
     },
   };
 
@@ -75,7 +80,7 @@ export async function searchAgencyOppsByOffice(input: AgencyOppsByOfficeInput): 
       how_to_use:
         'anchor="dodaac" means these are THIS buying office\'s own open buys — pair with lookup_federal_osbp + search_federal_contacts to get the people. anchor="department" is a wide net; narrow it with a NAICS or a DoDAAC.',
       key_caveats: [
-        'DoDAAC anchoring covers DoD/DLA/Navy/Army buying offices; civilian agencies fall back to a department-wide preview (anchor="department") — say which you got.',
+        'An office code anchors any agency whose solicitation numbers start with it: DoD DoDAACs (W912PL) and civilian office codes (36C262, 1240BG, 75N980). A civilian agency NAME with no code falls back to a department-wide preview (anchor="department") — say which you got.',
         'Open = active with a future response_deadline. An empty office-precise result is a genuine "nothing open now," not a miss.',
       ],
     };

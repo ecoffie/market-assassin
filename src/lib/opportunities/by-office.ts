@@ -16,6 +16,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { dodaacCodesForAgency } from '@/lib/gov-contacts/dodaac-directory';
 import { normalizeAgencyKey, isValidDodaac } from '@/lib/gov-contacts/agency-key';
+import { isValidOfficeCode } from '@/lib/gov-contacts/dodaac-prefix';
 import agencyAliases from '@/data/agency-aliases.json';
 
 /** Expand an abbreviation/alias to its full agency name (e.g. "VA" → "Department of
@@ -62,10 +63,22 @@ export interface OfficeOpp {
 export interface OfficeOppsResult {
   opportunities: OfficeOpp[];
   dodaacs: string[];
+  /** The caller's office code when it could not be used (not 6 letters and digits); the search then ran without it. */
+  ignored_dodaac?: string;
   anchor: 'dodaac' | 'department' | 'none';
   total: number;
   degraded: boolean;
   trace: string[];
+}
+
+/**
+ * An office code that prefixes solicitation numbers. DoD DoDAACs start with a letter (W912PL); civilian office codes
+ * often start with a digit (VA 36C262 → 36C26227Q0174, USDA Forest Service 1240BG → 1240BG27Q0004, NIH 75N980,
+ * GSA 47PB52). Unseen 2026-12-21 (AP-U5, AP-U6): 1240BE, 12363N and 36C262 were rejected as invalid DoDAACs, the
+ * search fell back or returned nothing, and nothing in the result said the code was dropped.
+ */
+export function isOfficeCode(code: string | null | undefined): boolean {
+  return isValidDodaac(code) || isValidOfficeCode(code);
 }
 
 const LIGHT_COLS =
@@ -89,15 +102,17 @@ export async function searchOppsByOffice(input: OfficeOppsInput): Promise<Office
   //    name. Try the alias-expanded name first (VA → Department of Veterans Affairs,
   //    ARMY CORPS → U.S. Army Corps of Engineers…) then the raw input.
   let dodaacs: string[] = [];
+  let ignored: string | undefined;
   const explicit = (input.dodaac || '').toUpperCase().trim();
-  if (explicit) {
-    if (isValidDodaac(explicit)) {
-      dodaacs = [explicit];
-      trace.push(`explicit dodaac ${explicit}`);
-    } else {
-      trace.push(`ignored invalid dodaac "${input.dodaac}"`);
-    }
-  } else if (agencyRaw) {
+  if (explicit && isOfficeCode(explicit)) {
+    dodaacs = [explicit];
+    trace.push(`explicit office code ${explicit}`);
+  } else if (explicit) {
+    // An unusable code no longer blocks the agency name: it is reported and the name is resolved as usual.
+    ignored = String(input.dodaac);
+    trace.push(`ignored invalid office code "${input.dodaac}"`);
+  }
+  if (!dodaacs.length && agencyRaw) {
     for (const candidate of [agencyExpanded, agencyRaw]) {
       try {
         const codes = (await dodaacCodesForAgency(candidate)).filter(isValidDodaac);
@@ -115,8 +130,9 @@ export async function searchOppsByOffice(input: OfficeOppsInput): Promise<Office
   const nowIso = new Date().toISOString();
   const anchor: 'dodaac' | 'department' | 'none' = dodaacs.length > 0 ? 'dodaac' : agencyRaw ? 'department' : 'none';
 
+  const ign = ignored !== undefined ? { ignored_dodaac: ignored } : {};
   if (anchor === 'none') {
-    return { opportunities: [], dodaacs: [], anchor: 'none', total: 0, degraded: false, trace: [...trace, 'no agency or dodaac supplied'] };
+    return { opportunities: [], dodaacs: [], ...ign, anchor: 'none', total: 0, degraded: false, trace: [...trace, 'no agency or dodaac supplied'] };
   }
 
   let query = supabase
@@ -152,13 +168,14 @@ export async function searchOppsByOffice(input: OfficeOppsInput): Promise<Office
 
   const { data, error, count } = await query;
   if (error) {
-    return { opportunities: [], dodaacs, anchor, total: 0, degraded: true, trace: [...trace, `query error: ${error.message}`] };
+    return { opportunities: [], dodaacs, ...ign, anchor, total: 0, degraded: true, trace: [...trace, `query error: ${error.message}`] };
   }
 
   const opportunities = (data || []) as unknown as OfficeOpp[];
   return {
     opportunities,
     dodaacs,
+    ...ign,
     anchor,
     total: count ?? opportunities.length,
     degraded: false,
