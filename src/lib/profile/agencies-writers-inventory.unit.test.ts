@@ -43,6 +43,7 @@ const WRITERS: Record<string, WriterClass> = {
   'src/app/api/alerts/preferences/route.ts': 'records_provenance',
   'src/app/api/alerts/save-profile/route.ts': 'records_provenance',
   'src/app/api/app/profile/route.ts': 'records_provenance',
+  'src/app/api/app/targeting-status/route.ts': 'records_provenance', // the customer's own "only show me these"
   'src/app/api/cron/aggregate-profiles/route.ts': 'records_provenance',
   'src/lib/smart-profile/service.ts': 'records_provenance',
   'src/lib/profile/agencies-write-guard.ts': 'records_provenance', // writeAutomaticAgencies: the guarded write
@@ -73,6 +74,7 @@ const WRITERS: Record<string, WriterClass> = {
 const BUILDERS: Record<string, 'records_provenance' | 'unrelated'> = {
   'src/lib/alerts/save-profile-patch.ts': 'records_provenance',
   'src/lib/profile/agencies-provenance.ts': 'records_provenance',
+  'src/lib/profile/agency-confirmation.ts': 'records_provenance', // the offer; the route writes the source with it
   'src/lib/briefings/delivery/rollout.ts': 'unrelated', // briefings audience reader (isBriefingEntitled); never writes
   'src/lib/briefings/pipelines/sam-gov.ts': 'unrelated', // reads the profile's agencies for matching
   'src/lib/market/profile-from-text.ts': 'unrelated', // measured top buyers, never written to this table
@@ -502,6 +504,8 @@ const OTHER_AGGREGATED_USERS: Record<string, string> = {
   'src/app/api/alerts/preferences/route.ts': 'priorities + alert mode',
   'src/app/api/alerts/save-profile/route.ts': 'priorities + alert mode',
   'src/app/api/app/profile/route.ts': 'priorities + alert mode',
+  'src/app/api/app/targeting-status/route.ts': 'remembered answers; asks about the stored list',
+  'src/lib/profile/agency-confirmation.ts': 'remembered answer; asks about the stored list',
   'src/app/api/app/workspace/route.ts': 'returns the row to the settings UI / research prefill',
   'src/app/api/cron/daily-alerts/route.ts': 'priorities + alert mode',
   'src/app/api/search-capture/route.ts': 'agencies go through captureSearchedAgency',

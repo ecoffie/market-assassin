@@ -13,7 +13,7 @@ vi.hoisted(() => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake';
 });
 type Row = Record<string, unknown>;
-const state = { settings: null as Row | null, business: null as Row | null, settingsError: null as { message: string } | null, updates: [] as Row[] };
+const state = { settings: null as Row | null, business: null as Row | null, settingsError: null as { message: string } | null, updates: [] as Row[], filters: [] as string[], writeCount: 1 as number | null };
 
 function builder(table: string) {
   let mode: 'select' | 'update' = 'select';
@@ -21,13 +21,14 @@ function builder(table: string) {
   const b: Record<string, unknown> = {};
   const proxy: Record<string, unknown> = new Proxy(b, { get: (t, p: string) => (p in t ? t[p] : () => proxy) });
   b.update = (p: Row) => { mode = 'update'; payload = p; return proxy; };
+  b.is = (c: string, v: unknown) => { state.filters.push(`${c} is ${v}`); return proxy; };
   b.maybeSingle = () => Promise.resolve(
     table === 'user_notification_settings'
       ? { data: state.settingsError ? null : state.settings, error: state.settingsError }
       : { data: state.business, error: null },
   );
   b.then = (resolve: (v: unknown) => unknown) => {
-    if (mode === 'update') { state.updates.push(payload); return Promise.resolve({ error: null, count: 1 }).then(resolve); }
+    if (mode === 'update') { state.updates.push(payload); return Promise.resolve({ error: null, count: state.writeCount }).then(resolve); }
     return Promise.resolve({ data: [], error: null }).then(resolve);
   };
   return proxy;
@@ -38,7 +39,7 @@ vi.mock('@/lib/two-factor-session', () => ({ requireMIAuthSession: () => ({ ok: 
 const { GET, POST } = await import('./route');
 const get = async () => (await GET(new NextRequest('https://x/api/app/targeting-status?email=new@example.com'))).json();
 
-beforeEach(() => { state.settings = null; state.business = null; state.settingsError = null; state.updates = []; });
+beforeEach(() => { state.settings = null; state.business = null; state.settingsError = null; state.updates = []; state.filters = []; state.writeCount = 1; });
 
 describe('GET /api/app/targeting-status', () => {
   it('a new email signup with no targeting is told why personalized alerts have not started', async () => {
@@ -92,5 +93,55 @@ describe('POST /api/app/targeting-status', () => {
     expect((await post({ email: 'new@example.com', action: 'reject_typed_code', code: '999999' })).status).toBe(400);
     expect((await post({ email: 'new@example.com', action: 'accept_typed_code', code: '484110' })).status).toBe(400);
     expect(state.updates).toHaveLength(0);
+  });
+});
+
+describe('agency list: only the customer decides whether it is a boundary', () => {
+  const post = (body: Row) => POST(new NextRequest('https://x/api/app/targeting-status', { method: 'POST', body: JSON.stringify({ email: 'new@example.com', ...body }) }));
+  const LIST = ['GSA', 'NOAA', 'IT services'];
+  const unmarked = (o: Row = {}) => ({ naics_codes: ['541611'], keywords: [], alerts_enabled: true, is_active: true, agencies: LIST, agencies_source: null, aggregated_profile: { alert_mode: 'focused' }, ...o });
+
+  it('asks about an unmarked list, and says which entries it cannot enforce', async () => {
+    state.settings = unmarked();
+    expect((await get()).agencyConfirm).toEqual({ agencies: LIST, recognized: ['GSA', 'NOAA'], unrecognized: ['IT services'] });
+    expect(state.updates).toHaveLength(0);
+  });
+
+  it.each([
+    ['already confirmed', { agencies_source: 'user_confirmed' }],
+    ['recorded as filled in by Mindy', { agencies_source: 'auto_seeded' }],
+    ['already answered "others too"', { aggregated_profile: { agency_list_decision: { keep_others: true } } }],
+    ['no agencies', { agencies: [] }],
+    ['no agency we can enforce', { agencies: ['IT services'] }],
+  ])('does not ask: %s', async (_why, o) => {
+    state.settings = unmarked(o);
+    expect((await get()).agencyConfirm).toBeNull();
+    expect((await post({ action: 'confirm_agencies', agencies: (o as Row).agencies ?? LIST })).status).toBe(409);
+    expect(state.updates).toHaveLength(0);
+  });
+
+  it('"only these" confirms exactly the list they saw, and only while it is still unmarked', async () => {
+    state.settings = unmarked();
+    expect((await post({ action: 'confirm_agencies', agencies: LIST })).status).toBe(200);
+    expect(state.updates).toEqual([{ agencies: LIST, agencies_source: 'user_confirmed', updated_at: expect.any(String) }]);
+    expect(state.filters).toEqual(['agencies_source is null']);
+  });
+
+  it('a list that changed since they saw it is not confirmed', async () => {
+    state.settings = unmarked({ agencies: [...LIST, 'DEPT OF DEFENSE'] });
+    expect((await post({ action: 'confirm_agencies', agencies: LIST })).status).toBe(409);
+    expect((await post({ action: 'confirm_agencies' })).status).toBe(409);
+    expect(state.updates).toHaveLength(0);
+  });
+
+  it('"others too" is remembered without touching the list, its provenance or other profile keys', async () => {
+    state.settings = unmarked();
+    expect((await post({ action: 'keep_other_agencies' })).status).toBe(200);
+    expect(state.updates).toEqual([{ aggregated_profile: { alert_mode: 'focused', agency_list_decision: { keep_others: true, updated_at: expect.any(String) } } }]);
+  });
+
+  it.each([0, null])('a write that reports %s rows is a failure, never success', async (n) => {
+    state.settings = unmarked(); state.writeCount = n;
+    expect((await post({ action: 'confirm_agencies', agencies: LIST })).status).toBe(500);
   });
 });
