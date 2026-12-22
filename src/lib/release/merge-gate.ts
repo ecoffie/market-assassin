@@ -666,16 +666,21 @@ function strictHeaderVerdict(line: string, headSha: string): { role: 'A' | 'B'; 
  * objection never disappears over a header the gate cannot read. Its PASS is kept too (`noCredit`), so a re-review
  * replaces its own earlier FAIL. An edited blocker is dated by its edit, so only a verdict posted after it clears it.
  */
-export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { verdicts: ReviewerVerdict[]; unplaced: string[] } {
+export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { verdicts: ReviewerVerdict[]; unplaced: string[]; unread: string[] } {
   const verdicts: ReviewerVerdict[] = [];
   const unplaced: string[] = [];
+  const unread: string[] = [];
   for (const r of reviews) {
     const login = r.login.toLowerCase();
     const wantType = REVIEWER_POSTERS[login];
     if (!wantType || r.userType !== wantType) continue;
     if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) continue;
     const parsed = reviewerHeaderVerdict(r.body ?? '', headSha);
-    if (!parsed) continue;
+    if (!parsed) {
+      const looks = unreadVerdictLine(r.body ?? '', headSha);
+      if (looks && !unread.includes(looks)) unread.push(looks);
+      continue;
+    }
     const family = modelFamilyOf(parsed.description);
     if (family === 'excluded') continue;
     const editedAny = !!(r.lastEditedAt || r.editUnchecked);
@@ -690,7 +695,22 @@ export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { ve
     const sticky = !!r.editUnchecked && (edited || parsed.verdict === 'FAIL');
     verdicts.push({ role: parsed.role, family, verdict: edited ? 'FAIL' : parsed.verdict, login: r.login, at, ...(edited ? { edited: true } : {}), ...(sticky ? { sticky: true } : {}), ...(noCredit ? { noCredit: true } : {}), description: parsed.description.trim() });
   }
-  return { verdicts, unplaced };
+  return { verdicts, unplaced, unread };
+}
+
+/**
+ * The first line of a comment that reads like a verdict on this head (PASS / FAIL / NEEDS CHANGES plus a sha of 7+
+ * characters that prefixes the head) but is not a Reviewer A|B header, cut to 80 characters; else null. It is
+ * REPORTED only, never credited and never blocking: the gate says why the review did not count instead of leaving the
+ * reviewer to guess (#3590, 2026-12-21: two real PASS reviews headed `PASS WITH NITS @<sha>` earned no credit and the
+ * gate said only "only gpt").
+ */
+export function unreadVerdictLine(body: string, headSha: string): string | null {
+  const first = body.split(/\r?\n/).find((line) => line.trim() !== '')?.trim();
+  if (!first || !/\b(?:PASS|FAIL|NEEDS\s+CHANGES)\b/i.test(first)) return null;
+  const head = headSha.toLowerCase();
+  if (!(first.match(/[0-9a-f]{7,40}/gi) ?? []).some((token) => head.startsWith(token.toLowerCase()))) return null;
+  return first.length > 80 ? `${first.slice(0, 77)}...` : first;
 }
 
 export interface CrossFamilyResult {
@@ -738,7 +758,7 @@ export function reviewBlockers(reviews: PullReview[], headSha: string, codexLogi
 export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts: { codexLogin?: string | null; authorFamilies?: ModelFamily[] } = {}): CrossFamilyResult {
   const short = headSha.slice(0, 9);
   const authors = new Set(opts.authorFamilies ?? []);
-  const { verdicts, unplaced } = reviewerVerdictsOn(reviews, headSha);
+  const { verdicts, unplaced, unread } = reviewerVerdictsOn(reviews, headSha);
   const newest = newestPerReviewer(verdicts);
   const failed = [...newest.values()].filter((v) => v.verdict === 'FAIL');
   const codex = codexStatus(reviews, opts.codexLogin, headSha);
@@ -760,6 +780,7 @@ export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts
       families.length ? `only ${families.join(', ')}` : 'none',
       ...(sameAsAuthor.size ? [`${[...sameAsAuthor].sort().join(', ')} wrote the PR, so does not count`] : []),
       ...(unplaced.length ? [`${unplaced.join(', ')} names no single model family`] : []),
+      ...unread.map((line) => `a comment starting "${line}" names this head but its first line is not a \`Reviewer A|B (<model>) — PASS @<sha>\` header, so it earns no credit; post a new comment with that header`),
     ];
     problems.push(`needs PASS verdicts at ${short} from two different model families (${notes.join('; ')})`);
   }

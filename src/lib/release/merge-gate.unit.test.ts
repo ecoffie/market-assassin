@@ -1299,3 +1299,40 @@ describe('a negative reviewer verdict blocks at every tier (#3537, #3577)', () =
     expect(reviewBlockers([], HEAD, null)).toBeNull();
   });
 });
+
+describe('a verdict the gate cannot read is named, never credited (#3590, 2026-12-21)', () => {
+  // Real first lines from #3590 at head 524bef6b3: two real PASS reviews the gate could not read, so its summary said
+  // only "only gpt" and nobody saw why until the owner noticed.
+  const H3590 = '524bef6b34f0529c836fd4d98978dc654428eba8';
+  const grok = `PASS WITH NITS @${H3590}\n\nIndependent review (Max / Grok 4.7) — PASS WITH NITS @${H3590}`;
+  const neon = 'PASS WITH NITS 524bef6b3 — Independent review (Gemini 4 Neon / Antigravity) at exact head `524bef6b34f0529c836fd4d98978dc654428eba8`';
+  const comment = (body: string): PullReview => ({ login: 'ecoffie', state: 'COMMENTED', commitId: null, submittedAt: '2024-12-01T00:00:00Z', userType: 'User', body });
+  const pass3590 = codex({ commitId: H3590, body: `Codex verdict: PASS ${H3590}` });
+
+  it('names both unread comments in the HIGH summary and still gives them no credit', () => {
+    const r = evaluateMergeGate({ files: ['package.json'], headSha: H3590, verify: 'success', reviews: [pass3590, comment(grok), comment(neon)], codexLogin: DEFAULT_CODEX_LOGIN });
+    expect(r.pass).toBe(false);
+    expect(r.summary).toContain('only gpt');
+    expect(r.summary).toContain(`a comment starting "PASS WITH NITS @${H3590}" names this head but its first line is not`);
+    expect(r.summary).toContain('a comment starting "PASS WITH NITS 524bef6b3 — Independent review (Gemini 4 Neon / Antigravity)');
+    expect(reviewerVerdictsOn([comment(grok), comment(neon)], H3590).verdicts).toEqual([]);
+  });
+
+  it('the reposted headers on #3590 count, and nothing is reported once they do', () => {
+    const a = comment(`Independent Review (Max, Grok) — PASS WITH NITS @524bef6b\n\nReposting.`);
+    const b = comment(`Reviewer B (Gemini 4 Neon) — PASS WITH NITS @${H3590}\n\nReposting.`);
+    const r = evaluateMergeGate({ files: ['package.json'], headSha: H3590, verify: 'success', reviews: [pass3590, comment(grok), comment(neon), a, b], codexLogin: DEFAULT_CODEX_LOGIN });
+    expect(r).toMatchObject({ pass: true });
+    expect(r.summary).toContain('gemini + gpt + grok');
+  });
+
+  it('reports only a first line that names THIS head and a verdict word, and never from an unaccepted poster', () => {
+    const { unread } = reviewerVerdictsOn([
+      comment(`Routing note\n\nPASS @${H3590}`), // not the first line
+      comment(`PASS @${OLD}`), // another head
+      comment(`Looks good at ${H3590}`), // no verdict word
+      { ...comment(`PASS @${H3590}`), login: 'stranger' },
+    ], H3590);
+    expect(unread).toEqual([]);
+  });
+});
