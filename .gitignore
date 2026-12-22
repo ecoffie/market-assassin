@@ -105,3 +105,7 @@ scripts/rollback_*.sql
 # Screenshot regression diff output (tests/visual)
 tests/visual/__output__/
 acceptance-out/
+
+# Proof gate inputs (scripts/proof-gate.sh): local only
+/proof/
+/finding.md

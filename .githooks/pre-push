@@ -101,6 +101,13 @@ echo -e "  ${BOLD}checkout${NC} $ROOT"
 echo -e "  ${BOLD}HEAD${NC}     $GATE_HEAD ($GATE_BRANCH)"
 echo -e "  ${BOLD}logs${NC}     $PREPUSH_LOG_DIR"
 
+# 0a2) HARD BLOCK, NEVER CACHED: the proof gate (Eric, 2026-12-22). First, so a push without proof stops in under a
+#      second. Skipped only in replay-eval mode, which 0a already limits to the eval's dummy remote.
+if [ "${GATE_REPLAY_EVAL:-}" != "1" ] && ! bash scripts/proof-gate.sh; then
+  echo -e "  ${RED}✗ proof gate FAILED — push blocked${NC}"
+  exit 1
+fi
+
 # 0b) HARD BLOCK: this checkout must have its OWN dependency install.
 #     A linked worktree under .claude/worktrees/ sits INSIDE the primary checkout, so with
 #     no local node_modules Node silently resolves every package — vitest, tsc, tsx — from

@@ -18,12 +18,13 @@ describe('agents inherit the Mindy principles', () => {
     expect(read(entry)).toContain(PRINCIPLES);
   });
 
-  // Measured 2026-12-22 with fresh sessions: behind a "read on demand" pointer, 0 of 6 opened the principles and 0 of 2
-  // asked "is it fixed?" opened mindy-verification. Loaded by import with the skill rule, 2 of 2 opened it.
-  it('Claude Code loads the principles by import, in the always-on core, next to the skill rule', () => {
-    const core = read('CLAUDE.md').split('\n## Roles and release authority')[0];
-    expect(core).toMatch(new RegExp(`^@${PRINCIPLES}$`, 'm'));
-    expect(core).toMatch(/Open the matching skill before you act, without being asked: `mindy-verification` .*; `notice-verify` /);
+  // Eric, 2026-12-22: a skill an agent has to remember to open gets skipped, so the instruction is a command.
+  it.each(['CLAUDE.md', 'AGENTS.md'])('%s says run the check, in Eric\'s words, and does not send agents to a skill instead', (doc) => {
+    expect(read(doc)).toContain('Run the pre-push check. If it exits non-zero, do not push, do not undraft, and do not send the finding. Do not open SKILL.md instead. The check is the skill. A failing check is the result.');
+    expect(read(doc)).not.toMatch(/Open the matching skill before you act|invoked autonomously when they apply/);
+  });
+  it('Claude Code loads the principles by import, in the always-on core', () => {
+    expect(read('CLAUDE.md').split('\n## Roles and release authority')[0]).toMatch(new RegExp(`^@${PRINCIPLES}$`, 'm'));
   });
 
   it('Cursor applies the principles as an owner decision, not as an optional pstack import', () => {
@@ -76,7 +77,7 @@ describe('agents inherit the Mindy principles', () => {
     expect(skill).toMatch(new RegExp(`^---\\nname: ${name}\\n`));
     expect(skill.split('\n---\n')[0]).not.toContain('disable-model-invocation');
     expect(read(`.claude/skills/${name}/SKILL.md`)).toBe(skill);
-    for (const doc of ['AGENTS.md', 'CLAUDE.md']) expect(read(doc)).toContain(`.cursor/skills/${name}/SKILL.md`);
+    expect(read('CLAUDE.md')).toContain(`.cursor/skills/${name}/SKILL.md`);
   });
 
   it('the notice-verify skill carries the standard, no checker code, and no agent doc routes to a plugin copy', () => {
@@ -86,7 +87,7 @@ describe('agents inherit the Mindy principles', () => {
     // Eric, 2026-12-22: it covers any claim. The checker reads notices only, and the skill must say so.
     expect(skill).toContain('Use this for any work that states facts.');
     expect(skill).toContain('It does not check other kinds of claims.');
-    for (const doc of ['AGENTS.md', 'CLAUDE.md']) expect(read(doc), doc).toContain('any stated fact, number, quote or result');
+    expect(read('CLAUDE.md')).toContain('any stated fact, number, quote or result');
     expect(skill).not.toMatch(/function checkAnswer|import .* from/);
     for (const doc of ['AGENTS.md', 'CLAUDE.md', 'docs/agents/engineering-workflow.md', 'docs/agents/principles.md', 'docs/agents/verification.md', 'docs/agents/evals-first.md', 'docs/benchmarks/notice-verify/README.md']) {
       expect(read(doc), doc).not.toMatch(/plugin skill|org `notice-verify`|org plugin|notice-verify:notice-verify/);
