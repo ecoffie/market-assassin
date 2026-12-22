@@ -283,7 +283,9 @@ describe('Reviewer A/B verdict headers', () => {
     const at = `**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\``;
     expect(v(`${at} ([agent run]())`)?.verdict).not.toBe('PASS');
     expect(v(`${at} ([agent run](not-a-url))`)?.verdict).not.toBe('PASS');
-    expect(v(`${at} ([agent run](javascript:alert(1)))`)?.verdict).not.toBe('PASS');
+    // A paren-free non-http(s) scheme isolates the scheme rule (an inner `)` already failed before it; #3592 Reviewer B).
+    expect(v(`${at} ([agent run](ftp://example.com))`)?.verdict).not.toBe('PASS');
+    expect(v(`${at} ([agent run](javascript:void0))`)?.verdict).not.toBe('PASS');
     expect(v(`${at} ([agent run](https://))`)?.verdict).not.toBe('PASS');
     expect(v(`${at} ([agent run](http://x.test/a))`)?.verdict).toBe('PASS');
     expect(v(`${at}([agent run](https://x.test/a))`)?.verdict).toBe('PASS');
@@ -305,6 +307,26 @@ describe('Reviewer A/B verdict headers', () => {
     const started = performance.now();
     for (const line of lines) expect(v(line)?.verdict).not.toBe('PASS');
     expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\`${ws}([agent run](https://x.test/a))${ws}`)?.verdict).toBe('PASS');
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('parses the other strict headers in linear time on long whitespace, and still reads them (#3592 Reviewer B nit)', () => {
+    const ws = ' '.repeat(20_000);
+    const lines = [
+      `## Reviewer A (Grok) — PASS @${HEAD}${ws}x`,
+      `## Reviewer A (Grok) — PASS @${HEAD}${ws}**${ws}x`,
+      `Reviewer B (gemini) review at ${HEAD}: PASS${ws}x`,
+      `Reviewer B (gemini) review at ${HEAD}: PASS${ws}.${ws}**${ws}x`,
+      `Reviewer B — model: gemini — head: ${HEAD} — verdict: PASS${ws}x`,
+      `Reviewer B — model: ${ws}x`,
+      `Reviewer B — model: gemini${ws}x — head: ${HEAD} — verdict: PASS x`,
+    ];
+    // Before the fix, 4,000 spaces took 16-45 s on the review-at and model/head forms (cubic).
+    const started = performance.now();
+    for (const line of lines) expect(v(line)?.verdict).not.toBe('PASS');
+    expect(v(`## Reviewer A (Grok) — PASS @${HEAD}${ws}**${ws}`)?.verdict).toBe('PASS');
+    expect(v(`Reviewer B (gemini) review at ${HEAD}: PASS${ws}.${ws}**${ws}`)?.verdict).toBe('PASS');
+    expect(v(`Reviewer B — model: gemini 4 neon${ws}— head: ${HEAD} — verdict: PASS${ws}`)).toMatchObject({ description: 'gemini 4 neon', verdict: 'PASS' });
     expect(performance.now() - started).toBeLessThan(500);
   });
 

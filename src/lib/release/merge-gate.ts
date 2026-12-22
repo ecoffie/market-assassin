@@ -512,22 +512,29 @@ export interface ReviewerVerdict {
 }
 
 const VERDICT = '(PASS WITH NITS|PASS|FAIL|NEEDS CHANGES)';
+/**
+ * The strict PASS headers below never put two optional whitespace quantifiers next to each other: each optional group
+ * owns the whitespace before it and starts with a literal (`*`, `.`, `(`), so a long run of spaces is matched in one
+ * place and a non-matching line fails in linear time (#3579, #3592 Reviewer B). `\s*\**\s*` and `\s*\.?\s*\**\s*` were
+ * quadratic and cubic: 4,000 spaces after a `review at` or model/head verdict took 16-45 s.
+ * STRICT_PREFIX accepts exactly what `(?:#{1,6}\s*)?\**\s*` did; STRICT_TAIL exactly what `\s*\**\s*$` did.
+ */
+const STRICT_PREFIX = '^(?:#{1,6}\\s*(?:\\*+\\s*)?|\\*+\\s*|\\s*)';
+const STRICT_TAIL = '(?:\\s*\\*+)?\\s*$';
 /** `## Reviewer A (Max, Grok) — PASS @<sha>`, also `— delta PASS @sha` and `— PASS (delta) @sha`. */
-const DASH_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s*[—–-]+\\s*(?:delta\\s+)?${VERDICT}(?:\\s*\\(delta\\))?\\s*@([0-9a-f]{7,40})\\s*\\**\\s*$`, 'i');
+const DASH_HEADER = new RegExp(`${STRICT_PREFIX}Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s*[—–-]+\\s*(?:delta\\s+)?${VERDICT}(?:\\s*\\(delta\\))?\\s*@([0-9a-f]{7,40})${STRICT_TAIL}`, 'i');
 /** `Reviewer B (gemini-4-neon) review at <40-char sha>: PASS`. */
-const REVIEW_AT_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s+review at\\s+([0-9a-f]{40})\\s*:\\s*${VERDICT}\\s*\\.?\\s*\\**\\s*$`, 'i');
+const REVIEW_AT_HEADER = new RegExp(`${STRICT_PREFIX}Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s+review at\\s+([0-9a-f]{40})\\s*:\\s*${VERDICT}(?:\\s*\\.)?${STRICT_TAIL}`, 'i');
 
 /**
  * `**Reviewer B (Gemini 4 Neon) — PASS WITH NITS** at \`<sha>\` ([agent run](<url>))` (#3339): the verdict, then `at`
  * and the sha. The only thing allowed after the sha is one parenthesised markdown link (the agent-run link), so a PASS
  * followed by any other text ("— but see P1 below") is never read as a PASS, and the link must target an http(s) URL.
- * A run of whitespace belongs to the one optional group that needs it (link or closing bold) or to the final
- * `\s*`), never by adjacent optional `\s*`, which backtracked cubically on a long run of spaces.
  */
-const VERDICT_AT_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s*[—–-]+\\s*${VERDICT}(?:\\s*\\*+)?\\s+at\\s+\`?([0-9a-f]{7,40})\`?(?:\\s*\\(\\[agent run\\]\\(https?:\\/\\/[^)\\s]+\\)\\))?(?:\\s*\\*+)?\\s*$`, 'i');
+const VERDICT_AT_HEADER = new RegExp(`${STRICT_PREFIX}Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s*[—–-]+\\s*${VERDICT}(?:\\s*\\*+)?\\s+at\\s+\`?([0-9a-f]{7,40})\`?(?:\\s*\\(\\[agent run\\]\\(https?:\\/\\/[^)\\s]+\\)\\))?${STRICT_TAIL}`, 'i');
 
 /** `Reviewer B — model: gemini-4-neon — head: <40-char sha> — verdict: PASS` (the dispatch format reviewers post now). */
-const MODEL_HEAD_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s+[—–-]+\\s+model:\\s*(.+?)\\s+[—–-]+\\s+head:\\s*([0-9a-f]{40})\\s+[—–-]+\\s+verdict:\\s*${VERDICT}\\s*\\.?\\s*\\**\\s*$`, 'i');
+const MODEL_HEAD_HEADER = new RegExp(`${STRICT_PREFIX}Reviewer\\s+([AB])\\s+[—–-]+\\s+model:\\s*(\\S(?:.*?\\S)?)\\s+[—–-]+\\s+head:\\s*([0-9a-f]{40})\\s+[—–-]+\\s+verdict:\\s*${VERDICT}(?:\\s*\\.)?${STRICT_TAIL}`, 'i');
 
 /**
  * The verdict a comment's FIRST non-blank line gives on this head, or null. Only the first line counts, so a routing
