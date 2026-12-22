@@ -60,6 +60,12 @@ describe('the predicates fail what the self-fix loop caught', () => {
     expect(gradeProbe(p, item('2025-07-01T21:00:00+00:00', 'open', true), NOW)[1].result).toBe('FAIL');
     expect(gradeProbe(p, item('2025-06-01T21:00:00+00:00', 'closed', true), NOW)[1].result).toBe('PASS');
     expect(gradeProbe(p, item('2025-06-01T21:00:00+00:00', 'open', false), NOW)[1].result).toBe('FAIL');
+    // A notice deactivated before its deadline is closed (deriveSolicitationStatus): correct output, not a self-fix issue.
+    for (const st of ['closed', 'archived']) {
+      expect(gradeProbe(p, item('2025-07-01T21:00:00+00:00', st, true), NOW)[1].result, st).toBe('PASS');
+      expect(gradeProbe(p, item('2025-07-01T21:00:00+00:00', st, false), NOW)[1].result, st).toBe('FAIL');
+    }
+    expect(gradeProbe(p, item('2025-07-01T21:00:00+00:00', 'unknown', true), NOW)[1].result).toBe('FAIL');
   });
 
   it('lookup-sam-link: an older notice must point at a newer version, never an earlier deadline', () => {
