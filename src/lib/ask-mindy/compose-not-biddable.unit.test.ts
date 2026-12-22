@@ -77,4 +77,23 @@ describe('rankFindResult: a notice the customer cannot bid is never a top pick',
     expect(note).toMatch(/1 result\(s\) are open by their dates but their notice text could not be read/);
     expect(note).not.toMatch(/vehicle holders or one source/);
   });
+
+  it('restricted and unreadable notices are counted and worded separately', () => {
+    const unreadable = { ...OPEN_ITEM, title: 'Unreadable planting notice', not_biddable: true, status: 'unknown', notice_text_unavailable: true };
+    const ctx = rankFindResult(find([RESTRICTED, unreadable, { ...unreadable, title: 'Another unreadable notice' }]) as Find, profile, { nowMs: NOW });
+    expect(ctx.not_biddable_count).toBe(1);
+    expect(ctx.unconfirmed_count).toBe(2);
+    const note = fitRankingNote(ctx)!;
+    expect(note).toMatch(/1 result\(s\) are not biddable for this customer: the notice's own words limit them/);
+    expect(note).toMatch(/2 result\(s\) are open by their dates but their notice text could not be read/);
+  });
+
+  it('only unreadable notices: no top pick, and the note never claims a restriction', () => {
+    const unreadable = { ...OPEN_ITEM, not_biddable: true, status: 'unknown', notice_text_unavailable: true };
+    const note = fitRankingNote(rankFindResult(find([unreadable]) as Find, profile, { nowMs: NOW }))!;
+    expect(note).toContain('No result cleared the fit threshold');
+    expect(note).toMatch(/could not be read/);
+    expect(note).not.toMatch(/vehicle holders or one source\. They are not top picks and not prime first moves/);
+    expect(note).not.toMatch(/not biddable for this customer/);
+  });
 });

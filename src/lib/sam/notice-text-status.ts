@@ -123,7 +123,11 @@ const VEHICLE_RE = new RegExp(`\\b${VEHICLE}`, 'i');
  * the previous solicitation"; Codex round 5), named by a past-tense verb right after it. Any other wording ("may bid",
  * "need respond", "are to submit", "are eligible to bid") limits it (Codex rounds 6-7).
  */
-const PAST_PARTICIPATION = /^\s*(?:(?:have|had)\s+)?(?:previously\s+|already\s+|also\s+)?(?:responded|submitted|participated|competed|quoted|offered|received|won|were|was|(?:have|had)\s+bid|bid\s+(?:on|for)\s+(?:the|a)\s+(?:previous|prior|last|original|incumbent|predecessor)\b)\b/i;
+const PAST_PARTICIPATION = /^\s*(?:(?:have|had)\s+)?(?:previously\s+|already\s+|also\s+)?(?:responded|submitted|participated|competed|quoted|offered|received|won|needed|were|was|(?:have|had)\s+bid|bid\s+(?:on|for)\s+(?:the|a)\s+(?:previous|prior|last|original|incumbent|predecessor)\b)\b/i;
+/** A negated response instruction in the same clause ("do not need to respond", "may not submit", "will not be considered"). */
+const NEGATED_RESPONSE = /^\s*(?:[\w./'’-]+\s+){0,6}?(?:not|never|cannot|no\s+longer|\w+n['’]t)\b/i;
+/** The clause after a holder phrase: up to 120 chars, cut at the first sentence or clause end. */
+const clauseAfter = (text: string, at: number): string => text.slice(at, at + 120).split(/[.;!?\n]/, 1)[0];
 
 /** Words whose trailing period does not end a sentence ("Corp.", "Inc.", "FAR 15.206" is handled as a decimal). */
 const ABBREVIATIONS = new Set([
@@ -271,7 +275,9 @@ export function readNoticeText(
   }
 
   const restricted = firstUnhedged(text, RESTRICTED, (_m, sentence) => VEHICLE_RE.test(sentence))
-    ?? firstUnhedged(text, ONLY_HOLDERS, (m, sentence) => VEHICLE_RE.test(sentence) && !PAST_PARTICIPATION.test(text.slice(m.index + m[0].length, m.index + m[0].length + 120)));
+    ?? firstUnhedged(text, ONLY_HOLDERS, (m, sentence) => VEHICLE_RE.test(sentence)
+      && !PAST_PARTICIPATION.test(text.slice(m.index + m[0].length, m.index + m[0].length + 120))
+      && !NEGATED_RESPONSE.test(clauseAfter(text, m.index + m[0].length)));
   if (restricted) findings.push({ reason: 'restricted_to_holders', quote: quoteOf(restricted.m) });
   const sole = firstUnhedged(text, SOLE_SOURCE_INTENT)
     ?? firstUnhedged(text, SOLE_SOURCE_TO, (_m, sentence) => !HISTORY.test(sentence))

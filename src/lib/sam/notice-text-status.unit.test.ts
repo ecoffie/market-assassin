@@ -157,6 +157,9 @@ describe('readNoticeText: other real-world withdrawal and restriction wording', 
     'Only current BPA holders may bid on this solicitation.',
     'Only current BPA holders shall submit a bid.',
     'Only current BPA holders are eligible to bid.',
+    'Only current BPA holders need to respond.',
+    'Only existing BPA holders are required to submit quotes.',
+    'Only current BPA holders need respond. Late offers are not accepted.',
   ];
   // Codex round 5 on #3607.
   it('a cancellation "until/pending further notice" still withdraws', () => {
@@ -168,6 +171,27 @@ describe('readNoticeText: other real-world withdrawal and restriction wording', 
   it('holder-only wording that recalls who responded before does not restrict', () => {
     expect(readNoticeText('Only current BPA holders responded to the previous solicitation. This RFI seeks input from all interested parties.', own).restricted).toBe(false);
     expect(readNoticeText('Only current BPA holders had bid on the prior IDIQ. This RFI seeks input from all interested parties.', own).restricted).toBe(false);
+  });
+  it('holder-only wording that is historical, conditional or negated does not restrict', () => {
+    for (const d of [
+      'Only current BPA holders responded to the previous solicitation.',
+      'Only current BPA holders needed to respond to the previous solicitation.',
+      'Only current BPA holders were asked to submit quotes last year.',
+      'If funds are approved, only current BPA holders need respond.',
+      'Only current BPA holders do not need to respond.',
+      'Only current BPA holders need not respond.',
+      'Only current BPA holders are not to submit quotes.',
+      'Only current BPA holders may not submit quotes.',
+      'Only current BPA holders will not be considered.',
+      "Only current BPA holders don't need to respond.",
+    ]) {
+      expect(readNoticeText(d, own).restricted, d).toBe(false);
+    }
+  });
+  it('"need respond" holder-only wording makes the notice not biddable', () => {
+    for (const d of ['Only current BPA holders need respond.', 'Only current BPA holders are to submit quotes.']) {
+      expect(statusWithNoticeText('open', readNoticeText(d, own))).toEqual({ status: 'open', not_biddable: true });
+    }
   });
   for (const d of restricted) {
     it(`restricted: ${d}`, () => {
