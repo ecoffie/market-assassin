@@ -37,7 +37,7 @@ import {
 } from '../../../src/lib/evals/answer-audit';
 import { caseTurns, type TurnCase } from '../../../src/lib/evals/multi-turn';
 import { idFates, load, recordIds, type IdFate } from './coverage-diff.mjs';
-import { idTokens } from '../../../src/lib/evals/miss-forensics';
+import { idTokens, stripQueryEchoes } from '../../../src/lib/evals/miss-forensics';
 
 export type SavedCall = { tool: string; args?: Record<string, unknown>; is_error?: boolean; tool_error?: boolean; truncated?: boolean; result_excerpt?: string };
 export type Trace = { answer?: string; tool_calls?: SavedCall[]; turns?: string[] };
@@ -98,16 +98,29 @@ export function failingClaimCount(audit: readonly AuditResult[]): number {
 const auditOf = (q: string, attachments: string, t: Trace) =>
   auditAnswer({ question: q, attachments: attachments || undefined, answer: t.answer ?? '', calls: (t.tool_calls ?? []).map((c) => ({ ...c })) });
 
+/** Parent IDV tokens embedded inside sanitized non-echo USAspending `CONT_AWD_<order>_<ag>_<parent>_<ag>` keys (support check only, never miss accounting). */
+function parentIdvTokens(text: string): Set<string> {
+  const out = new Set<string>();
+  const clean = stripQueryEchoes(text);
+  for (const m of clean.toUpperCase().matchAll(/(?<![A-Z0-9_-])CONT_AWD_[A-Z0-9-]+?_(?:[0-9A-Z]{4}|-NONE-)_([A-Z0-9-]+?)_(?:[0-9A-Z]{4}|-NONE-)(?![A-Z0-9_-])/g)) {
+    const parent = m[1];
+    if (parent && !/^-?NONE-?$/i.test(parent)) out.add(parent.replace(/[-_\s]/g, ''));
+  }
+  return out;
+}
+
 export function scorecard(question: string, cand: Trace, ref: Trace | null, id: string, run: number, attachments = ''): Scorecard {
   const candCalls = cand.tool_calls ?? [];
   const refCalls = ref?.tool_calls ?? [];
   const candInfo = traceEvidence(cand);
   const refInfo = ref ? traceEvidence(ref) : { text: '', cut: false, unrecorded: false };
   const evIds = idTokens(candInfo.text);
+  const candParents = parentIdvTokens(candInfo.text);
   const refCited = new Set(ref ? recordIds(ref.answer ?? '') : []);
-  const ownFinds = recordIds(cand.answer ?? '').filter((x) => evIds.has(x) && !refCited.has(x));
+  const ownFinds = recordIds(cand.answer ?? '').filter((x) => (evIds.has(x) || candParents.has(x)) && !refCited.has(x));
 
   const refEv = ref ? idTokens(`${question}\n${attachments}\n${refInfo.text}`) : new Set<string>();
+  const refParents = ref ? parentIdvTokens(refInfo.text) : new Set<string>();
   const fates = ref ? idFates(ref.answer ?? '', cand.answer ?? '', `${question}\n${attachments}\n${candInfo.text}`, candInfo.cut) : [];
   const missed: MissedId[] = [];
   const refTruncated: string[] = [];
@@ -120,6 +133,10 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
       if (f.fate === 'in_both_answers') continue;
       const fate: MissFate = f.fate === 'never_retrieved' && !candInfo.cut && candInfo.unrecorded ? 'unknown_unrecorded' : f.fate;
       missed.push({ id: f.id, fate });
+    } else if (refParents.has(f.id)) {
+      // Parent IDV referenced inside a returned CONT_AWD key: grounded in reference evidence (not fabricated),
+      // while never promoted into candidate `missed` (honoring #3547 returnedIdTokens semantics).
+      continue;
     } else if (refInfo.cut) {
       refTruncated.push(f.id);
     } else if (refInfo.unrecorded) {

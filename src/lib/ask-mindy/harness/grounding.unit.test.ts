@@ -268,4 +268,21 @@ describe('acronym, office and people checks (calibrated on saved B/R transcripts
     const v = groundingViolations('Contact: John Doe at the Fort Bragg Small Business Office via IMCOM.', ev);
     expect(v).toEqual(expect.arrayContaining(['acronym not in the tool results: IMCOM', 'office not named in the tool results: Fort Bragg Small Business Office', 'person not in the tool results: John Doe']));
   });
+
+  it('Step 44 (AP-H1 / AP-H9): cabinet acronyms (HHS) and person names after a comma are never misread as ungrounded places', async () => {
+    const { ungroundedOffices } = await import('./grounding');
+    expect(ungroundedOffices('| HHS small business office, osdbu@hhs.gov, (202) 690-7300 |', '')).toEqual([]);
+    expect(ungroundedOffices('| DHS small business office, Dina Thompson, Director [4] |', '')).toEqual([]);
+    expect(ungroundedOffices('| DHS small business office, John Smith |', '')).toEqual([]);
+    // Genuine place after comma still flags when ungrounded (including places starting with a first name or followed by a labeled role).
+    expect(ungroundedOffices('Small Business Office, Fort Bragg', '')).toEqual(['Small Business Office at Fort Bragg']);
+    expect(ungroundedOffices('Small Business Office, Fort Bragg, Director: Jane Doe', '')).toEqual(['Small Business Office at Fort Bragg']);
+    expect(ungroundedOffices('Small Business Office, Fort Bragg (POC: Jane Doe)', '')).toEqual(['Small Business Office at Fort Bragg']);
+    expect(ungroundedOffices('Small Business Office, Virginia Beach', '')).toEqual(['Small Business Office at Virginia Beach']);
+    expect(ungroundedOffices('Small Business Office, Walter Reed', '')).toEqual(['Small Business Office at Walter Reed']);
+    expect(ungroundedOffices('Small Business Office, Austin TX', '')).toEqual(['Small Business Office at Austin TX']);
+    expect(ungroundedOffices('Small Business Office, Patrick SFB', '')).toEqual(['Small Business Office at Patrick SFB']);
+    expect(ungroundedOffices('Small Business Office, NAS Pensacola, Director', '')).toEqual(['Small Business Office at NAS Pensacola']);
+    expect(ungroundedOffices('Small Business Office, MCB Camp Lejeune, Director', '')).toEqual(['Small Business Office at MCB Camp Lejeune']);
+  });
 });

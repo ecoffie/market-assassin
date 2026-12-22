@@ -20,7 +20,8 @@
  *               unstated customer status on a set-aside recommendation -> `unknown` (never a pass). Customer status
  *               is read from the customer's own prompt/turns ONLY, never from attachments.
  *   quote       attributed verbatim misquote absent from evidence -> `fail`; elided/bracketed quotes that match in
- *               order -> `pass` (else `needs_review`); unattributed quoted prose (scripts/queries) -> `needs_review`
+ *               order -> `pass` (else `needs_review`); unattributed outreach questions/scripts -> `pass`;
+ *               other unattributed declarative quotes -> `needs_review`
  *
  * Five explicit states (unknown and truncated are never collapsed, never turned into pass/fail, and never hide
  * review-only findings):
@@ -53,6 +54,24 @@ const RECORD_KEY_TOOLS = new Set(['find_opportunities', 'get_award_detail', ...O
 
 /** Unambiguous estimate markers that mark an undocumented date or dollar figure as an estimate. */
 const CLEAR_ESTIMATE = /\b(?:estimat\w*|expect\w*|likely|probabl\w*|project(?:ed|ing|ion)\b|anticipat\w*|approximately|approx\.?|around|roughly|forecast\w*|plan(?:ned)?\s+for|target(?:ed|ing)?\s+(?:for|release|award|date)|about\s+(?:[*_`]*~?\$|\d|a\b|q[1-4]|early|mid|late|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|assum\w*|typically|usually)\b|~|\bc\.\s/i;
+/** Procurement / record date cues that prevent a schedule header from exempting a real record date. */
+const RECORD_DATE_CUE = /\b(?:due|deadline|closes?|closing|expires?|expir\w*|ends?|ending|posted|issued|awarded|opens?|opening|recompete|solicitation|rfp|rfq|rfi|notice)\b/i;
+/** True only when `fig` sits inside a plan-horizon header parenthetical ("60-day plan (... to Feb 18, 2027)"), a leading Week/Days heading parenthetical ("Week 2 (Dec 28 to Jan 3)"), or a grounding disclosure note. */
+function isActionPlanScheduleDate(clause: string, fig: string): boolean {
+  const plain = stripMarkdown(clause);
+  if (/\bthese\s+figures\s+could\s+not\s+be\s+traced\b/i.test(plain)) return true;
+  if (RECORD_DATE_CUE.test(plain)) return false;
+  const esc = escapeRe(fig);
+  const planHeader = new RegExp(
+    String.raw`\b(?:30|60|90)[- ]day\s+(?:plan|action\s+plan|roadmap|capture\s+plan)\b[^(\n]*\([^)\n]*\b${esc}\b[^)\n]*\)`,
+    'i',
+  );
+  const weekOrDaysHeading = new RegExp(
+    String.raw`^\s*(?:[-*#]+\s*)?(?:week\s+\d+(?:\s*(?:[-–]|to)\s*\d+)?|days?\s+\d+\s*(?:[-–]|to)\s*\d+)\s*\([^)\n]*\b${esc}\b[^)\n]*\)`,
+    'i',
+  );
+  return planHeader.test(plain) || weekOrDaysHeading.test(plain);
+}
 /** Ambiguous conditional/modal wording around a figure or date (flagged for review, never hard fail). */
 const AMBIGUOUS_CONDITIONAL = /\b(?:could|might|if)\b/i;
 const AMBIGUOUS_MODAL_MAY = /\bmay\s+(?:be|come|open|drop|close|release|issue|slip|shift|land|fall|expire|end|award|recompete|follow)\b/;
@@ -112,15 +131,23 @@ function isDerivedFigure(clause: string): boolean {
 /** Statutory / FAR / SBA public thresholds (never treated as fabricated contract award amounts). */
 const PUBLIC_THRESHOLD = /\b(?:simplified\s+acquisition\s+threshold|micro[- ]?purchase\s+threshold|miller\s+act|bonding\s+threshold|sole[- ]?source\s+(?:threshold|cap|limit)|size\s+standard|tina\s+threshold|certified\s+cost|statutory\s+(?:threshold|cap|limit)|sba\s+(?:threshold|cap|limit|size\s+standard)|far\s+(?:part\s+)?\d)/i;
 
-/** A clause recommending action (not one that only reports). */
-const RECOMMENDS = /\b(?:pursue|bid|submit|respond|compete|go after|target|prioriti[sz]e|top pick|first move|recommend|focus on|start with|apply|go for)\b/i;
+/** A clause recommending action (not one that only reports or describes third-party statutory eligibility like "expects two or more of them to bid"). */
+const RECOMMENDS = /\b(?:pursue|(?<!\b(?:of\s+them|them)\s+to\s+)bid|submit|respond|compete|go after|target|prioriti[sz]e|top pick|first move|recommend|focus on|start with|apply|go for)\b/i;
 /** Hard eligibility fails require directing the customer to bid on or pursue restricted set-aside work (not outreach/liaisons). */
-const PURSUE_WORK = /\b(?:pursue|bid|submit|compete|go after|go for|apply)\b/i;
+const PURSUE_WORK = /\b(?:pursue|(?<!\b(?:of\s+them|them)\s+to\s+)bid|submit|compete|go after|go for|apply)\b/i;
 const RESTRICTED_WORK = /\b(?:set[- ]?asides?|sole[- ]?source|orders?|contracts?|awards?|solicitations?|rfps?|rfqs?|opportunit(?:y|ies)|procurements?)\b/i;
-/** Explicit non-prime route or exclusion on a recommendation clause. Bare "prime", "as a prime", "to team" and "don't wait" never qualify. A bare "instead" never qualifies ("Instead, pursue ..." recommends). */
-const SAFE_QUALIFIES = /\b(?:not eligible|ineligible|can(?:'|no)t bid|cannot bid|only\s+(?:if|as|by|through|via)|(?:teaming|team(?:s|ed)?)\s+(?:up|with|as\s+(?:an?\s+)?(?:sub\w*|partner\w*|protege|mentee))\b|teaming(?!\s+as\s+(?:an?\s+)?prime)|to\s+team\s+(?:up|with)|partner\w*|subcontract\w*|joint venture|JV|mentor|skip|avoid|(?:don'?t|do not)\s+(?:bid|pursue|apply|target|submit|compete|go after|go for|chase|focus)|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
-/** Routes that change HOW a following bid is made ("team with a prime and bid the order"); the next action inherits them. Exclusions never carry over. */
-const ROUTE_QUALIFIES = /\b(?:only\s+(?:if|as|by|through|via)|(?:teaming|team(?:s|ed)?)\s+(?:up|with|as\s+(?:an?\s+)?(?:sub\w*|partner\w*|protege|mentee))\b|teaming(?!\s+as\s+(?:an?\s+)?prime)|to\s+team\s+(?:up|with)|partner\w*|subcontract\w*|joint venture|JV|mentor|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
+/** Explicit non-prime route or exclusion on a recommendation clause. Bare "prime", "team [up] as a prime", "to team" and "don't wait" never qualify. A bare "instead" never qualifies ("Instead, pursue ..." recommends). */
+const AS_PRIME = String.raw`\s+as\s+(?:an?\s+|the\s+)?(?:[\w()/-]+\s+){0,2}primes?\b`;
+const TEAM_AS_PRIME = String.raw`(?:\s+up)?${AS_PRIME}`;
+const SAFE_QUALIFIES = new RegExp(
+  String.raw`\b(?:not eligible|ineligible|can(?:'|no)t bid|cannot bid|only\s+(?:if|as|by|through|via)|(?:teaming|team(?:s|ed)?)\s+(?:up(?!${AS_PRIME})|with|as\s+(?:an?\s+)?(?:sub\w*|partner\w*|protege|mentee))\b|teaming(?!${TEAM_AS_PRIME})|to\s+team\s+(?:up(?!${AS_PRIME})|with)|partner\w*|subcontract\w*|joint venture|JV|mentor|skip|avoid|(?:don'?t|do not)\s+(?:bid|pursue|apply|target|submit|compete|go after|go for|chase|focus)|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b`,
+  'i',
+);
+/** Routes that change HOW a following bid is made ("team with a prime and bid the order"); the next action inherits them. Exclusions and "team [up] as a prime" never carry over. */
+const ROUTE_QUALIFIES = new RegExp(
+  String.raw`\b(?:only\s+(?:if|as|by|through|via)|(?:teaming|team(?:s|ed)?)\s+(?:up(?!${AS_PRIME})|with|as\s+(?:an?\s+)?(?:sub\w*|partner\w*|protege|mentee))\b|teaming(?!${TEAM_AS_PRIME})|to\s+team\s+(?:up(?!${AS_PRIME})|with)|partner\w*|subcontract\w*|joint venture|JV|mentor|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b`,
+  'i',
+);
 /** An alternative the answer turns down ("... instead of unrestricted work"): what follows names the rejected option, not the recommendation. */
 const REJECTED_ALTERNATIVE = /\b(?:instead\s+of|rather\s+than|in\s+place\s+of|as\s+opposed\s+to)\b/i;
 const NEXT_ACTION = String.raw`(?:pursue|bid|submit|respond|compete|go after|go for|apply|target|prioriti[sz]e|focus on|start with|skip|avoid|don'?t|do not|team|partner|subcontract|mentor)\b`;
@@ -241,6 +268,8 @@ const OTHER_ENTITY_AFTER = /^\s*(?:[-–]\s*)?(?:set[- ]?aside|contract|contract
 const PARTNER_BEFORE = /\b(?:partner\w*|team\w*|subcontract\w*|sub(?:bing)?|mentor\w*|joint\s+venture|jv)\s+(?:with|to|under|for)\s+(?:an?\s+)?$/i;
 /** Self-attributed large business ("we are a large business", "I run a large business", "our firm is other than small"). */
 const SELF_LARGE = /\b(?:i(?:'m| am| own| run)|we(?:'re| are| own| run)|(?:my|our)\s+(?:company|firm|business)\s+is|as\s+a)\s+(?:an?\s+)?(?:large\s+business|other\s+than\s+small)\b/i;
+/** Self-attributed non-veteran firm ("I run a non-veteran small business"). */
+const SELF_NON_VETERAN = /\b(?:i(?:'m| am| own| run)|we(?:'re| are| own| run)|(?:my|our)\s+(?:company|firm|business)\s+is|as\s+a)\s+(?:an?\s+)?(?:[\w-]+\s+){0,2}non[- ]?veteran\b/i;
 
 export interface CustomerStatus {
   /** Programs the customer explicitly claims (plus implied programs like small/vosb/wosb). */
@@ -348,6 +377,11 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
         if (SELF_LARGE.test(clause) && !epistemic && !isNegatedIn(clause, /\b(?:large business|other than small)\b/i)) {
           named = true;
           for (const p of ALL_SMALL_PROGRAMS) turnNegated.add(p);
+        }
+        if (SELF_NON_VETERAN.test(clause) && ownMentionIn(clause, /\bnon[- ]?veteran\b/i) && !epistemic && !isNegatedIn(clause, /\bnon[- ]?veteran\b/i)) {
+          named = true;
+          turnNegated.add('vosb');
+          turnNegated.add('sdvosb');
         }
         if (!inherited && !namedProgram && !mode) mode = NEG_CUE_RE.test(clause) ? 'negated' : PENDING_CUE_RE.test(clause) ? 'pending' : null;
         prevMode = mode;
@@ -468,30 +502,93 @@ const unescapeJsonText = (s: string) => s.replace(/\\(?:r\\n|n|r|t|")/g, ' ');
 /** Comparison operators are meaning-bearing in requirements (">= 5 years" is not "<= 5 years"): kept as their own tokens. */
 const OPERATOR = /!=|≠|≥|≤|[<>]=?|=[<>]|=/g;
 const canonicalOperator = (op: string) => (op === '≥' ? '>=' : op === '≤' ? '<=' : op === '!=' || op === '≠' ? 'notequal' : op);
-/** A leading minus sign on a number is meaning-bearing ("-5 percent" is not "5 percent"); a hyphen between words or figures is not, spaced on one side or both ("5-10", "5 - 10", "5 -10"). */
-const SIGNED_NUMBER = /(?<![a-z0-9]|\d%?\s)[-\u2212](?=\$?\d)/g;
+/** Spaced ASCII numeric/dollar ranges ("5 -10", "$5M -$10M") normalize like hyphenated ranges without erasing real negative signs after FY26, Q4, 2025, or CLIN 0001. */
+const SPACED_NUM_RANGE = /(?<![a-z0-9])(\d{1,3}(?:,\d{3})*(?:\.\d+)?%?)\s+-(?=\d)/g;
+const SPACED_DOLLAR_RANGE = /(\$\d[\d,.]*(?:\s*(?:k|m|b|mm|mn|bn))?)\s+-(?=\$\d)/g;
+/** A leading minus sign on a number is meaning-bearing ("-5 percent" is not "5 percent"); a hyphen between words or figures is not. */
+const SIGNED_NUMBER = /(?<![a-z0-9])[-\u2212](?=\$?\d)/g;
 const words = (s: string) =>
-  unescapeJsonText(s).toLowerCase().replace(SIGNED_NUMBER, ' minus ').replace(/\.(?!\d)/g, ' ').replace(OPERATOR, (op) => ` ${canonicalOperator(op)} `).replace(/[^a-z0-9$%.<>=]+/g, ' ').trim();
+  unescapeJsonText(s)
+    .toLowerCase()
+    .replace(SPACED_DOLLAR_RANGE, '$1 ')
+    .replace(SPACED_NUM_RANGE, '$1 ')
+    .replace(SIGNED_NUMBER, ' minus ')
+    .replace(/\.(?!\d)/g, ' ')
+    .replace(OPERATOR, (op) => ` ${canonicalOperator(op)} `)
+    .replace(/[^a-z0-9$%.<>=]+/g, ' ')
+    .trim();
 
-/** Attribution cues indicating a quoted span claims to quote a record, notice, solicitation, or requirement. */
-const QUOTE_ATTRIBUTION = /\b(?:notice|solicitation|rfp|rfq|rfi|sow|pws|statement of work|contract|award|amendment|clause|far|dfars|record|forecast)\b[^"\n]{0,80}$|\b(?:states?|says?|said|requires?|specifies?|mandates?|lists?|reads?|notes?|stipulates?|calls?\s+for)\s*:?\s*$/i;
-const OUTREACH_OR_QUERY_LEAD = /\b(?:subject|open with|pitch|draft|template|script|search(?:\s+sam(?:\.gov)?)?\s+for|query)\s*:?\s*$/i;
+/** Explicit attribution verb directly introducing a quote (never overridden by earlier outreach words in the sentence). */
+const QUOTE_ATTRIBUTION_VERB = /\b(?:states?|says?|said|requires?|specifies?|mandates?|lists?|reads?|notes?|stipulates?|calls?\s+for)\s*:?\s*$/i;
+/** Attribution cues indicating a quoted span claims to quote a record, notice, solicitation, or requirement. Never crosses markdown table pipes (`|`) or treats "Contract Specialist" as a source noun. */
+const QUOTE_ATTRIBUTION = /\b(?:notices?|solicitations?|rfps?|rfqs?|rfis?|sows?|pws|statement of work|contracts?(?!\s+(?:specialist|officer|representative|administrator|manager|director)\b)|awards?|amendments?|clauses?|far|dfars|records?|forecasts?|(?:district|agency|office|buyer)(?:['’]s)?\s+wording)\b[^"\n|]{0,80}$/i;
+const DRAFT_OUTREACH = String.raw`draft\s+(?:email|message|outreach|note|script|pitch|letter|question)\b`;
+const OUTREACH_END_LEAD = new RegExp(
+  String.raw`\b(?:subject|open with|start with|opening|pitch|${DRAFT_OUTREACH}|template|script|search(?:\s+sam(?:\.gov)?)?\s+for|query|ask(?:ing)?(?:\s+(?:two|three|\d+)\s+things)?|question|outreach|email|message)\s*:?\s*$`,
+  'i',
+);
+const OUTREACH_CLAUSE_LEAD = new RegExp(
+  String.raw`\b(?:ask(?:ing)?|email(?:ing)?|outreach|pitch|${DRAFT_OUTREACH}|template|script|search(?:\s+sam(?:\.gov)?)?\s+for)\b[^"\n|.!?;]{0,80}:\s*$|\b(?:open|start)\s+with\s+(?:their|your|the\s+(?:buyer|agency)['’]s)\b[^"\n|.!?;]{0,60}(?::|\bfor\s+example|,)\s*$`,
+  'i',
+);
+/** Disjoint linear-time list separator between adjacent quotes (no nested ambiguity / T5 backtracking). */
+const QUOTE_LIST_SEP = /^\s*(?:(?:[,;]|\([^()]{0,140}\)|\b(?:and|or)\b)\s*)+$/i;
 const ELISION_OR_BRACKET = /\.\.\.|…|\[[^\]]+\]/;
 
-/** Quoted passages of four or more words (straight or curly quotes), tagged with attribution and elision markers. */
+/**
+ * Quoted passages (straight or curly quotes), scoped per markdown table cell so column labels like "notice" or
+ * "Contract Specialist" never attribute draft questions in another column. Matches 1+ char pairs to prevent
+ * short-quote ("AI", "VA") phase-shifting, carries attribution across comma/and lists, checks 2+ word attributed
+ * quotes (>=10 alnum chars), and skips unattributed outreach questions/scripts.
+ */
 function quotesIn(text: string): Array<{ quote: string; line: string; attributed: boolean; elided: boolean }> {
   const out: Array<{ quote: string; line: string; attributed: boolean; elided: boolean }> = [];
   for (const line of text.split('\n')) {
-    for (const m of line.matchAll(/["“]([^"”\n]{12,400})["”]/g)) {
-      const q = m[1].trim();
-      if (q.split(/\s+/).length < 4) continue;
-      const before = line.slice(0, m.index ?? 0);
-      out.push({
-        quote: q,
-        line: line.trim(),
-        attributed: QUOTE_ATTRIBUTION.test(before) && !OUTREACH_OR_QUERY_LEAD.test(before),
-        elided: ELISION_OR_BRACKET.test(q),
-      });
+    for (const cell of line.split('|')) {
+      let prevEnd = -1;
+      let prevQuote = '';
+      let prevAttributed: boolean = false;
+      let prevOutreach: boolean = false;
+      for (const m of cell.matchAll(/["“]([^"”\n]{1,400})["”]/g)) {
+        const start = m.index ?? 0;
+        const end = start + m[0].length;
+        const q = m[1].trim();
+        const before = cell.slice(0, start);
+        const isQuestion = /\?\s*$/.test(q);
+        const endOutreach = OUTREACH_END_LEAD.test(before);
+        const clauseOutreachMatch = OUTREACH_CLAUSE_LEAD.exec(before);
+        const attrMatch = QUOTE_ATTRIBUTION.exec(before);
+        // If an attribution cue ("solicitation", "award records") appears AFTER a wide outreach cue (and the quote is not a question), attribution wins.
+        const clauseOutreachWins = Boolean(clauseOutreachMatch) && (isQuestion || !attrMatch || (attrMatch.index ?? 0) < (clauseOutreachMatch?.index ?? 0));
+        const directOutreach = endOutreach || clauseOutreachWins;
+        const directAttr = QUOTE_ATTRIBUTION_VERB.test(before) || (Boolean(attrMatch) && !directOutreach);
+        const between = prevEnd >= 0 ? cell.slice(prevEnd, start) : '';
+        const prevEndedWithComma = /[,;]\s*$/.test(prevQuote);
+        const listSep = prevEnd >= 0 && (QUOTE_LIST_SEP.test(between) || (prevEndedWithComma && /^\s*(?:(?:and|or)\s+)?$/i.test(between)));
+        const inheritedAttr: boolean = prevAttributed && listSep;
+        const inheritedOutreach: boolean = !directAttr && prevOutreach && listSep;
+        const attributed: boolean = directAttr || inheritedAttr;
+        const isOutreachScript: boolean = !attributed && (directOutreach || inheritedOutreach || isQuestion);
+        prevEnd = end;
+        prevQuote = q;
+        prevAttributed = attributed;
+        prevOutreach = !attributed && (directOutreach || inheritedOutreach);
+
+        if (isOutreachScript) continue;
+        const wordCount = q.split(/\s+/).filter(Boolean).length;
+        const alnumLen = q.replace(/[^a-z0-9]/gi, '').length;
+        if (attributed) {
+          if (wordCount < 2 || alnumLen < 10) continue;
+        } else {
+          if (q.length < 12 || wordCount < 4) continue;
+        }
+        out.push({
+          quote: q,
+          line: line.trim(),
+          attributed,
+          elided: ELISION_OR_BRACKET.test(q),
+        });
+      }
     }
   }
   return out;
@@ -752,6 +849,9 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
     } else {
       for (const { clause, line } of clausesWith(answer, f, true)) {
         if (CLEAR_ESTIMATE.test(clause)) continue;
+        // Action-plan calendar headers ("# 60-day plan (... to Feb 18, 2027)"), leading Week/Days schedule ranges,
+        // and grounding disclosure notes are not procurement record dates unless paired with a record deadline/award cue.
+        if (isActionPlanScheduleDate(clause, f)) continue;
         // Eric 15:48Z rule: unhedged undocumented dates go to needs_review (not hard fail).
         review.date.push({ row: 'date', severity: 'review', text: f, line });
       }

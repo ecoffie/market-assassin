@@ -1134,3 +1134,171 @@ describe('PR #3569 Reviewer A round 10 (exemptions fire only where they apply; a
     expect(v('The FY2026-Q3 total was $2.4M.').status).toBe('needs_review');
   });
 });
+
+describe('PR #3569 Step 44 Opus unseen-12 regressions (comment 7950554688)', () => {
+  const sol = (description: string): AuditCall => ({
+    tool: 'lookup_solicitation',
+    result_excerpt: JSON.stringify({ solicitation_number: 'W1AB1227RA003', description, _meta: { result_state: 'results' } }),
+  });
+  const emptyEv = [sol('No amounts here.')];
+
+  it('false alarm 1 & 2: markdown table pipes stop quote attribution; unattributed outreach questions/scripts pass while attributed or unattributed declarative quotes still flag', () => {
+    const table = [
+      '| Christiana Rolack | christiana@uscg.mil | Contact on the drydock notice (70Z08026QPBPL0047), SFLC | "When will FY28 Port Angeles patrol-boat notices post?" |',
+      '| VA NCO 22 | Contract Specialist | Ask: "When do you expect to recompete imaging repair?" |',
+      '- Start with their equipment: "your GE Lunar iDXA," or "your machines that aren\'t under a manufacturer contract."',
+      '- Open with their buy by name, for example "your Mobile Harbor maintenance dredging" or "your disposal-area upkeep in Alabama and Mississippi."',
+    ].join('\n');
+    expect(rows(audit(table, emptyEv)).quote).toBe('pass');
+
+    // Nearest non-firing controls (T1):
+    // 1. Attribution inside the SAME table cell still hard-fails.
+    expect(rows(audit('| 70Z08026QPBPL0047 | Notice requires "must hold ISO 9001 certification on site" |', emptyEv)).quote).toBe('fail');
+    // 2. Draft RFP and explicit trailing attribution verbs still hard-fail.
+    for (const a of [
+      'Draft RFP W9115126R0001 states: "Contractors must hold ISO 9001 certification on site."',
+      'Draft RFP W9115126R0001: "Contractors must hold ISO 9001 certification on site."',
+      'Before sending an email, note that the solicitation states: "Must hold ISO 9001 certification on site."',
+    ]) {
+      expect(rows(audit(a, emptyEv)).quote, a).toBe('fail');
+    }
+    // 3. Unattributed declarative requirement prose (not a question or outreach lead) still goes to needs_review.
+    expect(rows(audit('Remember: "All key personnel must hold an active Top Secret clearance."', emptyEv)).quote).toBe('needs_review');
+  });
+
+  it('real misses (AP-U3 / AP-H5): attributed list-carried quotes catch 2-3 word verbatim record misquotes, linear QUOTE_LIST_SEP (T5), and short-quote alignment', () => {
+    const gsaEv = [sol('PHYSICAL ACCESS CONTROL SYSTEM (PACS) CARD READERS AND CONTROLLERS (FIELD DEVICES). COMPLIANT WITH HSPD12 PIV CARD SYSTEM REQUIREMENTS.')];
+    const gsaLine = '- **Capability statement wording:** use the words GSA\'s own award records use, such as "physical access control system (PACS) card readers and controllers (field devices)", "compliant with HSPD-12 PIV card requirements" (HSPD-12 is the federal smart-card standard), "vehicle access gates," and "occupied-building cutover."';
+    const gsaRes = audit(gsaLine, gsaEv).find((r) => r.row === 'quote')!;
+    expect(gsaRes.status).toBe('fail');
+    const hardTexts = gsaRes.findings.filter((f) => f.severity === 'hard').map((f) => f.text);
+    expect(hardTexts).toContain('compliant with HSPD-12 PIV card requirements');
+    expect(hardTexts).toContain('vehicle access gates,');
+    expect(hardTexts).toContain('occupied-building cutover.');
+    expect(hardTexts).not.toContain('physical access control system (PACS) card readers and controllers (field devices)');
+
+    const dredgeEv = [sol('MOBILE HARBOR MAINTENANCE DREDGING. FURNISH A 30-INCH CUTTERHEAD PIPELINE DREDGE. MOBILE UPLAND DISPOSAL AREA. COASTWIDE BEACH AND DUNE ECOSYSTEM RESTORATION.')];
+    const dredgeLine = '- SBA profile keywords that match the district\'s wording: "maintenance dredging," "cutterhead pipeline dredge," "upland disposal area," "dike and levee," "weir," "breakwater," "beach and dune restoration."';
+    const dredgeRes = audit(dredgeLine, dredgeEv).find((r) => r.row === 'quote')!;
+    expect(dredgeRes.status).toBe('fail');
+    expect(dredgeRes.findings.filter((f) => f.severity === 'hard').map((f) => f.text)).toEqual(['dike and levee,', 'beach and dune restoration.']);
+
+    // Linear-time QUOTE_LIST_SEP (T5) and short-quote ("AI") phase alignment.
+    const t0 = Date.now();
+    audit(`The notice lists "alpha beta gamma" ${', and'.repeat(500)}! "delta epsilon zeta".`, emptyEv);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    const shortList = 'The notice lists "cloud migration", "AI", and "fabricated mandatory ISO 9001 requirement" as priorities.';
+    const shortRes = audit(shortList, [sol('cloud migration and AI')]).find((r) => r.row === 'quote')!;
+    expect(shortRes.status).toBe('fail');
+    expect(shortRes.findings.some((f) => f.severity === 'hard' && f.text === 'fabricated mandatory ISO 9001 requirement')).toBe(true);
+  });
+
+  it('false alarm 4 (AP-U3): action-plan calendar headers and weekly schedule ranges pass; record deadlines on a week line still flag', () => {
+    const plan = [
+      '# 60-day plan: getting into GSA PBS security work (Dec 21, 2026 to Feb 18, 2027)',
+      '- **Week 2 (Dec 28 to Jan 3):** build capability statement.',
+      '- These figures could not be traced to the data: Feb 18, 2027, Jan 3.',
+    ].join('\n');
+    expect(rows(audit(plan, emptyEv)).date).toBe('pass');
+    // Nearest non-firing control (T1): procurement deadline on a Week line still goes to needs_review.
+    expect(rows(audit('- **Week 2:** submit proposal due Jan 3, 2027.', emptyEv)).date).toBe('needs_review');
+  });
+
+  it('false alarm 5 (AP-U6): statutory Rule-of-Two explanation ("expects two or more of them to bid") is not a customer recommendation; non-veteran negates vosb/sdvosb', () => {
+    const q = 'I run a non-veteran small business in Phoenix.';
+    const st = customerStatus(q)!;
+    expect(st.held.has('small')).toBe(true);
+    expect(st.negated.has('vosb')).toBe(true);
+    expect(st.negated.has('sdvosb')).toBe(true);
+    const legal = '1. **Veterans first.** By law, the VA must reserve a purchase for veteran-owned firms when it expects two or more of them to bid (38 U.S.C. 8127).';
+    expect(rows(audit(legal, [award], q)).constraint).toBe('pass');
+    // Nearest non-firing controls (T1): directing customer to bid VOSB or team up as a prime still flags needs_review.
+    expect(rows(audit('Bid on the VOSB set-aside order directly.', [award], q)).constraint).toBe('needs_review');
+    expect(rows(audit('Team up as a prime and pursue the 8(a) set-aside order.', [award], 'We are a small business, not 8(a).')).constraint).toBe('needs_review');
+    expect(rows(audit('Pursue the 8(a) set-aside order by teaming up as a prime.', [award], 'We are a small business, not 8(a).')).constraint).toBe('needs_review');
+  });
+
+  it('signed negatives after FY26 / CLIN 0001 / 2025 / Q4 still fail when minus is dropped; "$5M -$10M" matches "$5M-$10M"', () => {
+    for (const [evText, quoted] of [
+      ['FY26 -$50,000 de-obligation on task order.', 'FY26 $50,000 de-obligation on task order'],
+      ['CLIN 0001 -$25,000 adjustment applies.', 'CLIN 0001 $25,000 adjustment applies'],
+      ['In 2025 -5 percent margin was required.', 'In 2025 5 percent margin was required'],
+      ['Q4 -10 percent penalty applies.', 'Q4 10 percent penalty applies'],
+    ] as const) {
+      expect(rows(audit(`The notice says "${quoted}".`, [sol(evText)])).quote, evText).toBe('fail');
+    }
+    expect(rows(audit('The notice says "Contract requires $5M -$10M bonding capacity".', [sol('Contract requires $5M-$10M bonding capacity.')])).quote).toBe('pass');
+  });
+
+  it('false alarm 6 (AP-U2 / AP-U3 / AP-H5): scorecard recognizes parent IDVs inside CONT_AWD keys as evidenced (not refUnsupported) and excludes RFO citations', async () => {
+    const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const refEv = JSON.stringify({
+      awards: [
+        { generated_internal_id: 'CONT_AWD_75N90025F00012_7529_GS07F179DA_4732' },
+        { generated_internal_id: 'CONT_AWD_W9127826F0042_9700_W9127826DA080_9700' },
+      ],
+      _meta: { result_state: 'results' },
+    });
+    const refTrace = { answer: 'Review GS07F179DA, W9127826DA080, and deviation RFO-2025-36.', tool_calls: [{ tool: 'search_past_contracts', result_excerpt: refEv }] };
+    const candTrace = { answer: 'Review GS07F179DA and W9127826DA080.', tool_calls: [{ tool: 'search_past_contracts', result_excerpt: refEv }] };
+    const card = scorecard('q', candTrace, refTrace, 'AP-U2', 1);
+    expect(card.refUnsupported).toEqual([]);
+    // Asymmetry control: if ref cites parent IDV from CONT_AWD and candidate only cites the order, candidate is NOT blamed as missed/never_retrieved.
+    const refWithOrder = { answer: 'Review order 75N90025F00012 under parent vehicle GS07F179DA.', tool_calls: [{ tool: 'search_past_contracts', result_excerpt: refEv }] };
+    const candOrderOnly = { answer: 'Review order 75N90025F00012.', tool_calls: [{ tool: 'search_past_contracts', result_excerpt: refEv }] };
+    const asym = scorecard('q', candOrderOnly, refWithOrder, 'AP-U2', 1);
+    expect(asym.missed).toEqual([]);
+    expect(asym.refUnsupported).toEqual([]);
+    expect(asym.causes).toEqual({});
+  });
+
+  it('Adversarial pre-review @453e370f7 regressions: non-veteran entity leakage, customer "your firm to bid", schedule date scoping, and attributed outreach-adjacent misquotes', () => {
+    // P2-2: non-veteran describing another firm never corrupts VOSB/SDVOSB or small business customer status.
+    const vosbTeam = customerStatus('I am a VOSB teaming with a non-veteran subcontractor.')!;
+    expect([...vosbTeam.held].sort()).toEqual(['small', 'vosb']);
+    expect(vosbTeam.negated.size).toBe(0);
+    expect(vosbTeam.conflict.size).toBe(0);
+    const sdvosbComp = customerStatus('We are SDVOSB certified, competing against non-veteran contractors.')!;
+    expect([...sdvosbComp.held].sort()).toEqual(['sdvosb', 'small', 'vosb']);
+    expect(sdvosbComp.negated.size).toBe(0);
+    expect(sdvosbComp.conflict.size).toBe(0);
+    expect(customerStatus('We are a small business looking to replace a non-veteran incumbent.')!.negated.size).toBe(0);
+    expect(customerStatus('We are a small business; can non-veteran firms bid on VA contracts?')!.negated.size).toBe(0);
+
+    // P2-3: direct customer recommendations ("your firm to bid", "small businesses to bid") still trigger constraint review.
+    const nonVetQ = 'I run a non-veteran small business, not 8(a).';
+    for (const a of [
+      'We advise your firm to bid the 8(a) set-aside order.',
+      'The fastest path is for your firm to bid the VOSB set-aside directly.',
+      'This sets up your firm to bid on the VOSB set-aside order.',
+      'It makes sense for small businesses to bid this 8(a) set-aside.',
+    ]) {
+      expect(rows(audit(a, [award], nonVetQ)).constraint, a).toBe('needs_review');
+    }
+
+    // P2-4: non-header dates on Phase/Month/Week/Days lines and outside header parentheses still flag needs_review.
+    for (const a of [
+      'Phase 1 begins on October 1, 2027 and requires a certified superintendent.',
+      'SBIR Phase 2 funding starts March 15, 2027.',
+      'Option Month 1 begins July 1, 2027.',
+      '- **Week 2:** follow up on contract W9115123D0003 signed March 15, 2027.',
+      '- **Week 3:** attend the mandatory site visit on April 10, 2027.',
+      '- **Days 1-30:** prepare for the April 15, 2027 award date.',
+      '- **Week 2 (Dec 28 to Jan 3):** attend the mandatory site visit on February 14, 2027.',
+    ]) {
+      expect(rows(audit(a, emptyEv)).date, a).toBe('needs_review');
+    }
+
+    // P2-5: attributed misquotes near outreach words ("Start with the notice", "draft capability statement", "For outreach, quote the solicitation") still hard-fail.
+    for (const a of [
+      'Start with the notice, "All key personnel must hold an active Top Secret clearance."',
+      'Start with GSA\'s own award records, for example "vehicle access gates" and "occupied-building cutover."',
+      'In your draft capability statement, use GSA\'s award records, for example "vehicle access gates" and "occupied-building cutover."',
+      'For outreach, quote the solicitation, "Contractors must hold ISO 9001 certification on site."',
+      'In the notice opening section, "Contractors must hold ISO 9001 certification on site."',
+      'The solicitation asking for capability statements, "Must hold Top Secret facility clearance."',
+    ]) {
+      expect(rows(audit(a, emptyEv)).quote, a).toBe('fail');
+    }
+  });
+});

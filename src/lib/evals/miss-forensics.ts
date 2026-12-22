@@ -19,7 +19,7 @@ import { normalizeRecordId } from '../records/record-keys';
 const ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z0-9_-]*[A-Z][A-Z0-9_-]*[A-Z])[A-Z0-9][A-Z0-9_-]{6,38}[A-Z0-9](?![A-Za-z0-9_-])/g; // trap-ok: this IS the shared record-id rule (T9)
 /** A SAM notice id: 32 hex characters, usually lowercase (d9996c25cfa144eda9a9ad2eeec90cb8; Codex on #3547). */
 const NOTICE_HEX = /(?<![A-Za-z0-9_-])[0-9a-f]{32}(?![A-Za-z0-9_-])/gi;
-const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)-/;
+const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|RFO|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)[-_]/;
 /** A date or fiscal-year token that the id pattern can still reach (FY2026-Q3, 2026-12-01T00Z). */
 // An ISO timestamp needs a real month/day and the T: a 32-hex SAM notice id can start with 8 digits (Neon on #3547).
 export const DATE_LIKE = /^(?:FY\d{2,4}(?:Q\d)?|(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])T\d{2,6}(?:\d{2})?Z?|Q\d(?:FY)?\d{2,4})$/;
