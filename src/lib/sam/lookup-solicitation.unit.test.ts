@@ -777,6 +777,16 @@ describe('lookup_solicitation: the latest notice text overrides its dates', () =
     expect(item.not_biddable).toBe(item.status !== 'open');
   });
 
+  // Codex on #3607 round 2: unreadable text never reads as open.
+  it('a notice whose latest text cannot be read is unknown, never open and biddable', async () => {
+    const c = noticeTextCases.find((x) => x.case === 'FA251827RCNECTS')!;
+    const result = await lookupSolicitation({ query: c.solicitation_number, client: makeDb({ sam: [rowFor(c, { description: null })] as never }) as never, now: NOW_DEC });
+    const item = result.items[0];
+    expect(item.status).toBe('unknown');
+    expect(item.not_biddable).toBe(true);
+    expect(item.notice_text_unavailable).toBe(true);
+  });
+
   it('the open control with ordinary text stays open', async () => {
     const result = await lookupSolicitation({ query: '70RTAC26R00000007', client: makeDb() as never, now: NOW });
     expect(result.items[0].status).toBe('open');
