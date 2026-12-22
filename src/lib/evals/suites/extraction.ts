@@ -167,6 +167,8 @@ export function extractionSuite(deps: ExtractionDeps = {}): Suite<ExtractionCase
             json_mode: spec.json_mode ?? true,
             timeout_ms: spec.timeout_ms ?? null,
             extra_body: spec.extra_body ?? null,
+            // Only when set, so every fingerprint recorded before per-model limits existed stays the same.
+            ...(spec.max_tokens !== undefined ? { max_tokens: spec.max_tokens } : {}),
           } : null,
           extraction_pipeline_version: pipelineVersion,
           gold_and_snapshots: runFingerprint({

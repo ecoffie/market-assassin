@@ -26,6 +26,7 @@ import {
 } from '@/lib/cta/opportunity-tags';
 import { runwayLabel, runwayTier, runwayRank, hasRunway } from '@/lib/opportunities/runway';
 import { compileProfileAgencies } from '@/lib/alerts/agency-match';
+import { isMissingAgenciesSourceColumn } from '@/lib/profile/agencies-write-guard';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -336,6 +337,13 @@ export async function GET(request: NextRequest) {
   // When true, the keyword REPLACES the NAICS filter (browse-all-SAM mode). When
   // false (default), keyword is OR'd with NAICS so the feed widens, not narrows.
   const keywordOnly = searchParams.get('keywordOnly') === 'true';
+  // Explicit broader search scope: only `scope=all` (or `ignoreAgencies=true`) opts out of
+  // confirmed target agencies. Generic keyword searches (`q=...` / `keywordOnly=true`, which
+  // AlertsPanel sends on every search-box query to widen NAICS) must NOT silently override
+  // a customer's `user_confirmed` target-agency boundary.
+  const explicitBroaderScope =
+    (searchParams.get('scope') || '').toLowerCase() === 'all' ||
+    searchParams.get('ignoreAgencies') === 'true';
   const ctaParam = (searchParams.get('cta') || '').trim();
   const selectedCtaIds = ctaParam
     ? ctaParam.split(',').map((s) => s.trim()).filter(Boolean)
@@ -372,7 +380,7 @@ export async function GET(request: NextRequest) {
       .maybeSingle();
 
     // Column-guard: if agencies_source migration has not been applied yet, retry without it.
-    if (profileErr && /agencies_source/.test(profileErr.message || '')) {
+    if (isMissingAgenciesSourceColumn(profileErr)) {
       const retry = await supabase
         .from('user_notification_settings')
         .select('naics_codes,agencies,keywords,business_type,set_aside_preferences,location_states')
@@ -423,13 +431,13 @@ export async function GET(request: NextRequest) {
     // hundreds at most) and keeps memory + sort cost bounded. limit*3
     // gives the dedupe + scoring step room to filter without truncating
     // good results.
-    const compiledAgencies = !keywordOnly
+    const compiledAgencies = !explicitBroaderScope
       ? compileProfileAgencies(userProfile?.agencies, {
           agenciesSource: userProfile?.agencies_source ?? null,
           logContext: 'app-opportunities',
         })
       : null;
-    if (!keywordOnly && compiledAgencies?.reason === 'all_unresolvable') {
+    if (!explicitBroaderScope && compiledAgencies?.reason === 'all_unresolvable') {
       console.warn(
         `[agency-filter] [app-opportunities] All ${compiledAgencies.unresolvedTerms.length} profile agency entries matched no known agency — falling back to unfiltered results`,
       );

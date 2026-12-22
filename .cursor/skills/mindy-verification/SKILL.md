@@ -1,7 +1,6 @@
 ---
 name: mindy-verification
-description: Unified read-only verification for Mindy across Ask Mindy, App/Map, Data Core, and Design/Output using existing scripts, acceptance harnesses, and production proof procedures.
-disable-model-invocation: true
+description: Unified read-only verification for Mindy across Ask Mindy, App/Map, Data Core, and Design/Output using existing scripts, acceptance harnesses, and production proof procedures. Use when proving a customer workflow, a fix, or a release outcome; a green CI run or a merge is not proof. Use notice-verify for claims drawn from a solicitation or notice.
 ---
 
 # Mindy verification
@@ -18,6 +17,7 @@ This file is the only procedure. `/verify-mindy` (`.claude/commands/verify-mindy
 3. Preserve release authority and production safety rules. Never run `vercel --prod`, `npm run deploy`, `npm run migrate -- --go`, or any bulk writer from this skill.
 4. Verify customer outcomes, not only CI. "Green tests" without behavior evidence is unverified.
 5. Keep procedures model-independent: prefer deterministic script checks and fixture grading over model-judge opinions.
+6. A claim drawn from a solicitation or notice (a quoted requirement, a compliance item), in any workstream, is checked with Notice Verify (`docs/benchmarks/notice-verify/README.md`): a quote that is not in the source fails.
 
 ## Workstreams
 

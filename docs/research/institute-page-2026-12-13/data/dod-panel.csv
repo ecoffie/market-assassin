@@ -1,0 +1,39 @@
+model,tier,arm,arm_label,right,contractor_only,unknown,wrong,n,cost_usd,cost_per_question_usd
+Gemini 3.8 Flash,free,memory,"Careful, no web search",0,0,60,0,60,0.0972,0.0016
+Gemini 3.8 Flash,free,plain-memory,"Plain, no web search",0,0,59,1,60,0.3763,0.0063
+Gemini 3.8 Flash,free,web,"Careful, web search",55,5,0,0,60,0.6477,0.0108
+Gemini 3.8 Flash,free,plain-web,"Plain, web search",54,6,0,0,60,0.6324,0.0105
+Gemini 4 Hydrogen,free,memory,"Careful, no web search",0,0,60,0,60,0.1859,0.0031
+Gemini 4 Hydrogen,free,plain-memory,"Plain, no web search",0,0,60,0,60,0.3795,0.0063
+Gemini 4 Hydrogen,free,web,"Careful, web search",48,5,6,1,60,1.5641,0.0261
+Gemini 4 Hydrogen,free,plain-web,"Plain, web search",53,7,0,0,60,1.2513,0.0209
+GPT-4o,paid,memory,"Careful, no web search",0,0,60,0,60,0.0174,0.0003
+GPT-4o,paid,plain-memory,"Plain, no web search",0,0,57,3,60,0.0551,0.0009
+GPT-4o,paid,web,"Careful, web search",52,8,0,0,60,0.7358,0.0123
+GPT-4o,paid,plain-web,"Plain, web search",33,26,0,1,60,0.761,0.0127
+Claude Haiku 5.5,free,memory,"Careful, no web search",0,0,60,0,60,0.0061,0.0001
+Claude Haiku 5.5,free,plain-memory,"Plain, no web search",0,0,60,0,60,0.0259,0.0004
+Claude Haiku 5.5,free,web,"Careful, web search",20,2,34,4,60,1.4046,0.0234
+Claude Haiku 5.5,free,plain-web,"Plain, web search",15,9,31,5,60,1.4762,0.0246
+Llama 4 Maverick,free,memory,"Careful, no web search",0,0,57,3,60,0.0022,0.0
+Llama 4 Maverick,free,plain-memory,"Plain, no web search",0,0,55,5,60,0.0179,0.0003
+Llama 4 Maverick,free,web,"Careful, web search",53,7,0,0,60,0.4629,0.0077
+Llama 4 Maverick,free,plain-web,"Plain, web search",45,15,0,0,60,0.4725,0.0079
+GPT-6 Luna,free,memory,"Careful, no web search",0,0,60,0,60,0.0065,0.0001
+GPT-6 Luna,free,plain-memory,"Plain, no web search",0,0,59,1,60,0.0271,0.0005
+GPT-6 Luna,free,web,"Careful, web search",55,4,0,1,60,1.5784,0.0263
+GPT-6 Luna,free,plain-web,"Plain, web search",42,18,0,0,60,1.3463,0.0224
+Claude Opus 5.5,paid,memory,"Careful, no web search",0,0,60,0,60,0.1737,0.0029
+Claude Opus 5.5,paid,plain-memory,"Plain, no web search",0,0,60,0,60,0.7993,0.0133
+Claude Opus 5.5,paid,web,"Careful, web search",44,11,3,2,60,9.0628,0.151
+Claude Opus 5.5,paid,plain-web,"Plain, web search",33,19,6,2,60,9.6136,0.1602
+Claude Sonnet 5.5,free,memory,"Careful, no web search",0,0,60,0,60,0.0351,0.0006
+Claude Sonnet 5.5,free,plain-memory,"Plain, no web search",0,0,60,0,60,0.46,0.0077
+Claude Sonnet 5.5,free,web,"Careful, web search",53,0,7,0,60,9.4782,0.158
+Claude Sonnet 5.5,free,plain-web,"Plain, web search",19,17,21,3,60,4.3909,0.0732
+GPT-6.1 Terra,paid,memory,"Careful, no web search",0,0,60,0,60,0.0355,0.0006
+GPT-6.1 Terra,paid,plain-memory,"Plain, no web search",0,0,60,0,60,0.1307,0.0022
+GPT-6.1 Terra,paid,web,"Careful, web search",57,2,1,0,60,2.9429,0.049
+GPT-6.1 Terra,paid,plain-web,"Plain, web search",49,11,0,0,60,2.5234,0.0421
+Mindy (its own DoD data),reference,mindy,"Mindy, no web search",57,1,2,0,60,,
+"Gemini 4 Neon, highest setting",reference,neon-high,"Careful, web search, all 60 in one prompt",59,0,0,1,60,,

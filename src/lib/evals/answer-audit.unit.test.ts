@@ -846,8 +846,10 @@ describe('PR #3569 Codex round 6 (P2-1 operators, P2-2 record-id tokens)', () =>
 
   it('P2-2: record ids compare as whole tokens ("W1AB1226F0101" never matches inside "W1AB1226F01010")', async () => {
     const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
-    const { idFates, idTokens } = await import('../../../scripts/eval/app-arm/coverage-diff.mts');
-    expect([...idTokens('{"piid":"W1AB1226F01010"}')]).toEqual(['W1AB1226F01010']);
+    const { idFates } = await import('../../../scripts/eval/app-arm/coverage-diff.mts');
+    const { idTokens } = await import('./miss-forensics');
+    expect(idTokens('{"piid":"W1AB1226F01010"}').has('W1AB1226F01010')).toBe(true);
+    expect(idTokens('{"piid":"W1AB1226F01010"}').has('W1AB1226F0101')).toBe(false);
     expect(idTokens('{"piid":"w1ab1226f0101"}').has('W1AB1226F0101')).toBe(true);
     expect(idTokens('{"piid":"W1AB-1226-F0101"}').has('W1AB1226F0101')).toBe(true);
 

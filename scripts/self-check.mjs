@@ -31,6 +31,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
  * Each trap: id (matches a `## <id>` heading in docs/agents/known-traps.md), when it applies (paths or added text),
  * the question to answer, and optional line patterns that are findings on their own.
  */
+// Where code matches tool-result rows to the customer's place (harness, chat, evals). Contractor-HQ searches in the data
+// layer (bigquery/recipients.ts) read recipient_state on purpose and are not place-of-work logic.
+const PLACE_LOGIC = /^(?:src\/lib\/(?:ask-mindy|chat|evals|harness)\/|src\/lib\/records\/(?!place-of-work)|scripts\/eval\/).*\.(?:ts|mts|mjs|js)$/;
+
 export const TRAPS = [
   {
     id: 'T1 exemption-too-broad',
@@ -41,9 +45,14 @@ export const TRAPS = [
   },
   {
     id: 'T2 wrong-population',
-    paths: [/\/api\/|\/cron\/|growth-agents|funnel|metrics|briefings|alerts/],
-    text: [/\.limit\(|\.range\(|\blimit\b\s*[:=]|\.slice\(0,|top_?n\b|\bcount\b/i],
-    ask: 'State the population of every count in one sentence. Is any filter applied after a limit, page or top-N?',
+    paths: [/\/api\/|\/cron\/|growth-agents|funnel|metrics|briefings|alerts|docs\/research\/|\.sql$/],
+    text: [/\.limit\(|\.range\(|\blimit\b\s*[:=]|\.slice\(0,|top_?n\b|\bcount\b|\bOFFSET\b|\bDISTINCT\s+ON\b/i],
+    ask: 'State the population and denominator of every count/rate in one sentence. Is any filter applied after a limit/top-N, could live-table drift shift an OFFSET, or does DISTINCT ON lack a unique tie-breaker? Does place logic read where the WORK is done (placeOfWork in src/lib/records/place-of-work.ts), never the company or office address?',
+    lines: [
+      // #3544 (Codex): a Florida company working in Alabama was a "Florida lead"; get_buying_offices top_places[] missed.
+      { re: /^(?!\s*(?:\/\/|\*|\/\*))(?=.*\b(?:(?:recipient|vendor|company|incumbent|contractor|office|awardee)_?(?:[Ss]tate|[Cc]ity|[Ll]ocation|_state|_city|_location)\b(?![(:])|(?:recipient|vendor|company|incumbent|contractor|office|awardee)_?[Aa]ddress\??\.(?:state|city)\b))(?=.*(?:\bstates\b|\bplaces?\b|\bregion|\bfocus\b|\bwant|\.includes\(|\.has\(|===|\.test\())/, paths: PLACE_LOGIC, why: 'place logic reads the company or office address: match where the work is done with placeOfWork()/workIsIn() (src/lib/records/place-of-work.ts)' },
+      { re: /^(?!\s*(?:\/\/|\*|\/\*)).*\/\^?\((?:\?:)?[^/\n)]*(?:\bcity\b[^/\n)]*\|[^/\n)]*\bstate\b|\bstate\b[^/\n)]*\|[^/\n)]*\bcity\b)[^/\n]*\/[gimsuy]*/, paths: PLACE_LOGIC, why: 'a field-name pattern for place keys (city|state…) also matches recipientState / office_state: read named work-place fields with placeOfWork()' },
+    ],
   },
   {
     id: 'T3 resume-and-cache',
@@ -103,6 +112,17 @@ export const TRAPS = [
     text: [/same as|mirror|replay|copied from|keep in sync|twin/i],
     ask: 'Is there a second implementation of this rule (route vs replay, app vs MCP, checker vs grader)? Does one import the other, or is there a parity test?',
   },
+  {
+    id: 'T9 summary-claims-unchecked',
+    paths: [/scripts\/eval\/|src\/lib\/evals\/|docs\/research\/|docs\/benchmarks\/|forensic|coverage|report/],
+    text: [/never[_ ](?:found|retrieved)|retrieved|omitted|missed|summary|totals?\b/i],
+    // Code lint, eval code only: the two counting bugs behind the 2026-12-20 reports.
+    lines: [
+      { re: /^(?!\s*(?:\/\/|\*|\/\*)).*(?:(?:never_retrieved|retrieved_not_(?:used|written))['"]?\]?\s*(?:\+\+|\+=)|totals\[\w+\.fate\]\s*(?:\+\+|\+=))/, paths: /scripts\/eval\/|src\/lib\/evals\//, why: 'adds up per-run fate labels: one record counts once per run. Count per record across runs (missForensics in src/lib/evals/miss-forensics.ts)' },
+      { re: /^(?!\s*(?:\/\/|\*|\/\*)).*const\s+\w*ID\w*\s*=\s*\/.*\[A-Z0-9/, paths: /scripts\/eval\/|src\/lib\/evals\//, why: 'a private record-id regex: use recordIds() from src/lib/evals/miss-forensics.ts (drops reports, and pair it with entityIds() for UEIs)' },
+    ],
+    ask: 'Does every claim in the summary survive the per-run rows? Per record across runs, not per run pair (assertNeverFound() for "never found")? Excluded ids (UEI, dates, codes) counted? Largest share named? What does the data NOT justify building?',
+  },
 ];
 
 const TRAP_OK = /(?:\/\/|#)\s*trap-ok:\s*\S.{9,}/;
@@ -160,7 +180,7 @@ export function scanTraps(files) {
       if (trap.paths.some((p) => p.test(file)) && trap.text.some((t) => t.test(body))) hit = true;
       for (const l of trap.lines ?? []) {
         for (const line of lines) {
-          if (l.re.test(line) && !TRAP_OK.test(line)) { findings.push({ trap: trap.id, file, line: line.trim().slice(0, 160), why: l.why }); hit = true; }
+          if ((!l.paths || l.paths.test(file)) && l.re.test(line) && !TRAP_OK.test(line)) { findings.push({ trap: trap.id, file, line: line.trim().slice(0, 160), why: l.why }); hit = true; }
         }
       }
       for (const pr of trap.pairs ?? []) {
@@ -178,7 +198,7 @@ export function scanTraps(files) {
 /**
  * Rule S1 (known-traps.md, "Tool-output state matrix"): code that reads tool output (`_meta`, `result_state`,
  * `ignored_args`, `recordKeys(`) ships with tests for every state a tool can return. The heuristic floor: the test
- * files in the same diff must show each state at least once. Waive with `state-matrix-ok: <why>` in the diff.
+ * files in the same diff must show each state at least once. Waive with a `// state-matrix-ok: <why>` comment in that file.
  */
 // READS only: a property read or a comparison, never a producer writing `_meta: {` (src/mcp/tools/ is the producer side).
 export const TOOL_OUTPUT_READER =
@@ -195,7 +215,23 @@ export const TOOL_STATES = [
   // A tool timeout, not a test-runner option: statement_timeout, narrowed_search, degraded true, or 'unavailable'.
   { state: 'timeout / unavailable / narrowed', re: new RegExp(`statement_timeout|narrowed_search|${key('degraded')}true|${Q}unavailable${Q}`) },
 ];
-const STATE_MATRIX_OK = /state-matrix-ok:\s*\S.{9,}/;
+/**
+ * A waiver is a COMMENT in the file it waives (`// state-matrix-ok: <why>`, `# unknown-matrix-ok: <why>`), about that file
+ * only (Neon on #3547: a test's string literal naming the waivers waived S1 and the other rules for the whole diff). Never in a test,
+ * in this script (its help text names every waiver) or in the docs. `readSource(f)` adds the file's text on disk, so a
+ * later one-line edit keeps the waiver written earlier.
+ */
+const waiver = (name) => new RegExp(`(?:\\/\\/|#|\\/\\*|^\\s*\\*)\\s*${name}:\\s*\\S.{9,}`);
+const STATE_MATRIX_OK = waiver('state-matrix-ok');
+const waivedFile = (files, f, re, readSource = null) => {
+  if (f === 'scripts/self-check.mjs' || f.startsWith('docs/') || IS_TEST.test(f)) return false;
+  return [...(files[f] ?? []), ...(readSource ? readSource(f) : [])].some((l) => re.test(l));
+};
+
+/** The file's current text on disk, for waivers written in an earlier commit. */
+export function sourceOnDisk(root) {
+  return (file) => { const p = join(root, file); return existsSync(p) ? readFileSync(p, 'utf8').split('\n') : []; };
+}
 
 /** A reader's sibling tests on disk: `x.ts` → `x.test.ts`, `x.unit.test.ts`, `x.spec.ts` (same folder or tests/unit/). */
 export function siblingTests(root) {
@@ -212,19 +248,51 @@ export function siblingTests(root) {
   };
 }
 
-export function stateMatrixGaps(files, readTests = null) {
+export function stateMatrixGaps(files, readTests = null, readSource = null) {
   const readers = Object.entries(files).filter(([f, lines]) =>
     CODE.test(f) && !IS_TEST.test(f) && !PRODUCER.test(f) && f !== 'scripts/self-check.mjs' &&
-    lines.some((l) => TOOL_OUTPUT_READER.test(l))).map(([f]) => f);
+    lines.some((l) => TOOL_OUTPUT_READER.test(l))).map(([f]) => f)
+    .filter((f) => !waivedFile(files, f, STATE_MATRIX_OK, readSource)); // waived per file, never diff-wide
   if (!readers.length) return { readers, missing: [] };
-  const all = Object.values(files).flat();
-  if (all.some((l) => STATE_MATRIX_OK.test(l))) return { readers, missing: [] };
   // The tests in the diff PLUS each reader's existing sibling tests: a one-line fix to an already-tested reader passes.
   const tests = [
     ...Object.entries(files).filter(([f]) => IS_TEST.test(f)).flatMap(([, lines]) => lines),
     ...readers.flatMap((f) => (readTests ? readTests(f) : [])),
   ].join('\n');
   return { readers, missing: TOOL_STATES.filter((s) => !s.re.test(tests)).map((s) => s.state) };
+}
+
+/**
+ * The test named for `file`: <base>.test|unit.test|spec.<ext>, in its own folder or tests/unit/. One rule for S3 and S7
+ * (Neon on #3547: S7's substring match let query-cache.unit.test.ts stand in for query.ts).
+ */
+const TEST_NAME = /^(.+?)\.(?:test|unit\.test|spec)\.[cm]?[jt]sx?$/;
+export function isTestFor(file, test) {
+  const base = file.match(/([^/]+?)\.[cm]?[jt]sx?$/)?.[1];
+  const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/') + 1) : '';
+  const tDir = test.includes('/') ? test.slice(0, test.lastIndexOf('/') + 1) : '';
+  const tBase = test.slice(tDir.length).match(TEST_NAME)?.[1];
+  return !!base && tBase === base && (tDir === dir || tDir === 'tests/unit/');
+}
+
+/**
+ * Rule S7 (known-traps.md, "S7 Unknown-matrix tests"): a function that can answer "unknown" (returns `boolean | null`,
+ * or a value union with null/'unknown') ships tests that expect the unknown answer for missing fields, partial detail
+ * and unknown values. Floor: some test of it expects null / 'unknown'. Waive with a `// unknown-matrix-ok: <why>` comment in that file.
+ */
+export const TRISTATE_DECL = /\)\s*:\s*(?:boolean\s*\|\s*null|null\s*\|\s*boolean)\b|=>\s*(?:boolean\s*\|\s*null|null\s*\|\s*boolean)\b/;
+const UNKNOWN_OK = waiver('unknown-matrix-ok');
+const EXPECTS_UNKNOWN = /\.toBeNull\(\)|\.to(?:Strict)?(?:Equal|Be)\(\s*(?:null|['"`]unknown['"`])\s*\)/;
+export function unknownMatrixGaps(files, readTests = null, readSource = null) {
+  const readers = Object.entries(files).filter(([f, lines]) =>
+    CODE.test(f) && !IS_TEST.test(f) && f !== 'scripts/self-check.mjs' && lines.some((l) => !/^\s*(?:\/\/|\*|\/\*)/.test(l) && TRISTATE_DECL.test(l))).map(([f]) => f)
+    .filter((f) => !waivedFile(files, f, UNKNOWN_OK, readSource));
+  if (!readers.length) return [];
+  const diffTests = Object.entries(files).filter(([f]) => IS_TEST.test(f));
+  return readers.filter((f) => {
+    const text = [...diffTests.filter(([t]) => isTestFor(f, t)).flatMap(([, l]) => l), ...(readTests ? readTests(f) : [])].join('\n');
+    return !EXPECTS_UNKNOWN.test(text);
+  });
 }
 
 /**
@@ -243,6 +311,7 @@ export function repoScan(listFiles, read) {
         let lines;
         try { lines = read(f).split('\n'); } catch { continue; } // trap-ok: unreadable file (deleted in the work tree) is skipped, not counted
         // The same matching as scanTraps (one rule, T8): line patterns per line, pairs via pairHits.
+        if (l.paths && !l.paths.test(f)) continue;
         const idx = l.kind === 'line' ? lines.flatMap((a, i) => (l.re.test(a) && !TRAP_OK.test(a) ? [i] : [])) : pairHits(l, lines);
         for (const i of idx) { hits++; if (samples.length < 3) samples.push(`${f}:${i + 1}`); }
       }
@@ -268,7 +337,6 @@ export function repoScanBlock(rows) {
 const BRANCH_SCOPE = /^(?:src\/lib\/|scripts\/eval\/).*\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/;
 const BRANCH_LINE = /^\s*(?:\}\s*)?(?:else\s+)?if\s*\(|\bcase\s+[^:]+:|\bcatch\b|[^?\s]\s+\?\s+[^:\n]+\s+:\s+/;
 const BRANCH_TESTS_OK = /(?:\/\/|#)\s*branch-tests-ok:\s*\S.{9,}/;
-const TEST_NAME = /^(.+?)\.(?:test|unit\.test|spec)\.[cm]?[jt]sx?$/;
 
 function stripLineComment(line) {
   return line.replace(/\/\/.*$/, '');
@@ -288,13 +356,7 @@ export function branchAudit(files, readTests = null) {
     if (!hits.length) continue;
     branches.push({ file, count: hits.length, samples: hits.slice(0, 5) });
     if (lines.some((l) => BRANCH_TESTS_OK.test(l))) continue;
-    const base = file.match(/([^/]+?)\.[cm]?[jt]sx?$/)?.[1];
-    const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/') + 1) : '';
-    const hasDiffTest = diffTestFiles.some((t) => {
-      const tDir = t.includes('/') ? t.slice(0, t.lastIndexOf('/') + 1) : '';
-      const tBase = t.slice(tDir.length).match(TEST_NAME)?.[1];
-      return base && tBase === base && (tDir === dir || tDir === 'tests/unit/');
-    });
+    const hasDiffTest = diffTestFiles.some((t) => isTestFor(file, t));
     const hasSibling = readTests ? readTests(file).length > 0 : false;
     if (!hasDiffTest && !hasSibling) untested.push({ file, count: hits.length });
   }
@@ -452,11 +514,18 @@ function main(argv) {
   for (const f of findings) console.log(`  ✗ ${f.trap}  ${f.file}: ${f.line}\n      ${f.why} (accept with "trap-ok: <why>")`);
   if (findings.length) ok = false;
   const readSiblings = siblingTests(ROOT);
-  const sm = stateMatrixGaps(files, readSiblings);
+  const sm = stateMatrixGaps(files, readSiblings, sourceOnDisk(ROOT));
   if (sm.missing.length) {
     console.log(`\n▶ tool-output state matrix (S1): ${sm.readers.join(', ')} read tool output; no test in this diff covers:`);
     for (const m of sm.missing) console.log(`  ✗ ${m}`);
-    console.log('  Add a test per state using the real payload shape from the tool source, or waive with "state-matrix-ok: <why>".');
+    console.log('  Add a test per state using the real payload shape from the tool source, or waive with a "// state-matrix-ok: <why>" comment in that file.');
+    ok = false;
+  }
+  const s7 = unknownMatrixGaps(files, readSiblings, sourceOnDisk(ROOT));
+  if (s7.length) {
+    console.log('\n▶ unknown-matrix tests (S7): these return true / false / null, but no test expects the unknown (null):');
+    for (const f of s7) console.log(`  ✗ ${f}`);
+    console.log('  Test missing fields, partial detail (state only, city only, country only) and unknown values; they must come back null, never false. Or waive with a "// unknown-matrix-ok: <why>" comment in that file.');
     ok = false;
   }
   const ba = branchAudit(files, readSiblings);

@@ -123,7 +123,11 @@ describe('lookupAnnouncedByContractNumber', () => {
   });
 
   it('excludes unparsed rows even when contract_numbers contains the requested PIID', async () => {
-    expect(await lookupAnnouncedByContractNumber(source, 'FA8615-26-C-8888')).toEqual({ state: 'none_found' });
+    // The unparsed row never becomes an award. It is a CORRECTION notice, so it is disclosed as unmatched (a published
+    // notice is never dropped, Codex P2 on #3364), not counted as an announced award.
+    const r = await lookupAnnouncedByContractNumber(source, 'FA8615-26-C-8888');
+    expect(r).toMatchObject({ state: 'found', awards: [] });
+    expect(r.state === 'found' ? r.unmatched_corrections?.map((c) => c.text) : null).toEqual([expect.stringMatching(/^CORRECTION: .*FA8615-26-C-8888/)]);
     const leaky: DodAwardsSource = {
       byContractNumbers: async () => [{
         id: ID('9'), announcement_id: ID('b'), announcement_date: '2026-10-15', component: 'AIR FORCE', ordinal: 9,

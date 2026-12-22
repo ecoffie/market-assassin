@@ -130,3 +130,25 @@ describe('recordLlmUsage missing-column fallback (extended -> withoutEval -> leg
     await expect(recordLlmUsage(evalCall, (() => { throw new Error('no client'); }) as never)).resolves.toBeUndefined();
   });
 });
+
+describe('usageRow prices a summed research row request by request (Dec 16 Haiku research cost overstated)', () => {
+  const req = { prompt_tokens: 60_000, completion_tokens: 1_000 };
+  const sum = { prompt_tokens: 120_000, completion_tokens: 2_000 };
+  it('two 60k Haiku requests log the short-tier price, not the 120k long-tier price of their sum', () => {
+    expect(usageRow({ tool: 'chat', job: 'research_mode', model: 'claude-haiku-5-5', usage: sum, requests: [req, req] }).legacy.cost_usd).toBe(0.013);
+    expect(usageRow({ tool: 'chat', job: 'research_mode', model: 'claude-haiku-5-5', usage: sum }).legacy.cost_usd).toBe(0.065);
+  });
+  it('an unknown request keeps the summed price; a provider-reported cost still wins', () => {
+    expect(usageRow({ tool: 'chat', model: 'claude-haiku-5-5', usage: sum, requests: [req, null] }).legacy.cost_usd).toBe(0.065);
+    expect(usageRow({ tool: 'chat', model: 'claude-haiku-5-5', usage: sum, requests: [] }).legacy.cost_usd).toBe(0.065);
+    expect(usageRow({ tool: 'chat', model: 'claude-haiku-5-5', usage: sum, requests: [req, req], costUsd: 0.5 }).legacy.cost_usd).toBe(0.5);
+  });
+  it('an empty or unrecognised request is unknown usage: the summed price is kept, never $0 or half (Neon on #3590)', () => {
+    for (const requests of [[{}, {}], [req, {}], [req, { foo: 1 }], [{ prompt_tokens: 0, completion_tokens: 0 }]]) {
+      expect(usageRow({ tool: 'chat', model: 'claude-haiku-5-5', usage: sum, requests }).legacy.cost_usd).toBe(0.065);
+    }
+  });
+  it('an unpriced model still logs NULL, never a per-request $0', () => {
+    expect(usageRow({ tool: 'chat', model: 'mystery-model', usage: sum, requests: [req, req] }).legacy.cost_usd).toBeNull();
+  });
+});

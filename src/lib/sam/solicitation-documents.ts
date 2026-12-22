@@ -26,7 +26,7 @@ import { createClient } from '@supabase/supabase-js';
 import { getCached, setCached } from '@/lib/mcp/external-cache';
 import { fetchAndExtractNoticeFiles, normalizeNoticeId, MAX_EXTRACTED_TEXT_CHARS } from '@/lib/sam/fetch-pursuit-docs';
 import { classifyExtraction, readableRatio, type ExtractionQuality } from '@/lib/sam/extraction-quality';
-import { isNoticeUuid, resolveCanonicalSolicitation } from '@/lib/sam/resolve-solicitation';
+import { isNoticeUuid, resolveSolicitation } from '@/lib/sam/resolve-solicitation';
 import {
   assembleNoticeSourceText,
   attachmentLocationNote,
@@ -171,6 +171,25 @@ export interface SolicitationDocumentsResult {
   piee_links: string[];
   /** Null when no external-host limitation applies. */
   retrieval_limitation: string | null;
+  /**
+   * Set when the id given is NOT a stored notice and only appears in these notices' text (or is
+   * claimed by several solicitations). No documents are returned for it: these are other notices.
+   */
+  mentioned_in?: MentionedNotice[];
+}
+
+export interface MentionedNotice {
+  notice_id: string;
+  solicitation_number: string | null;
+  title: string | null;
+  matched_by: 'description_mention' | 'description_identifier';
+}
+
+export function mentionOnlyLimitation(id: string, mentions: MentionedNotice[]): string {
+  const allMentions = mentions.every((m) => m.matched_by === 'description_mention');
+  return allMentions
+    ? `${id} is not stored as its own notice in Mindy. It is only mentioned in the text of ${mentions.length} other notice(s), listed in mentioned_in. Those are different notices: their documents are not ${id}'s. Pass one of their notice_ids to read its documents.`
+    : `${id} is used by more than one solicitation (listed in mentioned_in), so Mindy will not pick one. Pass the notice_id of the one you mean.`;
 }
 
 interface CachedDocMeta {
@@ -230,9 +249,14 @@ function windowText(
       : opts.quality === 'no_text_layer'
         ? 'no_text_layer'
         : 'file_unavailable';
+  } else if (opts.quality === 'no_text_layer') {
+    // A scan's stored text is page markers and stray header lines, whatever the
+    // window size. Paging it reads nothing, so it is never 'partial' (production,
+    // 2026-12-21: a 32-page scan read with text_limit 400 came back 'partial').
+    availability = 'no_text_layer';
   } else if (hasMore) {
-    // "More text exists" outranks a quality verdict, so next_offset stays visible
-    // and one document isn't counted as both unavailable and with-more-text.
+    // "More text exists" outranks the other quality verdicts, so next_offset stays
+    // visible and one document isn't counted as both unavailable and with-more-text.
     availability = 'partial';
   } else if (opts.quality !== 'ok') {
     availability = opts.quality;
@@ -262,7 +286,7 @@ function summarize(
   documents: SolicitationDocument[],
   totalOnNotice: number,
 ): SolicitationDocumentsResult['coverage'] {
-  const withMore = documents.filter((d) => d.text_window.has_more).length;
+  const withMore = documents.filter((d) => d.text_window.has_more && d.text_availability !== 'no_text_layer').length;
   const unavailable = documents.filter(
     (d) =>
       d.text_availability === 'file_unavailable' ||
@@ -553,8 +577,20 @@ export async function getSolicitationDocuments(
 
   // Known-ID: solicitation number or description-held identifier → latest stored version.
   // Record UUID stays exact (do not upgrade an older amendment pin).
+  // A notice that only MENTIONS the id is never adopted as it: list the mentions, return no documents.
   if (!opp && !isNoticeUuid(noticeId)) {
-    const canonical = await resolveCanonicalSolicitation(input.noticeId, { client: supabase });
+    const { canonical, candidates } = await resolveSolicitation(input.noticeId, { client: supabase });
+    if (!canonical && candidates.length) {
+      const mentions: MentionedNotice[] = candidates.map((c) => ({
+        notice_id: c.notice.notice_id,
+        solicitation_number: c.notice.solicitation_number,
+        title: c.notice.title,
+        matched_by: c.matched_by === 'description_mention' ? 'description_mention' : 'description_identifier',
+      }));
+      base.mentioned_in = mentions;
+      base.retrieval_limitation = mentionOnlyLimitation(noticeId, mentions);
+      return base;
+    }
     if (canonical) {
       const { data: latest, error: latestError } = await supabase
         .from('sam_opportunities')

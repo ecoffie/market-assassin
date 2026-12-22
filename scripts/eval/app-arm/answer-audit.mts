@@ -36,7 +36,8 @@ import {
   type FailureCause,
 } from '../../../src/lib/evals/answer-audit';
 import { caseTurns, type TurnCase } from '../../../src/lib/evals/multi-turn';
-import { idFates, idTokens, load, recordIds, type IdFate } from './coverage-diff.mjs';
+import { idFates, load, recordIds, type IdFate } from './coverage-diff.mjs';
+import { idTokens } from '../../../src/lib/evals/miss-forensics';
 
 export type SavedCall = { tool: string; args?: Record<string, unknown>; is_error?: boolean; tool_error?: boolean; truncated?: boolean; result_excerpt?: string };
 export type Trace = { answer?: string; tool_calls?: SavedCall[]; turns?: string[] };

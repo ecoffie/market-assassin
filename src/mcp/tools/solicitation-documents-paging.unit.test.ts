@@ -375,6 +375,24 @@ describe('missing content stays explicitly unknown', () => {
     expect(res.coverage.complete).toBe(false);
   });
 
+  it('a scan read through a window smaller than its page markers is still no_text_layer, not partial (FA489727Q00060001, 2026-12-21)', async () => {
+    // Production, 2026-12-21: the 32-page scanned amendment on notice 0e202f7b85c64a19adc072db7e87dc35 holds only
+    // pdf-parse page markers (567 chars). With text_limit 400 it came back as text_availability 'partial' with
+    // next_offset set, so the caller was told to page for text that does not exist.
+    const markers = Array.from({ length: 32 }, (_, i) => `\n\n-- ${i + 1} of 32 --\n\n`).join('');
+    expect(markers.length).toBe(567);
+    mockWarm.mockResolvedValue({
+      data: [{ ...warmRows[0], extracted_text: markers, char_count: markers.length, page_count: 32 }],
+    });
+    const res = await solicitationDocuments({ notice_id: NOTICE, text_limit: 400 });
+    expect(res.documents[0].extraction_quality).toBe('no_text_layer');
+    expect(res.documents[0].text_availability).toBe('no_text_layer');
+    expect(res.coverage.documents_unavailable).toBe(1);
+    expect(res.coverage.documents_with_more_text).toBe(0);
+    expect(res.coverage.complete).toBe(false);
+    expect(res.next_page ?? null).toBeNull();
+  });
+
   it('a short DOCX is not judged by pages', async () => {
     mockWarm.mockResolvedValue({
       data: [{ ...warmRows[0], filename: 'Q&A.docx', mime_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', extracted_text: 'No questions received.', char_count: 22, page_count: 1 }],

@@ -70,6 +70,7 @@ export interface AwardDetail {
 }
 
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
+import { TimeoutError, withTimeoutRetry } from '@/lib/usaspending/with-timeout';
 import { classifyCompetition, type CompetitionFacts } from '@/lib/opportunities/competition-facts';
 import { checkAwardRecord, isMaskedRecipient, type RecordChecks } from '@/lib/usaspending/record-checks';
 
@@ -136,7 +137,7 @@ const SEARCH = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
  * readers folded an upstream failure into "no such award", and get_award_detail told a customer a real VA award
  * did not exist (found 82 s later with the same args). Unknown is never zero.
  */
-export type AwardLookup<T> = { state: 'found'; value: T } | { state: 'not_found' } | { state: 'unavailable'; reason: string };
+export type AwardLookup<T> = { state: 'found'; value: T } | { state: 'not_found' } | { state: 'unavailable'; reason: string; timedOut?: true };
 
 /** USASpending drops connections from cloud/serverless IPs that send no User-Agent (see fetchAwardDetail). */
 function usaspendingHeaders(): Record<string, string> {
@@ -201,6 +202,17 @@ export type PiidResolution =
 /** Results per page and pages per type group before a search counts as capped (100 × 5 = 500 awards per group). */
 export const PIID_SEARCH_PAGE_SIZE = 100;
 export const PIID_SEARCH_MAX_PAGES = 5;
+
+/**
+ * Time budgets for USAspending calls. USAspending is erratic from Vercel: one hung request used to spend a route's whole
+ * maxDuration and the user got a platform 504 instead of the route's own "unavailable". A call that runs out of time is
+ * UNAVAILABLE, never not_found (unknown is never zero) and never a narrower answer (a timed-out search group could hold
+ * another match). Sized so resolve + detail + DoD check + parent lookup fit inside the app route's maxDuration of 20s.
+ */
+export const USASPENDING_CALL_TIMEOUT_MS = 3_000; // one attempt; a timed-out attempt is retried once inside the budget
+export const PIID_SEARCH_BUDGET_MS = 6_000;
+export const AWARD_DETAIL_TIMEOUT_MS = 5_000; // whole detail fetch, retry included
+
 const CANDIDATE_FIELDS = [
   'Award ID', 'generated_internal_id', 'Recipient Name', 'Recipient UEI', 'Awarding Agency', 'Awarding Sub Agency',
   'Description', 'Start Date', 'End Date', 'Award Amount',
@@ -344,8 +356,11 @@ export async function resolvePiidToIdChecked(
   piid: string,
   fetcher: typeof fetch = fetch,
   narrowing: PiidNarrowing = {},
+  opts: { budgetMs?: number; callTimeoutMs?: number } = {},
 ): Promise<PiidResolution> {
   const clean = (piid || '').trim();
+  const deadline = Date.now() + (opts.budgetMs ?? PIID_SEARCH_BUDGET_MS);
+  const callTimeout = opts.callTimeoutMs ?? USASPENDING_CALL_TIMEOUT_MS;
   if (!clean) return { state: 'not_found', matched: 0 };
   // Already a generated id? pass through.
   if (/^CONT_(AWD|IDV)_/i.test(clean)) return { state: 'found', value: clean, candidate: null, matched: 1 };
@@ -355,15 +370,21 @@ export async function resolvePiidToIdChecked(
     for (let page = 1; ; page++) {
       if (page > PIID_SEARCH_MAX_PAGES) { capped = true; break; }
       let j: { results?: unknown[]; page_metadata?: { hasNext?: boolean } };
+      // A group that failed or ran out of time could hold another match: the answer is unknown, never found or not_found.
+      const left = deadline - Date.now();
+      if (left <= 0) return { state: 'unavailable', reason: 'search time budget spent' };
       try {
-        const res = await fetcher(SEARCH, {
-          method: 'POST',
-          headers: usaspendingHeaders(),
-          body: JSON.stringify({ filters: { award_type_codes, award_ids: [clean] }, fields: CANDIDATE_FIELDS, limit: PIID_SEARCH_PAGE_SIZE, page }),
+        const out = await withTimeoutRetry({ attemptMs: callTimeout, deadline }, async (signal) => {
+          const res = await fetcher(SEARCH, {
+            method: 'POST',
+            headers: usaspendingHeaders(),
+            body: JSON.stringify({ filters: { award_type_codes, award_ids: [clean] }, fields: CANDIDATE_FIELDS, limit: PIID_SEARCH_PAGE_SIZE, page }),
+            signal,
+          });
+          return res.ok ? { ok: true as const, j: await res.json() } : { ok: false as const, status: res.status };
         });
-        // A group that failed could hold another match: the answer is unknown, never found or not_found.
-        if (!res.ok) return { state: 'unavailable', reason: `search HTTP ${res.status}` };
-        j = await res.json();
+        if (!out.ok) return { state: 'unavailable', reason: `search HTTP ${out.status}` };
+        j = out.j;
       } catch (err) {
         return { state: 'unavailable', reason: `search error: ${(err as Error)?.message || String(err)}` };
       }
@@ -405,20 +426,32 @@ export async function fetchAwardDetail(generatedId: string): Promise<AwardDetail
 }
 
 /** Fetch + normalize, distinguishing a confirmed miss (HTTP 404) from an upstream failure. */
-export async function fetchAwardDetailChecked(generatedId: string, fetcher: typeof fetch = fetch): Promise<AwardLookup<AwardDetail>> {
+export async function fetchAwardDetailChecked(
+  generatedId: string,
+  fetcher: typeof fetch = fetch,
+  opts: { timeoutMs?: number; attemptMs?: number } = {},
+): Promise<AwardLookup<AwardDetail>> {
   if (!generatedId) return { state: 'not_found' };
   try {
-    const res = await fetcher(`${BASE}/${encodeURIComponent(generatedId)}/`, {
-      // A descriptive User-Agent is required-in-practice: USASpending drops connections
-      // from cloud/serverless IPs (Vercel) that send no UA, so the enrich cron got 0/5
-      // while a local call (which sent a UA) got 200. Same contact-UA convention as the
-      // EDGAR client. Harmless for the app surfaces that also call this.
-      headers: usaspendingHeaders(),
+    // Request and body read share one time box per attempt, with one retry inside the whole budget; running out of time
+    // throws into the catch below and reads as unavailable.
+    const deadline = Date.now() + (opts.timeoutMs ?? AWARD_DETAIL_TIMEOUT_MS);
+    const fetched = await withTimeoutRetry({ attemptMs: opts.attemptMs ?? USASPENDING_CALL_TIMEOUT_MS, deadline }, async (signal) => {
+      const r = await fetcher(`${BASE}/${encodeURIComponent(generatedId)}/`, {
+        // A descriptive User-Agent is required-in-practice: USASpending drops connections
+        // from cloud/serverless IPs (Vercel) that send no UA, so the enrich cron got 0/5
+        // while a local call (which sent a UA) got 200. Same contact-UA convention as the
+        // EDGAR client. Harmless for the app surfaces that also call this.
+        headers: usaspendingHeaders(),
+        signal,
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { ok: r.ok, status: r.status, d: r.ok ? ((await r.json()) as any) : null };
     });
-    if (res.status === 404) return { state: 'not_found' };
-    if (!res.ok) return { state: 'unavailable', reason: `detail HTTP ${res.status}` };
+    if (fetched.status === 404) return { state: 'not_found' };
+    if (!fetched.ok) return { state: 'unavailable', reason: `detail HTTP ${fetched.status}` };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const d: any = await res.json();
+    const d: any = fetched.d;
     const loc = d.recipient?.location || {};
     const pop = d.period_of_performance || {};
     const obligated = reportedAmount(d.total_obligation);
@@ -477,6 +510,8 @@ export async function fetchAwardDetailChecked(generatedId: string, fetcher: type
     });
     return { state: 'found', value };
   } catch (err) {
-    return { state: 'unavailable', reason: `detail error: ${(err as Error)?.message || String(err)}` };
+    const reason = `detail error: ${(err as Error)?.message || String(err)}`;
+    // Only a TimeoutError is a timeout: a caller must not guess it from elapsed time or the message text.
+    return err instanceof TimeoutError ? { state: 'unavailable', reason, timedOut: true } : { state: 'unavailable', reason };
   }
 }

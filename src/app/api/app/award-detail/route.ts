@@ -12,6 +12,11 @@
  *   404 (as before)                                                                                 — checked, nothing announced
  * It is opt-in because older callers read `success` as "a USASpending record is in `detail`".
  *
+ * A Defense award that IS on USAspending also carries `announcement` (the shared announcementForAward decision, also in
+ * MCP get_award_detail as dod_announcement): the matching DoD announcement beside the record, each field with the
+ * record's value first and the announcement's beside it, labelled with its source; only empty record fields are filled,
+ * never an amount. Read-time display only.
+ *
  * Shared contract numbers (#3465): a task-order PIID can name many awards. The route never picks one:
  *   409 { success: false, ambiguous: true, capped, candidates, candidates_total, piid_matches }  — several awards; choose
  *   409 { success: false, ambiguous: false, capped: true, candidates, ... }                      — search capped, 0-1 left
@@ -22,24 +27,36 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchAwardDetailChecked, resolvePiidToIdChecked, type AwardDetail } from '@/lib/usaspending/award-detail';
 import { buildRecordChecksBlock, fetchParentAwardContext } from '@/lib/usaspending/award-detail-context';
-import {
-  ANNOUNCED_NOT_PUBLISHED_LABEL,
-  ANNOUNCED_SOURCE_TAG,
-  defaultDodAwardsSource,
-  resolveAnnouncedForContract,
-} from '@/lib/dod-contracts/lookup';
+import { ANNOUNCED_NOT_PUBLISHED_LABEL, ANNOUNCED_SOURCE_TAG, defaultDodAwardsSource } from '@/lib/dod-contracts/lookup';
+import type { AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
+import { timedAnnouncementForAward, timedResolveAnnounced, type DodSourceFor } from '@/lib/dod-contracts/timed-check';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
+// Worst case: PIID search budget (6s) + detail (5s) + DoD check (2.5s) + parent lookup (4s) = 17.5s, inside maxDuration,
+// so a slow upstream answers "unavailable" from this route instead of a platform FUNCTION_INVOCATION_TIMEOUT. The DoD
+// check's box (DOD_CHECK_TIMEOUT_MS) and its cancellation are shared with MCP get_award_detail (timed-check.ts, rule 9).
+const dodSource: DodSourceFor = (signal) => defaultDodAwardsSource({ signal });
 
 // Small in-process cache — award detail is stable; avoids re-hitting USASpending
 // on repeat opens of the same award in a session.
-const _cache = new Map<string, { at: number; detail: AwardDetail }>();
+// announcement: the block, null when not a Defense award, or undefined when the check could not run (retried on the
+// next open instead of being cached as "no announcement").
+const _cache = new Map<string, { at: number; detail: AwardDetail; announcement: AwardAnnouncement | null | undefined }>();
+
+/** The DoD announcement beside a Defense award; null when not a Defense award. A failed check is still reported. */
+async function announcementBlock(detail: AwardDetail, piid: string | null): Promise<AwardAnnouncement | null> {
+  // Time-boxed like the USAspending calls: a slow check reads as unavailable (never cached), never a platform 504.
+  // Unknown is not "not applicable": null is cached for an hour as no announcement, so a failed check on a Defense
+  // award (or one we cannot classify) is reported, never cached, and retried on the next open.
+  const block = await timedAnnouncementForAward(dodSource, detail, piid || detail.awardId);
+  return block.check === 'not_applicable' ? null : block;
+}
 const TTL = 60 * 60 * 1000; // 1h
 
 async function announcedResponse(piid: string, notFound: NextResponse): Promise<NextResponse> {
-  const r = await resolveAnnouncedForContract(defaultDodAwardsSource(), piid);
+  const r = await timedResolveAnnounced(dodSource, piid);
   if (r.check === 'unavailable') {
     console.error('[award-detail] announced awards unavailable:', r.unavailable_reason);
     return NextResponse.json({
@@ -55,8 +72,10 @@ async function announcedResponse(piid: string, notFound: NextResponse): Promise<
     announced: {
       award: r.announced,
       related: r.related,
+      shared: r.shared ?? [],
       result_state: r.result_state,
       incomplete_reason: r.incomplete_reason ?? null,
+      ...(r.unmatched_corrections?.length ? { unmatched_corrections: r.unmatched_corrections } : {}),
       label: ANNOUNCED_NOT_PUBLISHED_LABEL,
       source: ANNOUNCED_SOURCE_TAG,
     },
@@ -113,13 +132,23 @@ export async function GET(request: NextRequest) {
 
   const cached = _cache.get(id);
   if (cached && Date.now() - cached.at < TTL) {
+    if (cached.announcement === undefined) {
+      // The last check could not run: retry it now (Codex P2 on #3364), and report "unavailable" again if it still fails.
+      const retried = await announcementBlock(cached.detail, piid);
+      cached.announcement = retried?.check === 'unavailable' ? undefined : retried;
+      if (retried?.check === 'unavailable') {
+        const record_checks = buildRecordChecksBlock(cached.detail.recordChecks);
+        const parent_award = await fetchParentAwardContext({ id: cached.detail.parentIdvId, piid: cached.detail.parentIdvPiid, selfId: cached.detail.generatedId });
+        return NextResponse.json({ success: true, cached: true, detail: cached.detail, record_checks, parent_award, announcement: retried });
+      }
+    }
     const record_checks = buildRecordChecksBlock(cached.detail.recordChecks);
     const parent_award = await fetchParentAwardContext({
       id: cached.detail.parentIdvId,
       piid: cached.detail.parentIdvPiid,
       selfId: cached.detail.generatedId,
     });
-    return NextResponse.json({ success: true, cached: true, detail: cached.detail, record_checks, parent_award });
+    return NextResponse.json({ success: true, cached: true, detail: cached.detail, record_checks, parent_award, ...(cached.announcement ? { announcement: cached.announcement } : {}) });
   }
 
   // fetchAwardDetailChecked: an upstream 5xx is UNAVAILABLE (503, retry), never "not found" plus an announced
@@ -135,12 +164,14 @@ export async function GET(request: NextRequest) {
   }
   const detail = checked.value;
 
-  _cache.set(id, { at: Date.now(), detail });
+  const announcement = await announcementBlock(detail, piid);
+  // An unavailable check is not cached, so the next open retries it.
+  _cache.set(id, { at: Date.now(), detail, announcement: announcement?.check === 'unavailable' ? undefined : announcement });
   const record_checks = buildRecordChecksBlock(detail.recordChecks);
   const parent_award = await fetchParentAwardContext({
     id: detail.parentIdvId,
     piid: detail.parentIdvPiid,
     selfId: detail.generatedId,
   });
-  return NextResponse.json({ success: true, detail, record_checks, parent_award });
+  return NextResponse.json({ success: true, detail, record_checks, parent_award, ...(announcement ? { announcement } : {}) });
 }

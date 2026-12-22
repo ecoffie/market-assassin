@@ -20,13 +20,13 @@
 
 ## Proof
 
-<!-- Tests, gates, and what was run. Screenshots for UI changes. -->
+<!-- Tests, gates, and what was run. Screenshots for UI changes. CI green is necessary, not proof: show the customer workflow working (docs/agents/verification.md). End with **Not verified:** each gap and why, or none. -->
 
 - [ ] Bug fix: regression check added (test or gate) that fails on `main` (docs/agents/data-integrity.md)
 
 ## Risk
 
-<!-- What this can break. Name the tier when a file raises it. -->
+<!-- What this can break. Name the tier when a file raises it. Name any decision you need from Eric. -->
 
 ## Production verification
 

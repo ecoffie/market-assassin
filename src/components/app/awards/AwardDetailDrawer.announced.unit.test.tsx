@@ -74,4 +74,32 @@ describe('AwardDetailDrawer — announced awards', () => {
     await flush();
     expect(String(authedFetch.mock.calls[0][0])).not.toContain('announced=1');
   });
+
+  it('an announced-only lookup shows unmatched corrections too (Codex P2)', async () => {
+    const unmatched = [{ announced_on: '2025-10-29', text: 'CORRECTION: ... The correct amount is $50,000,000.', correct_contract_number: null, replaced_contract_number: null }];
+    reply(200, { success: true, detail: null, announced: { award: null, related: [], result_state: 'partial', incomplete_reason: 'Only announced modifications.', label: LABEL, unmatched_corrections: unmatched } });
+    act(() => root.render(<AwardDetailDrawer piid="SPE60227D0456" email="u@example.com" />));
+    await flush();
+    expect(host.querySelector('[data-testid="award-announcement-unmatched-corrections"]')?.textContent).toMatch(/DoD correction, 2025-10-29/);
+  });
+
+  it('announced-only shared list shows each award\'s attached correction (Codex P2)', async () => {
+    const corr = [{ announced_on: '2025-10-29', text: 'CORRECTION: ... The correct amount is $50,000,000.', correct_contract_number: null, replaced_contract_number: null }];
+    reply(200, { success: true, detail: null, announced: { award: null, related: [], result_state: 'partial', incomplete_reason: 'shared', label: LABEL,
+      shared: [{ description: 'award A', announcement_date: '2025-10-23', corrections: corr, contractors: [] }, { description: 'award B', announcement_date: '2025-10-24', contractors: [] }] } });
+    act(() => root.render(<AwardDetailDrawer piid="SPE60227D0456" email="u@example.com" />));
+    await flush();
+    const shared = host.querySelector('[data-testid="award-announced-shared"]');
+    expect(shared?.textContent).toMatch(/DoD correction, 2025-10-29/);
+  });
+
+  it('announced-only: a correction attached to a related modification is shown (Codex P2)', async () => {
+    const corr = [{ announced_on: '2025-11-03', text: 'CORRECTION: ... The correct amount is $15,000,000.', correct_contract_number: null, replaced_contract_number: null }];
+    reply(200, { success: true, detail: null, announced: { award: null, related: [{ ...award, description: 'modification P00004', action: 'modification', corrections: corr }], result_state: 'partial', incomplete_reason: 'Only announced modifications.', label: LABEL } });
+    act(() => root.render(<AwardDetailDrawer piid="N00024-21-C-5100" email="u@example.com" />));
+    await flush();
+    const box = host.querySelector('[data-testid="award-announcement-related-corrections"]');
+    expect(box?.textContent).toContain('modification P00004');
+    expect(box?.textContent).toMatch(/DoD correction, 2025-11-03: .*correct amount is \$15,000,000/);
+  });
 });

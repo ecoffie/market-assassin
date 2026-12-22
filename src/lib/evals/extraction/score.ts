@@ -35,13 +35,21 @@ export interface WithheldGatedRow {
   withheld_reason: string;
 }
 
+export type CostSource = 'provider' | 'estimated';
+
 export interface CallStat {
   ms: number;
   input_tokens: number | null;
   output_tokens: number | null;
   /** USD for this call; null when the price or the token count is unknown. */
   cost_usd: number | null;
+  /** Where cost_usd came from: provider-billed usage.cost or estimated from static token prices. Omitted when cost_usd is null. */
+  cost_source?: CostSource;
+  /** Provider response/generation id (e.g. OpenRouter "gen-..."), for billing lookup. */
+  generation_id?: string;
   ok: boolean;
+  /** The provider stopped at the output limit (finish_reason "length"): the reply is cut off, not the model's answer. */
+  cut_off?: boolean;
 }
 
 export interface CaseInput {

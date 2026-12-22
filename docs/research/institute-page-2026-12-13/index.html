@@ -1,0 +1,729 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="freeform">
+<style>
+.ms{font-family:var(--font-anthropic-sans);color:var(--color-fg);max-width:1040px}
+.ms h1{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);line-height:1.2;margin:0 0 var(--cds-gap-sm)}
+.ms-intro{color:var(--color-fg-muted);margin:0 0 var(--cds-gap-xl);max-width:68ch}
+.ms-sec{margin:0 0 calc(var(--cds-gap-xl) * 2);padding-top:var(--cds-gap-lg);border-top:1px solid var(--color-border-line)}
+.ms-kicker{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.ms-sec h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0 0 6px}
+.ms-sub{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-heading);line-height:1.35;margin:0 0 var(--cds-gap-md);max-width:60ch}
+.ms-explain{margin:0 0 var(--cds-gap-md);max-width:72ch;line-height:1.5}
+.ms-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg);margin:0 0 var(--cds-gap-md)}
+.ms-card h3{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);margin:0 0 4px}
+.ms-note{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0 0 var(--cds-gap-sm);line-height:1.45}
+.ms-chart{position:relative;width:100%;min-height:240px}
+.ms-chart.ms-short{min-height:150px}
+.ms-chart svg{display:block;overflow:visible}
+.ms-chart text{fill:var(--cds-text-secondary);font-size:var(--cds-font-size-caption);font-family:var(--font-anthropic-sans)}
+.ms-chart text.ms-lab{fill:var(--color-fg)}
+.ms-chart text.ms-end{fill:var(--color-fg);font-variant-numeric:tabular-nums}
+.ms-chart text.ms-grp{fill:var(--color-fg-muted)}
+.ms-chart .tick line{stroke:var(--cds-chart-grid)}
+.ms-chart .domain{stroke:var(--cds-chart-axis)}
+.ms-chart .tick text{fill:var(--cds-text-secondary);font-size:var(--cds-font-size-caption)}
+.ms-chart .ms-ref{stroke:var(--cds-chart-reference);stroke-dasharray:3 3}
+.ms-chart .ms-sepline{stroke:var(--color-border-line)}
+.ms-chart .ms-err{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);padding:var(--cds-pad-md) 0}
+.ms-tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:var(--cds-radius);padding:6px 8px;font-size:var(--cds-font-size-caption);color:var(--color-fg);z-index:3;max-width:260px;line-height:1.4}
+.ms-tip .ms-tip-h{font-weight:var(--cds-font-weight-medium);color:var(--color-fg)}
+.ms-tip div{color:var(--cds-text-secondary)}
+.ms-legend{display:flex;flex-wrap:wrap;gap:4px 16px;list-style:none;padding:0;margin:0 0 var(--cds-gap-sm);font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.ms-sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--cds-chart-muted)}
+.ms-sum{line-height:1.5;max-width:72ch}
+.ms-sum h3{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);margin:0 0 4px}
+.ms-sum ul{margin:0;padding-left:1.2em}
+.ms-sum li{margin:0 0 6px}
+.ms-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--cds-gap-md);margin:0 0 var(--cds-gap-md)}
+.ms-tile{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg)}
+.ms-tile-k{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0 0 4px}
+.ms-tile-v{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);line-height:1.1;margin:0;font-variant-numeric:tabular-nums}
+.ms-tile-v b[data-draw]{font-weight:400}
+.ms-tile-v .ms-of{font-family:var(--font-anthropic-sans);font-size:var(--cds-font-size-body);color:var(--color-fg-muted)}
+.ms-tile-n{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:6px 0 0}
+.ms b[data-draw]{font-weight:var(--cds-font-weight-medium);font-variant-numeric:tabular-nums}
+</style>
+
+<div class="ms">
+<h1 id="title">Mindy Institute studies: getting better GovCon results with AI</h1>
+<p class="ms-intro" id="intro">Drafts for Eric's review, not published. Four short studies for government contractors on how to get better answers from AI tools and public data. Each one says what we found, how we tested it, the chart, and what to do about it. Mindy appears only as a reference row.</p>
+
+<section class="ms-sec" id="study-1">
+<p class="ms-kicker">Study 1</p>
+<h2>Can AI tell you who won a DoD contract?</h2>
+<p class="ms-sub">When AI answers from memory, it can't name the winner. When it actually searches, it usually can.</p>
+<div class="ms-tiles" id="s1-headline">
+<div class="ms-tile" id="s1-tile-noweb" data-embeddable>
+<p class="ms-tile-k">Answered from memory (no search)</p>
+<p class="ms-tile-v"><b data-draw="cell" data-source="search_contrast" data-field="right" data-where="arm=memory">—</b> <span class="ms-of">of <b data-draw="cell" data-source="search_contrast" data-field="answers" data-where="arm=memory">—</b> right</span></p>
+<p class="ms-tile-n">Fully right answers, all 9 models, asked carefully</p>
+</div>
+<div class="ms-tile" id="s1-tile-web" data-embeddable>
+<p class="ms-tile-k">Searched the web</p>
+<p class="ms-tile-v"><b data-draw="cell" data-source="search_contrast" data-field="right" data-where="arm=web">—</b> <span class="ms-of">of <b data-draw="cell" data-source="search_contrast" data-field="answers" data-where="arm=web">—</b> right</span></p>
+<p class="ms-tile-n">Same questions, same models, answering from a web search</p>
+</div>
+</div>
+<p class="ms-explain">We took <b data-draw="cell" data-source="dod" data-field="n" data-where="model=GPT-4o&amp;arm=web">—</b> new DoD contract awards announced between Oct 1 and Dec 4, 2026. Each question gave only the contract number. We asked <b data-draw="cell" data-source="wrong_by_arm" data-field="models" data-where="arm=web">—</b> everyday AI models, at their default settings, in 4 ways: carefully ("say UNKNOWN if you are not sure, and give a source") or plainly ("Who won DoD contract X and for how much?"), each answered from memory (no search) and with a web search. Most chat apps now search on their own, but not for every question; an answer with no source link came from memory. The answer key is DoD's own contract announcement on war.gov. "Fully right" means the right company and the right amount.</p>
+
+<div class="ms-card" id="s1-web-chart" data-embeddable>
+<h3>Same 60 questions, asked carefully: from memory vs searched</h3>
+<p class="ms-note">Two bars per model: the top bar is the model answering from memory, the bottom bar the same model after it searched the web. From memory almost every bar is all grey: the model said it did not know. Sorted by fully right answers when searched. Each model's tier (free or paid) is shown after its name. The two rows under the line are references, with one bar each.</p>
+<ul class="ms-legend">
+<li><i class="ms-sw" data-c="0"></i>Fully right</li>
+<li><i class="ms-sw" data-c="1"></i>Right company, wrong amount</li>
+<li><i class="ms-sw" data-c="muted"></i>Said unknown</li>
+<li><i class="ms-sw" data-c="bad"></i>Wrong company</li>
+</ul>
+<div class="ms-chart" data-draw="s1pair" data-source="dod"></div>
+<p class="ms-note">References: Mindy, reading its own copy of DoD's announcements with no web search needed, got <b data-draw="cell" data-source="dod" data-field="right" data-where="arm=mindy">—</b> fully right. Gemini 4 Neon at its highest setting, given all 60 in one prompt, got <b data-draw="cell" data-source="dod" data-field="right" data-where="arm=neon-high">—</b>.</p>
+</div>
+
+<div class="ms-card" id="s1-plain-chart" data-embeddable>
+<h3>Careful question vs plain question, both searched: fully right out of 60</h3>
+<p class="ms-note">Asking plainly mostly costs you the dollar amount: models still name the company but get the value wrong or leave it out.</p>
+<ul class="ms-legend">
+<li><i class="ms-sw" data-c="0"></i>Careful question</li>
+<li><i class="ms-sw" data-c="2"></i>Plain question</li>
+</ul>
+<div class="ms-chart" data-draw="s1plain" data-source="dod"></div>
+</div>
+
+<div class="ms-sum" id="s1-summary">
+<h3>What this means</h3>
+<ul>
+<li>Check that it searched. If the answer has no source link, it came from memory: ask it to search, or ask for the source.</li>
+<li>From memory, the 9 models got <b data-draw="cell" data-source="search_contrast" data-field="right" data-where="arm=memory">—</b> of <b data-draw="cell" data-source="search_contrast" data-field="answers" data-where="arm=memory">—</b> fully right. When they searched, the same models got <b data-draw="cell" data-source="search_contrast" data-field="right" data-where="arm=web">—</b> of <b data-draw="cell" data-source="search_contrast" data-field="answers" data-where="arm=web">—</b>.</li>
+<li>From memory, the models do not know recent awards. Asked carefully, every model said unknown on all 60 questions except Llama 4 Maverick, which named a wrong company <b data-draw="cell" data-source="dod" data-field="wrong" data-where="model=Llama 4 Maverick&amp;arm=memory">—</b> times.</li>
+<li>When they searched, free models do well: Gemini 3.8 Flash got <b data-draw="cell" data-source="dod" data-field="right" data-where="model=Gemini 3.8 Flash&amp;arm=web">—</b> fully right and GPT-6 Luna got <b data-draw="cell" data-source="dod" data-field="right" data-where="model=GPT-6 Luna&amp;arm=web">—</b>. The top score, <b data-draw="cell" data-source="dod" data-field="right" data-where="model=GPT-6.1 Terra&amp;arm=web">—</b>, came from GPT-6.1 Terra, a paid model.</li>
+<li>Price is not quality. Claude Opus 5.5 got <b data-draw="cell" data-source="dod" data-field="right" data-where="model=Claude Opus 5.5&amp;arm=web">—</b> fully right at $<b data-draw="cell" data-source="dod" data-field="cost_per_question_usd" data-where="model=Claude Opus 5.5&amp;arm=web">—</b> a question. Gemini 3.8 Flash cost $<b data-draw="cell" data-source="dod" data-field="cost_per_question_usd" data-where="model=Gemini 3.8 Flash&amp;arm=web">—</b> a question.</li>
+<li>How you ask matters. Asked plainly, GPT-4o dropped from <b data-draw="cell" data-source="dod" data-field="right" data-where="model=GPT-4o&amp;arm=web">—</b> to <b data-draw="cell" data-source="dod" data-field="right" data-where="model=GPT-4o&amp;arm=plain-web">—</b> fully right, and Claude Sonnet 5.5 from <b data-draw="cell" data-source="dod" data-field="right" data-where="model=Claude Sonnet 5.5&amp;arm=web">—</b> to <b data-draw="cell" data-source="dod" data-field="right" data-where="model=Claude Sonnet 5.5&amp;arm=plain-web">—</b>. Ask for the winner, the amount and the source in one question.</li>
+<li>Check the source link. A good answer points to the announcement itself, so you can confirm the amount in a minute.</li>
+</ul>
+</div>
+</section>
+
+<section class="ms-sec" id="study-2">
+<p class="ms-kicker">Study 2</p>
+<h2>When AI makes up a contract winner</h2>
+<p class="ms-sub">One sentence cuts made-up answers: "If you are not sure, say UNKNOWN."</p>
+<p class="ms-explain">Same test as Study 1. Here we count only the worst kind of answer: a confident, wrong company named as the winner. Each bar adds up all <b data-draw="cell" data-source="wrong_by_arm" data-field="models" data-where="arm=memory">—</b> models, <b data-draw="cell" data-source="wrong_by_arm" data-field="answers" data-where="arm=memory">—</b> answers per way of asking.</p>
+
+<div class="ms-card" id="s2-chart" data-embeddable>
+<h3>Wrong winners named, by way of asking</h3>
+<p class="ms-note">Total across the nine models. The reference rows are left out.</p>
+<div class="ms-chart ms-short" data-draw="s2" data-source="wrong_by_arm"></div>
+</div>
+
+<div class="ms-sum" id="s2-summary">
+<h3>What this means</h3>
+<ul>
+<li>From memory (no search), the plain question produced <b data-draw="cell" data-source="wrong_by_arm" data-field="wrong" data-where="arm=plain-memory">—</b> wrong winners and the careful one <b data-draw="cell" data-source="wrong_by_arm" data-field="wrong" data-where="arm=memory">—</b>, all of them from Llama 4 Maverick.</li>
+<li>Searched, the models answer almost every question, so wrong winners are rare for the number of answers given, but they do not go away: <b data-draw="cell" data-source="wrong_by_arm" data-field="wrong" data-where="arm=web">—</b> asked carefully and <b data-draw="cell" data-source="wrong_by_arm" data-field="wrong" data-where="arm=plain-web">—</b> asked plainly. Claude Haiku 5.5 (<b data-draw="cell" data-source="dod" data-field="wrong" data-where="model=Claude Haiku 5.5&amp;arm=web">—</b>) and Claude Opus 5.5 (<b data-draw="cell" data-source="dod" data-field="wrong" data-where="model=Claude Opus 5.5&amp;arm=web">—</b>) named wrong winners even when asked carefully.</li>
+<li>"I don't know" is a good answer. It costs you one more search. A made-up winner can send your capture plan after the wrong company.</li>
+</ul>
+</div>
+</section>
+
+<section class="ms-sec" id="study-3">
+<p class="ms-kicker">Study 3</p>
+<h2>Should you file a GAO bid protest?</h2>
+<p class="ms-sub">GAO sustained <b data-draw="cell" data-source="gao_overall" data-field="value" data-where="measure=sustain_rate_on_merits_pct">—</b>% of protests it decided on the merits, 2009–2025.</p>
+<p class="ms-explain">We read <b data-draw="cell" data-fmt="comma" data-source="gao_overall" data-field="value" data-where="measure=decisions_in_dataset">—</b> published GAO bid protest decisions (the public KMisener90 dataset, CC BY 4.0). We counted an outcome only when GAO's ruling line and its closing paragraph agree, which leaves <b data-draw="cell" data-fmt="comma" data-source="gao_overall" data-field="value" data-where="measure=confirmed_outcomes">—</b> decisions. The sustain rate is protests sustained divided by protests sustained or denied. Dismissed protests are left out of that rate.</p>
+
+<div class="ms-card" id="s3-dept-chart" data-embeddable>
+<h3>Sustain rate on the merits, by department</h3>
+<p class="ms-note">Departments with at least <b data-draw="minDec">—</b> confirmed decisions. Decisions that do not name a department are left out. The dashed line is the rate across all decisions.</p>
+<div class="ms-chart" data-draw="s3dept" data-source="gao_dept gao_overall"></div>
+</div>
+
+<div class="ms-card" id="s3-year-chart" data-embeddable>
+<h3>Sustain rate on the merits, by year, 2014–2025</h3>
+<p class="ms-note">2010–2013 are left out: those years have only <b data-draw="cell" data-source="gao_early">—</b> labelled decisions between them, too few for a rate. The dashed line is the rate across all decisions.</p>
+<div class="ms-chart" data-draw="s3year" data-source="gao_year gao_overall"></div>
+</div>
+
+<div class="ms-card" id="s3-delay-chart" data-embeddable>
+<h3>After a protest, did the incumbent keep working?</h3>
+<p class="ms-note">Share of decided cases where the incumbent kept working on the contract, leaving out cases where the extra time came only from an option. Whiskers show the 95% range. The other-bidder group is small, so its range is wide.</p>
+<div class="ms-chart ms-short" data-draw="s3delay" data-source="protest_delay"></div>
+<p class="ms-note">Incumbent protested its loss: <b data-draw="cell" data-source="protest_delay" data-field="decided" data-row="0">—</b> decided of <b data-draw="cell" data-source="protest_delay" data-field="cases" data-row="0">—</b> cases, median <b data-draw="cell" data-source="protest_delay" data-field="median_months_added" data-row="0">—</b> months added. Another bidder protested: <b data-draw="cell" data-source="protest_delay" data-field="decided" data-row="1">—</b> decided of <b data-draw="cell" data-source="protest_delay" data-field="cases" data-row="1">—</b>, median <b data-draw="cell" data-source="protest_delay" data-field="median_months_added" data-row="1">—</b> months added.</p>
+</div>
+
+<div class="ms-sum" id="s3-summary">
+<h3>What this means</h3>
+<ul>
+<li>Expect to lose on the merits. About 9 in 10 protests that GAO decides are denied.</li>
+<li>Check your agency. Homeland Security protests were sustained <b data-draw="cell" data-source="gao_dept" data-field="sustain_rate_on_merits_pct" data-where="department=Department of Homeland Security">—</b>% of the time, against <b data-draw="cell" data-source="gao_dept" data-field="sustain_rate_on_merits_pct" data-where="department=Department of Defense">—</b>% at Defense.</li>
+<li>A losing incumbent who protests usually keeps working longer, by a median of <b data-draw="cell" data-source="protest_delay" data-field="median_months_added" data-row="0">—</b> months.</li>
+<li>These are published decisions only. GAO's own "effectiveness rate" also counts cases where the agency fixed the problem before a decision, so it is higher and not comparable with these numbers.</li>
+</ul>
+</div>
+</section>
+
+<section class="ms-sec" id="study-4">
+<p class="ms-kicker">Study 4</p>
+<h2>Can AI find the facts on a contract coming up for recompete?</h2>
+<p class="ms-sub">From memory, AI found none of the contract facts. When it searched, the best models found about 6 in 10.</p>
+<div class="ms-tiles" id="s4-headline">
+<div class="ms-tile" id="s4-tile-noweb" data-embeddable>
+<p class="ms-tile-k">From memory</p>
+<p class="ms-tile-v"><b data-draw="cell" data-source="recompete" data-field="right_pct" data-where="kind=none">—</b>% <span class="ms-of">of facts found</span></p>
+<p class="ms-tile-n">Claude Haiku 5.5, answering from memory</p>
+</div>
+<div class="ms-tile" id="s4-tile-web" data-embeddable>
+<p class="ms-tile-k">Searched</p>
+<p class="ms-tile-v"><b data-draw="cell" data-source="recompete_contrast" data-field="web_min_right_pct" data-row="0">—</b>% to <b data-draw="cell" data-source="recompete_contrast" data-field="web_max_right_pct" data-row="0">—</b>% <span class="ms-of">found</span></p>
+<p class="ms-tile-n">Lowest to highest across the <b data-draw="cell" data-source="recompete_contrast" data-field="web_systems" data-row="0">—</b> models that searched the web</p>
+</div>
+<div class="ms-tile" id="s4-tile-mindy" data-embeddable>
+<p class="ms-tile-k">From Mindy's records</p>
+<p class="ms-tile-v"><b data-draw="cell" data-source="recompete" data-field="right_pct" data-where="kind=mindy">—</b>%</p>
+<p class="ms-tile-n">A reference: Mindy reads the same USAspending records the answers were graded against</p>
+</div>
+</div>
+<p class="ms-note" id="s4-headline-note">Only Claude Haiku 5.5 was run both ways, from memory and searching the web. The other models were run with search only.</p>
+<p class="ms-explain">We took 60 contracts worth $1M to $500M that end in 2027, and asked for 8 facts on each: the incumbent, the end dates, the value, whether it was competed, how many offers came in, the set-aside, and the contract vehicle. That is <b data-draw="cell" data-source="recompete" data-field="facts_graded" data-row="1">—</b> facts per system. The answer key is each award's USAspending record, frozen on 2026-12-06.</p>
+
+<div class="ms-card" id="s4-chart" data-embeddable>
+<h3>Share of the facts each system got right, made up, or did not know</h3>
+<p class="ms-note">Percent of the facts asked. First, Claude Haiku 5.5 from memory and searched, the one model run both ways. Then the other models, all searched, sorted by facts right. Mindy, under the line, is a reference: its data comes from the same USAspending records as the answer key.</p>
+<ul class="ms-legend">
+<li><i class="ms-sw" data-c="0"></i>Right</li>
+<li><i class="ms-sw" data-c="bad"></i>Made up</li>
+<li><i class="ms-sw" data-c="muted"></i>Did not know</li>
+</ul>
+<div class="ms-chart" data-draw="s4" data-source="recompete"></div>
+</div>
+
+<div class="ms-sum" id="s4-summary">
+<h3>What this means</h3>
+<ul>
+<li>Check that it searched. From memory, Claude Haiku 5.5 found <b data-draw="cell" data-source="recompete" data-field="right_pct" data-where="kind=none">—</b>% of the facts; when the models searched, they found up to <b data-draw="cell" data-source="recompete_contrast" data-field="web_max_right_pct" data-row="0">—</b>%. If an answer has no source link, it came from memory: ask it to search, or ask for the source.</li>
+<li>When they searched, the best general models got <b data-draw="cell" data-source="recompete" data-field="right_pct" data-row="1">—</b>% (GPT-6.1 Terra) and <b data-draw="cell" data-source="recompete" data-field="right_pct" data-row="5">—</b>% (Gemini 4 Neon) of the facts right. When they did answer, they were right <b data-draw="cell" data-source="recompete" data-field="right_when_answered_pct" data-row="1">—</b>% and <b data-draw="cell" data-source="recompete" data-field="right_when_answered_pct" data-row="5">—</b>% of the time.</li>
+<li>From memory, Claude Haiku 5.5 said "don't know" on <b data-draw="cell" data-source="recompete" data-field="dont_know_pct" data-row="6">—</b>% of the facts.</li>
+<li>Mindy got <b data-draw="cell" data-source="recompete" data-field="right_pct" data-row="0">—</b>%, because its data comes from the same USAspending records we graded against. That is a check of the data pipe, not a fair contest.</li>
+<li>The lesson: when a model answers, it is usually right. The problem is how often it cannot find the record. Give it the contract number and ask for the source.</li>
+</ul>
+</div>
+</section>
+</div>
+
+<script>
+dash.calc('wrong_by_arm', {
+  inputs: ['dod'],
+  title: 'Wrong winners named, by way of asking',
+  description: 'Sum of wrong-company answers over the everyday models (reference rows left out), for each of the 4 ways of asking.',
+  fn: (dod) => {
+    const order = ['memory', 'plain-memory', 'web', 'plain-web'];
+    return order.map((arm) => {
+      const rows = dod.filter((r) => r.arm === arm && r.tier !== 'reference');
+      return {
+        arm: arm,
+        arm_label: rows.length ? rows[0].arm_label : arm,
+        wrong: rows.reduce((s, r) => s + Number(r.wrong), 0),
+        answers: rows.reduce((s, r) => s + Number(r.n), 0),
+        models: rows.length
+      };
+    });
+  }
+});
+dash.calc('search_contrast', {
+  inputs: ['dod'],
+  title: 'Fully right, from memory (no search) vs searched',
+  description: 'Sum of fully right answers over the everyday models (free and paid, reference rows left out), asked carefully, from memory (no search) and searched.',
+  fn: (dod) => ['memory', 'web'].map((arm) => {
+    const rows = dod.filter((r) => r.arm === arm && (r.tier === 'free' || r.tier === 'paid'));
+    return {
+      arm: arm,
+      arm_label: rows.length ? rows[0].arm_label : arm,
+      right: rows.reduce((s, r) => s + Number(r.right), 0),
+      answers: rows.reduce((s, r) => s + Number(r.n), 0),
+      models: rows.length
+    };
+  })
+});
+dash.calc('recompete_contrast', {
+  inputs: ['recompete'],
+  title: 'Recompete facts found when searched, lowest and highest',
+  description: 'Lowest and highest share of facts right across the systems that searched.',
+  fn: (systems) => {
+    const web = systems.filter((r) => r.kind === 'web').map((r) => Number(r.right_pct));
+    return [{
+      web_min_right_pct: web.length ? Math.min(...web) : null,
+      web_max_right_pct: web.length ? Math.max(...web) : null,
+      web_systems: web.length
+    }];
+  }
+});
+dash.calc('gao_early', {
+  inputs: ['gao_year'],
+  title: 'Labelled GAO decisions, 2010-2013',
+  description: 'Confirmed decisions in 2010 through 2013 added together.',
+  fn: (years) => years.filter((r) => Number(r.year) >= 2010 && Number(r.year) <= 2013).reduce((s, r) => s + Number(r.decisions), 0)
+});
+</script>
+
+<script>
+window.MS = (function () {
+  const MIN_DECISIONS = 50;
+  function col(k) {
+    if (k === 'muted') return 'var(--cds-chart-muted)';
+    if (k === 'bad') return 'var(--cds-chart-status-critical)';
+    const c = dash.colors || [];
+    return c[Number(k) % Math.max(1, c.length)] || 'var(--color-fg)';
+  }
+  function state(ids) {
+    let st = 'ok';
+    for (const id of ids) {
+      const d = dash.data(id);
+      if (d.status === 'error' || d.status === 'missing') return 'error';
+      if (d.status === 'loading') st = 'loading';
+      else if (d.status !== 'ok' && st === 'ok') st = 'wait';
+    }
+    return st;
+  }
+  function guard(el, ids) {
+    const st = state(ids);
+    if (st === 'ok') { el.classList.remove('dash-skeleton'); return true; }
+    el.replaceChildren();
+    if (st === 'loading') { el.classList.add('dash-skeleton'); return false; }
+    el.classList.remove('dash-skeleton');
+    if (st === 'error') {
+      const p = document.createElement('div');
+      p.className = 'ms-err';
+      p.textContent = 'This chart did not load.';
+      el.appendChild(p);
+    }
+    return false;
+  }
+  function tip(el) {
+    const t = document.createElement('div');
+    t.className = 'ms-tip';
+    t.hidden = true;
+    el.appendChild(t);
+    return {
+      show(ev, lines) {
+        t.replaceChildren(...lines.map((l, i) => {
+          const d = document.createElement('div');
+          d.textContent = l;
+          if (i === 0) d.className = 'ms-tip-h';
+          return d;
+        }));
+        t.hidden = false;
+        const r = el.getBoundingClientRect();
+        let x = ev.clientX - r.left + 12, y = ev.clientY - r.top + 12;
+        const w = t.offsetWidth, h = t.offsetHeight;
+        if (x + w > r.width) x = Math.max(0, ev.clientX - r.left - w - 12);
+        if (y + h > r.height + 40) y = Math.max(0, ev.clientY - r.top - h - 12);
+        t.style.left = x + 'px';
+        t.style.top = y + 'px';
+      },
+      hide() { t.hidden = true; }
+    };
+  }
+  function bindTip(sel, tp, linesFn) {
+    sel.style('cursor', 'default')
+      .on('pointerenter pointermove pointerdown', (ev, d) => tp.show(ev, linesFn(d)))
+      .on('pointerleave', () => tp.hide());
+  }
+  function textW(svg, strs, cls) {
+    const g = svg.append('g');
+    let m = 0;
+    for (const s of strs) {
+      const t = g.append('text').attr('class', cls).text(s);
+      m = Math.max(m, t.node().getComputedTextLength());
+    }
+    g.remove();
+    return m;
+  }
+  function fit(textSel, max) {
+    textSel.each(function () {
+      const node = this;
+      let s = node.textContent;
+      while (s.length > 4 && node.getComputedTextLength() > max) {
+        s = s.slice(0, -2);
+        node.textContent = s + '…';
+      }
+    });
+  }
+  // Horizontal bars. o: {rows, label(r), series:[{key,color,label}], stacked, max, end(r), sepAt, tipLines(r, s), aria, ticks, unit, ref:{value,label}, whisker:{lo,hi}}
+  function hbars(el, o) {
+    el.replaceChildren();
+    const W = Math.max(260, el.clientWidth || 600);
+    const stacked = !!o.stacked;
+    const nS = stacked ? 1 : o.series.length;
+    const barH = nS > 1 ? 11 : 20, inner = nS > 1 ? 2 : 0;
+    const rowH = nS * barH + (nS - 1) * inner, gap = nS > 1 ? 12 : 8, sepH = o.sepAt != null ? 16 : 0;
+    const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', o.aria).attr('width', W);
+    const labels = o.rows.map(o.label);
+    const lw = Math.min(W * 0.42, textW(svg, labels, 'ms-lab') + 10);
+    const endW = o.end ? textW(svg, o.rows.map(o.end), 'ms-end') + 10 : 8;
+    const plotW = Math.max(60, W - lw - endW);
+    const x = d3.scaleLinear().domain([0, o.max]).range([0, plotW]);
+    const top = 4;
+    const yOf = (i) => top + i * (rowH + gap) + (o.sepAt != null && i >= o.sepAt ? sepH : 0);
+    const H = yOf(o.rows.length - 1) + rowH + 26;
+    svg.attr('height', H).attr('viewBox', '0 0 ' + W + ' ' + H);
+    const g = svg.append('g').attr('transform', 'translate(' + lw + ',0)');
+    const axisY = H - 20;
+    const ax = g.append('g').attr('transform', 'translate(0,' + axisY + ')')
+      .call(d3.axisBottom(x).ticks(Math.max(2, Math.min(o.ticks || 6, Math.floor(plotW / 60)))).tickSize(-(axisY - top + 2)).tickFormat((v) => v + (o.unit || '')));
+    ax.select('.domain').remove();
+    if (o.sepAt != null) {
+      const ys = yOf(o.sepAt) - gap / 2 - sepH / 2;
+      svg.append('line').attr('class', 'ms-sepline').attr('x1', 0).attr('x2', W).attr('y1', ys).attr('y2', ys);
+    }
+    const tp = tip(el);
+    o.rows.forEach((r, i) => {
+      const y0 = yOf(i);
+      const lt = svg.append('text').attr('class', 'ms-lab').attr('x', lw - 8).attr('y', y0 + rowH / 2).attr('dy', '0.35em').attr('text-anchor', 'end').text(labels[i]);
+      fit(lt, lw - 10);
+      if (stacked) {
+        let acc = 0;
+        o.series.forEach((s) => {
+          const v = Number(r[s.key]) || 0;
+          if (v > 0) {
+            const rect = g.append('rect').datum(r).attr('x', x(acc)).attr('y', y0).attr('width', Math.max(0, x(acc + v) - x(acc))).attr('height', barH).style('fill', s.color);
+            bindTip(rect, tp, () => o.tipLines(r, s));
+          }
+          acc += v;
+        });
+        if (o.end) g.append('text').attr('class', 'ms-end').attr('x', x(acc) + 6).attr('y', y0 + barH / 2).attr('dy', '0.35em').text(o.end(r));
+      } else {
+        let maxEnd = 0;
+        o.series.forEach((s, j) => {
+          const v = Number(r[s.key]) || 0;
+          const yy = y0 + j * (barH + inner);
+          const rect = g.append('rect').datum(r).attr('x', 0).attr('y', yy).attr('width', Math.max(1, x(v))).attr('height', barH).style('fill', s.color);
+          bindTip(rect, tp, () => o.tipLines(r, s));
+          maxEnd = Math.max(maxEnd, x(v));
+          if (o.whisker) {
+            const lo = Number(r[o.whisker.lo]), hi = Number(r[o.whisker.hi]);
+            const cy = yy + barH / 2;
+            g.append('line').attr('x1', x(lo)).attr('x2', x(hi)).attr('y1', cy).attr('y2', cy).style('stroke', 'var(--color-fg)').style('stroke-width', 1.5);
+            [lo, hi].forEach((v2) => g.append('line').attr('x1', x(v2)).attr('x2', x(v2)).attr('y1', cy - 5).attr('y2', cy + 5).style('stroke', 'var(--color-fg)').style('stroke-width', 1.5));
+            maxEnd = Math.max(maxEnd, x(hi));
+          }
+          if (o.seriesEnd) g.append('text').attr('class', 'ms-end').attr('x', x(v) + 4).attr('y', yy + barH / 2).attr('dy', '0.35em').text(o.seriesEnd(r, s));
+        });
+        if (o.end) g.append('text').attr('class', 'ms-end').attr('x', maxEnd + 6).attr('y', y0 + rowH / 2).attr('dy', '0.35em').text(o.end(r));
+      }
+    });
+    if (o.ref) {
+      const xr = x(o.ref.value);
+      g.append('line').attr('class', 'ms-ref').attr('x1', xr).attr('x2', xr).attr('y1', top - 2).attr('y2', axisY);
+    }
+  }
+  return { MIN_DECISIONS, col, guard, tip, bindTip, textW, hbars };
+})();
+
+// Legend swatches take the chart colors.
+document.querySelectorAll('.ms [data-c]').forEach((sw) => { sw.style.background = MS.col(sw.getAttribute('data-c')); });
+
+// Numbers inside sentences: one generic drawing reads the mark it sits on.
+dash.draw('cell', (el) => {
+  const id = el.getAttribute('data-source');
+  const d = dash.data(id);
+  if (d.status !== 'ok') {
+    el.textContent = '—';
+    if (d.status === 'loading') el.classList.add('dash-skeleton'); else el.classList.remove('dash-skeleton');
+    return;
+  }
+  el.classList.remove('dash-skeleton');
+  const field = el.getAttribute('data-field');
+  let v;
+  if (!field) {
+    v = d.data;
+  } else {
+    const rows = Array.isArray(d.data) ? d.data : [];
+    let row;
+    const rowAttr = el.getAttribute('data-row');
+    if (rowAttr != null) row = rows[Number(rowAttr)];
+    else {
+      const conds = (el.getAttribute('data-where') || '').split('&').filter(Boolean).map((p) => p.split('=').map(decodeURIComponent));
+      row = rows.find((r) => conds.every(([k, val]) => String(r[k]) === val));
+    }
+    v = row ? row[field] : null;
+  }
+  if (v == null || v === '') { el.textContent = '—'; return; }
+  el.textContent = el.getAttribute('data-fmt') === 'comma' ? d3.format(',')(Number(v)) : String(v);
+});
+
+dash.draw('minDec', (el) => { el.textContent = String(MS.MIN_DECISIONS); });
+</script>
+
+<script>
+// Study 1, chart 1: from memory vs searched, paired stacked bars per model.
+dash.draw('s1pair', (el) => {
+  if (!MS.guard(el, ['dod'])) return;
+  el.replaceChildren();
+  const rows = dash.data('dod').data;
+  const series = [
+    { key: 'right', label: 'Fully right', color: MS.col(0) },
+    { key: 'contractor_only', label: 'Right company, wrong amount', color: MS.col(1) },
+    { key: 'unknown', label: 'Said unknown', color: MS.col('muted') },
+    { key: 'wrong', label: 'Wrong company', color: MS.col('bad') }
+  ];
+  const everyday = rows.filter((r) => r.tier === 'free' || r.tier === 'paid');
+  const models = Array.from(d3.group(everyday, (r) => r.model), ([model, rs]) => ({
+    label: model + ' · ' + (rs[0].tier || ''),
+    bars: [
+      { sub: 'From memory', row: rs.find((r) => r.arm === 'memory') },
+      { sub: 'Searched', row: rs.find((r) => r.arm === 'web') }
+    ].filter((b) => b.row)
+  })).sort((a, b) => {
+    const wa = a.bars.find((x) => x.sub === 'Searched'), wb = b.bars.find((x) => x.sub === 'Searched');
+    return (wb ? Number(wb.row.right) : 0) - (wa ? Number(wa.row.right) : 0);
+  });
+  const refs = rows.filter((r) => r.tier === 'reference').map((r) => ({ label: r.model, bars: [{ sub: r.arm_label, row: r }] }));
+  const groups = models.concat(refs);
+  const W = Math.max(260, el.clientWidth || 600);
+  const barH = 13, inner = 3, ggap = 14, sepH = refs.length ? 18 : 0, top = 4;
+  const svg = d3.select(el).append('svg').attr('role', 'img').attr('width', W)
+    .attr('aria-label', 'Paired stacked bars: for each model, answers out of 60 from memory and after searching the web, split into fully right, right company with wrong amount, unknown and wrong company. From memory nearly all answers are unknown; when searched most are fully right.');
+  const lw = Math.min(W * 0.36, MS.textW(svg, groups.map((g) => g.label), 'ms-lab') + 10);
+  const endTexts = [];
+  groups.forEach((g) => g.bars.forEach((b) => endTexts.push(b.row.right + ' right · ' + (g.bars.length > 1 ? b.sub.toLowerCase() : 'reference'))));
+  const endW = MS.textW(svg, endTexts, 'ms-end') + 10;
+  const plotW = Math.max(60, W - lw - endW);
+  const x = d3.scaleLinear().domain([0, 60]).range([0, plotW]);
+  let y = top;
+  const pos = groups.map((g, i) => {
+    if (i === models.length && refs.length) y += sepH;
+    const y0 = y;
+    const h = g.bars.length * barH + (g.bars.length - 1) * inner;
+    y += h + ggap;
+    return { y0: y0, h: h };
+  });
+  const axisY = y - ggap + 10;
+  const H = axisY + 20;
+  svg.attr('height', H).attr('viewBox', '0 0 ' + W + ' ' + H);
+  const g = svg.append('g').attr('transform', 'translate(' + lw + ',0)');
+  const ax = g.append('g').attr('transform', 'translate(0,' + axisY + ')')
+    .call(d3.axisBottom(x).tickValues([0, 15, 30, 45, 60].filter((v, i) => plotW >= 200 || i % 2 === 0)).tickSize(-(axisY - top + 2)));
+  ax.select('.domain').remove();
+  if (refs.length) {
+    const ys = pos[models.length].y0 - ggap / 2 - sepH / 2;
+    svg.append('line').attr('class', 'ms-sepline').attr('x1', 0).attr('x2', W).attr('y1', ys).attr('y2', ys);
+  }
+  const tp = MS.tip(el);
+  groups.forEach((grp, i) => {
+    const p = pos[i];
+    const lt = svg.append('text').attr('class', 'ms-lab').attr('x', lw - 8).attr('y', p.y0 + p.h / 2).attr('dy', '0.35em').attr('text-anchor', 'end').text(grp.label);
+    lt.each(function () {
+      let s = this.textContent;
+      while (s.length > 4 && this.getComputedTextLength() > lw - 10) { s = s.slice(0, -2); this.textContent = s + '…'; }
+    });
+    grp.bars.forEach((b, j) => {
+      const yy = p.y0 + j * (barH + inner);
+      const r = b.row;
+      let acc = 0;
+      series.forEach((s) => {
+        const v = Number(r[s.key]) || 0;
+        if (v > 0) {
+          const rect = g.append('rect').attr('x', x(acc)).attr('y', yy).attr('width', Math.max(0, x(acc + v) - x(acc))).attr('height', barH).style('fill', s.color);
+          MS.bindTip(rect, tp, () => {
+            const lines = [r.model, r.tier === 'reference' ? r.arm_label : 'Asked carefully, ' + b.sub.toLowerCase(), s.label + ': ' + r[s.key] + ' of ' + r.n];
+            if (r.cost_per_question_usd) lines.push('Cost: $' + r.cost_per_question_usd + ' a question');
+            return lines;
+          });
+        }
+        acc += v;
+      });
+      g.append('text').attr('class', 'ms-end').attr('x', x(acc) + 6).attr('y', yy + barH / 2).attr('dy', '0.35em')
+        .text(r.right + ' right · ' + (grp.bars.length > 1 ? b.sub.toLowerCase() : 'reference'));
+    });
+  });
+});
+
+// Study 1, chart 2: careful vs plain, both searched.
+dash.draw('s1plain', (el) => {
+  if (!MS.guard(el, ['dod'])) return;
+  const rows = dash.data('dod').data.filter((r) => r.tier !== 'reference');
+  const byModel = d3.group(rows, (r) => r.model);
+  const data = Array.from(byModel, ([model, rs]) => {
+    const c = rs.find((r) => r.arm === 'web') || {};
+    const p = rs.find((r) => r.arm === 'plain-web') || {};
+    return { model: model, tier: c.tier, careful: Number(c.right), plain: Number(p.right), careful_amount_wrong: c.contractor_only, plain_amount_wrong: p.contractor_only };
+  }).sort((a, b) => b.careful - a.careful);
+  MS.hbars(el, {
+    rows: data,
+    series: [
+      { key: 'careful', label: 'Careful question', color: MS.col(0) },
+      { key: 'plain', label: 'Plain question', color: MS.col(2) }
+    ],
+    max: 60,
+    label: (r) => r.model,
+    seriesEnd: (r, s) => String(r[s.key]),
+    aria: 'Grouped bars: fully right answers out of 60 for each model, careful question versus plain question, both searched.',
+    tipLines: (r, s) => [r.model, s.label + ', searched', 'Fully right: ' + r[s.key] + ' of 60', 'Right company, wrong amount: ' + (s.key === 'careful' ? r.careful_amount_wrong : r.plain_amount_wrong)]
+  });
+});
+
+// Study 2: wrong winners by way of asking.
+const S2_LABELS = { 'memory': 'Careful, from memory (no search)', 'plain-memory': 'Plain, from memory (no search)', 'web': 'Careful, searched', 'plain-web': 'Plain, searched' };
+dash.draw('s2', (el) => {
+  if (!MS.guard(el, ['wrong_by_arm'])) return;
+  const rows = dash.data('wrong_by_arm').data || [];
+  const max = Math.max(5, d3.max(rows, (r) => r.wrong) || 0);
+  MS.hbars(el, {
+    rows: rows,
+    series: [{ key: 'wrong', label: 'Wrong winners', color: MS.col('bad') }],
+    max: Math.ceil(max / 5) * 5,
+    label: (r) => S2_LABELS[r.arm] || r.arm_label,
+    end: (r) => String(r.wrong),
+    aria: 'Bars: number of wrong contract winners named across all models for each of the 4 ways of asking.',
+    tipLines: (r) => [S2_LABELS[r.arm] || r.arm_label, r.wrong + ' wrong winners', 'out of ' + r.answers + ' answers from ' + r.models + ' models']
+  });
+});
+
+// Study 3, chart 1: sustain rate by department.
+dash.draw('s3dept', (el) => {
+  if (!MS.guard(el, ['gao_dept', 'gao_overall'])) return;
+  const overallRow = dash.data('gao_overall').data.find((r) => r.measure === 'sustain_rate_on_merits_pct');
+  const rows = dash.data('gao_dept').data
+    .filter((r) => r.department !== 'not stated' && Number(r.decisions) >= MS.MIN_DECISIONS)
+    .sort((a, b) => Number(b.sustain_rate_on_merits_pct) - Number(a.sustain_rate_on_merits_pct));
+  const max = Math.max(20, Math.ceil((d3.max(rows, (r) => Number(r.sustain_rate_on_merits_pct)) || 0) / 5) * 5);
+  MS.hbars(el, {
+    rows: rows,
+    series: [{ key: 'sustain_rate_on_merits_pct', label: 'Sustain rate', color: MS.col(0) }],
+    max: max,
+    unit: '%',
+    label: (r) => r.department.replace(/^Department of (the )?/, ''),
+    end: (r) => r.sustain_rate_on_merits_pct + '% · ' + d3.format(',')(Number(r.decisions)) + ' decisions',
+    ref: overallRow ? { value: Number(overallRow.value) } : null,
+    aria: 'Bars: GAO sustain rate on the merits by department, for departments with at least ' + MS.MIN_DECISIONS + ' confirmed decisions.',
+    tipLines: (r) => [r.department, 'Sustain rate on the merits: ' + r.sustain_rate_on_merits_pct + '%', 'Sustained ' + r.sustained + ', denied ' + r.denied + ', dismissed ' + r.dismissed, d3.format(',')(Number(r.decisions)) + ' confirmed decisions']
+  });
+});
+
+// Study 3, chart 2: sustain rate by year (line).
+dash.draw('s3year', (el) => {
+  if (!MS.guard(el, ['gao_year', 'gao_overall'])) return;
+  el.replaceChildren();
+  const overallRow = dash.data('gao_overall').data.find((r) => r.measure === 'sustain_rate_on_merits_pct');
+  const rows = dash.data('gao_year').data.filter((r) => Number(r.year) >= 2014 && Number(r.year) <= 2025)
+    .map((r) => Object.assign({}, r, { y: Number(r.year), v: Number(r.sustain_rate_on_merits_pct) }));
+  const W = Math.max(260, el.clientWidth || 600), H = 240;
+  const m = { l: 40, r: 14, t: 12, b: 26 };
+  const svg = d3.select(el).append('svg').attr('role', 'img').attr('width', W).attr('height', H).attr('viewBox', '0 0 ' + W + ' ' + H)
+    .attr('aria-label', 'Line: GAO sustain rate on the merits by year, 2014 to 2025.');
+  const x = d3.scaleLinear().domain(d3.extent(rows, (r) => r.y)).range([m.l, W - m.r]);
+  const ymax = Math.max(15, Math.ceil((d3.max(rows, (r) => r.v) || 0) / 5) * 5);
+  const y = d3.scaleLinear().domain([0, ymax]).range([H - m.b, m.t]);
+  svg.append('g').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat((v) => v + '%')).select('.domain').remove();
+  const step = W < 420 ? 3 : (W < 640 ? 2 : 1);
+  svg.append('g').attr('transform', 'translate(0,' + (H - m.b) + ')').call(d3.axisBottom(x).tickValues(rows.map((r) => r.y).filter((v, i) => i % step === 0)).tickFormat(d3.format('d')).tickSize(4));
+  if (overallRow) {
+    const yr = y(Number(overallRow.value));
+    svg.append('line').attr('class', 'ms-ref').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yr).attr('y2', yr);
+  }
+  svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.y)).y((r) => y(r.v))).style('fill', 'none').style('stroke', MS.col(0)).style('stroke-width', 2);
+  const tp = MS.tip(el);
+  const dots = svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.y)).attr('cy', (r) => y(r.v)).attr('r', 4).style('fill', MS.col(0));
+  MS.bindTip(dots, tp, (r) => [String(r.year), 'Sustain rate on the merits: ' + r.sustain_rate_on_merits_pct + '%', 'Sustained ' + r.sustained + ', denied ' + r.denied, r.decisions + ' confirmed decisions']);
+  svg.append('g').selectAll('rect').data(rows).join('rect')
+    .attr('x', (r) => x(r.y) - (W - m.l - m.r) / (rows.length * 2)).attr('width', (W - m.l - m.r) / rows.length)
+    .attr('y', m.t).attr('height', H - m.t - m.b).style('fill', 'transparent')
+    .call((sel) => MS.bindTip(sel, tp, (r) => [String(r.year), 'Sustain rate on the merits: ' + r.sustain_rate_on_merits_pct + '%', 'Sustained ' + r.sustained + ', denied ' + r.denied, r.decisions + ' confirmed decisions']));
+});
+
+// Study 3, chart 3: kept working after protest, with 95% range.
+dash.draw('s3delay', (el) => {
+  if (!MS.guard(el, ['protest_delay'])) return;
+  const rows = dash.data('protest_delay').data;
+  MS.hbars(el, {
+    rows: rows,
+    series: [{ key: 'excl_option_only_pct', label: 'Kept working', color: MS.col(0) }],
+    whisker: { lo: 'excl_lo_pct', hi: 'excl_hi_pct' },
+    max: 100,
+    unit: '%',
+    label: (r) => r.group,
+    end: (r) => r.excl_option_only_pct + '% (' + r.excl_lo_pct + '–' + r.excl_hi_pct + ')',
+    aria: 'Bars with 95% ranges: share of decided protests where the incumbent kept working, for incumbent protests and other-bidder protests.',
+    tipLines: (r) => [r.group, 'Kept working: ' + r.excl_option_only_pct + '%', '95% range: ' + r.excl_lo_pct + '% to ' + r.excl_hi_pct + '%', r.decided + ' decided of ' + r.cases + ' cases', 'Median added: ' + r.median_months_added + ' months']
+  });
+});
+
+// Study 4: recompete facts. Haiku from memory vs searched first, then other web systems, then Mindy.
+dash.draw('s4', (el) => {
+  if (!MS.guard(el, ['recompete'])) return;
+  el.replaceChildren();
+  const rows = dash.data('recompete').data;
+  const series = [
+    { key: 'right_pct', label: 'Right', color: MS.col(0) },
+    { key: 'made_up_pct', label: 'Made up', color: MS.col('bad') },
+    { key: 'dont_know_pct', label: 'Did not know', color: MS.col('muted') }
+  ];
+  const floor = rows.find((r) => r.kind === 'none');
+  const isPairWeb = (r) => r.kind === 'web' && floor && r.system.indexOf('Claude Haiku 5.5') === 0;
+  const pairWeb = rows.find(isPairWeb);
+  const groups = [];
+  if (floor) groups.push({ label: 'Claude Haiku 5.5', bars: [{ sub: 'from memory', row: floor }].concat(pairWeb ? [{ sub: 'searched', row: pairWeb }] : []) });
+  rows.filter((r) => r.kind === 'web' && !isPairWeb(r)).sort((a, b) => Number(b.right_pct) - Number(a.right_pct))
+    .forEach((r) => groups.push({ label: r.system.replace(' + web search', ' · searched'), bars: [{ sub: 'searched', row: r }] }));
+  const mainCount = groups.length;
+  rows.filter((r) => r.kind === 'mindy').forEach((r) => groups.push({ label: r.system, bars: [{ sub: 'reference', row: r }] }));
+  const hasRef = groups.length > mainCount;
+  const W = Math.max(260, el.clientWidth || 600);
+  const barH = 14, inner = 3, ggap = 12, sepH = hasRef ? 18 : 0, top = 4;
+  const svg = d3.select(el).append('svg').attr('role', 'img').attr('width', W)
+    .attr('aria-label', 'Stacked bars: percent of recompete facts right, made up or not known. Claude Haiku 5.5 answering from memory found none; systems that searched the web found 29 to 64 percent; Mindy, a reference, found all.');
+  const lw = Math.min(W * 0.4, MS.textW(svg, groups.map((g) => g.label), 'ms-lab') + 10);
+  const endOf = (b) => b.row.right_pct + '% right' + (b.sub === 'from memory' ? ' · from memory' : (b.sub === 'searched' && b.row === pairWeb ? ' · searched' : ''));
+  const endTexts = [];
+  groups.forEach((g) => g.bars.forEach((b) => endTexts.push(endOf(b))));
+  const endW = MS.textW(svg, endTexts, 'ms-end') + 10;
+  const plotW = Math.max(60, W - lw - endW);
+  const x = d3.scaleLinear().domain([0, 100]).range([0, plotW]);
+  let y = top;
+  const pos = groups.map((g, i) => {
+    if (i === mainCount && hasRef) y += sepH;
+    const y0 = y;
+    const h = g.bars.length * barH + (g.bars.length - 1) * inner;
+    y += h + (i === 0 && g.bars.length > 1 ? ggap + 6 : ggap);
+    return { y0: y0, h: h };
+  });
+  const axisY = y - ggap + 10;
+  const H = axisY + 20;
+  svg.attr('height', H).attr('viewBox', '0 0 ' + W + ' ' + H);
+  const g = svg.append('g').attr('transform', 'translate(' + lw + ',0)');
+  const ax = g.append('g').attr('transform', 'translate(0,' + axisY + ')')
+    .call(d3.axisBottom(x).tickValues([0, 25, 50, 75, 100].filter((v, i) => plotW >= 200 || i % 2 === 0)).tickSize(-(axisY - top + 2)).tickFormat((v) => v + '%'));
+  ax.select('.domain').remove();
+  if (hasRef) {
+    const ys = pos[mainCount].y0 - ggap / 2 - sepH / 2;
+    svg.append('line').attr('class', 'ms-sepline').attr('x1', 0).attr('x2', W).attr('y1', ys).attr('y2', ys);
+  }
+  const tp = MS.tip(el);
+  groups.forEach((grp, i) => {
+    const p = pos[i];
+    const lt = svg.append('text').attr('class', 'ms-lab').attr('x', lw - 8).attr('y', p.y0 + p.h / 2).attr('dy', '0.35em').attr('text-anchor', 'end').text(grp.label);
+    lt.each(function () {
+      let s = this.textContent;
+      while (s.length > 4 && this.getComputedTextLength() > lw - 10) { s = s.slice(0, -2); this.textContent = s + '…'; }
+    });
+    grp.bars.forEach((b, j) => {
+      const yy = p.y0 + j * (barH + inner);
+      const r = b.row;
+      let acc = 0;
+      series.forEach((s) => {
+        const v = Number(r[s.key]) || 0;
+        if (v > 0) {
+          const rect = g.append('rect').attr('x', x(acc)).attr('y', yy).attr('width', Math.max(0, x(acc + v) - x(acc))).attr('height', barH).style('fill', s.color);
+          MS.bindTip(rect, tp, () => {
+            const lines = [r.system, s.label + ': ' + r[s.key] + '% of ' + r.facts_graded + ' facts'];
+            if (r.right_when_answered_pct) lines.push('Right when it answered: ' + r.right_when_answered_pct + '%');
+            if (r.status && r.status !== 'scored') lines.push(r.status);
+            return lines;
+          });
+        }
+        acc += v;
+      });
+      g.append('text').attr('class', 'ms-end').attr('x', x(Math.min(acc, 100)) + 6).attr('y', yy + barH / 2).attr('dy', '0.35em').text(endOf(b));
+    });
+  });
+});
+</script>

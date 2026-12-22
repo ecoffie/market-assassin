@@ -175,6 +175,31 @@ export const FORECAST_AGENCY_IDENTITIES: ForecastAgencyIdentity[] = [
   { key: 'SEC', label: 'Securities and Exchange Commission', codes: [], coverage: 'none',
     aliases: ['SEC', 'SECURITIES AND EXCHANGE COMMISSION', 'SECURITIES AND EXCHANGE'],
     note: 'SEC publishes a public procurement forecast (a PDF of expiring contracts: "SEC FY2027 and Q1 FY2028 Procurement Forecast", sec.gov, dated 2026-11-10) that Mindy does not hold yet, so this is a coverage gap, not an agency that publishes nothing. Previously substring-matched 170 "Social SECurity Administration" rows.' },
+  // ── Dispositions (coverage loop, docs/agents/coverage-team.md, 2026-12-12) ────────────────────
+  // Large buyers that read as "unresolved" although we KNOW there is no forecast to hold. A known
+  // no-publisher answer is more honest than an unknown name, and the surfaces then point to what
+  // we do hold. Each carries its evidence; revisit when the evidence changes.
+  { key: 'AIR_FORCE', label: 'Department of the Air Force', codes: [], coverage: 'none', parentWithData: 'DOD',
+    aliases: ['AIR FORCE', 'USAF', 'US AIR FORCE', 'U S AIR FORCE', 'UNITED STATES AIR FORCE', 'DEPARTMENT OF THE AIR FORCE', 'DEPT OF THE AIR FORCE', 'AFMC', 'AFLCMC'],
+    note: 'No public Air Force forecast: AFMC shares expiring-contract lists by email request only and the AFLCMC file refuses automated access (docs/FORECAST-SOURCE-LEDGER.md, verified 2026-08-01). Air Force expiring contracts are held in the recompete data instead.' },
+  { key: 'US_MINT', label: 'United States Mint', codes: [], coverage: 'none', parentWithData: 'Treasury',
+    aliases: ['US MINT', 'U S MINT', 'UNITED STATES MINT', 'THE MINT'],
+    note: "Treasury's published forecast does not include the Mint: its 7 bureaus measured live on 2026-12-12 (IRS, BEP, Fiscal Service, FinCEN, TTB, TIGTA, CDFI) and no Mint rows held." },
+  { key: 'ASPR', label: 'HHS Administration for Strategic Preparedness and Response', codes: [], coverage: 'none', parentWithData: 'HHS',
+    aliases: ['ASPR', 'ADMINISTRATION FOR STRATEGIC PREPAREDNESS AND RESPONSE', 'OFFICE OF ASSISTANT SECRETARY FOR PREPAREDNESS AND RESPONSE', 'OFFICE OF THE ASSISTANT SECRETARY FOR PREPAREDNESS AND RESPONSE', 'ASSISTANT SECRETARY FOR PREPAREDNESS AND RESPONSE'],
+    note: 'No ASPR rows in the HHS forecast we hold (read-only measurement 2026-12-12T18:53:34.447Z). BARDA/ASPR acquisitions are not in the HHS published forecast.' },
+  // DoD probe 2026-12-12 (coverage loop). Each read "unresolved"; the probe established what exists. DHA, USTRANSCOM and DCSA are NOT here:
+  // each publishes a public forecast a script can read (DHA a PDF on dha.mil; USTRANSCOM a workbook and DCSA a PDF, both attached
+  // to SAM.gov special notices we already sync) and gets a real identity once its rows are loaded.
+  { key: 'MDA', label: 'Missile Defense Agency', codes: [], coverage: 'none', parentWithData: 'DOD',
+    aliases: ['MDA', 'MISSILE DEFENSE AGENCY'],
+    note: 'No current public MDA acquisition forecast (DoD probe 2026-12-12: only 2015-16 conference slides; mda.mil business pages do not serve one). MDA planned buys surface as SAM.gov notices.' },
+  { key: 'DISA', label: 'Defense Information Systems Agency', codes: [], coverage: 'none', parentWithData: 'DOD',
+    aliases: ['DISA', 'DEFENSE INFORMATION SYSTEMS AGENCY'],
+    note: 'DISA publishes its procurement forecast at its Forecast to Industry event and through GovWin (login required); no public file a script can read (DoD probe 2026-12-12).' },
+  { key: 'DTRA', label: 'Defense Threat Reduction Agency', codes: [], coverage: 'none', parentWithData: 'DOD',
+    aliases: ['DTRA', 'DEFENSE THREAT REDUCTION AGENCY'],
+    note: 'DTRA publishes dated acquisition-forecast PDFs on dtra.mil, but the site refuses automated access (HTTP 403, DoD probe 2026-12-12); not held.' },
 ];
 
 /**

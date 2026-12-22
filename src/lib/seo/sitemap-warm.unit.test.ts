@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { childSitemapUrls, warmSitemaps } from './sitemap-warm';
+import { childSitemapUrls, waitForCommit, warmSitemaps } from './sitemap-warm';
 
 const ORIGIN = 'https://getmindy.ai';
 const INDEX = `<?xml version="1.0" encoding="UTF-8"?>
@@ -69,18 +69,60 @@ describe('warmSitemaps', () => {
   });
 });
 
+describe('waitForCommit', () => {
+  it('treats a failed read as not known yet and keeps waiting until production is live', async () => {
+    const reads = [
+      async () => { throw new Error('GitHub 502'); },
+      async () => ({ live: false, state: 'serving old' }),
+      async () => ({ live: true, state: 'serving new' }),
+    ];
+    let n = 0;
+    const lines: string[] = [];
+    const ok = await waitForCommit(() => reads[n++](), { deadlineMs: 60_000, intervalMs: 0, log: (l) => lines.push(l) });
+    expect(ok).toBe(true);
+    expect(n).toBe(3);
+    expect(lines[0]).toMatch(/read failed: GitHub 502/);
+  });
+
+  it('formats a non-Error throw safely', async () => {
+    const lines: string[] = [];
+    const reads = [async () => { throw 'plain string'; }, async () => ({ live: true, state: '' })];
+    let n = 0;
+    await waitForCommit(() => reads[n++](), { intervalMs: 0, log: (l) => lines.push(l) });
+    expect(lines[0]).toBe('waiting (read failed: plain string)');
+  });
+
+  it('gives up and returns false once the deadline passes, on an injected clock', async () => {
+    let clock = 0;
+    let reads = 0;
+    const sleeps: number[] = [];
+    const ok = await waitForCommit(async () => { reads++; return { live: false, state: 'serving old' }; }, {
+      deadlineMs: 5 * 60_000,
+      intervalMs: 60_000,
+      log: () => {},
+      now: () => clock,
+      sleep: async (ms) => { sleeps.push(ms); clock += ms; },
+    });
+    expect(ok).toBe(false);
+    expect(reads).toBe(7);
+    expect(sleeps).toEqual(Array(6).fill(60_000));
+  });
+});
+
 describe('sitemap-warm.yml', () => {
   const yml = readFileSync(join(__dirname, '../../../.github/workflows/sitemap-warm.yml'), 'utf8');
 
-  it('runs after a successful Production deploy, and by hand', () => {
-    expect(yml).toMatch(/^\s{2}deployment_status:/m);
+  // Vercel's Production deployment_status never started a workflow here (0 runs for the 12-21 12:46Z deploy),
+  // so the job starts on the push to main and waits until getmindy.ai serves that commit.
+  it('runs on a push to main, and by hand, and waits for production to serve the push', () => {
+    expect(yml).toMatch(/^\s{2}push:\s*\n\s+branches: \[main\]/m);
     expect(yml).toMatch(/^\s{2}workflow_dispatch:/m);
-    expect(yml).toMatch(/deployment_status\.state == 'success'/);
-    expect(yml).toMatch(/contains\(github\.event\.deployment_status\.environment, 'Production'\)/);
+    expect(yml).not.toMatch(/^\s{2}deployment_status:/m);
+    expect(yml).toMatch(/--wait-for "\$GITHUB_SHA"/);
   });
 
   it('reads nothing secret and writes nothing', () => {
-    expect(yml).toMatch(/permissions:\s*\n\s+contents: read/);
+    expect(yml).toMatch(/permissions:\s*\n\s+contents: read\s*\n\s+deployments: read\s*\n\S/);
     expect(yml).not.toMatch(/secrets\./);
     expect(yml).not.toMatch(/pull_request_target:/);
   });

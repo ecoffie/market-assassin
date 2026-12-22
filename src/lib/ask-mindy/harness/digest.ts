@@ -42,6 +42,11 @@ export interface DigestFocus {
    * (Codex review of #3544).
    */
   places: string[];
+  /**
+   * States of the Army posts the question names (Fort Cavazos: TX). Used only to reject a record whose work is in
+   * another state (a Columbus, OH record for Fort Moore), never as a fit on their own (Codex review of #3555).
+   */
+  postStates?: string[];
 }
 
 const STOP = new Set(('a about above action after again against all also am an and any are as at be because been before being '
@@ -62,6 +67,24 @@ export function hasWord(text: string, w: string): boolean {
 }
 
 const STATE_BY_NAME = new Map(Object.entries(STATE_NAMES).map(([code, name]) => [name.toLowerCase(), code]));
+
+/**
+ * Army posts renamed in 2023 (several renamed back in 2025): records and office names use either name, and awards
+ * often name only the nearest town.
+ */
+const FORT_NAMES: ReadonlyArray<{ names: string[]; towns: string[]; state: string }> = [
+  { names: ['cavazos', 'hood'], towns: ['killeen'], state: 'TX' },
+  { names: ['liberty', 'bragg'], towns: ['fayetteville'], state: 'NC' },
+  { names: ['moore', 'benning'], towns: ['columbus'], state: 'GA' },
+  { names: ['novosel', 'rucker'], towns: ['daleville', 'ozark'], state: 'AL' },
+  { names: ['gregg-adams', 'lee'], towns: ['petersburg'], state: 'VA' },
+  { names: ['johnson', 'polk'], towns: ['leesville'], state: 'LA' },
+  { names: ['eisenhower', 'gordon'], towns: ['augusta'], state: 'GA' },
+  { names: ['barfoot', 'pickett'], towns: ['blackstone'], state: 'VA' },
+];
+
+/** Capitalised words that name a kind of office, agency or work, never a place. */
+const NOT_PLACE = new Set(['space', 'flight', 'center', 'centre', 'department', 'agency', 'office', 'command', 'service', 'services', 'administration', 'federal', 'national', 'army', 'navy', 'air', 'force', 'marine', 'corps', 'coast', 'guard', 'veterans', 'affairs', 'medical', 'district', 'engineer', 'engineers', 'contracting', 'regional', 'headquarters', 'division', 'bureau', 'institute', 'laboratory', 'research', 'station', 'facility', 'hospital', 'university', 'program', 'project', 'plan', 'action', 'small', 'business']);
 
 /** What in the question a row can match. */
 export function digestFocus(question: string): DigestFocus {
@@ -99,12 +122,26 @@ export function digestFocus(question: string): DigestFocus {
     if (t.length >= 3 && !STOP.has(t) && !STATE_BY_NAME.has(t)) words.add(t);
   }
   const places = new Set<string>();
-  for (const m of q.matchAll(/(^|[.!?:]\s+|\s+)([A-Z][A-Za-z'-]{2,})/g)) {
+  for (const m of q.matchAll(/(^|[.!?:]\s+|\s+|\()([A-Z][A-Za-z'-]{2,})/g)) {
     const t = m[2].toLowerCase().replace(/'s$/, '');
-    // A sentence's first word is capitalised for grammar, not because it is a name.
-    if (!/^(|[.!?:]\s+)$/.test(m[1]) && words.has(t)) places.add(t);
+    // A sentence's first word is capitalised for grammar, not because it is a name. An acronym (NASA, HVAC) is an
+    // agency or trade, and a word like Space or Department names a kind of office, not a place (Neon nit on #3544:
+    // NASA put 80NSSC and 80MSFC in place for a Kennedy question). A possessive (NASA's) is still an acronym (Neon nit).
+    if (/^(|[.!?:]\s+)$/.test(m[1]) || !words.has(t)) continue;
+    if (/^[A-Z'-]+$/.test(m[2].replace(/'s$/, '')) || NOT_PLACE.has(t)) continue;
+    places.add(t);
   }
-  return { words: [...words], states: [...states], codes: [...codes], places: [...places] };
+  // A renamed Army post is still Fort Hood in older records and in their office names (MICC FT HOOD), and its awards
+  // name the town (Killeen): every name counts as the place (step 15, AP6: Fort Cavazos). Its state only rules out work
+  // elsewhere (Columbus, OH for Fort Moore); it is never a fit on its own, or any Texas record would fit Fort Hood.
+  const postStates = new Set<string>();
+  for (const m of q.matchAll(/\b(?:fort|ft\.?)\s+([a-z][a-z-]+)/gi)) {
+    const post = FORT_NAMES.find((f) => f.names.includes(m[1].toLowerCase()));
+    if (!post) continue;
+    for (const n of [...post.names, ...post.towns]) places.add(n);
+    postStates.add(post.state);
+  }
+  return { words: [...words], states: [...states], codes: [...codes], places: [...places], postStates: [...postStates] };
 }
 
 // ---- rows ---------------------------------------------------------------------------------------------------------
@@ -256,9 +293,18 @@ const officeText = (row: Row) => fields(row).filter(([k]) => !SKIP.test(k) && ki
 export function placeFitOf(row: Row, focus: DigestFocus): boolean {
   const states = workStates(row);
   // Work done in another state than the question names is elsewhere, whatever its office is called.
-  if (focus.states.length && states.size && !focus.states.some((st) => states.has(st))) return false;
+  const named = focus.states.length ? focus.states : (focus.postStates ?? []);
+  if (named.length && states.size && !named.some((st) => states.has(st))) return false;
+  const places = focus.places ?? [];
+  if (!places.length && !focus.states.length) {
+    // A lower-case question with no state ("hvac work in killeen") names its place only in plain words: they count
+    // where the work is done, never in an office name, where a trade or agency word would also match (Neon nit).
+    const work = workPlaces(row);
+    // Office-kind words (space, center) are never place evidence, here either (Codex review of #3555).
+    return focus.words.some((w) => !NOT_PLACE.has(w) && hasWord(work, w));
+  }
   const text = `${workPlaces(row)} ${officeText(row)}`;
-  return (focus.places ?? []).some((w) => hasWord(text, w)) || focus.states.some((st) => states.has(st));
+  return places.some((w) => hasWord(text, w)) || focus.states.some((st) => states.has(st));
 }
 
 /** The buying office code of a federal contract number: its first six characters (W91151, FA3016, 36C248, 80KSC0). */
@@ -463,7 +509,8 @@ export function keyRecords(
       const k = d.id.replace(/[-_]/g, '').toUpperCase();
       if (cited.includes(k)) return;
       const cur = best.get(k);
-      const context = d.line.slice(d.line.indexOf(' | ') + 3);
+      // The line without its leading id (a line that is only the id has no context; Neon nit on #3544).
+      const context = d.line.startsWith(`${d.id} | `) ? d.line.slice(d.id.length + 3) : '';
       if (!cur) best.set(k, { id: d.id, tool: c.tool, context, score: d.score, order: order++ });
       else if (d.score > cur.score) Object.assign(cur, { tool: c.tool, context, score: d.score });
     });
