@@ -355,8 +355,18 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   const records = collectExpiringRecords(result);
   const retrieved = records.length;
   const reportedTotal = num(meta.total);
+  // eligible_set_asides leaves out rows whose looked-up award record names a set-aside the caller did not name. On the
+  // last page (nothing left to read) the gap between the tool's total and the rows listed is that pruning, not a
+  // retrieval cap: the eligible total is what was retrieved, and the tool's own line says what was left out.
+  const compMeta = (meta.competition && typeof meta.competition === 'object' ? meta.competition : null) as Rec | null;
+  const elig = (compMeta?.eligibility && typeof compMeta.eligibility === 'object' ? compMeta.eligibility : null) as Rec | null;
+  const eligRemoved = elig ? (num(elig.removed_after_lookup) ?? 0) : 0;
+  const eligLine = elig && eligRemoved > 0 ? str(elig.line) : '';
+  const pageMeta = (meta.page && typeof meta.page === 'object' ? meta.page : null) as Rec | null;
+  const hasMore = pageMeta?.has_more === true;
+  const eligPruned = eligRemoved > 0 && !hasMore;
   // The tool's total counts matching rows; never show a total smaller than what was retrieved.
-  const total = Math.max(reportedTotal ?? retrieved, retrieved);
+  const total = eligPruned ? retrieved : Math.max(reportedTotal ?? retrieved, retrieved);
   const state = str(meta.result_state);
   // A page past the end shows nothing and says so; it never re-shows the last record (#2141 review, Agent 4).
   const requestedOffset = Math.max(0, Math.floor(opts.offset ?? 0));
@@ -389,6 +399,10 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
       : `None listed (${filters}), but ${ntCount} matching record${ntCount === 1 ? '' : 's'} end${ntCount === 1 ? 's' : ''} within ${ntMonths} months (${ntWhy}); ${ntHow}. Source: Mindy recompete data (USASpending).`);
   } else if (retrieved === 0 && state === 'not_reported') {
     lines.push(`No expiring records came back (${filters}), but Mindy could not confirm the match count, so this is not a verified zero. Try again or narrow the filters. Source: Mindy recompete data (USASpending).`);
+  } else if (retrieved === 0 && (eligRemoved > 0 || hasMore)) {
+    lines.push(hasMore
+      ? `None listed on this page (${filters}), but more matching records remain on later pages, so this is not a zero: ask for the next page${pageMeta && num(pageMeta.next_offset) !== null ? ` (offset ${num(pageMeta.next_offset)})` : ''}. Source: Mindy recompete data (USASpending).`
+      : `None listed (${filters}): every contract found was left out by the set-aside eligibility check below, so this is not a match for you. Source: Mindy recompete data (USASpending).`);
   } else if (retrieved === 0) {
     lines.push(`No expiring contracts or task orders match (${filters}). Source: Mindy recompete data (USASpending).`);
   } else {
@@ -415,6 +429,7 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
     }
   }
   if (ignored) lines.push(ignored);
+  if (eligLine) lines.push(eligLine);
   if (page.length) {
     lines.push('');
     const obCol = moneyColumn(page.map((r) => r.total_obligation));
@@ -456,7 +471,7 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
     }
   }
   const ids = [...page, ...offPage.map((x) => x.r)].map((r) => str(r.piid) || str(r.contract_id));
-  const allowedCounts = Array.from(new Set([total, retrieved, page.length, standalone, orders, from, to, ...(ntCount !== null && ntCount > 0 ? [ntCount] : [])].filter((n) => n >= 0)));
+  const allowedCounts = Array.from(new Set([total, retrieved, page.length, standalone, orders, from, to, ...(ntCount !== null && ntCount > 0 ? [ntCount] : []), ...(eligLine ? [eligRemoved, ...Object.values((elig?.by_set_aside && typeof elig.by_set_aside === 'object' ? elig.by_set_aside : {}) as Record<string, unknown>).map((n) => num(n) ?? -1)] : [])].filter((n) => n >= 0)));
   const regionNotes: Record<string, string> = {};
   for (const r of records) {
     const note = describedPlaceConflict(str(r.description), str(r.place_of_performance_state)) ? null : describedRegionNote(str(r.description), str(r.place_of_performance_state));

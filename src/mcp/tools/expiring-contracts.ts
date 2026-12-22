@@ -171,10 +171,18 @@ export function orderLookupCandidates(
     .map((x) => x.r.contract_id);
 }
 
+/** FPDS spellings of the Indian-owned programs (see setAsideAllowed). */
+const INDIAN_PROGRAM_RE = /\bINDIAN\b|\bISBEE\b|\bIEE\b/i;
+
 /**
  * Pure. Is a set-aside read from the award record one the caller named in eligible_set_asides? Same exact-code rule as
  * the stored-value filter (queryExpiringContracts), plus two spellings of one program: "8(a) Sole Source" is the 8(a)
  * program and "Full & Open (no set-aside)" is "Full & Open". Empty / unknown is never ineligible.
+ *
+ * Indian-owned programs: FPDS spells them "INDIAN SMALL BUSINESS ECONOMIC ENTERPRISE (ISBEE)", "INDIAN ECONOMIC
+ * ENTERPRISE (IEE)" and "BUY INDIAN SET ASIDE"; the documented bidder code for them is "Indian-SB" (vault
+ * certifications, MCP eligible_set_asides). Without this mapping an Indian-owned bidder lost every such award. A caller
+ * that does not name Indian-SB still loses them.
  */
 export function setAsideAllowed(setAside: string | null | undefined, eligible: string[] | null | undefined): boolean {
   const v = (setAside || '').trim();
@@ -182,8 +190,9 @@ export function setAsideAllowed(setAside: string | null | undefined, eligible: s
   if (!v || !elig.size) return true;
   const u = v.toUpperCase();
   if (elig.has(u)) return true;
+  if (INDIAN_PROGRAM_RE.test(v) && elig.has('INDIAN-SB')) return true;
   if (/^8\s*\(A\)\s*SOLE SOURCE$/.test(u) && elig.has('8(A)')) return true;
-  if (/FULL\s*(&|AND)\s*OPEN|NO SET.?ASIDE/.test(u) && [...elig].some((e) => /FULL\s*(&|AND)\s*OPEN|UNRESTRICTED/.test(e))) return true;
+  if (/FULL\s*(&|AND)\s*OPEN|UNRESTRICTED|NO SET.?ASIDE/.test(u) && [...elig].some((e) => /FULL\s*(&|AND)\s*OPEN|UNRESTRICTED/.test(e))) return true;
   return false;
 }
 
@@ -664,9 +673,9 @@ export async function expiringContracts(
   const listCountUnknown = !grounded && !res.degraded && res.count == null;
 
   if (deps.competition && facts) {
-    // When an intent filter ran, report competition coverage over the full candidate set checked (matches the
-    // intent tally); otherwise report over the bounded returned rows so counts match what the caller received.
-    const scopeIds = hasIntent
+    // When an intent or eligibility filter ran, report competition coverage over the full candidate set checked
+    // (matches the filters' tallies); otherwise report over the bounded returned rows so counts match what the caller received.
+    const scopeIds = hasIntent || !!eligibilityMeta
       ? new Set([...standalone, ...expiringOrders].map((c) => c.contract_id).filter(Boolean) as string[])
       : new Set([...contractsOut, ...finalOrdersOut].map((c) => c.contract_id).filter(Boolean) as string[]);
     const scopedFacts = [...scopeIds].map((id) => facts!.get(id)).filter((f): f is CompetitionFacts => !!f);
@@ -692,7 +701,7 @@ export async function expiringContracts(
       ...(eligibilityMeta ? { eligibility: eligibilityMeta } : {}),
       coverage_line: `${poolOk
         ? `Ranked ${res.pool!.ranked}${res.pool!.truncated ? ' (the first, by contract id; more matched)' : ''} matching contracts on stored signals (set-aside fit, recorded offers, value, end date); looked up the top ${toCheckLen}. `
-        : ''}Competition checked on ${scopedFacts.length} of ${scopeIds.size} contracts; offers reported on ${offersReported}${offersFromParent ? ` (${offersFromParent} from the parent vehicle)` : ''}, set-aside reported on ${setAsideReported}${notChecked ? `; ${notChecked} not checked (lookup cap)` : ''}.${intentMeta ? ` ${intentMeta.line}` : ''}${eligibilityMeta ? ` ${eligibilityMeta.line}` : ''}`,
+        : ''}Competition checked on ${scopedFacts.length} of ${scopeIds.size} contracts; offers reported on ${offersReported}${offersFromParent ? ` (${offersFromParent} from the parent vehicle)` : ''}, set-aside reported on ${setAsideReported}${notChecked ? `; ${notChecked} not checked (lookup cap)` : ''}.${eligibilityMeta ? ` ${eligibilityMeta.line}` : ''}${intentMeta ? ` ${intentMeta.line}` : ''}`,
     };
   }
   const applied: Record<string, unknown> = {};
@@ -763,6 +772,8 @@ export async function expiringContracts(
         : {}),
       // The list's OWN count is unknown on an empty page: not_reported, never none_found (overrides the near-term state).
       ...(listCountUnknown && !incomplete ? { result_state: 'not_reported' as const } : {}),
+      // An empty page with more pages to read (eligibility / intent pruning emptied it) is never a verified zero.
+      ...(!grounded && !res.degraded && incomplete ? { result_state: 'partial' as const } : {}),
       ...(!res.degraded ? {
         page: { offset: pageOffset, limit: pageLimit, returned: rowsReturned, total: listCountUnknown ? null : res.total, has_more: hasMore, next_offset: nextOffset },
       } : {}),

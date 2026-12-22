@@ -139,13 +139,13 @@ export function setAsideLabelFromRecord(raw: string | null | undefined): string 
   if (/no set.?aside used/i.test(s)) return 'Full & Open (no set-aside)';
   if (/8\s*\(?a\)?\s*sole source/i.test(s)) return '8(a) Sole Source';
   if (/8\s*\(?a\)?/i.test(s)) return '8(a)';
-  if (/service[- ]disabled/i.test(s)) return 'SDVOSB';
+  if (/\bsdvosb\b|service[- ]disabled/i.test(s)) return 'SDVOSB';
   if (/hubzone/i.test(s)) return 'HUBZone';
-  if (/economically disadvantaged wom/i.test(s)) return 'EDWOSB';
-  if (/wom[ae]n/i.test(s)) return 'WOSB';
-  if (/partial small business/i.test(s)) return 'SB-Partial';
+  if (/\bedwosb\b|economically disadvantaged wom/i.test(s)) return 'EDWOSB';
+  if (/\bwosb\b|wom[ae]n/i.test(s)) return 'WOSB';
+  if (/partial small business|small business set.?aside\s*-\s*partial/i.test(s)) return 'SB-Partial';
   if (/small business set.?aside\s*-\s*total|total small business/i.test(s)) return 'SB-Total';
-  if (/veteran/i.test(s)) return 'VOSB';
+  if (/\bvosb\b|veteran/i.test(s)) return 'VOSB';
   return s;
 }
 
