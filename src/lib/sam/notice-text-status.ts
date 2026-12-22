@@ -51,36 +51,50 @@ export const RESTRICTED_REASONS: ReadonlySet<NoticeTextReason> = new Set(['restr
 
 const UNAVAILABLE: NoticeTextStatus = { state: 'unavailable', findings: [], withdrawn: false, restricted: false };
 
-/** Words a notice uses for itself. */
-const SELF = '(?:posting|notice|announcement|solicitation|synopsis|opportunity|requirement|rfp|rfq|rfi|request\\s+for\\s+(?:proposals?|quot(?:e|ations?)))';
-/** A solicitation-number-shaped token (W912EP27RA009, 1240BG27Q0004, 36C25926Q0123, FA8101-26-R-0001). */
-const SOL_TOKEN = '([A-Z0-9][A-Z0-9-]{5,}[A-Z0-9])';
+/** Words a notice uses for itself, after up to three qualifiers ("this combined synopsis/solicitation"). */
+const SELF = '(?:[\\w()-]+[\\s/]+){0,3}?(?:posting|notice|announcement|solicitation|synopsis|opportunity|requirement|procurement|rfp|rfq|rfi|request\\s+for\\s+(?:proposals?|quot(?:e|ations?)|information))';
+/** A solicitation-number-shaped token: must carry a digit, so "Amendment" or "solicitation" never qualify. */
+const SOL_TOKEN = '((?=[A-Z0-9-]*\\d)[A-Z0-9][A-Z0-9-]{5,}[A-Z0-9])';
+/** Present / present-perfect withdrawal verbs. Future ("will be") and past ("was") are conditional or history. */
+const NOW_VERB = '(?:is|are|has\\s+been|have\\s+been|has\\s+to\\s+be|is\\s+being|is\\s+hereby|are\\s+hereby|has\\s+hereby\\s+been)';
 
 const NO_LONGER_VALID = new RegExp(`\\b(?:this|the)\\s+${SELF}\\s+is\\s+no\\s+long(?:er)?\\s+valid\\b`, 'i');
-const WITHDRAWN_SELF = new RegExp(`\\b(?:this|the)\\s+${SELF}\\s+(?:is\\s+(?:hereby\\s+)?|has\\s+been\\s+)withdrawn\\b`, 'i');
-const CANCEL_THIS = new RegExp(
-  `\\b(?:this|the)\\s+${SELF}\\s+(?:is|has\\s+been|was|will\\s+be|has\\s+to\\s+be|is\\s+being)\\s+(?:hereby\\s+)?cancell?ed\\b`,
-  'i',
-);
+const WITHDRAWN_SELF = new RegExp(`\\b(?:this|the)\\s+${SELF}\\s+${NOW_VERB}\\s+(?:hereby\\s+)?withdrawn\\b`, 'i');
+const CANCEL_THIS = new RegExp(`\\b(?:this|the)\\s+${SELF}\\s+${NOW_VERB}\\s+(?:hereby\\s+)?cancell?ed\\b`, 'i');
+/** "The purpose of Amendment 0002 is to cancel this solicitation". */
+const CANCEL_PURPOSE = new RegExp(`\\bto\\s+cancel\\s+this\\s+${SELF}\\b`, 'i');
+/** A headline: the text opens with "Solicitation cancelled." / "CANCELLED - ...". */
+const CANCEL_HEADLINE = /^\s*(?:(?:solicitation|notice|rfp|rfq|requirement|posting)\s+)?cancell?ed\b/i;
 const CANCEL_NUMBERED = new RegExp(
-  `\\b(?:solicitation|notice|rfp|rfq|rfi)\\s+(?:number\\s+|no\\.?\\s*|#\\s*)?${SOL_TOKEN}\\s+(?:is|has\\s+been|was|will\\s+be|has\\s+to\\s+be|is\\s+being)\\s+(?:hereby\\s+)?cancell?ed\\b`,
+  `\\b(?:solicitation|notice|rfp|rfq|rfi)\\s+(?:number\\s+|no\\.?\\s*|#\\s*)?${SOL_TOKEN}\\s+${NOW_VERB}\\s+(?:hereby\\s+)?cancell?ed\\b`,
   'i',
 );
 const REPLACED_BY = new RegExp(
   `\\b(?:replaced?|superseded)\\s+(?:with|by)\\s+(?:(?:a\\s+)?new\\s+)?(?:solicitation|notice|rfp|rfq)?\\s*(?:number\\s+|no\\.?\\s*|#\\s*)?${SOL_TOKEN}`,
   'i',
 );
-const REPLACED_THIS = new RegExp(`\\b(?:this|the)\\s+${SELF}\\s+(?:is|has\\s+been|will\\s+be)\\s+(?:replaced|superseded)\\b`, 'i');
-/** Restriction must name a vehicle, so "limited to small business concerns" never matches. */
+const REPLACED_THIS = new RegExp(`\\b(?:this|the)\\s+${SELF}\\s+${NOW_VERB}\\s+(?:replaced|superseded)\\b`, 'i');
+const VEHICLE = '(?:BPAs?|blanket\\s+purchase\\s+agreements?|IDIQs?|MATOCs?|MACCs?|SATOCs?|GWACs?|multiple[\\s-]award|contract\\s+holders|GSA\\s+schedule|federal\\s+supply\\s+schedule|MAS\\b|SeaPort|OASIS|Alliant|CIO-SP|STARS|VETS|SEWP|ITES)';
+/** "restricted to ... holders/awardees/approved companies/eligible for call orders" + a vehicle word in the same sentence. */
 const RESTRICTED = new RegExp(
-  '\\b(?:restricted|limited)\\s+to\\s+(?:only\\s+)?(?:those\\s+|the\\s+)?(?:approved\\s+|current\\s+|existing\\s+|eligible\\s+)?'
-  + '(?:companies|contractors|vendors|holders|awardees|offerors|firms|sources)\\b[^.;]{0,160}?'
-  + '\\b(?:BPAs?|blanket\\s+purchase\\s+agreements?|IDIQs?|MATOCs?|MACCs?|SATOCs?|GWACs?|multiple[\\s-]award|'
-  + 'contract\\s+holders|pool|GSA\\s+schedule|federal\\s+supply\\s+schedule|MAS\\b)',
+  '\\b(?:restricted|limited)\\s+to\\b[^.;]{0,160}?\\b(?:holders|awardees|approved\\s+(?:companies|contractors|vendors|sources)|'
+  + '(?:current|existing)\\s+(?:\\w+\\s+){0,2}(?:contractors|vendors|companies|holders)|eligible\\s+for\\s+(?:call|task|delivery)\\s+orders|listed\\s+on\\s+the)\\b',
   'i',
 );
-const SOLE_SOURCE = /\b(?:intends?|intent|intention|proposes?)\s+to\s+(?:award|issue|negotiate|enter\s+into|procure|solicit)\b[^.;]{0,140}?\bsole[\s-]source\b|\bsole[\s-]source\b[^.;]{0,60}?\b(?:award|contract|purchase\s+order|basis)\b[^.;]{0,80}?\bto\s+[A-Z]/i;
+/** "Only contractors holding a current MATOC contract are eligible". */
+const ONLY_HOLDERS = /\bonly\s+(?:those\s+)?(?:contractors|vendors|firms|companies|offerors|sources)\s+(?:holding|that\s+hold|who\s+hold|on)\b/i;
+/** Inside one sentence, allowing the period of "Inc." / "Co." / "LLC." / "Corp.". */
+const SENT = '(?:[^.;\\n]|\\.(?=\\S)|(?<=\\b(?:Inc|Co|Corp|Ltd|LLC|L\\.L\\.C|U\\.S|No))\\.)';
+const SOLE_SOURCE = new RegExp(
+  `\\b(?:intends?|intent|intention|proposes?)\\s+to\\s+(?:award|issue|negotiate|enter\\s+into|procure|solicit|sole[\\s-]source)\\b${SENT}{0,160}?\\bsole[\\s-]source\\b`
+  + `|\\bintent\\s+to\\s+sole[\\s-]source\\b`
+  + `|\\bsole[\\s-]source\\b${SENT}{0,60}?\\b(?:award|contract|purchase\\s+order|basis)\\b${SENT}{0,80}?\\bto\\s+[A-Z]`,
+  'i',
+);
 const NOT_A_SOLICITATION = /\bthis\s+is\s+not\s+a\s+(?:solicitation|request\s+for\s+(?:proposals?|quot(?:e|ations?)))\b/i;
+/** A sentence that only imagines or negates the event ("If this solicitation is canceled", "is not an intent to award"). */
+const HEDGED = /\b(?:if|unless|should|in\s+the\s+event|may\s+be|could\s+be|would\s+be|previously|prior\s+to|not\s+an?\s+(?:intent|notice)|does\s+not|is\s+not\s+(?:restricted|limited)|reserves\s+the\s+right)\b/i;
+const VEHICLE_RE = new RegExp(`\\b${VEHICLE}`, 'i');
 
 /** The sentence around [start, end), as an exact substring of `text`, at most `max` chars. */
 function sentenceAround(text: string, start: number, end: number, max = 280): string {
@@ -105,14 +119,31 @@ function normSol(v: string | null | undefined): string {
 function readableText(text: string | null | undefined): string | null {
   const t = String(text ?? '').trim();
   if (!t) return null;
-  // SAM sometimes stores only the link to the description endpoint.
+  // SAM sometimes stores only the link to the description endpoint, or a placeholder.
   if (/^https?:\/\/\S+$/i.test(t)) return null;
+  if (/^(?:description\s+not\s+found|not\s+available|none|n\/a|null|\[\]|\{\})\.?$/i.test(t)) return null;
   return t;
+}
+
+/** The first match of `re` (global scan) whose sentence is not hedged and passes `ok`. */
+function firstUnhedged(
+  text: string,
+  re: RegExp,
+  ok: (m: RegExpExecArray, sentence: string) => boolean = () => true,
+): { m: RegExpExecArray; sentence: string } | null {
+  const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+  for (let m = g.exec(text); m; m = g.exec(text)) {
+    const sentence = sentenceAround(text, m.index, m.index + m[0].length, 10_000);
+    if (!HEDGED.test(sentence) && ok(m, sentence)) return { m, sentence };
+    if (m[0].length === 0) g.lastIndex += 1;
+  }
+  return null;
 }
 
 /**
  * Read the notice's own text. `solicitationNumber` is this notice's number: a cancel sentence that names a different
- * number is about another solicitation and is ignored.
+ * number is about another solicitation and is ignored. A sentence that only imagines, negates or recalls the event
+ * ("If this solicitation is canceled", "is not an intent to award", "was previously cancelled") never counts.
  */
 export function readNoticeText(
   description: string | null | undefined,
@@ -122,48 +153,44 @@ export function readNoticeText(
   if (!text) return UNAVAILABLE;
   const own = normSol(solicitationNumber);
   const findings: NoticeTextFinding[] = [];
-  const add = (reason: NoticeTextReason, m: RegExpExecArray | null, extra: Partial<NoticeTextFinding> = {}) => {
-    if (!m) return;
-    findings.push({ reason, quote: sentenceAround(text, m.index, m.index + m[0].length), ...extra });
-  };
-
-  add('no_longer_valid', NO_LONGER_VALID.exec(text) ?? WITHDRAWN_SELF.exec(text));
-
-  let cancel = CANCEL_THIS.exec(text);
-  if (!cancel && own) {
-    const re = new RegExp(CANCEL_NUMBERED.source, 'gi');
-    for (let m = re.exec(text); m; m = re.exec(text)) {
-      if (normSol(m[1]) === own) { cancel = m; break; }
-    }
-  }
-  add('canceled', cancel);
-
-  // A replacement counts when it is stated about this notice: in the same sentence as this notice's own cancel, or
-  // with "this solicitation" as the subject. The replacement must be a different number.
-  const replaceSearch = (from: string): RegExpExecArray | null => {
+  const quoteOf = (m: RegExpExecArray) => sentenceAround(text, m.index, m.index + m[0].length);
+  /** A replacement number named in `sentence` that is not this notice's own. */
+  const replacementIn = (sentence: string): string | null => {
     const re = new RegExp(REPLACED_BY.source, 'gi');
-    for (let m = re.exec(from); m; m = re.exec(from)) {
-      if (normSol(m[1]) && normSol(m[1]) !== own) return m;
+    for (let m = re.exec(sentence); m; m = re.exec(sentence)) {
+      if (normSol(m[1]) && normSol(m[1]) !== own) return m[1].toUpperCase();
     }
     return null;
   };
+
+  const invalid = firstUnhedged(text, NO_LONGER_VALID) ?? firstUnhedged(text, WITHDRAWN_SELF);
+  if (invalid) findings.push({ reason: 'no_longer_valid', quote: quoteOf(invalid.m) });
+
+  const cancel = firstUnhedged(text, CANCEL_THIS)
+    ?? firstUnhedged(text, CANCEL_PURPOSE)
+    ?? (own ? firstUnhedged(text, CANCEL_NUMBERED, (m) => normSol(m[1]) === own) : null)
+    ?? firstUnhedged(text, CANCEL_HEADLINE);
   if (cancel) {
-    const sentence = sentenceAround(text, cancel.index, cancel.index + cancel[0].length, 10_000);
-    const r = replaceSearch(sentence);
-    if (r) findings.push({ reason: 'replaced', quote: sentenceAround(text, cancel.index, cancel.index + cancel[0].length), replaced_by: r[1].toUpperCase() });
+    findings.push({ reason: 'canceled', quote: quoteOf(cancel.m) });
+    // "Solicitation X has to be canceled and it will be replace with solicitation Y": the replacement is stated in
+    // this notice's own cancel sentence.
+    const by = replacementIn(cancel.sentence);
+    if (by) findings.push({ reason: 'replaced', quote: quoteOf(cancel.m), replaced_by: by });
   }
   if (!findings.some((f) => f.reason === 'replaced')) {
-    const self = REPLACED_THIS.exec(text);
-    if (self) {
-      const sentence = sentenceAround(text, self.index, self.index + self[0].length, 10_000);
-      const r = replaceSearch(sentence);
-      findings.push({ reason: 'replaced', quote: sentenceAround(text, self.index, self.index + self[0].length), ...(r ? { replaced_by: r[1].toUpperCase() } : {}) });
-    }
+    // "This solicitation has been superseded by W912...": counts only with a real replacement number, never
+    // "superseded by Amendment 0001" (an amendment is the same notice).
+    const self = firstUnhedged(text, REPLACED_THIS, (_m, sentence) => !!replacementIn(sentence));
+    if (self) findings.push({ reason: 'replaced', quote: quoteOf(self.m), replaced_by: replacementIn(self.sentence)! });
   }
 
-  add('restricted_to_holders', RESTRICTED.exec(text));
-  add('sole_source', SOLE_SOURCE.exec(text));
-  add('not_a_solicitation', NOT_A_SOLICITATION.exec(text));
+  const restricted = firstUnhedged(text, RESTRICTED, (_m, sentence) => VEHICLE_RE.test(sentence))
+    ?? firstUnhedged(text, ONLY_HOLDERS, (_m, sentence) => VEHICLE_RE.test(sentence));
+  if (restricted) findings.push({ reason: 'restricted_to_holders', quote: quoteOf(restricted.m) });
+  const sole = firstUnhedged(text, SOLE_SOURCE);
+  if (sole) findings.push({ reason: 'sole_source', quote: quoteOf(sole.m) });
+  const notSol = NOT_A_SOLICITATION.exec(text);
+  if (notSol) findings.push({ reason: 'not_a_solicitation', quote: quoteOf(notSol) });
 
   return {
     state: 'read',

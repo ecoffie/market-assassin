@@ -749,6 +749,20 @@ describe('lookup_solicitation: the latest notice text overrides its dates', () =
     });
   }
 
+  it('an OLDER version looked up by its UUID is not biddable when the newer version withdraws the solicitation', async () => {
+    const c = noticeTextCases.find((x) => x.case === 'FA251827RCNECTS')!;
+    const oldId = 'abcdefabcdefabcdefabcdefabcdef12';
+    const older = rowFor(c, { notice_id: oldId, posted_date: '2026-10-01T00:00:00+00:00', description: 'Request for proposals for CNECTS.' });
+    const result = await lookupSolicitation({ query: oldId, client: makeDb({ sam: [older, rowFor(c)] as never }) as never, now: NOW_DEC });
+    const item = result.items[0];
+    expect(item.notice_id).toBe(oldId); // #1557: the exact record stays the record
+    expect(item.newer_version?.notice_id).toBe(c.notice_id);
+    expect(item.not_biddable).toBe(true);
+    expect(item.status).toBe('closed');
+    expect(item.notice_text?.note).toContain(c.notice_id);
+    expect(item.notice_text?.findings[0].quote).toBe('This posting is no long valid.');
+  });
+
   it('the open control with ordinary text stays open', async () => {
     const result = await lookupSolicitation({ query: '70RTAC26R00000007', client: makeDb() as never, now: NOW });
     expect(result.items[0].status).toBe('open');

@@ -24,6 +24,7 @@
 
 import { getVocabularyForCodes } from '@/lib/market/vocabulary';
 import { noticeTextNote, readNoticeText, type NoticeTextStatus } from '@/lib/sam/notice-text-status';
+import { newerVersionTexts } from '@/lib/sam/latest-notice-text';
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import { placeOfPerformanceWinsExpr, performedOutsideRegion } from '@/lib/discovery/apply';
 
@@ -431,13 +432,32 @@ export function makeTier1Tools(db: Tier1Db) {
     const textApplied = applySamNoticeText(rows);
     const withdrawn = textApplied.withdrawn;
     const shown = textApplied.rows;
+    // A newer version that missed this search's words or filters still decides (latest-notice-text.ts).
+    const pageRows = shown.slice(offset, offset + limit);
+    const newer = await newerVersionTexts(db, pageRows);
+    const page = pageRows.flatMap((r) => {
+      const n = newer.byNotice.get(String(r.notice_id || ''));
+      if (!n || (!n.text.withdrawn && !n.text.restricted)) return [r];
+      if (n.text.restricted && !n.text.withdrawn) return [{ ...r, _text: n.text }];
+      withdrawn.push({
+        notice_id: n.notice_id,
+        solicitation: r.solicitation_number ?? null,
+        quote: n.text.findings.find((f) => f.reason !== 'not_a_solicitation')!.quote,
+        replaced_by: n.text.findings.find((f) => f.replaced_by)?.replaced_by ?? null,
+      });
+      return [];
+    });
     const withdrawnOut = withdrawn.length
       ? {
           withdrawn_excluded: withdrawn,
           withdrawn_note: `${withdrawn.length} matching notice${withdrawn.length === 1 ? '' : 's'} left out: the latest version's own text says ${withdrawn.length === 1 ? 'it no longer stands' : 'they no longer stand'} (no longer valid, canceled or replaced). Never present ${withdrawn.length === 1 ? 'it' : 'them'} as open.`,
         }
       : {};
-    if (shown.length === 0) {
+    const uncheckedOut = newer.checked ? {} : { latest_version_unchecked: true, latest_version_note: 'Newer versions of these notices could not be checked: whether any was withdrawn after the version shown is unknown.' };
+    // The lookahead row decides has_more BEFORE withdrawn notices are removed: removing one must not hide that the
+    // database holds more matches (a page may be shorter, never silently the last).
+    const hasMore = rows.length > offset + limit;
+    if (rows.length === 0) {
       // Name EVERY filter that was applied. The old note omitted set_aside, so a
       // zero caused by the set-aside filter read as "nothing exists" — which is
       // how the 8(a) bug stayed invisible.
@@ -451,19 +471,29 @@ export function makeTier1Tools(db: Tier1Db) {
         note: `No open SAM opportunities matched "${keyword}"${naicsCodes.length ? ` in NAICS ${naicsCodes.join(', ')}` : ''}${
           setAsideCodes ? ` with set-aside ${setAside} (${setAsideCodes.join('/')})` : ''
         }${stateCodes.length ? ` in ${stateCodes.join(', ')} (place of performance, or the buying office when none is stated)` : ''} right now.`,
-        ...withdrawnOut,
       };
     }
-    const page = shown.slice(offset, offset + limit);
-    // The lookahead row decides has_more BEFORE withdrawn notices are removed: removing one must not hide that the
-    // database holds more matches (the next page may be shorter, never silently the last).
-    const hasMore = rows.length > offset + limit;
+    if (page.length === 0) {
+      // Notices matched, but every one on this page is withdrawn by its own text: not "nothing matched".
+      return {
+        ok: true,
+        count: 0,
+        items: [],
+        has_more: hasMore,
+        offset,
+        limit,
+        note: `Notices matched "${keyword}", but every one on this page says it no longer stands (see withdrawn_excluded).${hasMore ? ' More matches exist: ask for the next page.' : ''}`,
+        ...withdrawnOut,
+        ...uncheckedOut,
+      };
+    }
     return {
       ok: true,
       count: page.length,
       has_more: hasMore,
       offset,
       limit,
+      ...uncheckedOut,
       ...(matchedToken
         ? {
             matched_token: matchedToken,

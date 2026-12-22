@@ -89,3 +89,59 @@ describe('readNoticeText never guesses', () => {
     expect(statusWithNoticeText('unknown', t)).toEqual({ status: 'unknown', not_biddable: true });
   });
 });
+
+// Adversarial pre-review probes (2026-12-22), kept as permanent cases.
+describe('readNoticeText: hedged, historical and amendment wording is not a withdrawal', () => {
+  const own = 'W912EP27RA009';
+  const none = [
+    'This notice will be superseded by the solicitation, to be issued on or about 15 January.',
+    'This solicitation has been superseded by Amendment 0001.',
+    'If this solicitation is canceled, the Government will not reimburse proposal costs.',
+    'Note: the requirement will be cancelled if funds are not available.',
+    'Previously this requirement was cancelled in 2025; it is now being re-solicited.',
+    'This notice is not an intent to award a sole source contract; full and open competition will be used.',
+    'If no responses are received, the Government intends to award a sole-source contract to Acme Inc.',
+    'Competition is limited to eligible offerors for a new multiple award IDIQ contract.',
+    'Participation is limited to contractors capable of servicing the swimming pool.',
+    'Description not found',
+    '[]',
+  ];
+  for (const d of none) {
+    it(`unchanged: ${d}`, () => {
+      const t = readNoticeText(d, own);
+      expect(t.withdrawn).toBe(false);
+      expect(t.restricted).toBe(false);
+    });
+  }
+});
+
+describe('readNoticeText: other real-world withdrawal and restriction wording', () => {
+  const own = 'W912EP27RA009';
+  const withdrawn = [
+    'Solicitation cancelled.',
+    'CANCELLED - This requirement is no longer needed.',
+    'The purpose of Amendment 0002 is to cancel this solicitation in its entirety.',
+    'This combined synopsis/solicitation is cancelled.',
+    'This sources sought notice has been cancelled.',
+  ];
+  for (const d of withdrawn) {
+    it(`withdrawn: ${d}`, () => {
+      const t = readNoticeText(d, own);
+      expect(t.withdrawn).toBe(true);
+      for (const f of t.findings) expect(d).toContain(f.quote);
+    });
+  }
+  const restricted = [
+    'This is a notice of intent to sole source to Acme Inc.',
+    'The Government intends to award a contract to Acme, Inc. on a sole-source basis.',
+    'This procurement is restricted to SeaPort-NxG prime contract holders.',
+    'Only contractors holding a current MATOC contract are eligible to submit proposals.',
+  ];
+  for (const d of restricted) {
+    it(`restricted: ${d}`, () => {
+      const t = readNoticeText(d, own);
+      expect(t.restricted).toBe(true);
+      for (const f of t.findings) expect(d).toContain(f.quote);
+    });
+  }
+});

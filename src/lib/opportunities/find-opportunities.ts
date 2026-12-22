@@ -6,6 +6,7 @@
  * Does NOT change map viewport APIs. Cross-class dedupe is intentionally absent.
  */
 import { noticeTextNote, readNoticeText, type NoticeTextStatus } from '@/lib/sam/notice-text-status';
+import { newerVersionTexts, type ShownNotice } from '@/lib/sam/latest-notice-text';
 import { logCoverageGaps } from '@/lib/coverage/log-gap';
 import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
 import { recompeteTiming, compactRecompeteTiming, FOLLOW_ON_TIMING_FIND_RULE } from '@/lib/recompete/recompete-timing';
@@ -294,6 +295,8 @@ export interface HorizonResult {
    * longer valid, canceled, replaced) even though their dates still read open (notice-text-status.ts). matched_count
    * excludes them only when it counts the whole result (it is otherwise the database count).
    */
+  /** Open now only: newer versions of the shown notices could not be read (validity after the shown version unknown). */
+  latest_version_unchecked?: true;
   withdrawn_excluded?: { count: number; notices: Array<{ notice_id: string; solicitation_number: string | null; quote: string; replaced_by: string | null }> };
 }
 
@@ -1165,7 +1168,12 @@ async function queryOpenNow(
     });
     const withdrawnExcluded = withdrawn.length ? { withdrawn_excluded: { count: withdrawn.length, notices: withdrawn } } : {};
     if (!rows.length) {
-      const e = { ...emptyHorizon(source, OPEN_HANDOFFS, consumed, unsupported, asOf, stage ? `No matching open ${STAGE_GROUP_LABEL[stage]} notices under these filters.` : 'No matching open solicitations under these filters.', unmapped), ...withdrawnExcluded };
+      const base = emptyHorizon(source, OPEN_HANDOFFS, consumed, unsupported, asOf, stage ? `No matching open ${STAGE_GROUP_LABEL[stage]} notices under these filters.` : 'No matching open solicitations under these filters.', unmapped);
+      // Every fetched notice was withdrawn by its own text, but the window was capped: more matches may exist past it,
+      // so the total is unknown, never 0.
+      const e = withdrawn.length && (primaryCapped || baseCapped)
+        ? { ...base, matched_count: null, semantics_note: `Every notice in the first ${fetchCap} matches says it no longer stands (see withdrawn_excluded); more matches may exist past that window. Narrow the search.`, ...withdrawnExcluded }
+        : { ...base, ...withdrawnExcluded };
       return stageInfo ? { ...e, stage: { ...stageInfo, returned_by_signal: { structured_notice_type: 0, title_keyword: 0 } } } : e;
     }
 
@@ -1209,7 +1217,26 @@ async function queryOpenNow(
       unmapped = rows.filter((r) => r.map_lat == null).length;
     }
     const evidence = openEvidenceSummary({ classes: ranked.map((x) => x.cls), matchedCount: openMatched, windowLimit: fetchCap, companyUnion: !!p.basePlan });
-    const sliced = ranked.slice(offset, offset + limit);
+    // The latest version decides even when it missed this search's words or filters: a newer version that withdraws
+    // or restricts a shown notice is read here (latest-notice-text.ts). Withdrawn ones leave the page and are named.
+    const pageRows = ranked.slice(offset, offset + limit);
+    const newer = await newerVersionTexts(client, pageRows.map((x) => x.row as ShownNotice));
+    const sliced = pageRows.filter(({ row: r }) => {
+      const n = newer.byNotice.get(String(r.notice_id || ''));
+      if (!n) return true;
+      if (n.text.restricted || n.text.withdrawn) noticeText.set(r, n.text);
+      if (!n.text.withdrawn) return true;
+      const f = n.text.findings.find((x) => x.reason !== 'not_a_solicitation')!;
+      withdrawn.push({
+        notice_id: n.notice_id,
+        solicitation_number: (r.solicitation_number as string) || null,
+        quote: f.quote,
+        replaced_by: n.text.findings.find((x) => x.replaced_by)?.replaced_by ?? null,
+      });
+      return false;
+    });
+    const withdrawnOnPage = pageRows.length - sliced.length;
+    const pageWithdrawn = withdrawn.length ? { withdrawn_excluded: { count: withdrawn.length, notices: withdrawn } } : {};
     const phrase = p.searchText || 'this work';
 
     const items: HorizonItem[] = sliced.map(({ row: r, cls, label, loc }) => {
@@ -1281,10 +1308,13 @@ async function queryOpenNow(
       unmapped_count: unmapped,
       error: null,
       allowed_handoffs: OPEN_HANDOFFS,
-      ...withdrawnExcluded,
+      ...pageWithdrawn,
+      ...(newer.checked ? {} : { latest_version_unchecked: true as const }),
       semantics_note:
         'Canonical discovery eligibility (word-bounded). Ranked DIRECT_MATCH → RELATED_MARKET_CANDIDATE → other, then by how many of the query’s concepts a notice carries, then deadline. Geography: place-of-performance state when SAM records one; the buying-office state only when it does not (work performed in another state or territory is never shown).'
-        + (p.company ? ' Company-anchored: rows recalled only by the company’s registered PSC/NAICS rank after related-market rows and are never DIRECT_MATCH. eligibility is a separate screen.' : ''),
+        + (p.company ? ' Company-anchored: rows recalled only by the company’s registered PSC/NAICS rank after related-market rows and are never DIRECT_MATCH. eligibility is a separate screen.' : '')
+        + (withdrawnOnPage ? ` ${withdrawnOnPage} notice${withdrawnOnPage === 1 ? '' : 's'} on this page left out: a newer version says ${withdrawnOnPage === 1 ? 'it no longer stands' : 'they no longer stand'} (see withdrawn_excluded), so the page holds fewer items.` : '')
+        + (newer.checked ? '' : ' Newer versions of these notices could not be checked: whether any was withdrawn after the version shown is unknown.'),
       evidence_counts,
       // Release control: OPEN_EVIDENCE_GROUPS (literal 'true'). Off = output byte-identical to before C2.
       ...(evidenceGroupsEnabled() ? { evidence_counts_scope: evidence.scope, evidence_totals: evidence.totals } : {}),

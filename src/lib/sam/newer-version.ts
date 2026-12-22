@@ -9,6 +9,7 @@
  * Shared by MCP `lookup_solicitation` (src/lib/sam/lookup-solicitation.ts) and the app's pasted-link search
  * (src/app/api/mi-dashboard/route.ts) so both surfaces say the same thing (rule 9).
  */
+import type { NoticeTextStatus } from '@/lib/sam/notice-text-status';
 import { resolveCanonicalSolicitation, type CanonicalSolicitation, type SolicitationStatus } from './resolve-solicitation';
 
 export interface NewerVersion {
@@ -20,6 +21,8 @@ export interface NewerVersion {
   /** Versions of this solicitation number in the family, and whether their deadlines disagree. */
   family_version_count: number;
   family_deadline_conflict: boolean;
+  /** What the newer version's own text says, when it withdraws or restricts the solicitation (notice-text-status.ts). */
+  notice_text?: NoticeTextStatus;
 }
 
 /** The exact record a user looked up: only what the decision needs. */
@@ -50,6 +53,7 @@ export function newerVersionFrom(exact: ExactNotice, family: CanonicalSolicitati
     latest_amendment: family.amendment,
     family_version_count: family.version_count,
     family_deadline_conflict: family.deadline_conflict,
+    ...(family.notice_text && (family.notice_text.withdrawn || family.notice_text.restricted) ? { notice_text: family.notice_text } : {}),
   };
 }
 

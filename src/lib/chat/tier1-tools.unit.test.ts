@@ -257,6 +257,14 @@ describe('search_sam_opportunities — notice text overrides dates', () => {
     expect(out.items[0].notice_text?.note).toContain('restricted to those approved companies eligible for call orders');
   });
 
+  it('a page whose every match is withdrawn says notices matched, never "nothing matched"', async () => {
+    const db = stubDb([row(fx.FA251827RCNECTS)], { calls: [] });
+    const out = await makeTier1Tools(db).execute('search_sam_opportunities', { keyword: 'network' }) as { count: number; note: string; withdrawn_excluded: unknown[] };
+    expect(out.count).toBe(0);
+    expect(out.note).toMatch(/^Notices matched "network", but every one on this page says it no longer stands/);
+    expect(out.withdrawn_excluded).toHaveLength(1);
+  });
+
   it('a notice without readable text is marked unknown, never confirmed', async () => {
     const db = stubDb([{ notice_id: 'nodesc', title: 'X', response_deadline: '2027-02-01', description: null }], { calls: [] });
     const out = await makeTier1Tools(db).execute('search_sam_opportunities', { keyword: 'x' }) as { items: Array<Record<string, unknown>> };

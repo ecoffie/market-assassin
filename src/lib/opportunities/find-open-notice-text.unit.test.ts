@@ -38,6 +38,27 @@ function client(rows: Row[]): any {
   };
   return { from: (t: string) => make(t), rpc: () => make('rpc') };
 }
+/** The search sees only `searched`; the unfiltered newer-version read (select with posted_date + description) sees `all`. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function splitClient(searched: Row[], all: Row[]): any {
+  const make = (table: string) => {
+    let cols = '';
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const chain: any = new Proxy(function () {}, {
+      get: (_t, k) => {
+        if (k === 'then') {
+          const data = table !== 'sam_opportunities' ? [] : cols === 'notice_id, solicitation_number, posted_date, description' ? all : searched;
+          return (res: (v: unknown) => unknown) => res({ data, count: data.length, error: null });
+        }
+        if (k === 'select') return (c: string) => { cols = c; return chain; };
+        return () => chain;
+      },
+      apply: () => chain,
+    });
+    return chain;
+  };
+  return { from: (t: string) => make(t), rpc: () => make('rpc') };
+}
 const OPEN_ONLY = { open_now: true, coming_back: false, coming_soon: false };
 
 describe('Open now: the latest notice text overrides its dates', () => {
@@ -82,5 +103,18 @@ describe('Open now: the latest notice text overrides its dates', () => {
     expect(item.not_biddable).toBeUndefined();
     expect(item.notice_text).toBeUndefined();
     expect(r.horizons.open_now.withdrawn_excluded).toBeUndefined();
+  });
+
+  it('a newer version that misses the search words still withdraws the older version the search found', async () => {
+    const older = row(fx.FA251827RCNECTS, 'Maintenance dredging network services', {
+      notice_id: 'older-cnects', posted_date: '2026-11-01T00:00:00+00:00', description: 'Request for proposals for maintenance dredging network services.',
+    });
+    // The latest version's text ("This posting is no long valid.") has none of the search words.
+    const latest = row(fx.FA251827RCNECTS, 'Maintenance dredging network services', { posted_date: '2026-12-11T00:00:00+00:00' });
+    const r = await findOpportunities({ query: 'maintenance dredging', limit_per_horizon: 10, horizons: OPEN_ONLY }, { client: splitClient([older, PLAIN], [older, latest, PLAIN]) });
+    const open = r.horizons.open_now;
+    expect(open.items.map((i) => i.notice_id)).toEqual(['plain-dredge']);
+    expect(open.withdrawn_excluded?.notices.map((n) => n.notice_id)).toEqual([fx.FA251827RCNECTS.notice_id]);
+    expect(open.semantics_note).toMatch(/1 notice on this page left out/);
   });
 });

@@ -771,6 +771,14 @@ export async function lookupSolicitation(
         item.newer_version_note = newerVersionNote(newer);
         item.version_count = newer.family_version_count;
         item.deadline_conflict = item.deadline_conflict || newer.family_deadline_conflict;
+        // The newer version withdraws or restricts the solicitation: the older record is never biddable either.
+        if (newer.notice_text) {
+          const t = newer.notice_text;
+          item.not_biddable = true;
+          if (t.withdrawn && item.status === 'open') item.status = 'closed';
+          const f = noticeTextFields(t).notice_text;
+          if (f) item.notice_text = { ...f, note: `A newer version of this solicitation (${newer.notice_id}) says: ${f.note}` };
+        }
       }
     }
     return {
