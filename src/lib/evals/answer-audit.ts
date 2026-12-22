@@ -683,7 +683,7 @@ export function isErrorPayload(parsed: unknown): boolean {
 /** A saved excerpt that parses as a soft error payload (`ok: false` / `error`): the call returned no evidence, so it is never "cut" either. */
 export function isSoftErrorExcerpt(excerpt: string | undefined): boolean {
   if (excerpt === undefined) return false;
-  try { return isErrorPayload(JSON.parse(excerpt)); } catch { return false; }
+  try { return isErrorPayload(JSON.parse(excerpt)); } catch { return false; } // trap-ok: unparseable is not a soft error; sanitizeExcerpt reports cut JSON as truncatedJson
 }
 
 function stripRequestNode(node: unknown, depth = 0): unknown {
