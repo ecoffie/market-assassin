@@ -65,6 +65,16 @@ describe('agents inherit the Mindy principles', () => {
     for (const doc of ['AGENTS.md', 'CLAUDE.md']) expect(read(doc)).toContain(`.cursor/skills/${name}/SKILL.md`);
   });
 
+  it('the notice-verify skill carries the standard, no checker code, and no agent doc routes to a plugin copy', () => {
+    const skill = read('.cursor/skills/notice-verify/SKILL.md');
+    expect(skill).toContain('stay separate from interpretation');
+    expect(skill).toContain('Missing information is said to be missing');
+    expect(skill).not.toMatch(/function checkAnswer|import .* from/);
+    for (const doc of ['AGENTS.md', 'CLAUDE.md', 'docs/agents/engineering-workflow.md', 'docs/agents/principles.md', 'docs/agents/verification.md', 'docs/agents/evals-first.md', 'docs/benchmarks/notice-verify/README.md']) {
+      expect(read(doc), doc).not.toMatch(/plugin skill|org `notice-verify`|org plugin|notice-verify:notice-verify/);
+    }
+  });
+
   it('Mindy Verification routes notice-derived claims to Notice Verify', () => {
     expect(read('.cursor/skills/mindy-verification/SKILL.md')).toContain('docs/benchmarks/notice-verify/README.md');
   });

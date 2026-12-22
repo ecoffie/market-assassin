@@ -10,6 +10,13 @@ Path authority lives in `scripts/ma-skill-registry.json` under `noticeVerify`.
 
 This file is the rule set. Procedure, runner flags, cost logging and the frozen checker cases are in `docs/benchmarks/notice-verify/README.md`. Code and fixtures already exist; do not copy them here, do not add a second checker, and do not add per-job fixtures. For customer workflows use `.cursor/skills/mindy-verification/SKILL.md`. A skill file existing is not the skill having run: the PR Proof names the run, and anything not run is `UNVERIFIED`.
 
+## Standard
+
+- Every quoted requirement exists in the source text.
+- Nothing mandatory is invented or omitted.
+- Stated requirements stay separate from interpretation: report what the notice says, label any reading of it as interpretation, and never present it as a requirement.
+- Missing information is said to be missing.
+
 ## Prompt
 
 One prompt, `NOTICE_VERIFY_PROMPT` in `src/lib/chat/eval/notice-verify.ts`, sent alone as the user message with the notice pasted in:
