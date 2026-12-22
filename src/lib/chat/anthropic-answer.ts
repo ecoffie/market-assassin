@@ -1,11 +1,12 @@
 /**
- * Ask Mindy answer step on Claude: PREVIEW-ONLY, for the in-app model benchmark.
+ * Ask Mindy answer step on Claude: a staging arm of the in-app model benchmark, or production when CHAT_CLAUDE_ANSWER=true
+ * and the Claude planner is on (planner-config.ts resolveAnswerPrimary; Eric 2026-12-22: standard chat on Opus).
  *
  * Eric's benchmark (2026-12-11): in-app Ask Mindy must beat Claude Opus + the Mindy MCP connector, and Claude must be
  * in the in-app test. The answer step only spoke OpenAI-compatible streaming (openai | groq), so no Claude model could
  * be measured in the app. This module adds a Claude answer path that the chat route reaches ONLY through a named
- * staging config (staging-model-config.ts, honoured only when the preview trace gate is on, never in production).
- * CHAT_ANSWER_FALLBACKS cannot name it, so production routing is unchanged.
+ * staging config (staging-model-config.ts, honoured only when the preview trace gate is on) or, in production, through
+ * resolveAnswerPrimary. CHAT_ANSWER_FALLBACKS still cannot name it.
  *
  * Two pieces:
  *  - toAnthropicConversation: the route's OpenAI-shaped messages → Messages API system + messages. Tool calls and
@@ -95,7 +96,8 @@ export function anthropicAnswerParams(
   return {
     model,
     max_tokens: opts.maxTokens + CLAUDE_THINKING_HEADROOM,
-    ...(system ? { system } : {}),
+    // A cache breakpoint on the system prompt: the base prompt is the same across a user's turns.
+    ...(system ? { system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] } : {}),
     messages,
     thinking: { type: 'adaptive' },
     ...(opts.effort ? { output_config: { effort: opts.effort } } : {}),

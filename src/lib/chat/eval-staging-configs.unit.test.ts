@@ -108,3 +108,13 @@ describe('plannerClaudeEffort (standard chat, 2026-12-13)', () => {
     expect(route).toMatch(/plannerClaudeEffort\([^;]*anthropicSupportsForcedToolChoice\(t\.model\)\)/);
   });
 });
+
+describe('standard chat off gpt-4o arms (Eric 2026-12-22: Opus 5.6 low reference, Astra / Sol medium challengers)', () => {
+  it('opus-5.6-low plans and answers on Claude at low; Astra and Sol plan and answer at medium with Claude off', () => {
+    expect(STAGING_MODEL_CONFIGS['opus-5.6-low']).toMatchObject({ env: { CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: 'claude-opus-5-6' }, answerProvider: 'anthropic', answerPrimary: 'claude-opus-5-6', claudeEffort: 'low' });
+    for (const [arm, model] of [['astra-medium', 'gpt-6.3-astra'], ['sol-medium', 'gpt-6.2-sol']]) {
+      expect(STAGING_MODEL_CONFIGS[arm]).toMatchObject({ env: { CHAT_OPENAI_MODEL: model, CHAT_CLAUDE_ENABLED: 'false' }, answerReasoningEffort: 'medium', plannerReasoningEffort: 'medium' });
+      expect(STAGING_MODEL_CONFIGS[arm].answerPrimary).toBeUndefined();
+    }
+  });
+});

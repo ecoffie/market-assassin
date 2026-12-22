@@ -29,6 +29,11 @@ export interface StagingModelConfig {
    */
   answerReasoningEffort?: ReasoningEffort;
   /**
+   * Reasoning effort for the PLANNER (tool rounds) on a reasoning-family model. Absent = 'none', as in production.
+   * GPT-6.2 Sol rejects 'none' (Eric 2026-12-22), so its arm sets this.
+   */
+  plannerReasoningEffort?: ReasoningEffort;
+  /**
    * Eval (#2970, step 2D caching): skip the per-turn intent filter (filterToolsForTurn) so the planner sees the same
    * offered tool list, in the same order, on every turn: a stable prompt prefix for provider caching. Policy and
    * phase filters still apply. Measures cached tokens against the default; never a production behaviour.
@@ -94,6 +99,12 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   ...claudeArm('haiku-5.5-medium', 'claude-haiku-5-5', 'medium'),
   // Top of the range (Eric 2026-12-16: "our goal is to get fable results"): the bar a cheaper standard-chat model is
   // measured against, next to Opus. Medium matches the Opus arm; high is the effort Anthropic suggests starting Fable at.
+  // Standard chat off gpt-4o (Eric 2026-12-22): Opus 5.6 at low effort is the quality reference (Artificial Analysis
+  // scores it 59 at low and at medium); GPT-6.3 Astra and GPT-6.2 Sol at medium are the challengers. The OpenAI arms
+  // plan and answer at medium (Sol rejects reasoning effort 'none'), Claude off so the arm is the OpenAI model alone.
+  ...claudeArm('opus-5.6-low', 'claude-opus-5-6', 'low'),
+  'astra-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6.3-astra', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium', plannerReasoningEffort: 'medium' },
+  'sol-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6.2-sol', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium', plannerReasoningEffort: 'medium' },
   ...claudeArm('fable-5.2-medium', 'claude-fable-5-2', 'medium'),
   ...claudeArm('fable-5.2-high', 'claude-fable-5-2', 'high'),
   // Benchmark research arms (preview only): Research Mode (production's main path: Opus at the production effort) on

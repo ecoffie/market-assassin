@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { anthropicSystemText, resolvePlannerChain, anthropicSupportsForcedToolChoice } from './planner-config';
+import { anthropicSystemText, anthropicSystemBlocks, anthropicThinksByDefault, resolveAnswerPrimary, resolveAnswerChain, resolvePlannerReasoningEffort, resolveClaudeEffort, resolvePlannerChain, anthropicSupportsForcedToolChoice } from './planner-config';
 
 const KEYS = { OPENAI_API_KEY: 'o', ANTHROPIC_API_KEY: 'a' };
 
@@ -99,7 +99,8 @@ describe('chat route wiring (source assertions)', () => {
   it('applies the private-data provider allow-list to the planner and the answer fallback', () => {
     expect(code).toMatch(/resolved\.filter\(\(t\) => providerApprovedForPrivate\(t\.provider\)\)/);
     // B2: every answer model (primary and fallbacks) passes the same allow-list.
-    expect(code).toMatch(/resolveAnswerChain\(modelEnv, \{ primaryModel: staging\?\.config\.answerPrimary \?\? chatModel, primaryProvider: staging\?\.config\.answerProvider \}\)\s*\.filter\(\(t\) => \{\s*if \(providerApprovedForPrivate\(t\.provider\)\) return true;/);
+    // The chain is the staging arm's or production's (resolveAnswerPrimary); either way it is filtered.
+    expect(code).toMatch(/const answerChain = resolveAnswerChain\(modelEnv, staging[\s\S]{0,400}?\)\s*\.filter\(\(t\) => \{\s*if \(providerApprovedForPrivate\(t\.provider\)\) return true;/);
   });
 
   it('streams verification traces only behind ASK_MINDY_TRACE_EVENTS (preview) or an exact trace account', () => {
@@ -161,5 +162,74 @@ describe('anthropicSystemText (Neon review 2026-12-13)', () => {
       { role: 'system', content: 'Round 1 tool results: ...' },
     ];
     expect(anthropicSystemText(msgs)).toBe('BASE PROMPT\n\nALERTS on this turn: no alert can be created from this conversation.\n\nRound 1 tool results: ...');
+  });
+});
+
+describe('standard chat on Claude in production (Eric 2026-12-22: move standard chat off gpt-4o to Opus)', () => {
+  const on = { CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_ANSWER: 'true', CHAT_CLAUDE_MODEL: 'claude-opus-5-5', ANTHROPIC_API_KEY: 'k', OPENAI_API_KEY: 'o' };
+
+  it('Claude answers only with CHAT_CLAUDE_ANSWER, the Claude planner on and a key; otherwise the OpenAI model answers as before', () => {
+    expect(resolveAnswerPrimary(on, { overBudget: false, openaiModel: 'gpt-4o' })).toEqual({ provider: 'anthropic', model: 'claude-opus-5-5' });
+    expect(resolveAnswerPrimary({ ...on, CHAT_CLAUDE_ANSWER: undefined }, { overBudget: false, openaiModel: 'gpt-4o' })).toEqual({ provider: 'openai', model: 'gpt-4o' });
+    // The canary pins CHAT_CLAUDE_ENABLED off, so a canary account keeps its OpenAI model.
+    expect(resolveAnswerPrimary({ ...on, CHAT_CLAUDE_ENABLED: 'false' }, { overBudget: false, openaiModel: 'gpt-6-luna' })).toEqual({ provider: 'openai', model: 'gpt-6-luna' });
+    expect(resolveAnswerPrimary({ ...on, ANTHROPIC_API_KEY: undefined }, { overBudget: false, openaiModel: 'gpt-4o' })).toEqual({ provider: 'openai', model: 'gpt-4o' });
+    // An over-budget user under CHAT_BUDGET_DOWNGRADE stays on the cheap OpenAI model, as the planner does.
+    expect(resolveAnswerPrimary({ ...on, CHAT_BUDGET_DOWNGRADE: 'true' }, { overBudget: true, openaiModel: 'gpt-4o-mini' })).toEqual({ provider: 'openai', model: 'gpt-4o-mini' });
+  });
+
+  it('the planner chain and the answer agree: Claude plans and answers, the OpenAI chat model is next for both', () => {
+    expect(resolvePlannerChain(on, { overBudget: false }).map((t) => `${t.provider}:${t.model}`)).toEqual(['anthropic:claude-opus-5-5', 'openai:gpt-4o']);
+    const primary = resolveAnswerPrimary(on, { overBudget: false, openaiModel: 'gpt-4o' });
+    const chain = resolveAnswerChain(on, { primaryModel: primary.model, primaryProvider: primary.provider, secondary: { provider: 'openai', model: 'gpt-4o' } });
+    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['anthropic:claude-opus-5-5', 'openai:gpt-4o', 'openai:gpt-4o-mini']);
+    // Without the setting the chain is today's: OpenAI primary, then the default fallback.
+    expect(resolveAnswerChain({ OPENAI_API_KEY: 'o' }, { primaryModel: 'gpt-4o' }).map((t) => `${t.provider}:${t.model}`)).toEqual(['openai:gpt-4o', 'openai:gpt-4o-mini']);
+  });
+
+  it('Opus 5.6 and Sonnet 5.6 are treated like 5.5: no forced tool choice (a 400), thinking headroom', () => {
+    for (const m of ['claude-opus-5-5', 'claude-opus-5-6', 'claude-sonnet-5-6']) {
+      expect(anthropicSupportsForcedToolChoice(m)).toBe(false);
+      expect(anthropicThinksByDefault(m)).toBe(true);
+    }
+    expect(anthropicSupportsForcedToolChoice('claude-sonnet-5')).toBe(true);
+    expect(anthropicThinksByDefault('gpt-4o')).toBe(false);
+  });
+
+  it('planner system blocks: the base prompt carries the cache breakpoint, turn notes follow uncached and in order', () => {
+    const msgs = [
+      { role: 'system', content: 'BASE PROMPT' },
+      { role: 'user', content: 'q' },
+      { role: 'system', content: 'NOTE 1' },
+      { role: 'system', content: 'NOTE 2' },
+    ];
+    const blocks = anthropicSystemBlocks(msgs);
+    expect(blocks).toEqual([
+      { type: 'text', text: 'BASE PROMPT', cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: 'NOTE 1\n\nNOTE 2' },
+    ]);
+    // Same text the planner saw before, so a Claude planner still sees every turn note.
+    expect(blocks.map((b) => b.text).join('\n\n')).toBe(anthropicSystemText(msgs));
+    expect(anthropicSystemBlocks([{ role: 'user', content: 'q' }])).toEqual([]);
+  });
+
+  it('route wiring: production answer through resolveAnswerPrimary, planner on cached blocks with thinking headroom', () => {
+    const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    expect(route).toMatch(/resolveAnswerPrimary\(modelEnv, \{ overBudget: overBudgetEarly, openaiModel: chatModel \}\)/);
+    expect(route).toMatch(/const sys = anthropicSystemBlocks\(plannerMessages\)/);
+    expect(route).toMatch(/if \(claudeEffort \|\| anthropicThinksByDefault\(t\.model\)\) cbody\.max_tokens = plannerMaxTokens \+ CLAUDE_THINKING_HEADROOM/);
+  });
+});
+
+describe('planner reasoning effort and production Claude effort (Eric 2026-12-22)', () => {
+  it('CHAT_PLANNER_REASONING_EFFORT accepts none|low|medium, anything else is unset (= none)', () => {
+    expect(resolvePlannerReasoningEffort({ CHAT_PLANNER_REASONING_EFFORT: 'Medium' })).toBe('medium');
+    expect(resolvePlannerReasoningEffort({ CHAT_PLANNER_REASONING_EFFORT: 'xhigh' })).toBeUndefined();
+    expect(resolvePlannerReasoningEffort({})).toBeUndefined();
+  });
+  it('CHAT_CLAUDE_EFFORT accepts low|medium|high, anything else is the model default', () => {
+    expect(resolveClaudeEffort({ CHAT_CLAUDE_EFFORT: 'low' })).toBe('low');
+    expect(resolveClaudeEffort({ CHAT_CLAUDE_EFFORT: 'max' })).toBeUndefined();
+    expect(resolveClaudeEffort({})).toBeUndefined();
   });
 });

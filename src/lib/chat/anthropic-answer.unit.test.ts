@@ -31,7 +31,7 @@ describe('toAnthropicConversation', () => {
 describe('anthropicAnswerParams', () => {
   it('adaptive thinking, effort in output_config, thinking headroom, no temperature', () => {
     const p = anthropicAnswerParams('claude-opus-5-5', [{ role: 'system', content: 's' }, { role: 'user', content: 'q' }], { maxTokens: 2048, effort: 'high' }) as unknown as Record<string, unknown>;
-    expect(p).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 2048 + CLAUDE_THINKING_HEADROOM, system: 's', thinking: { type: 'adaptive' }, output_config: { effort: 'high' }, stream: true });
+    expect(p).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 2048 + CLAUDE_THINKING_HEADROOM, system: [{ type: 'text', text: 's', cache_control: { type: 'ephemeral' } }], thinking: { type: 'adaptive' }, output_config: { effort: 'high' }, stream: true });
     expect(p).not.toHaveProperty('temperature');
   });
 });

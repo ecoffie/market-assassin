@@ -13,6 +13,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { CUSTOMER_ERROR_MESSAGES } from '@/lib/chat/customer-errors';
 import { longestOutputs, longestOutputLines } from '@/lib/chat/eval/longest-output';
+import { CLAUDE_THINKING_HEADROOM } from '@/lib/chat/anthropic-answer';
 
 const ME = 'pro@example.com';
 const SECRET = 'context_length_exceeded req_9f2 model=gpt-4o sk-live-LEAK';
@@ -446,6 +447,64 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     expect(usage.planner.calls).toEqual(planner.map((p) => ({ model: 'claude-opus-5-5', completion_tokens: 5, max_tokens: p.body.max_tokens, finish_reason: 'end_turn' })));
   });
 
+  // Eric 2026-12-22: standard chat moves off gpt-4o to Opus. Before this, production could plan on Claude but always
+  // answered on OpenAI; CHAT_CLAUDE_ANSWER makes the Claude planner's model write the answer too.
+  const askProd = async (message = 'How do I write a capability statement?') => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true');
+    vi.stubEnv('CHAT_CLAUDE_MODEL', 'claude-opus-5-5');
+    vi.resetModules();
+    const { POST } = await import('./route');
+    const res = await POST(new Request('https://x/api/app/chat', { method: 'POST', body: JSON.stringify({ email: ME, message }) }) as never);
+    return (await res.text()).split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
+  };
+
+  it('production with CHAT_CLAUDE_ANSWER: Opus plans and answers, both cache the prompt, the planner gets thinking headroom', async () => {
+    vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true');
+    const events = await askProd();
+    const planner = anthropicBodies.filter((b) => !b.body.stream);
+    const answer = anthropicBodies.filter((b) => b.body.stream);
+    expect(planner.length).toBeGreaterThan(0);
+    for (const p of planner) {
+      expect(p.body).toMatchObject({ model: 'claude-opus-5-5', tool_choice: { type: 'auto' } });
+      // Opus 5.5 always thinks: without headroom a planner call could stop inside a tool call.
+      expect(Number(p.body.max_tokens)).toBeGreaterThan(CLAUDE_THINKING_HEADROOM);
+      const sys = p.body.system as Array<{ cache_control?: unknown }>;
+      expect(sys[0].cache_control).toEqual({ type: 'ephemeral' });
+    }
+    expect(answer).toHaveLength(1);
+    expect(answer[0].body).toMatchObject({ model: 'claude-opus-5-5', thinking: { type: 'adaptive' } });
+    expect((answer[0].body.system as Array<{ cache_control?: unknown }>)[0].cache_control).toEqual({ type: 'ephemeral' });
+    expect(state.answerModels).toEqual([]);
+    expect(events.filter((e) => e.type === 'token').map((e) => e.content).join('')).toContain('Claude answered from the records.');
+    expect(events.some((e) => e.type === 'trace_usage')).toBe(false);
+  });
+
+  it('production with CHAT_CLAUDE_ANSWER: when Opus fails to answer, the OpenAI chat model answers', async () => {
+    vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true');
+    claude.answerFails = true;
+    const events = await askProd();
+    expect(anthropicBodies.filter((b) => b.body.stream)).toHaveLength(1);
+    expect(state.answerModels[0]).toBe('gpt-4o');
+    expect(events.filter((e) => e.type === 'token').length).toBeGreaterThan(0);
+  });
+
+  it('production CHAT_CLAUDE_EFFORT=low reaches the Claude planner and answer (Opus 5.6 low, Eric 2026-12-22)', async () => {
+    vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true');
+    vi.stubEnv('CHAT_CLAUDE_EFFORT', 'low');
+    await askProd();
+    const all = anthropicBodies.map((b) => b.body);
+    expect(all.length).toBeGreaterThan(1);
+    for (const b of all) expect(b).toMatchObject({ output_config: { effort: 'low' } });
+  });
+
+  it('production without CHAT_CLAUDE_ANSWER keeps today\'s routing: Claude may plan, the OpenAI model answers', async () => {
+    await askProd();
+    expect(anthropicBodies.filter((b) => !b.body.stream).length).toBeGreaterThan(0);
+    expect(anthropicBodies.filter((b) => b.body.stream)).toHaveLength(0);
+    expect(state.answerModels[0]).toBe('gpt-4o');
+  });
+
   it('trace_usage carries planner_attempts and planner_fallback: false when the Claude planner answered', async () => {
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
     const tu = (await askOpus()).find((e) => e.type === 'trace_usage') as unknown as { planner_attempts: Array<{ provider: string; model: string; ok: boolean }>; planner_fallback: boolean };
@@ -637,6 +696,23 @@ describe('gpt-6-luna as the PLANNER (gpt-4o / gpt-4o-mini shut down 2027-01-14)'
     expect(state.plannerBodies[0]).not.toHaveProperty('temperature');
     expect(state.executed).toEqual([['search_sam_opportunities']]);
     expect(state.answerModels).toEqual(['gpt-6-luna']);
+  });
+
+  it('CHAT_PLANNER_REASONING_EFFORT reaches the planner (GPT-6.2 Sol rejects \'none\')', async () => {
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.2-sol');
+    vi.stubEnv('CHAT_PLANNER_REASONING_EFFORT', 'medium');
+    vi.stubEnv('CHAT_ANSWER_REASONING_EFFORT', 'medium');
+    state.plannerCalls = [call];
+    await ask(Q);
+    expect(state.plannerBodies[0]).toMatchObject({ model: 'gpt-6.2-sol', reasoning_effort: 'medium' });
+    expect(state.answerModels).toEqual(['gpt-6.2-sol']);
+  });
+
+  it('without CHAT_PLANNER_REASONING_EFFORT the planner keeps today\'s \'none\'', async () => {
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.2-sol');
+    state.plannerCalls = [call];
+    await ask(Q);
+    expect(state.plannerBodies[0]).toMatchObject({ model: 'gpt-6.2-sol', reasoning_effort: 'none' });
   });
 
   it('today\'s production env is unchanged: planner fallback stays gpt-4o', async () => {

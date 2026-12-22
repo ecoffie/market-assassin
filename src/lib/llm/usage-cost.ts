@@ -43,6 +43,9 @@ const MODEL_PRICES: Price[] = [
   { match: /gpt-4o/i,                    in: 2.50, cachedIn: 1.25,  out: 10.0 },
   { match: /claude-fable-5-2|claude-mythos-5-2/i, in: 8.00, cachedIn: 0.20, out: 40.0 },
   { match: /claude-(fable|mythos)-5(-1)?\b/i,     in: 10.0, cachedIn: 0.25, out: 50.0 },
+  // Opus 5.6 (released 2026-12-21): $4/$20 per Artificial Analysis, same as 5.5; cached read 95% off, as 5.5. Without
+  // this row it matched the legacy `claude.*opus` row and logged at $15/$75.
+  { match: /claude-opus-5-6/i,           in: 4.00, cachedIn: 0.20,  out: 20.0 },
   { match: /claude-opus-5-5/i,           in: 4.00, cachedIn: 0.20,  out: 20.0 },
   { match: /claude-opus-5\b/i,           in: 5.00, cachedIn: 0.50,  out: 25.0 },
   { match: /claude-opus-4-[678]/i,       in: 5.00, cachedIn: 0.50,  out: 25.0 },
