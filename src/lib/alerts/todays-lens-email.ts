@@ -111,7 +111,7 @@ export function renderTodaysLensEmailBlock(
   // lensCount is null when the count failed. Then the CTA drops the number rather than
   // guessing — an unnumbered link is honest, a wrong number is not.
   const lensN = lens.lensCount;
-  const totalOpenN = Number(lens.totalOpen) || 0;
+  const totalOpenN = Number(lens.totalOpen) || 0; // zero-ok: only an upper bound for the CTA number; 0 drops the number, never prints one
   const lensLine = (typeof lensN === 'number' && lensN > 0 && lensN < totalOpenN)
     ? `<p style="color:#475569;font-size:14px;font-weight:700;line-height:1.45;margin:6px 0 0 0;">${lensN.toLocaleString('en-US')} match today's recommended strategies</p>`
     : '';
