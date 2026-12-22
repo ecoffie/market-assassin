@@ -104,44 +104,70 @@ function pruneSubsumedSingles(identity: string[][]): string[][] {
 
 const escapeRe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+
 /**
- * Postgres regex: the WHOLE column is made of these words, the non-identity words, separators and
- * parentheticals, nothing else. ANDed with one `\\m<word>\\M` per identity word, it says "the column's
- * identity words are exactly this set" (the SQL twin of anchoredMatch).
+ * The buyer sets as the predicate emits them. Plain sets are written exactly as before, one clause per set
+ * and column, so a plan with no department buyer is byte-identical. The department (anchored) sets add as
+ * little as possible to the URL the predicate travels in (measured 2026-12-22: the Map's agency filter
+ * already answers a 500 "Bad Request" from 74 agencies on main, and a shape clause per department set moved
+ * that to 58). Per column, all of them share ONE shape clause: the column is made only of the departments'
+ * words and the non-identity words, and holds every word of one department. A column made of words from two
+ * of the customer's departments ("ENERGY TRANSPORTATION") would also match; no real agency name does.
  */
+function groupSets(buyers: ResolvedBuyer[]) {
+  const plain: string[][] = [], anchored1 = new Set<string>();
+  const anchoredMulti = new Map<string, string[]>();
+  for (const b of buyers) {
+    for (const words of b.identity) {
+      if (!b.anchored?.includes(setKey(words))) plain.push(words);
+      else if (words.length === 1) anchored1.add(words[0]);
+      else anchoredMulti.set(setKey(words), words);
+    }
+  }
+  const multi = [...anchoredMulti.values()];
+  return { plain, anchored1: [...anchored1], anchoredMulti: multi, anchoredVocab: [...new Set([...anchored1, ...multi.flat()])] };
+}
+
+/** Postgres regex: the WHOLE column is made of these words, the non-identity words, separators and parentheticals. */
 export function anchoredShapeRegex(words: string[]): string {
   const vocab = [...new Set([...words, ...NON_IDENTITY])].map(escapeRe).join('|');
   return `^([^a-zA-Z0-9(]|\\([^)]*\\)?|\\m(${vocab})\\M)*$`;
 }
 
-/** JS twin: does this text's identity-word set equal `words` exactly? */
-function anchoredMatch(words: string[], text: string): boolean {
-  const got = identityWords(text);
-  return got.length > 0 && setKey([...new Set(got)]) === setKey(words);
-}
+const wordClause = (c: string, w: string) => imatchClause(c, `\\m${escapeRe(w)}\\M`);
 
 /** One PostgREST `.or()` body over the buyer columns. Null when there is nothing to match on. */
 export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[]): string | null {
+  const { plain, anchored1, anchoredMulti, anchoredVocab } = groupSets(buyers);
   const parts: string[] = [];
-  for (const b of buyers) {
-    for (const words of b.identity) {
-      const anchor = !!b.anchored?.includes(setKey(words));
-      for (const c of cols) {
-        const clauses = words.map((w) => imatchClause(c, `\\m${escapeRe(w)}\\M`));
-        if (anchor) clauses.push(imatchClause(c, anchoredShapeRegex(words)));
-        parts.push(clauses.length === 1 ? clauses[0] : `and(${clauses.join(',')})`);
-      }
+  // Plain sets: emitted exactly as before this change (buyer → set → column order).
+  for (const words of plain) {
+    for (const c of cols) {
+      const clauses = words.map((w) => wordClause(c, w));
+      parts.push(clauses.length === 1 ? clauses[0] : `and(${clauses.join(',')})`);
+    }
+  }
+  if (anchoredVocab.length) {
+    for (const c of cols) {
+      const holds: string[] = [];
+      if (anchored1.length) holds.push(imatchClause(c, `\\m(${anchored1.map(escapeRe).join('|')})\\M`));
+      for (const words of anchoredMulti) holds.push(`and(${words.map((w) => wordClause(c, w)).join(',')})`);
+      const hold = holds.length === 1 ? holds[0] : `or(${holds.join(',')})`;
+      parts.push(`and(${imatchClause(c, anchoredShapeRegex(anchoredVocab))},${hold})`);
     }
   }
   return parts.length ? parts.join(',') : null;
 }
 
-/** JS mirror (tests + inspection): does an agency string belong to any of these buyers? */
+/** JS mirror (tests + inspection): does an agency string belong to any of these buyers? Same grouping as SQL. */
 export function buyerMatches(buyers: ResolvedBuyer[], texts: Array<string | null | undefined>): boolean {
-  return buyers.some((b) => b.identity.some((words) => {
-    const anchor = !!b.anchored?.includes(setKey(words));
-    return texts.some((t) => anchor
-      ? anchoredMatch(words, String(t || ''))
-      : words.every((w) => new RegExp(`\\b${w}\\b`, 'i').test(String(t || ''))));
-  }));
+  const { plain, anchored1, anchoredMulti, anchoredVocab } = groupSets(buyers);
+  return texts.some((raw) => {
+    const t = String(raw || '');
+    if (plain.some((words) => words.every((w) => new RegExp(`\\b${escapeRe(w)}\\b`, 'i').test(t)))) return true;
+    if (!anchoredVocab.length) return false;
+    const got = identityWords(t);
+    if (!got.length || !got.every((w) => anchoredVocab.includes(w))) return false;
+    return got.some((w) => anchored1.includes(w)) || anchoredMulti.some((words) => words.every((w) => got.includes(w)));
+  });
 }

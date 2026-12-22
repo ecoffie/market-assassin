@@ -10,16 +10,18 @@ import { buyerPredicate, buyerMatches, resolveBuyer } from './buyer';
 const db = new PGlite();
 const COLS = ['department', 'sub_tier'] as const;
 
-/** PostgREST or-body → SQL. Grammar: list := item (',' item)*; item := and(list) | col.imatch."re". */
+/** PostgREST or-body → SQL. Grammar: list := item (',' item)*; item := and(list) | or(list) | col.imatch."re". */
 function toSql(body: string, params: string[]): string {
   let i = 0;
   const item = (): string => {
-    if (body.startsWith('and(', i)) {
-      i += 4;
-      const parts = [item()];
-      while (body[i] === ',') { i++; parts.push(item()); }
-      if (body[i++] !== ')') throw new Error(`expected ) at ${i}`);
-      return `(${parts.join(' AND ')})`;
+    for (const [op, sql] of [['and(', ' AND '], ['or(', ' OR ']] as const) {
+      if (body.startsWith(op, i)) {
+        i += op.length;
+        const parts = [item()];
+        while (body[i] === ',') { i++; parts.push(item()); }
+        if (body[i++] !== ')') throw new Error(`expected ) at ${i}`);
+        return `(${parts.join(sql)})`;
+      }
     }
     const marker = '.imatch."';
     const dot = body.indexOf(marker, i);

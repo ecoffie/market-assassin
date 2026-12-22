@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import aliasData from '@/data/agency-aliases.json';
 import prunedFixture from './__fixtures__/buyer-pruned-singles.json';
-import { resolveBuyer, buyerMatches } from './buyer';
+import { resolveBuyer, buyerMatches, buyerPredicate } from './buyer';
 
 /**
  * C1 (Agent 3, 2026-11-14): a buyer's one-word identity set that is a word of its own longer name is
@@ -215,5 +215,20 @@ describe('a department matches only a column that names that department', () => 
   it('a buyer that is not a department still matches by whole words', () => {
     expect(row('Federal Aviation Administration', 'TRANSPORTATION, DEPARTMENT OF', 'FEDERAL AVIATION ADMINISTRATION')).toBe(true);
     expect(row('Defense Logistics Agency', 'DEPT OF DEFENSE', 'DEFENSE LOGISTICS AGENCY')).toBe(true);
+  });
+});
+
+describe('department anchoring adds one shape clause per column, however many departments', () => {
+  // Measured 2026-12-22: the Map's agency filter already returns 500 "Bad Request" from 74 agencies on main
+  // (URL length). A shape clause per department set moved that to 58; one shared clause per column keeps it.
+  it('15 cabinet departments → exactly one shape clause per column', () => {
+    const depts = ['Agriculture', 'Commerce', 'Defense', 'Education', 'Energy', 'Health and Human Services', 'Homeland Security',
+      'Housing and Urban Development', 'Justice', 'Labor', 'State', 'Transportation', 'Veterans Affairs', 'the Interior', 'the Treasury']
+      .map((d) => resolveBuyer(`Department of ${d}`));
+    const pred = buyerPredicate(depts, ['department', 'sub_tier'])!;
+    expect(pred.match(/imatch\."\^/g)).toHaveLength(2);
+  });
+  it('a plan with no department buyer has no shape clause at all', () => {
+    expect(buyerPredicate([resolveBuyer('NASA'), resolveBuyer('Defense Logistics Agency')], ['department', 'sub_tier'])).not.toMatch(/imatch\."\^/);
   });
 });

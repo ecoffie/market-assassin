@@ -1478,7 +1478,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\",department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\",sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\""
+            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\",and(department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\")),and(sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"))"
           }
         ]
       },
@@ -1502,7 +1502,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\",awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\",awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\""
+            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\",and(awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\")),and(awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"))"
           }
         ],
         "naics": []
@@ -1661,7 +1661,7 @@
           },
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\",department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\",sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\""
+            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\",and(department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\")),and(sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"))"
           }
         ]
       },
@@ -1689,7 +1689,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\",awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\",awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\""
+            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\",and(awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\")),and(awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"))"
           }
         ],
         "naics": [
@@ -2543,7 +2543,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\musda\\\\M\",sub_tier.imatch.\"\\\\musda\\\\M\",and(department.imatch.\"\\\\magriculture\\\\M\",department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),and(sub_tier.imatch.\"\\\\magriculture\\\\M\",sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),department.imatch.\"\\\\mag\\\\M\",sub_tier.imatch.\"\\\\mag\\\\M\""
+            "expr": "department.imatch.\"\\\\musda\\\\M\",sub_tier.imatch.\"\\\\musda\\\\M\",department.imatch.\"\\\\mag\\\\M\",sub_tier.imatch.\"\\\\mag\\\\M\",and(department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",department.imatch.\"\\\\m(agriculture)\\\\M\"),and(sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",sub_tier.imatch.\"\\\\m(agriculture)\\\\M\")"
           }
         ]
       },
@@ -2567,7 +2567,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\musda\\\\M\",awarding_sub_agency.imatch.\"\\\\musda\\\\M\",and(awarding_agency.imatch.\"\\\\magriculture\\\\M\",awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),and(awarding_sub_agency.imatch.\"\\\\magriculture\\\\M\",awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),awarding_agency.imatch.\"\\\\mag\\\\M\",awarding_sub_agency.imatch.\"\\\\mag\\\\M\""
+            "expr": "awarding_agency.imatch.\"\\\\musda\\\\M\",awarding_sub_agency.imatch.\"\\\\musda\\\\M\",awarding_agency.imatch.\"\\\\mag\\\\M\",awarding_sub_agency.imatch.\"\\\\mag\\\\M\",and(awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",awarding_agency.imatch.\"\\\\m(agriculture)\\\\M\"),and(awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",awarding_sub_agency.imatch.\"\\\\m(agriculture)\\\\M\")"
           }
         ],
         "naics": []
@@ -3754,7 +3754,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\musda\\\\M\",sub_tier.imatch.\"\\\\musda\\\\M\",and(department.imatch.\"\\\\magriculture\\\\M\",department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),and(sub_tier.imatch.\"\\\\magriculture\\\\M\",sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),department.imatch.\"\\\\mag\\\\M\",sub_tier.imatch.\"\\\\mag\\\\M\""
+            "expr": "department.imatch.\"\\\\musda\\\\M\",sub_tier.imatch.\"\\\\musda\\\\M\",department.imatch.\"\\\\mag\\\\M\",sub_tier.imatch.\"\\\\mag\\\\M\",and(department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",department.imatch.\"\\\\m(agriculture)\\\\M\"),and(sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",sub_tier.imatch.\"\\\\m(agriculture)\\\\M\")"
           }
         ]
       },
@@ -3778,7 +3778,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\musda\\\\M\",awarding_sub_agency.imatch.\"\\\\musda\\\\M\",and(awarding_agency.imatch.\"\\\\magriculture\\\\M\",awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),and(awarding_sub_agency.imatch.\"\\\\magriculture\\\\M\",awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),awarding_agency.imatch.\"\\\\mag\\\\M\",awarding_sub_agency.imatch.\"\\\\mag\\\\M\""
+            "expr": "awarding_agency.imatch.\"\\\\musda\\\\M\",awarding_sub_agency.imatch.\"\\\\musda\\\\M\",awarding_agency.imatch.\"\\\\mag\\\\M\",awarding_sub_agency.imatch.\"\\\\mag\\\\M\",and(awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",awarding_agency.imatch.\"\\\\m(agriculture)\\\\M\"),and(awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",awarding_sub_agency.imatch.\"\\\\m(agriculture)\\\\M\")"
           }
         ],
         "naics": []
@@ -3903,7 +3903,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\",department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\",sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\""
+            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\",and(department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\")),and(sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"))"
           }
         ]
       },
@@ -3927,7 +3927,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\",awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\",awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\""
+            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\",and(awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\")),and(awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"))"
           }
         ],
         "naics": []
@@ -4901,7 +4901,7 @@
           },
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mhud\\\\M\",sub_tier.imatch.\"\\\\mhud\\\\M\",and(department.imatch.\"\\\\mhousing\\\\M\",department.imatch.\"\\\\murban\\\\M\",department.imatch.\"\\\\mdevelopment\\\\M\",department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),and(sub_tier.imatch.\"\\\\mhousing\\\\M\",sub_tier.imatch.\"\\\\murban\\\\M\",sub_tier.imatch.\"\\\\mdevelopment\\\\M\",sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\")"
+            "expr": "department.imatch.\"\\\\mhud\\\\M\",sub_tier.imatch.\"\\\\mhud\\\\M\",and(department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(department.imatch.\"\\\\mhousing\\\\M\",department.imatch.\"\\\\murban\\\\M\",department.imatch.\"\\\\mdevelopment\\\\M\")),and(sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(sub_tier.imatch.\"\\\\mhousing\\\\M\",sub_tier.imatch.\"\\\\murban\\\\M\",sub_tier.imatch.\"\\\\mdevelopment\\\\M\"))"
           }
         ]
       },
@@ -4929,7 +4929,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mhud\\\\M\",awarding_sub_agency.imatch.\"\\\\mhud\\\\M\",and(awarding_agency.imatch.\"\\\\mhousing\\\\M\",awarding_agency.imatch.\"\\\\murban\\\\M\",awarding_agency.imatch.\"\\\\mdevelopment\\\\M\",awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\"),and(awarding_sub_agency.imatch.\"\\\\mhousing\\\\M\",awarding_sub_agency.imatch.\"\\\\murban\\\\M\",awarding_sub_agency.imatch.\"\\\\mdevelopment\\\\M\",awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\")"
+            "expr": "awarding_agency.imatch.\"\\\\mhud\\\\M\",awarding_sub_agency.imatch.\"\\\\mhud\\\\M\",and(awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_agency.imatch.\"\\\\mhousing\\\\M\",awarding_agency.imatch.\"\\\\murban\\\\M\",awarding_agency.imatch.\"\\\\mdevelopment\\\\M\")),and(awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_sub_agency.imatch.\"\\\\mhousing\\\\M\",awarding_sub_agency.imatch.\"\\\\murban\\\\M\",awarding_sub_agency.imatch.\"\\\\mdevelopment\\\\M\"))"
           }
         ],
         "naics": [
