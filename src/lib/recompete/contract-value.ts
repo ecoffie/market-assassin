@@ -13,7 +13,7 @@
  * also reads as not established — conservative, never fabricated. The authoritative ceiling is the award
  * record (get_award_detail → award.ceiling).
  */
-export type CeilingBasis = 'source_reported' | 'not_established';
+export type CeilingBasis = 'source_reported' | 'not_established' | 'award_record';
 
 function finite(v: unknown): number | null {
   if (v === null || v === undefined || v === '') return null;

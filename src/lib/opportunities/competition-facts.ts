@@ -81,6 +81,8 @@ export interface AwardRecordFacts {
   period_current_end: string | null;
   /** Potential end if every option is exercised. */
   period_potential_end: string | null;
+  /** The award's ceiling: base plus all options, as the award record reports it (base_and_all_options). */
+  ceiling_base_and_all_options: number | null;
 }
 
 /** The award fields this reads, as USASpending returns them (latest_transaction_contract_data + recipient). */
@@ -97,11 +99,19 @@ export interface AwardCompetitionFields {
   place_of_performance_state?: string | null;
   period_current_end?: string | null;
   period_potential_end?: string | null;
+  /** USASpending award `base_and_all_options` (the ceiling). */
+  base_and_all_options?: number | string | null;
 }
 
 const dateOnly = (v: unknown): string | null => {
   const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v ?? '').trim());
   return m ? m[1] : null;
+};
+
+const positiveAmount = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
 };
 
 /** Pure. The award's own place/period facts; null when the record carried none of them. */
@@ -112,6 +122,7 @@ export function awardRecordFacts(f: AwardCompetitionFields | null | undefined): 
     place_of_performance_state: clean(f.place_of_performance_state)?.toUpperCase() ?? null,
     period_current_end: dateOnly(f.period_current_end),
     period_potential_end: dateOnly(f.period_potential_end),
+    ceiling_base_and_all_options: positiveAmount(f.base_and_all_options),
   };
   return Object.values(r).some((v) => v != null) ? r : null;
 }
@@ -271,6 +282,7 @@ export async function fetchAwardCompetition(contractId: string, timeoutMs = 4000
       place_of_performance_state: d?.place_of_performance?.state_code ?? null,
       period_current_end: d?.period_of_performance?.end_date ?? null,
       period_potential_end: d?.period_of_performance?.potential_end_date ?? null,
+      base_and_all_options: d?.base_and_all_options ?? null,
     };
   } catch {
     return null;
