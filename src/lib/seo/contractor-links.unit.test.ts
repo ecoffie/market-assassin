@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock @vercel/kv BEFORE importing the module under test.
 // vi.hoisted ensures the mock reference survives hoisting.
-const { mget } = vi.hoisted(() => ({ mget: vi.fn() }));
-vi.mock('@vercel/kv', () => ({ kv: { mget } }));
+const { mget, get } = vi.hoisted(() => ({ mget: vi.fn(), get: vi.fn() }));
+vi.mock('@vercel/kv', () => ({ kv: { mget, get, sadd: vi.fn(), zincrby: vi.fn() } }));
 
-import { confirmedDeadContractorSlugs } from './contractor-links';
+import { coldSectionContractorSlugs, confirmedDeadContractorSlugs } from './contractor-links';
 
 // The module reads DATA_VERSION from '@/lib/bigquery/cache' and builds
 // keys like `bq:<version>:rollup:by-slug:<slug>:v2-merged`. We only need
@@ -94,5 +94,30 @@ describe('confirmedDeadContractorSlugs', () => {
     // One mget call for the unique slug.
     expect(mget).toHaveBeenCalledTimes(1);
     expect(mget.mock.calls[0]).toHaveLength(1);
+  });
+});
+
+describe('coldSectionContractorSlugs', () => {
+  const cached = (k: string) => (k.includes('rollup:by-slug:co:') ? [{ rollup_uei: 'U', canonical_slug: 'co', child_ueis: ['U'] }] : null);
+  beforeEach(() => {
+    mget.mockReset();
+    get.mockReset().mockImplementation(async (k: string) => cached(k));
+  });
+
+  it('flags a cached company with cold sections, and not one that is not cached at all (unknown)', async () => {
+    mget.mockImplementation(async (...keys: string[]) => keys.map(() => null));
+    expect([...(await coldSectionContractorSlugs(['co', 'co', 'never-seen', '']))]).toEqual(['co']);
+  });
+
+  it('keeps a company whose section is cached, even as an empty answer', async () => {
+    mget.mockImplementation(async (...keys: string[]) => keys.map(() => []));
+    expect((await coldSectionContractorSlugs(['co'])).size).toBe(0);
+  });
+
+  it('fails OPEN when the company or its sections cannot be read', async () => {
+    mget.mockRejectedValue(new Error('KV down'));
+    expect((await coldSectionContractorSlugs(['co'])).size).toBe(0);
+    get.mockRejectedValue(new Error('KV down'));
+    expect((await coldSectionContractorSlugs(['co'])).size).toBe(0);
   });
 });

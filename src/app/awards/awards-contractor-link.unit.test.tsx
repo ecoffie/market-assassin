@@ -14,30 +14,40 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-const { latestRows, canonicalRows, rollupRows, recipientRows } = vi.hoisted(() => ({
+const { latestRows, canonicalRows, rollupRows, recipientRows, coldUeis, sadd } = vi.hoisted(() => ({
+  coldUeis: new Set<string>(),
+  sadd: vi.fn(),
   latestRows: [] as Array<Record<string, string>>,
   canonicalRows: new Map<string, Array<{ requested_slug: string; canonical_slug: string }>>(),
   rollupRows: new Map<string, Array<Record<string, unknown>>>(),
   recipientRows: new Map<string, Array<Record<string, unknown>>>(),
 }));
 
-vi.mock('@vercel/kv', () => ({
-  kv: {
-    // One dispatcher for every KV read on this page. Award-detail keys
-    // (servableAwardIds) answer null → the PIID renders as text, which these tests do not
-    // assert on. Contractor resolver keys answer from the fixture maps.
-    mget: async (...keys: string[]) =>
-      keys.map((k) => {
-        const canonicalSlug = /:rollup:canonical-of:([^:]+):/.exec(k)?.[1];
-        if (canonicalSlug) return canonicalRows.get(canonicalSlug) ?? null;
-        const rollupSlug = /:rollup:by-slug:([^:]+):/.exec(k)?.[1];
-        if (rollupSlug) return rollupRows.get(rollupSlug) ?? null;
-        const recipientSlug = /:recipient:by-slug:([^:]+):/.exec(k)?.[1];
-        if (recipientSlug) return recipientRows.get(recipientSlug) ?? null;
-        return null;
-      }),
-  },
-}));
+vi.mock('@vercel/kv', () => {
+  // One dispatcher for every KV read on this page. Award-detail keys
+  // (servableAwardIds) answer null → the PIID renders as text, which these tests do not
+  // assert on. Contractor resolver keys answer from the fixture maps.
+  const read = (k: string) => {
+    const canonicalSlug = /:rollup:canonical-of:([^:]+):/.exec(k)?.[1];
+    if (canonicalSlug) return canonicalRows.get(canonicalSlug) ?? null;
+    const rollupSlug = /:rollup:by-slug:([^:]+):/.exec(k)?.[1];
+    if (rollupSlug) return rollupRows.get(rollupSlug) ?? null;
+    const recipientSlug = /:recipient:by-slug:([^:]+):/.exec(k)?.[1];
+    if (recipientSlug) return recipientRows.get(recipientSlug) ?? null;
+    // Core award sections are warm unless a test marks the company cold.
+    const sectionUei = /:rollup:([^:]+):(?:yearly-totals|recent-awards:25):/.exec(k)?.[1];
+    if (sectionUei) return coldUeis.has(sectionUei) ? null : [{}];
+    return null;
+  };
+  return {
+    kv: {
+      get: async (k: string) => read(k),
+      mget: async (...keys: string[]) => keys.map(read),
+      sadd,
+      zincrby: vi.fn(),
+    },
+  };
+});
 
 vi.mock('@/components/MeetMindyStrip', () => ({ default: () => null }));
 
@@ -67,6 +77,8 @@ describe('/awards contractor links land on the company they name', () => {
     canonicalRows.clear();
     rollupRows.clear();
     recipientRows.clear();
+    coldUeis.clear();
+    sadd.mockReset();
   });
 
   it('a recipient confirmed to redirect to a DIFFERENT company renders as plain text, not a link', async () => {
@@ -196,5 +208,37 @@ describe('/awards contractor links land on the company they name', () => {
 
     expect(html).toContain('href="/contractors/lockheed-martin-corporation"');
     expect(html).toContain('href="/contractors/the-boeing-company"');
+  });
+
+  // 2026-12-22: /contractors/hall-brian, linked from /awards, answered 500 "sections cold, budget
+  // exhausted": the company was cached, its award sections were not, and only identity was checked.
+  it('a company whose page cannot render (award sections cold) is plain text and queued for warming', async () => {
+    latestRows.push(
+      row('CONT_AWD_TEST_HALL_0001', 'Hall Brian'),
+      row('CONT_AWD_TEST_CHILD_0001', 'Coldfam Services LLC'),
+      row('CONT_AWD_TEST_PFIZER_0001', 'Pfizer Inc'),
+    );
+    const rollup = (uei: string, name: string, slug: string, children = [uei]) =>
+      [{ rollup_uei: uei, rollup_name: name, canonical_slug: slug, child_ueis: children, child_count: children.length }];
+    rollupRows.set('hall-brian', rollup('HALL00000001', 'HALL, BRIAN', 'hall-brian'));
+    rollupRows.set('pfizer-inc', rollup('PFIZER000001', 'PFIZER INC', 'pfizer-inc'));
+    // A subsidiary that redirects to its own family: the FAMILY's sections decide.
+    rollupRows.set('coldfam-services-llc', []);
+    recipientRows.set('coldfam-services-llc', [
+      { recipient_uei: 'COLDCHILD001', recipient_name: 'COLDFAM SERVICES LLC', parent_uei: 'COLDPARENT01' },
+    ]);
+    canonicalRows.set('coldfam-services-llc', [
+      { requested_slug: 'coldfam-services-llc', canonical_slug: 'coldfam-services-inc' },
+    ]);
+    rollupRows.set('coldfam-services-inc', rollup('COLDPARENT01', 'COLDFAM SERVICES INC', 'coldfam-services-inc', ['COLDPARENT01', 'COLDCHILD001']));
+    coldUeis.add('HALL00000001').add('COLDPARENT01');
+
+    const html = renderToStaticMarkup(await AwardsLanding());
+
+    expect(html).not.toContain('href="/contractors/hall-brian"');
+    expect(html).not.toContain('href="/contractors/coldfam-services-llc"');
+    expect(html).toContain('Hall Brian');
+    expect(html).toContain('href="/contractors/pfizer-inc"');
+    expect(sadd.mock.calls.map((c) => c[1])).toEqual(['hall-brian', 'coldfam-services-inc']);
   });
 });

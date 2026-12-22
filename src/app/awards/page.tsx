@@ -26,7 +26,7 @@ import { formatMoneyCompact as fmtMoney } from '@/lib/format-money';
 import { recipientSlug } from '@/lib/bigquery/recipients';
 import { awardHref, servableAwardIds } from '@/lib/seo/award-links';
 import { wrongCompanyContractorSlugs } from '@/lib/seo/contractor-wrong-company-links';
-import { confirmedDeadContractorSlugs } from '@/lib/seo/contractor-links';
+import { coldSectionContractorSlugs, confirmedDeadContractorSlugs } from '@/lib/seo/contractor-links';
 
 const SITE_URL = 'https://getmindy.ai';
 
@@ -85,16 +85,18 @@ export default async function AwardsLanding() {
   }
   const servableAwards = await servableAwardIds([...largest, ...latest].map((a) => a.award_id));
 
-  // Gate contractor links. Two independent checks, both fail OPEN on cold caches and KV errors:
+  // Gate contractor links. Three independent checks, all fail OPEN on cold caches and KV errors:
   // - dead: a slug confirmed to have no profile renders as plain text instead of a 404 link
   //   (contractor-links.ts);
   // - wrong company: a recipient CONFIRMED to redirect to a contractor page named after a
   //   DIFFERENT company (accenture-federal-services-llc -> the Novetta page) renders as plain
-  //   text, because a link label must match the page it lands on (contractor-wrong-company-links.ts).
+  //   text, because a link label must match the page it lands on (contractor-wrong-company-links.ts);
+  // - cold: a company whose award sections are not cached has a page that answers 5xx (contractor-links.ts).
   const contractorSlugs = [...largest, ...latest].map((a) => recipientSlug(a.recipient_name));
-  const [deadContractors, wrongCompany] = await Promise.all([
+  const [deadContractors, wrongCompany, coldContractors] = await Promise.all([
     confirmedDeadContractorSlugs(contractorSlugs),
     wrongCompanyContractorSlugs(contractorSlugs),
+    coldSectionContractorSlugs(contractorSlugs),
   ]);
 
   const jsonLd = {
@@ -238,8 +240,9 @@ export default async function AwardsLanding() {
                 <td className="px-4 py-3 text-(--mp-body) whitespace-nowrap">{fmtDate(a.action_date)}</td>
                 <td className="px-4 py-3 max-w-[16rem]">
                   {deadContractors.has(recipientSlug(a.recipient_name)) ||
-                  wrongCompany.has(recipientSlug(a.recipient_name)) ? (
-                    // Confirmed 404, or confirmed to land on a sibling company's page: keep the
+                  wrongCompany.has(recipientSlug(a.recipient_name)) ||
+                  coldContractors.has(recipientSlug(a.recipient_name)) ? (
+                    // Confirmed 404, a sibling company's page, or a page that cannot render yet: keep the
                     // honest label, drop the link (contractor-links.ts, contractor-wrong-company-links.ts).
                     <span className="text-(--mp-ink) truncate block">
                       {fmtCompanyName(a.recipient_name)}
