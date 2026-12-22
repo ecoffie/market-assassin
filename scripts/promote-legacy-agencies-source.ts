@@ -384,6 +384,7 @@ export function createPromotionDb(sb: PromotionSupabase): PromotionDb {
         .containedBy('agencies', literal);
       q = from === null ? q.is('agencies_source', null) : q.eq('agencies_source', from);
       if (expectUpdatedAt !== undefined) q = q.eq('updated_at', expectUpdatedAt);
+      // unranged-ok: RETURNING clause of an UPDATE scoped by user_email (unique) — at most 1 row
       const { data, error, count } = await q.select('updated_at');
       if (error) throw new Error(`Update failed: ${error.message}`);
       // An unknown count is never zero: treating it as 0/1 would mis-record what was written.
