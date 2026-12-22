@@ -42,13 +42,13 @@ import {
 import {
   ANNOUNCED_SOURCE_TAG,
   defaultDodAwardsSource,
-  resolveAnnouncedForContract,
   unstatedAwardFields,
   type AnnouncedAward,
   type AnnouncedCorrection,
   type DodAwardsSource,
 } from '@/lib/dod-contracts/lookup';
-import { announcementForAward, type AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
+import type { AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
+import { timedAnnouncementForAward, timedResolveAnnounced, type DodSourceFor } from '@/lib/dod-contracts/timed-check';
 
 export interface AwardDetailInput {
   /** Contract number (PIID), e.g. "140F0822D0024". */
@@ -157,6 +157,10 @@ export interface AwardDetailResult {
     billing_outcome?: 'nonbillable_invalid_input';
   };
 }
+
+/** The DoD source for one time-boxed check: the injected one (tests), else production cancelled by the box's signal. */
+const dodSourceFor = (injected: DodAwardsSource | null | undefined): DodSourceFor =>
+  (signal) => (injected !== undefined ? injected : defaultDodAwardsSource({ signal }));
 
 export async function getAwardDetail(
   input: AwardDetailInput,
@@ -295,11 +299,11 @@ export async function getAwardDetail(
   } else if (!award && piid && !undecided && !excludedAll) {
     // A miss checks announcements; an ambiguous or capped contract number never does (#3465): USAspending HAS awards
     // for it, so an announcement could only attach an unrelated record.
-    const source = opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource();
-    // The shared decision (resolveAnnouncedForContract), also used by the app's /api/app/award-detail (rule 9). A
-    // modification's or referencing order's amount is that action's value, never the award's: with only those on file,
-    // they are listed as related actions and no announced_award is shown.
-    const r = await resolveAnnouncedForContract(source, piid);
+    // The shared decision (resolveAnnouncedForContract), also used by the app's /api/app/award-detail (rule 9), with the
+    // same time box: a slow check reads as unavailable, never a hung tool call. A modification's or referencing order's
+    // amount is that action's value, never the award's: with only those on file, they are listed as related actions and
+    // no announced_award is shown.
+    const r = await timedResolveAnnounced(dodSourceFor(opts.announcedSource), piid);
     result._meta.announced_award_check = r.check;
     if (r.check === 'unavailable') console.error('[mcp:get_award_detail] announced awards unavailable:', r.unavailable_reason);
     announced = r.announced;
@@ -319,8 +323,7 @@ export async function getAwardDetail(
   // A Defense award that IS in the record: attach the DoD announcement beside it. Only empty record fields are filled,
   // each labelled with its source; official values are never changed and amounts are never taken from the announcement.
   if (award) {
-    const source = opts.announcedSource !== undefined ? opts.announcedSource : defaultDodAwardsSource();
-    const block = await announcementForAward(source, award, piid || (award as AwardDetail).awardId);
+    const block = await timedAnnouncementForAward(dodSourceFor(opts.announcedSource), award, piid || (award as AwardDetail).awardId);
     if (block.check !== 'not_applicable') {
       result.dod_announcement = block;
       if (block.check === 'unavailable') console.error('[mcp:get_award_detail] DoD announcement check unavailable');
