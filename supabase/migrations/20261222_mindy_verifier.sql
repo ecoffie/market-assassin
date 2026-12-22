@@ -61,6 +61,10 @@ $$;
 --   else day-of-month restricted = 35 (a "*/N" step = 2N+1, at least 3, at most 35); else day-of-week restricted = 10;
 --   else daily or more often = 3. An expression that is not a valid 5-field cron (wrong field count, out-of-range value,
 --   zero step, step over 999) is reported as unparseable_schedule and fails: unknown is never silent-ok.
+-- One weekly cycle spans two cron_jobs rows: Sunday weekly-alerts ends its last window ('continuing', 202) and hands off to
+-- Monday weekly-alerts-mon, which drains the cycle. weekly-alerts does not run again for a week, so its newest row stays
+-- 'continuing' all week. Once a LATER weekly-alerts-mon run exists, that handoff happened and weekly-alerts-mon's own newest
+-- row governs completion, failure and a stuck handoff. With no later Monday run it fails once timeout_ms + 60 minutes pass.
 CREATE OR REPLACE FUNCTION verify.cron_job_health()
 RETURNS TABLE (check_name text, pass boolean, detail jsonb)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -116,7 +120,10 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
            n.job_name IS NOT NULL AND NOT coalesce(
              (n.status = 'success' AND n.http_status BETWEEN 200 AND 299)
              OR (n.status = 'continuing' AND n.http_status = 202
-                 AND n.started_at > now() - (e.timeout_ms * interval '1 millisecond' + interval '60 minutes')), false) AS failing,
+                 AND n.started_at > now() - (e.timeout_ms * interval '1 millisecond' + interval '60 minutes'))
+             OR (n.status = 'continuing' AND n.http_status = 202 AND e.job_name = 'weekly-alerts'
+                 AND EXISTS (SELECT 1 FROM public.cron_job_runs m
+                             WHERE m.job_name = 'weekly-alerts-mon' AND m.started_at > n.started_at)), false) AS failing,
            e.silence_days IS NOT NULL AND NOT EXISTS (
              SELECT 1 FROM public.cron_job_runs r2
              WHERE r2.job_name = e.job_name AND r2.started_at > now() - e.silence_days * interval '1 day') AS silent,

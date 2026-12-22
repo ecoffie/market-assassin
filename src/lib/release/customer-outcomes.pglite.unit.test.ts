@@ -137,7 +137,7 @@ describe('20261222 read-only verifier', () => {
 
     it('a "continuing" 202 handoff is not a failure, a stuck one is, and a later failure still fails', async () => {
       await resetCron();
-      await job('weekly-alerts', '0,10,20,30 0 * * 1', 300000);
+      await job('weekly-alerts', '0,10,20,30,40,50 23 * * 0', 300000);
       await run('weekly-alerts', '3 days', 'success', 200);
       await run('weekly-alerts', '20 minutes', 'continuing', 202);
       let c = await check('cron_job_health');
@@ -153,6 +153,58 @@ describe('20261222 read-only verifier', () => {
       await run('weekly-alerts', '10 minutes', 'partial', 503);
       c = await check('cron_job_health');
       expect(c.detail).toMatchObject({ failing: ['weekly-alerts'] });
+    });
+
+    describe('weekly cycle across weekly-alerts (Sunday) and weekly-alerts-mon (Monday)', () => {
+      const weekly = async () => {
+        await resetCron();
+        await job('weekly-alerts', '0,10,20,30,40,50 23 * * 0', 300000);
+        await job('weekly-alerts-mon', '0,10,20,30 0 * * 1', 300000);
+      };
+
+      it('a healthy cycle passes: Sunday ends continuing 202, Monday drains it with success 200', async () => {
+        await weekly();
+        await run('weekly-alerts', '2 hours 40 minutes', 'continuing', 202);
+        await run('weekly-alerts-mon', '2 hours', 'success', 200);
+        const c = await check('cron_job_health');
+        expect(c.detail).toMatchObject({ failing: [], silent: [] });
+        expect(c.pass).toBe(true);
+      });
+
+      it('a Sunday handoff with no Monday run after timeout + 60 minutes still fails weekly-alerts', async () => {
+        await weekly();
+        await run('weekly-alerts', '2 hours 40 minutes', 'continuing', 202);
+        const c = await check('cron_job_health');
+        expect(c.detail).toMatchObject({ failing: ['weekly-alerts'] });
+        expect(c.pass).toBe(false);
+      });
+
+      it('a Monday run from BEFORE the Sunday handoff does not excuse it', async () => {
+        await weekly();
+        await run('weekly-alerts-mon', '6 days', 'success', 200);
+        await run('weekly-alerts', '2 hours 40 minutes', 'continuing', 202);
+        const c = await check('cron_job_health');
+        expect(c.detail).toMatchObject({ failing: ['weekly-alerts'] });
+        expect(c.pass).toBe(false);
+      });
+
+      it('a failed Monday continuation fails via weekly-alerts-mon, not weekly-alerts', async () => {
+        await weekly();
+        await run('weekly-alerts', '2 hours 40 minutes', 'continuing', 202);
+        await run('weekly-alerts-mon', '2 hours', 'partial', 503);
+        const c = await check('cron_job_health');
+        expect(c.detail).toMatchObject({ failing: ['weekly-alerts-mon'] });
+        expect(c.pass).toBe(false);
+      });
+
+      it('a stuck Monday continuation (continuing 202 older than timeout + 60 minutes) fails via weekly-alerts-mon', async () => {
+        await weekly();
+        await run('weekly-alerts', '5 hours', 'continuing', 202);
+        await run('weekly-alerts-mon', '3 hours', 'continuing', 202);
+        const c = await check('cron_job_health');
+        expect(c.detail).toMatchObject({ failing: ['weekly-alerts-mon'] });
+        expect(c.pass).toBe(false);
+      });
     });
 
     it('a 2xx success counts; a success with a non-2xx status, or a null status, does not', async () => {
