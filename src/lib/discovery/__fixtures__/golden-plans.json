@@ -1,6 +1,6 @@
 {
   "5413": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -132,7 +132,7 @@
     "notes": []
   },
   "541320": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -264,7 +264,7 @@
     "notes": []
   },
   "pam": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -411,7 +411,7 @@
     "notes": []
   },
   "ai governance": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -572,7 +572,7 @@
     "notes": []
   },
   "artificial intelligence governance": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -733,7 +733,7 @@
     "notes": []
   },
   "cybersecurity": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -907,7 +907,7 @@
     "notes": []
   },
   "janitorial": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1067,7 +1067,7 @@
     "notes": []
   },
   "market research": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1225,7 +1225,7 @@
     "notes": []
   },
   "zzzxxyyqqq": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1373,7 +1373,7 @@
     "notes": []
   },
   "veterans affairs": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1478,7 +1478,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\",and(department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\")),and(sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"))"
+            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\",and(department.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\")),and(sub_tier.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"))"
           }
         ]
       },
@@ -1502,7 +1502,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\",and(awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\")),and(awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"))"
+            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\",and(awarding_agency.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\")),and(awarding_sub_agency.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"))"
           }
         ],
         "naics": []
@@ -1527,7 +1527,7 @@
     "notes": []
   },
   "agency=VA janitorial": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1661,7 +1661,7 @@
           },
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\",and(department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\")),and(sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"))"
+            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\",and(department.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\")),and(sub_tier.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"))"
           }
         ]
       },
@@ -1689,7 +1689,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\",and(awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\")),and(awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"))"
+            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\",and(awarding_agency.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\")),and(awarding_sub_agency.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"))"
           }
         ],
         "naics": [
@@ -1722,7 +1722,7 @@
     "notes": []
   },
   "management": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1869,7 +1869,7 @@
     "notes": []
   },
   "drones": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2031,7 +2031,7 @@
     "notes": []
   },
   "\"ai governance\"": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2159,7 +2159,7 @@
     "notes": []
   },
   "8a": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2289,7 +2289,7 @@
     "notes": []
   },
   "follow-on support": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2436,7 +2436,7 @@
     "notes": []
   },
   "Show me USDA opportunities": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2543,7 +2543,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\musda\\\\M\",sub_tier.imatch.\"\\\\musda\\\\M\",department.imatch.\"\\\\mag\\\\M\",sub_tier.imatch.\"\\\\mag\\\\M\",and(department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",department.imatch.\"\\\\m(agriculture)\\\\M\"),and(sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",sub_tier.imatch.\"\\\\m(agriculture)\\\\M\")"
+            "expr": "department.imatch.\"\\\\musda\\\\M\",sub_tier.imatch.\"\\\\musda\\\\M\",department.imatch.\"\\\\mag\\\\M\",sub_tier.imatch.\"\\\\mag\\\\M\",and(department.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(agriculture|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",department.imatch.\"\\\\m(agriculture)\\\\M\"),and(sub_tier.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(agriculture|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",sub_tier.imatch.\"\\\\m(agriculture)\\\\M\")"
           }
         ]
       },
@@ -2567,7 +2567,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\musda\\\\M\",awarding_sub_agency.imatch.\"\\\\musda\\\\M\",awarding_agency.imatch.\"\\\\mag\\\\M\",awarding_sub_agency.imatch.\"\\\\mag\\\\M\",and(awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",awarding_agency.imatch.\"\\\\m(agriculture)\\\\M\"),and(awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",awarding_sub_agency.imatch.\"\\\\m(agriculture)\\\\M\")"
+            "expr": "awarding_agency.imatch.\"\\\\musda\\\\M\",awarding_sub_agency.imatch.\"\\\\musda\\\\M\",awarding_agency.imatch.\"\\\\mag\\\\M\",awarding_sub_agency.imatch.\"\\\\mag\\\\M\",and(awarding_agency.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(agriculture|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",awarding_agency.imatch.\"\\\\m(agriculture)\\\\M\"),and(awarding_sub_agency.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(agriculture|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",awarding_sub_agency.imatch.\"\\\\m(agriculture)\\\\M\")"
           }
         ],
         "naics": []
@@ -2594,7 +2594,7 @@
     ]
   },
   "SDVOSB cybersecurity opportunities in Virginia": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2797,7 +2797,7 @@
     ]
   },
   "cyber cloud compliance network server": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3018,7 +3018,7 @@
     ]
   },
   "cyber, cloud": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3210,7 +3210,7 @@
     "notes": []
   },
   "Pro Audio": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3369,7 +3369,7 @@
     "notes": []
   },
   "541512 -computers": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3529,7 +3529,7 @@
     "notes": []
   },
   "-computers": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3655,7 +3655,7 @@
     "notes": []
   },
   "agency=USDA": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3754,7 +3754,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\musda\\\\M\",sub_tier.imatch.\"\\\\musda\\\\M\",department.imatch.\"\\\\mag\\\\M\",sub_tier.imatch.\"\\\\mag\\\\M\",and(department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",department.imatch.\"\\\\m(agriculture)\\\\M\"),and(sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",sub_tier.imatch.\"\\\\m(agriculture)\\\\M\")"
+            "expr": "department.imatch.\"\\\\musda\\\\M\",sub_tier.imatch.\"\\\\musda\\\\M\",department.imatch.\"\\\\mag\\\\M\",sub_tier.imatch.\"\\\\mag\\\\M\",and(department.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(agriculture|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",department.imatch.\"\\\\m(agriculture)\\\\M\"),and(sub_tier.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(agriculture|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",sub_tier.imatch.\"\\\\m(agriculture)\\\\M\")"
           }
         ]
       },
@@ -3778,7 +3778,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\musda\\\\M\",awarding_sub_agency.imatch.\"\\\\musda\\\\M\",awarding_agency.imatch.\"\\\\mag\\\\M\",awarding_sub_agency.imatch.\"\\\\mag\\\\M\",and(awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",awarding_agency.imatch.\"\\\\m(agriculture)\\\\M\"),and(awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(agriculture|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",awarding_sub_agency.imatch.\"\\\\m(agriculture)\\\\M\")"
+            "expr": "awarding_agency.imatch.\"\\\\musda\\\\M\",awarding_sub_agency.imatch.\"\\\\musda\\\\M\",awarding_agency.imatch.\"\\\\mag\\\\M\",awarding_sub_agency.imatch.\"\\\\mag\\\\M\",and(awarding_agency.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(agriculture|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",awarding_agency.imatch.\"\\\\m(agriculture)\\\\M\"),and(awarding_sub_agency.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(agriculture|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",awarding_sub_agency.imatch.\"\\\\m(agriculture)\\\\M\")"
           }
         ],
         "naics": []
@@ -3803,7 +3803,7 @@
     "notes": []
   },
   "agency=VA": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3903,7 +3903,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\",and(department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\")),and(sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"))"
+            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\",and(department.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\")),and(sub_tier.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"))"
           }
         ]
       },
@@ -3927,7 +3927,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\",and(awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\")),and(awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"))"
+            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\",and(awarding_agency.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\")),and(awarding_sub_agency.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(veterans|affairs|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"))"
           }
         ],
         "naics": []
@@ -3952,7 +3952,7 @@
     "notes": []
   },
   "Naval facilities in Nevada": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4119,7 +4119,7 @@
     "notes": []
   },
   "software license": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4296,7 +4296,7 @@
     "notes": []
   },
   "software licenses": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4473,7 +4473,7 @@
     "notes": []
   },
   "agency=NOAA": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4627,7 +4627,7 @@
     "notes": []
   },
   "agency=FAA": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4770,7 +4770,7 @@
     "notes": []
   },
   "agency=HUD janitorial": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4901,7 +4901,7 @@
           },
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mhud\\\\M\",sub_tier.imatch.\"\\\\mhud\\\\M\",and(department.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(department.imatch.\"\\\\mhousing\\\\M\",department.imatch.\"\\\\murban\\\\M\",department.imatch.\"\\\\mdevelopment\\\\M\")),and(sub_tier.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(sub_tier.imatch.\"\\\\mhousing\\\\M\",sub_tier.imatch.\"\\\\murban\\\\M\",sub_tier.imatch.\"\\\\mdevelopment\\\\M\"))"
+            "expr": "department.imatch.\"\\\\mhud\\\\M\",sub_tier.imatch.\"\\\\mhud\\\\M\",and(department.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(department.imatch.\"\\\\mhousing\\\\M\",department.imatch.\"\\\\murban\\\\M\",department.imatch.\"\\\\mdevelopment\\\\M\")),and(sub_tier.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(sub_tier.imatch.\"\\\\mhousing\\\\M\",sub_tier.imatch.\"\\\\murban\\\\M\",sub_tier.imatch.\"\\\\mdevelopment\\\\M\"))"
           }
         ]
       },
@@ -4929,7 +4929,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mhud\\\\M\",awarding_sub_agency.imatch.\"\\\\mhud\\\\M\",and(awarding_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_agency.imatch.\"\\\\mhousing\\\\M\",awarding_agency.imatch.\"\\\\murban\\\\M\",awarding_agency.imatch.\"\\\\mdevelopment\\\\M\")),and(awarding_sub_agency.imatch.\"^([^a-zA-Z0-9(]|\\\\([^)]*\\\\)?|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|for|office)\\\\M)*$\",and(awarding_sub_agency.imatch.\"\\\\mhousing\\\\M\",awarding_sub_agency.imatch.\"\\\\murban\\\\M\",awarding_sub_agency.imatch.\"\\\\mdevelopment\\\\M\"))"
+            "expr": "awarding_agency.imatch.\"\\\\mhud\\\\M\",awarding_sub_agency.imatch.\"\\\\mhud\\\\M\",and(awarding_agency.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(awarding_agency.imatch.\"\\\\mhousing\\\\M\",awarding_agency.imatch.\"\\\\murban\\\\M\",awarding_agency.imatch.\"\\\\mdevelopment\\\\M\")),and(awarding_sub_agency.imatch.\"^(\\\\([^)]*\\\\)|[^a-zA-Z0-9_]|\\\\m(housing|urban|development|department|dept|of|the|and|u|s|us|united|states)\\\\M)*$\",and(awarding_sub_agency.imatch.\"\\\\mhousing\\\\M\",awarding_sub_agency.imatch.\"\\\\murban\\\\M\",awarding_sub_agency.imatch.\"\\\\mdevelopment\\\\M\"))"
           }
         ],
         "naics": [
@@ -4965,7 +4965,7 @@
     "notes": []
   },
   "bridge and highway heavy civil construction (VA,MD,DC)": {
-    "version": 6,
+    "version": 7,
     "pipeline": [
       "structured_intent",
       "concept_classification",

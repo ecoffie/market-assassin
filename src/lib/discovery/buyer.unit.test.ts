@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import aliasData from '@/data/agency-aliases.json';
 import prunedFixture from './__fixtures__/buyer-pruned-singles.json';
 import { resolveBuyer, buyerMatches, buyerPredicate } from './buyer';
+import componentRules from '@/data/component-agency-rules.json';
+import { AGENCY_PRESETS, NON_CABINET_AGENCY_PRESET_MATCHES } from '@/app/opportunity-map/agency-presets';
 
 /**
  * C1 (Agent 3, 2026-11-14): a buyer's one-word identity set that is a word of its own longer name is
@@ -230,5 +232,151 @@ describe('department anchoring adds one shape clause per column, however many de
   });
   it('a plan with no department buyer has no shape clause at all', () => {
     expect(buyerPredicate([resolveBuyer('NASA'), resolveBuyer('Defense Logistics Agency')], ['department', 'sub_tier'])).not.toMatch(/imatch\."\^/);
+  });
+});
+
+/**
+ * Release Bay PR #3624 (Independent Review B): the Map's agency presets send the BARE cabinet name
+ * ("HOMELAND SECURITY", "VETERANS AFFAIRS", "HEALTH AND HUMAN SERVICES"), which is not an alias key and has no
+ * "department" word, so the boundary never applied on the Map and USDA's Office of Homeland Security and
+ * Emergency Coordination leaked into Homeland Security. A cabinet department is anchored however it is named.
+ */
+describe('every cabinet-department Map preset is anchored exactly as MCP names it', () => {
+  const OFFICE_LEAK = ['AGRICULTURE, DEPARTMENT OF', 'OFFICE OF HOMELAND SECURITY AND EMERGENCY COORDINATION'] as const;
+  // What SAM writes in `department` for each preset's department (independent oracle, not derived from the code).
+  const SAM_DEPARTMENT: Record<string, string> = {
+    DEFENSE: 'DEPT OF DEFENSE',
+    'VETERANS AFFAIRS': 'VETERANS AFFAIRS, DEPARTMENT OF',
+    INTERIOR: 'INTERIOR, DEPARTMENT OF THE',
+    'HOMELAND SECURITY': 'HOMELAND SECURITY, DEPARTMENT OF',
+    AGRICULTURE: 'AGRICULTURE, DEPARTMENT OF',
+    'HEALTH AND HUMAN SERVICES': 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF',
+    'STATE, DEPARTMENT': 'STATE, DEPARTMENT OF',
+    JUSTICE: 'JUSTICE, DEPARTMENT OF',
+    COMMERCE: 'COMMERCE, DEPARTMENT OF',
+    ENERGY: 'ENERGY, DEPARTMENT OF',
+    TRANSPORTATION: 'TRANSPORTATION, DEPARTMENT OF',
+    LABOR: 'LABOR, DEPARTMENT OF',
+    TREASURY: 'TREASURY, DEPARTMENT OF THE',
+  };
+  const cabinet = AGENCY_PRESETS.filter((p) => !NON_CABINET_AGENCY_PRESET_MATCHES.includes(p.match));
+
+  it('every preset is sorted into cabinet / non-cabinet, and the oracle covers every cabinet one', () => {
+    expect(cabinet.map((p) => p.match).sort()).toEqual(Object.keys(SAM_DEPARTMENT).sort());
+    for (const m of NON_CABINET_AGENCY_PRESET_MATCHES) expect(AGENCY_PRESETS.some((p) => p.match === m)).toBe(true);
+  });
+
+  it.each(cabinet.map((p) => [p.name, p.match]))('%s (%s) is anchored', (_name, match) => {
+    const b = resolveBuyer(match);
+    expect(b.anchored?.length, `${match} must carry an anchored set`).toBeGreaterThan(0);
+    for (const k of b.anchored || []) expect(b.identity.map((w) => [...new Set(w)].sort().join(' '))).toContain(k);
+  });
+
+  it.each(cabinet.map((p) => [p.name, p.match]))('%s (%s) keeps its department column and rejects the Office of Homeland Security', (_name, match) => {
+    const buyers = [resolveBuyer(match)];
+    expect(buyerMatches(buyers, [SAM_DEPARTMENT[match], 'SOME SUB-AGENCY'])).toBe(true);
+    // The Office sits under USDA, so only the Agriculture preset may keep that row (through USDA's own department column).
+    expect(buyerMatches(buyers, [...OFFICE_LEAK])).toBe(match === 'AGRICULTURE');
+    expect(buyerMatches(buyers, [OFFICE_LEAK[1], null])).toBe(false);
+  });
+
+  it('the bare Map needle and the MCP forms anchor the same department set', () => {
+    const same = (a: string, b: string) => {
+      const x = resolveBuyer(a).anchored || [];
+      const y = resolveBuyer(b).anchored || [];
+      expect(x.length).toBeGreaterThan(0);
+      for (const k of x) expect(y).toContain(k);
+    };
+    same('HOMELAND SECURITY', 'DHS');
+    same('HOMELAND SECURITY', 'Department of Homeland Security');
+    same('VETERANS AFFAIRS', 'VA');
+    same('VETERANS AFFAIRS', 'Department of Veterans Affairs');
+    same('HEALTH AND HUMAN SERVICES', 'HHS');
+    same('HEALTH AND HUMAN SERVICES', 'Department of Health and Human Services');
+  });
+
+  it('the bare form leaves USDA out of Homeland Security on both columns, as the MCP form does', () => {
+    for (const needle of ['HOMELAND SECURITY', 'DHS', 'Department of Homeland Security']) {
+      expect(buyerMatches([resolveBuyer(needle)], ['AGRICULTURE, DEPARTMENT OF', 'OFFICE OF HOMELAND SECURITY AND EMERGENCY COORDINATION']), needle).toBe(false);
+      expect(buyerMatches([resolveBuyer(needle)], ['OFFICE OF HOMELAND SECURITY AND EMERGENCY COORDINATION', null]), needle).toBe(false);
+      expect(buyerMatches([resolveBuyer(needle)], ['HOMELAND SECURITY, DEPARTMENT OF', 'US IMMIGRATION AND CUSTOMS ENFORCEMENT']), needle).toBe(true);
+    }
+  });
+
+  it('all cabinet presets selected together (one shared shape clause per column) still refuse every Office-of leak', () => {
+    const all = cabinet.map((p) => resolveBuyer(p.match));
+    for (const office of ['Homeland Security', 'Education', 'Transportation', 'Energy', 'Labor', 'Justice', 'Defense', 'Veterans Affairs']) {
+      expect(buyerMatches(all, ['AGRICULTURE, DEPARTMENT OF', `OFFICE OF ${office.toUpperCase()}`]), office).toBe(buyerMatches(all, ['AGRICULTURE, DEPARTMENT OF', null]));
+      expect(buyerMatches(all, [`OFFICE OF ${office.toUpperCase()}`, null]), office).toBe(false);
+    }
+    expect(buyerMatches(all, ['OFFICE OF HOMELAND SECURITY AND EMERGENCY COORDINATION', null])).toBe(false);
+    expect(buyerMatches(all, ['HOMELAND SECURITY, DEPARTMENT OF', null])).toBe(true);
+  });
+
+  it('anchors only the cabinet departments: a bare non-department name is still a whole-word match', () => {
+    expect(resolveBuyer('GENERAL SERVICES').anchored).toBeUndefined();
+    expect(resolveBuyer('NATIONAL AERONAUTICS').anchored).toBeUndefined();
+    expect(resolveBuyer('ENVIRONMENTAL PROTECTION').anchored).toBeUndefined();
+  });
+});
+
+describe('"Office of <Department>" under an unrelated parent is not the department', () => {
+  const row = (buyer: string, department: string, subTier: string | null) =>
+    buyerMatches([resolveBuyer(buyer)], [department, subTier]);
+
+  it.each([
+    ['Department of Homeland Security', 'Office of Homeland Security'],
+    ['Department of Education', 'Office of Education'],
+    ['Department of Transportation', 'Office of Transportation'],
+    ['Department of Energy', 'Office of Energy'],
+    ['Department of Labor', 'Office of Labor'],
+    ['Department of Justice', 'Office of Justice'],
+    ['Department of Defense', 'Office of Defense'],
+    ['HOMELAND SECURITY', 'Office of Homeland Security'],
+    ['DOT', 'Office for Transportation'],
+  ])('%s does not admit "%s" under an unrelated department', (buyer, office) => {
+    expect(row(buyer, 'AGRICULTURE, DEPARTMENT OF', office)).toBe(false);
+    expect(row(buyer, office, null)).toBe(false);
+    expect(row(buyer, office.toUpperCase(), office)).toBe(false);
+  });
+
+  it('"United States Department of Agriculture" is USDA; unrelated "United States …" agencies are not', () => {
+    expect(row('USDA', 'United States Department of Agriculture', null)).toBe(true);
+    expect(row('Department of Agriculture', 'UNITED STATES DEPARTMENT OF AGRICULTURE', 'FOREST SERVICE')).toBe(true);
+    expect(row('Department of Agriculture', 'U.S. Department of Agriculture', null)).toBe(true);
+    for (const other of ['United States Mint', 'UNITED STATES SECRET SERVICE', 'United States Postal Service', 'UNITED STATES CAPITOL POLICE', 'United States Agency for International Development']) {
+      for (const dept of ['Department of Agriculture', 'Department of Homeland Security', 'Department of State', 'Department of the Treasury']) {
+        expect(row(dept, other, other), `${dept} / ${other}`).toBe(false);
+      }
+    }
+  });
+
+  it('measured over every name in the alias table and the component rules, a department matches only its own names', () => {
+    const names = new Set<string>();
+    for (const [k, v] of Object.entries((aliasData as { aliases: Record<string, string> }).aliases)) { names.add(k); names.add(v); }
+    const walk = (n: unknown): void => {
+      if (!n || typeof n !== 'object') return;
+      const o = n as Record<string, unknown>;
+      for (const k of ['name', 'fullName']) if (typeof o[k] === 'string') names.add(o[k] as string);
+      for (const a of (o.aliases as string[] | undefined) || []) names.add(a);
+      for (const v of Object.values(o)) walk(v);
+    };
+    walk(componentRules);
+    expect(names.size).toBeGreaterThan(500);
+    const depts = [
+      'Department of Homeland Security', 'Department of Veterans Affairs', 'Department of Health and Human Services',
+      'Department of Agriculture', 'Department of Transportation', 'Department of Energy', 'Department of Labor',
+      'Department of Education', 'Department of Justice', 'Department of Commerce', 'Department of the Interior',
+      'Department of the Treasury', 'Department of State', 'Department of Defense', 'Department of Housing and Urban Development',
+    ];
+    for (const d of depts) {
+      const buyers = [resolveBuyer(d)];
+      expect(buyers[0].anchored?.length, d).toBeGreaterThan(0);
+      for (const n of names) {
+        if (!buyerMatches(buyers, [n])) continue;
+        const own = n === d || resolveBuyerIdentity(n).canonical === d;
+        expect(own, `${d} admitted "${n}"`).toBe(true);
+      }
+    }
   });
 });

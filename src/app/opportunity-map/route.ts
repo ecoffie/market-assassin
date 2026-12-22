@@ -8,6 +8,7 @@ import { isCardChatEnabled } from '@/lib/chat/card-chat';
 import { SAFE_MARKDOWN_SCRIPT } from '@/lib/chat/safe-markdown';
 import { NextRequest, NextResponse } from 'next/server';
 import { LEAFLET_JS_TAG } from './leaflet-assets';
+import { AGENCY_PRESETS } from './agency-presets';
 import { PLAYERS_HEADER_TEXT_JS, PROVEN_PLAYERS_LABEL, PROVEN_PLAYERS_DESCRIPTION } from '@/lib/players/copy';
 import { getMapOpportunities, SET_GROUPS, LEGACY_SET_ALIASES } from '@/lib/opportunities/map-data';
 import { STATE_CENTROIDS } from '@/lib/geo/state-centroids';
@@ -88,29 +89,6 @@ const SETASIDE_CHECKS = SET_GROUPS
   .join('')
   // Full & Open (no set-aside) — same distinct 'OPEN' value as the top-bar dropdown → &fullOpen=1.
   + `<label class="mf-chk"><input type="checkbox" class="mf-set" value="OPEN"><i style="background:#94a3b8"></i>Full &amp; Open (no set-aside)</label>`;
-// Curated top-agency list for the Agency dropdown pill. `name` = clean display; `match` = the
-// substring the ilike filter uses (department/awarding_agency/department_ind_agency vary in casing +
-// formatting — "DEPT OF DEFENSE", "VETERANS AFFAIRS, DEPARTMENT OF" — so we match a stable keyword).
-// Ranked by real opp volume (measured on sam_opportunities 2026-07-27). The Filters-panel free-text
-// Agency input covers anything not in this list (long tail).
-const AGENCY_PRESETS: { name: string; match: string }[] = [
-  { name: 'Department of Defense', match: 'DEFENSE' },
-  { name: 'Department of Veterans Affairs', match: 'VETERANS AFFAIRS' },
-  { name: 'Department of the Interior', match: 'INTERIOR' },
-  { name: 'Department of Homeland Security', match: 'HOMELAND SECURITY' },
-  { name: 'Department of Agriculture', match: 'AGRICULTURE' },
-  { name: 'Health & Human Services', match: 'HEALTH AND HUMAN SERVICES' },
-  { name: 'Department of State', match: 'STATE, DEPARTMENT' },
-  { name: 'Department of Justice', match: 'JUSTICE' },
-  { name: 'Department of Commerce', match: 'COMMERCE' },
-  { name: 'NASA', match: 'NATIONAL AERONAUTICS' },
-  { name: 'General Services Administration', match: 'GENERAL SERVICES' },
-  { name: 'Department of Energy', match: 'ENERGY' },
-  { name: 'Department of Transportation', match: 'TRANSPORTATION' },
-  { name: 'Department of Labor', match: 'LABOR' },
-  { name: 'Environmental Protection Agency', match: 'ENVIRONMENTAL PROTECTION' },
-  { name: 'Department of the Treasury', match: 'TREASURY' },
-];
 // FSC (Federal Supply Class) presets for the DLA-map dropdown — DLA's REAL taxonomy (DIBBS is
 // FSC/NSN-coded, not NAICS). The top classes by live dibbs_rfqs volume (measured 2026-07-31 over
 // all 7,411 open RFQs), titled via the FSC table so the dropdown reads "5330 · Seals & Gaskets",
