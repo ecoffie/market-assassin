@@ -14,34 +14,18 @@
  *     code now closes; "none" on a question the candidate lost means the cause is elsewhere.
  * Built for the action-plan benchmark of 2026-12-19 (Haiku + harness lost to Fable 4-2-21 on coverage).
  */
+// branch-tests-ok: its tests live in src/lib/ask-mindy/harness/coverage-diff.unit.test.ts (idFates, load, recordIds, callLabel)
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { continuationV2, requirementsForV2, statusV2, type ToolCallEvidence } from '../../../src/lib/ask-mindy/harness/requirements';
+import { acrossQuestions, DATE_LIKE, entityIds, returnedIdTokens, missForensics, recordIds as libRecordIds, type ForensicRun, type MissForensics } from '../../../src/lib/evals/miss-forensics';
 
 interface Call { tool: string; args?: Record<string, unknown>; tool_error?: boolean; result_excerpt?: string; truncated?: boolean }
 interface Trace { answer?: string; tool_calls?: Call[]; error?: string | null }
 
-/**
- * Record ids: a letter-and-digit token of 8 to 40 characters with at least 3 digits and 2 letters (80KSC024FA110,
- * 70RTAC26R00000007, PANMCC-27-P-0000061064, 80KSC027VABHB3_RFI). Dollar figures, dates and NAICS codes have no
- * letters. Reports, Federal Register entries and standards (GAO-26-107850, FR-2025-08-27, NIST-800-171) are not
- * records. A 12-character UEI can still match: it is reported like a record id (Neon review of #3527).
- */
-const ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z0-9_-]*[A-Z][A-Z0-9_-]*[A-Z])[A-Z0-9][A-Z0-9_-]{6,38}[A-Z0-9](?![A-Za-z0-9_-])/g;
-const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)-/;
-const norm = (s: string) => s.replace(/[-_]/g, '').toUpperCase();
-
-/**
- * USAspending's long award key (CONT_IDV_W9115123D0003_9700, CONT_AWD_<order>_<agency>_<vehicle>_<agency>) is the same
- * contract as its own number (a standalone award ends _-NONE-_-NONE-; Neon nit on #3544): counted once, as that number (step 13: 80KSC022DA002 was named in the answer but its
- * CONT_IDV form counted as not used).
- */
-export const contractOfKey = (text: string) => text.replace(/CONT_(?:AWD|IDV)_([A-Z0-9-]+?)_[0-9A-Z]{4}(?:_(?:-NONE-|[A-Z0-9-]+?)_(?:-NONE-|[0-9A-Z]{4}))?(?![A-Z0-9])/g, '$1');
-
-export function recordIds(text: string): string[] {
-  return [...new Set((contractOfKey(text).match(ID) ?? []).filter((x) => !NOT_RECORD.test(x)).map(norm))];
-}
+/** Record ids: one rule, shared with the cross-run forensics (src/lib/evals/miss-forensics.ts). */
+export const recordIds = libRecordIds;
 
 export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_written' | 'never_retrieved' | 'unknown_truncated' };
 
@@ -50,12 +34,17 @@ export type IdFate = { id: string; fate: 'in_both_answers' | 'retrieved_not_writ
  * candidate result was cut at the trace limit, so an id missing from the saved excerpt may still have been retrieved:
  * it is `unknown_truncated`, never counted as never retrieved (Codex review of #3527).
  */
-export function idFates(referenceAnswer: string, candidateAnswer: string, candidateEvidence: string, evidenceCut = false): IdFate[] {
+export function idFates(referenceAnswer: string, candidateAnswer: string, candidateEvidence: string | { text: string; truncated: boolean }[], evidenceCut = false, referenceEvidence = ''): IdFate[] {
   const candAnswer = new Set(recordIds(candidateAnswer));
-  const ev = norm(candidateEvidence);
-  return recordIds(referenceAnswer).map((id) => ({
+  // Per call, so a cut excerpt's open echo is dropped from that call only (Neon on #3547).
+  const calls = typeof candidateEvidence === 'string' ? [{ text: candidateEvidence, truncated: evidenceCut }] : candidateEvidence;
+  const ev = new Set(calls.flatMap((c) => [...returnedIdTokens(c.text, c.truncated)])); // whole ids only (W912DY24C0001 is not inside W912DY24C00010), query echoes left out (Codex on #3547)
+  // Company ids (UEI/DUNS/CAGE) and dates are not records, here as in missForensics, which also reads the reference's
+  // own tool output (Neon on #3547: a UEI only there was excluded cross-run but counted per run).
+  const entities = entityIds(`${referenceAnswer}\n${calls.map((c) => c.text).join('\n')}\n${referenceEvidence}`);
+  return recordIds(referenceAnswer).filter((id) => !entities.has(id) && !DATE_LIKE.test(id)).map((id) => ({
     id,
-    fate: candAnswer.has(id) ? 'in_both_answers' : ev.includes(id) ? 'retrieved_not_written' : evidenceCut ? 'unknown_truncated' : 'never_retrieved',
+    fate: candAnswer.has(id) ? 'in_both_answers' : ev.has(id) ? 'retrieved_not_written' : evidenceCut ? 'unknown_truncated' : 'never_retrieved',
   }));
 }
 
@@ -78,7 +67,28 @@ export function load(runDir: string, sys: string, id: string, run: number): Trac
   return t;
 }
 
-function main(argv: string[]): number {
+/**
+ * A candidate trace for the cross-run retrieval check: any trace file that parses, even when its pair partner is
+ * missing or it errored or answered nothing. Its successful tool results were still retrieved (Codex on #3547).
+ */
+export function loadEvidenceRun(runDir: string, sys: string, id: string, run: number): ForensicRun {
+  const f = join(runDir, sys, `${id}.r${run}.json`);
+  // A requested run with no file, or an unreadable one, is a run we cannot see: what it might have retrieved is
+  // unknown, never "never retrieved in ANY run" (break-it pass on #3547; CLAUDE.md rule 5).
+  const unseen: ForensicRun = { run: `r${run}`, answer: '', calls: [], incomplete: true };
+  if (!existsSync(f)) return unseen;
+  let t: Trace;
+  try { t = JSON.parse(readFileSync(f, 'utf8')) as Trace; } catch { return unseen; } // trap-ok: returned as an incomplete run, so its records are unknown
+  return {
+    run: `r${run}`,
+    answer: t.answer ?? '',
+    calls: (t.tool_calls ?? []).map((x) => ({ tool: x.tool, evidence: x.result_excerpt ?? '', truncated: !!x.truncated, error: !!x.tool_error })),
+    // A crashed or empty run may have stopped before retrieving: what it lacks is unknown, not "never retrieved".
+    incomplete: !!t.error || !String(t.answer ?? '').trim(),
+  };
+}
+
+export function main(argv: string[]): number {
   const runDir = argv[0];
   const arg = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? (argv[i + 1] ?? d) : d; };
   if (!runDir || runDir.startsWith('--')) { console.error('usage: coverage-diff.mts <runDir> [--candidate A] [--reference B] [--prompts file] [--runs 1,2,3] [--only ids] [--json]'); return 2; }
@@ -90,11 +100,25 @@ function main(argv: string[]): number {
   const rows: unknown[] = [];
   const skipped: string[] = [];
   const totals = { never_retrieved: 0, retrieved_not_written: 0, in_both_answers: 0, unknown_truncated: 0, continued: 0, pairs: 0 };
+  // Per question, across runs: a record is "never found" only if NO run retrieved it (T9, known-traps.md).
+  const acrossRuns: Array<{ id: string; forensics: MissForensics }> = [];
+  // Every question's runs and reference, for the global per-record table (Codex on #3547: judge each record against ALL traces).
+  const globalParts: Parameters<typeof acrossQuestions>[0] = [];
   for (const p of prompts) {
     if (only.size && !only.has(p.id)) continue;
     const reqs = requirementsForV2(p.prompt);
+    const qRuns: ForensicRun[] = [];
+    let qReference = '';
+    let qRefEvidence = ''; // the reference's own tool results: its company ids (UEI/DUNS/CAGE) are not records
     for (const run of runs) {
       const c = load(runDir, candidate, p.id, run), r = load(runDir, reference, p.id, run);
+      // Cross-run forensics take every valid candidate trace and every valid reference answer on their own: a candidate
+      // run whose reference trace is missing, or that errored or answered nothing, still retrieved what it retrieved (Codex on #3547).
+      qRuns.push(loadEvidenceRun(runDir, candidate, p.id, run));
+      if (typeof r !== 'string') {
+        qReference += `\n${r.answer ?? ''}`;
+        qRefEvidence += `\n${(r.tool_calls ?? []).filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n')}`;
+      }
       if (typeof c === 'string' || typeof r === 'string') {
         const why = `${p.id}.r${run}: ${[c, r].filter((x) => typeof x === 'string').join(' + ')}`;
         skipped.push(why);
@@ -105,9 +129,10 @@ function main(argv: string[]): number {
       const cCalls = c.tool_calls ?? [], rCalls = r.tool_calls ?? [];
       const cTools = new Set(cCalls.map((x) => x.tool));
       const refOnly = rCalls.filter((x) => !cTools.has(x.tool)).map(callLabel);
-      const evidence = cCalls.filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n');
-      const fates = idFates(r.answer ?? '', c.answer ?? '', evidence, cCalls.some((x) => !x.tool_error && x.truncated));
-      for (const f of fates) totals[f.fate]++;
+      const evidence = cCalls.filter((x) => !x.tool_error).map((x) => ({ text: x.result_excerpt ?? '', truncated: !!x.truncated }));
+      const refEvidence = rCalls.filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n');
+      const fates = idFates(r.answer ?? '', c.answer ?? '', evidence, cCalls.some((x) => !x.tool_error && x.truncated), refEvidence);
+      for (const f of fates) totals[f.fate]++; // trap-ok: per-run-pair tally, printed as "summed over run pairs"; per-record fates come from missForensics
       const ev: ToolCallEvidence[] = cCalls.map((x) => ({ tool: x.tool, result_excerpt: x.result_excerpt ?? '', is_error: !!x.tool_error }));
       const st = statusV2(reqs.requirements, ev);
       const cont = continuationV2(st, c.answer ?? '');
@@ -120,12 +145,27 @@ function main(argv: string[]): number {
       console.log(`  ${reference}: ${rCalls.map(callLabel).join(' → ') || '(no calls)'}`);
       if (refOnly.length) console.log(`  only ${reference} called: ${refOnly.join('; ')}`);
       const miss = fates.filter((f) => f.fate !== 'in_both_answers');
-      for (const f of miss) console.log(`  id ${f.id}: ${f.fate === 'never_retrieved' ? 'NEVER RETRIEVED by ' + candidate : f.fate === 'unknown_truncated' ? 'not in the saved evidence, but a result was cut in the trace (unknown)' : 'retrieved by ' + candidate + ' but not in its answer'}`);
+      for (const f of miss) console.log(`  id ${f.id}: ${f.fate === 'never_retrieved' ? 'not retrieved in THIS run by ' + candidate : f.fate === 'unknown_truncated' ? 'not in the saved evidence, but a result was cut in the trace (unknown)' : 'retrieved by ' + candidate + ' but not in its answer'}`);
       console.log(`  current harness on ${candidate}'s calls: ${cont ? `continues (core not investigated: ${gaps.join(', ') || 'partial/unavailable with untried tools'})` : 'no continuation'}`);
     }
+    if (qRuns.length && qReference.trim()) acrossRuns.push({ id: p.id, forensics: missForensics(qReference, qRuns, { referenceEvidence: qRefEvidence }) });
+    if (qRuns.length) globalParts.push({ id: p.id, referenceAnswer: qReference, referenceEvidence: qRefEvidence, runs: qRuns });
   }
-  if (argv.includes('--json')) { console.log(JSON.stringify({ candidate, reference, totals, skipped, rows }, null, 1)); return 0; }
-  console.log(`\n${totals.pairs} pairs. Reference-cited ids: never retrieved by ${candidate} ${totals.never_retrieved}, retrieved but not written ${totals.retrieved_not_written}, in both answers ${totals.in_both_answers}, unknown (evidence cut in the trace) ${totals.unknown_truncated}.`);
+  if (argv.includes('--json')) { // report_data: the input scripts/eval/report-lint.mts checks a written summary against (T9).
+    const merged = globalParts.length ? acrossQuestions(globalParts) : null;
+    const report_data = { records: merged ? merged.records.map((r) => ({ id: r.id, fate: r.fate })) : [] };
+    console.log(JSON.stringify({ candidate, reference, totals, across_runs: acrossRuns, report_data, skipped, rows }, null, 1)); return 0; }
+  console.log(`\n${totals.pairs} pairs. Per-run labels SUMMED over run pairs (one record can count once per run; not a record count): not retrieved in that run ${totals.never_retrieved}, retrieved but not written ${totals.retrieved_not_written}, in both answers ${totals.in_both_answers}, unknown (evidence cut in the trace) ${totals.unknown_truncated}.`);
+  // One record per id across questions AND runs, strongest fate wins (Codex on #3547): these are the numbers to report.
+  if (!globalParts.length) console.log('No question had a usable candidate run: no per-record table.');
+  else {
+    const all = acrossQuestions(globalParts);
+    const c = all.counts;
+    console.log(`Per distinct record across all questions and runs (the numbers to report): used ${c.used}, retrieved but never used ${c.retrieved_not_used}, never retrieved in ANY run ${c.never_retrieved}, unknown (cut) ${c.unknown_truncated}. Excluded from counts: ${all.excluded.entity.length} company ids (UEI/DUNS/CAGE), ${all.excluded.date.length} dates.`);
+    // Share of the retrieved-but-never-used RECORDS each tool returned: one record from two tools counts for both, so
+    // shares can add up past 100% (Codex on #3547; the same denominator as missForensics().topTools).
+    if (c.retrieved_not_used) console.log(`Retrieved-but-never-used by tool (share of the ${c.retrieved_not_used} records; a record two tools returned counts for both): ${all.topTools.map((t) => `${t.tool} ${t.records} (${Math.round(100 * t.share)}%)`).join(', ')}`);
+  }
   if (skipped.length) console.log(`Skipped ${skipped.length} pair(s), not counted: ${skipped.join('; ')}`);
   console.log(`Current harness would send a continuation on ${totals.continued}/${totals.pairs} of ${candidate}'s saved runs.`);
   return 0;

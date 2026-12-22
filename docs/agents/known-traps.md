@@ -15,6 +15,7 @@ self-check before you ask anyone to review.
 | [T6 failure-read-as-none](#t6-failure-read-as-none) | 11 | #3364 #3482 #3502 #3510 #3522 #3527 #3537 |
 | [T7 incomplete-guard](#t7-incomplete-guard) | 8 | #3438 #3468 #3477 #3493 #3517 |
 | [T8 twin-drift](#t8-twin-drift) | 7 | #3485 #3492 #3496 #3502 #3522 |
+| [T9 summary-claims-unchecked](#t9-summary-claims-unchecked) | 1 (Eric, 2026-12-20) | action-plan forensics (11a) |
 
 ## Pre-review self-check (every PR, before requesting Codex or any reviewer)
 
@@ -31,11 +32,20 @@ self-check before you ask anyone to review.
    find bugs.
 4. Code that reads tool output: meet S1 below. A new or changed check: meet S2 below. New logic in `src/lib/` or
    `scripts/eval/`: meet S3 below. Documented CLI commands: meet S4 below. After any review revision: meet S5 below.
-   Research plans or SQL: meet S6 below.
+   Research plans or SQL: meet S6 below. A true/false/unknown matcher: meet S7 below. Read EVERY finding of a review
+   (all inline comments at that commit) before replying, and fix them in one push.
 5. Only then ask for cross-LLM review. Codex and Neon are the second pass, not the first.
 
 When a reviewer still finds something: fix it, add the counterexample as a test, and if it fits no trap here, add a
 trap (or a check) in the same PR so it cannot come back.
+
+### Two habits (Eric, 2026-12-21)
+
+- **Restate the job in one sentence before answering.** If the restatement is wrong, stop and fix it before doing any
+  work.
+- **When something is made up, fix it with one line in the source or one fail rule.** Never answer it with a longer
+  lecture in the next prompt. The document is the memory. A longer lecture is how you get a confident sentence the
+  source never said.
 
 ### S1 Tool-output state matrix (enforced by `scripts/self-check.mjs`)
 
@@ -53,7 +63,7 @@ return:
 
 The self-check fails when a diff adds such a reader and its tests show none of a state. The tests must also name each
 tool's row array and id fields as that tool writes them. `record-keys.unit.test.ts` checks every named array against
-its producer's source. Waive only with `state-matrix-ok: <why>`. Why: on #3539 Codex passed a head where a SAM
+its producer's source. Waive only with a `// state-matrix-ok: <why>` comment in that file (a waiver anywhere else does not count). Why: on #3539 Codex passed a head where a SAM
 outage, a partial-coverage forecast search, an unsearched award lookup and a timed-out search all read as 0.
 
 ### S2 New checks: measure the whole repo first
@@ -97,6 +107,15 @@ deterministic tie-breakers and anti-join holdouts, code-before-data order of wor
 in `## Self-review`. Why: on #3542 the same traps (T2 wrong-population, T6 failure-read-as-none, T7 incomplete-guard,
 T8 twin-drift) recurred in prose and SQL outside the code scanner.
 
+### S7 Unknown-matrix tests (enforced by `scripts/self-check.mjs`)
+
+A reader, classifier or matcher that answers true / false tests missing fields, partial detail (state only, city
+only, country only, a city-only label) and unknown values, and those come back `null` / unknown, never `false` or 0.
+The self-check fails a function returning `boolean | null` whose tests never expect `null` (waive with a
+`// unknown-matrix-ok: <why>` comment in that file). A function returning plain `boolean` over data that can be missing
+should return `boolean | null` instead. Why: #3547's `workIsIn` said "not in Florida" for a US award with no state
+reported (Neon).
+
 ## T1 exemption-too-broad
 
 **What happens.** A filter that suppresses a violation (a name-grounding exemption, a "zero is fine here" rule, a
@@ -126,6 +145,15 @@ underlying measurement fields into one rate, never use time-separated `OFFSET` f
 **Ask yourself.** Is there a `limit` before my filter? Which rows can enter this count that are not the thing named?
 Which provenance (customer-chosen vs inferred) does this value have? Does every `DISTINCT ON` / `ORDER BY` break ties on
 a unique key, and could live-table drift shift an `OFFSET`?
+
+**Place of work (#3544).** A place match read the company's address: a Florida company doing the work in Alabama was a
+"Florida lead", because `search_past_contracts` rows carry `recipientState` beside `popState` and a key-name pattern
+(`/(city|state|…)/`) matched both. The same check missed `get_buying_offices` work places, which are in `top_places[]`,
+not scalar `city` / `state`. Rule: match a row to the customer's place only through `placeOfWork()` / `workIsIn()` in
+`src/lib/records/place-of-work.ts`. It reads each tool's place-of-performance fields by name, returns `null` (unknown,
+never "elsewhere") for a tool with no work place, and its tests fail when a producer renames a field. Enforced:
+`node scripts/self-check.mjs` flags, in harness / chat / eval / records code, a line that reads a recipient, vendor,
+company, incumbent or office state or city next to a place match, and any `city|state` key-name pattern.
 
 ## T3 resume-and-cache
 
@@ -203,3 +231,33 @@ must mirror production code, import it; if that is impossible, add a parity test
 
 **Ask yourself.** Is there a second place that does the same thing? Did I change both, or better, make one call the
 other?
+
+## T9 summary-claims-unchecked
+
+**What happens.** A results summary states something the per-run rows do not support. The action-plan report said
+Haiku never found the Tampa VA janitorial contract (36C24823P0010). The 11a forensics showed one run had retrieved
+it and left it out of the plan. The cause: `coverage-diff.mts` labelled a record "never retrieved" in every RUN that
+lacked it and summed those labels over run pairs, and the summary read the sum as a count of records. The same
+report also counted UEIs and dates as leads, and it missed that 85 of 117 retrieved-but-unused records (73%) came
+from two tools. That share is the finding that decides what to build.
+
+**Rule.** Every results report (benchmark, forensics, eval or study) passes this checklist before anyone reads it:
+1. Check each claim against the per-run rows. "Never found" means no run retrieved it, which
+   `assertNeverFound()` (`src/lib/evals/miss-forensics.ts`) proves. A cut result means unknown.
+2. Count per record across runs, not per run pair. Say which one each number is.
+3. Count what you excluded and say so: company ids (UEI, DUNS, CAGE), dates, fiscal years and industry codes are not
+   records or leads.
+4. Name the largest share (top tools, top questions, top cause) with its percentage. One or two causes usually explain
+   most of a gap.
+5. Say what the data does not justify building. Example: 2 suspected tool failures in 278 omissions do not justify
+   rebuilding a search tool.
+
+**Enforced.** `npx tsx scripts/eval/report-lint.mts <summary.md> <data.json>` (data.json may be `coverage-diff.mts --json` output as is) fails a summary that:
+- calls a record never found when a run retrieved it, or when a cut result means it is unknown;
+- has no exclusions line or no "not worth building" line.
+`coverage-diff.mts --json` emits its `report_data`. Point 4 (the largest share) is not linted: read it from the
+table and the reviewer checks the sentence. The self-check flags eval code that adds up per-run fate labels, or
+that defines its own record-id regex.
+
+**Ask yourself.** If someone opens the per-run rows, does every sentence of my summary survive? Did I count records or
+labels? What is the biggest share, and what does it rule out?

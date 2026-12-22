@@ -84,6 +84,8 @@ export function normalizeRecordId(raw: string): string {
   return (gen ? gen[1] : s).replace(/[\s_-]/g, '');
 }
 
+const PLACEHOLDER_SOLICITATION = /^(?:[^A-Z0-9]*|N\.?\/?A\.?|TBD|TBA|NONE|NULL|UNKNOWN|0+)$/;
+
 function firstString(row: Record<string, unknown>, fields: readonly string[]): string | null {
   for (const f of fields) {
     if (/uei/i.test(f)) continue;
@@ -105,7 +107,9 @@ export function rowKey(row: unknown): { key: string; procurement: string } | nul
     return { key, procurement: forecastIdentity(row as ForecastIdentityLike) };
   }
   const sol = firstString(row, SOLICITATION_FIELDS);
-  return { key, procurement: sol ? normalizeRecordId(sol) : key };
+  const solKey = sol ? normalizeRecordId(sol) : '';
+  // A placeholder ("---", "N/A", "TBD") is not a solicitation number: it would merge unrelated notices into one.
+  return { key, procurement: solKey && !PLACEHOLDER_SOLICITATION.test(solKey) ? solKey : key };
 }
 
 function rowsOf(list: unknown, horizon: string, out: RecordRow[]): void {
@@ -175,7 +179,7 @@ export function recordKeys(tool: string, payload: unknown): RecordKeys {
       else unknown.push(name);
       rowsOf(h.items, name, rows);
     }
-    return { rows, answered, unknown };
+    return { rows: dedupe(rows), answered, unknown };
   }
 
   if (tool === 'get_award_detail') {

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs script without types
-import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock, siblingTests, branchAudit, docCliIssues, needsTsxImport, parseCliFlags } from '../../scripts/self-check.mjs';
+import { TRAPS, addedLines, scanTraps, selfReviewBlock, stateMatrixGaps, repoScan, repoScanBlock, siblingTests, branchAudit, docCliIssues, needsTsxImport, parseCliFlags, unknownMatrixGaps, isTestFor } from '../../scripts/self-check.mjs';
 
 type Trap = { id: string; ask: string };
 type Finding = { trap: string; file: string; line: string };
@@ -59,7 +59,10 @@ describe('trap scan', () => {
     // Partial coverage names the missing states.
     expect(stateMatrixGaps({ ...reader, 'src/lib/x/reader.unit.test.ts': ["{ _meta: { result_state: 'results' } }"] }).missing)
       .toEqual(['empty (verified none)', 'error (ok:false / error)', 'partial / dropped argument', 'timeout / unavailable / narrowed']);
-    expect(stateMatrixGaps({ ...reader, 'src/lib/x/note.ts': ['// state-matrix-ok: reads _meta only to log it'] }).missing).toEqual([]);
+    // A waiver is a comment in the reader itself; one in another file does not waive it (Neon on #3547).
+    const [rf, rl] = Object.entries(reader).find(([f]) => !/test/.test(f))!;
+    expect(stateMatrixGaps({ ...reader, [rf]: [...rl, '// state-matrix-ok: reads _meta only to log it'] }).missing).toEqual([]);
+    expect(stateMatrixGaps({ ...reader, 'src/lib/x/note.ts': ['// state-matrix-ok: reads _meta only to log it'] }).missing.length).toBeGreaterThan(0);
     expect(stateMatrixGaps({ 'src/lib/x/other.ts': ['const a = 1;'] }).readers).toEqual([]);
   });
 
@@ -124,6 +127,35 @@ describe('trap scan', () => {
     const t0 = Date.now();
     repoScan(() => ['public/big.js'], () => big);
     expect(Date.now() - t0).toBeLessThan(3000);
+  });
+
+  it('T2: place logic in the harness that reads the company or office address is flagged (Codex on #3544)', () => {
+    const f = scanTraps({ 'src/lib/ask-mindy/harness/digest.ts': [
+      "{ kind: 'place', key: /(city|state|place|pop|location)/i, max: 2 },",
+      'const fit = focus.states.includes(row.recipientState);',
+      'const fit2 = placeOfWork(tool, row);',
+    ] }).findings.filter((x: { trap: string }) => x.trap.startsWith('T2'));
+    expect(f.map((x: { line: string }) => x.line).sort()).toEqual([
+      'const fit = focus.states.includes(row.recipientState);',
+      "{ kind: 'place', key: /(city|state|place|pop|location)/i, max: 2 },",
+    ]);
+    // A comment that quotes the pattern is not code (Neon on #3547).
+    expect(scanTraps({ 'src/lib/ask-mindy/harness/digest.ts': ['// never use /(city|state)/i on rows'] }).findings).toEqual([]);
+    // A contractor-HQ search in the data layer reads recipient_state on purpose: not place-of-work logic.
+    expect(scanTraps({ 'src/lib/bigquery/recipients.ts': ["if (state) conds.push('recipient_state = @state');"] }).findings).toEqual([]);
+  });
+
+  it('T9: an eval or forensics report that states what was never retrieved asks for the results-report checklist', () => {
+    const touched = scanTraps({ 'scripts/eval/app-arm/coverage-diff.mts': ['console.log(`never retrieved ${n}`);'] }).touched.map((t: Trap) => t.id);
+    expect(touched).toContain('T9 summary-claims-unchecked');
+  });
+
+  it('T9 code lint: summing per-run fate labels or a private id regex in eval code is a finding; elsewhere it is not', () => {
+    expect(ids(scanTraps({ 'scripts/eval/x/diff.mts': ['for (const f of fates) totals[f.fate]++;'] }).findings)).toEqual(['T9']);
+    expect(ids(scanTraps({ 'src/lib/evals/y.ts': ["const RECORD_ID = /[A-Z0-9]{8,}/g;"] }).findings)).toEqual(['T9']);
+    expect(scanTraps({ 'src/lib/other/y.ts': ['for (const f of fates) totals[f.fate]++;'] }).findings).toEqual([]);
+    // A comment that shows the wrong pattern is not the pattern (Neon on #3547 at d9e01fa).
+    expect(scanTraps({ 'src/lib/evals/y.ts': ['// never: totals[f.fate]++;', ' * const RECORD_ID = /[A-Z0-9]{8,}/g;'] }).findings).toEqual([]);
   });
 
   it('trap-ok with a reason accepts a line; tests and docs are not scanned', () => {
@@ -287,3 +319,56 @@ describe('docs/agents/known-traps.md', () => {
     }
   });
 });
+
+describe('S7 unknown matrix and file-scoped waivers (Eric 2026-12-21, after Neon on #3547)', () => {
+  it('S7: a boolean | null function whose tests never expect null fails; toBeNull passes', () => {
+    const src = ['export function workIsIn(t: string): boolean | null {'];
+    expect(unknownMatrixGaps({ 'src/lib/records/place-of-work.ts': src, 'src/lib/records/place-of-work.unit.test.ts': ['expect(x).toBe(false);'] })).toEqual(['src/lib/records/place-of-work.ts']);
+    expect(unknownMatrixGaps({ 'src/lib/records/place-of-work.ts': src, 'src/lib/records/place-of-work.unit.test.ts': ['expect(x).toBeNull();'] })).toEqual([]);
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean {'] })).toEqual([]);
+  });
+  it('a waiver in self-check.mjs or the docs (they name every waiver) never waives S1 / S7', () => {
+    const help = ['console.log("waive with unknown-matrix-ok: <why> or state-matrix-ok: <why>");'];
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null {'], 'scripts/self-check.mjs': help, 'docs/agents/known-traps.md': help })).toEqual(['src/lib/a.ts']);
+    expect(stateMatrixGaps({ 'src/lib/a.ts': ['if (p._meta.degraded) x();'], 'scripts/self-check.mjs': help }).missing.length).toBeGreaterThan(0);
+  });
+  it('S7 ignores a tristate signature in a comment (Neon on #3547)', () => {
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['// returns (x): boolean | null when the row has no state'] })).toEqual([]);
+  });
+  it('S7 reads only the test named for the file, the same rule as S3 (Neon on #3547)', () => {
+    const src = ['export function isMatch(x: unknown): boolean | null { return false; }'];
+    expect(unknownMatrixGaps({ 'src/lib/foo/query.ts': src, 'src/lib/other/query-cache.unit.test.ts': ['expect(cache.get("k")).toBeNull();'] })).toEqual(['src/lib/foo/query.ts']);
+    expect(unknownMatrixGaps({ 'src/lib/foo/query.ts': src, 'src/lib/foo/query.unit.test.ts': ['expect(isMatch(1)).toBeNull();'] })).toEqual([]);
+    expect(unknownMatrixGaps({ 'src/lib/foo/query.ts': src, 'tests/unit/query.test.ts': ['expect(isMatch(1)).toBeNull();'] })).toEqual([]);
+    expect(isTestFor('src/lib/foo/query.ts', 'src/lib/bar/query.unit.test.ts')).toBe(false);
+  });
+  it('a test string naming the waivers waives nothing; only a comment in the checked file does (Neon on #3547)', () => {
+    const testText = ['it("x", () => expect(help).toContain("waive with unknown-matrix-ok: <why> or state-matrix-ok: <why>"));'];
+    expect(stateMatrixGaps({ 'src/lib/a.ts': ['if (p._meta.degraded) x();'], 'tests/unit/self-check.test.ts': testText }).missing.length).toBeGreaterThan(0);
+    const tri = { 'src/lib/a.ts': ['export function f(): boolean | null {'], 'tests/unit/self-check.test.ts': testText };
+    expect(unknownMatrixGaps(tri)).toEqual(['src/lib/a.ts']);
+    // A bare string in code is not a comment either.
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null {', 'const s = "unknown-matrix-ok: not a real waiver";'] })).toEqual(['src/lib/a.ts']);
+    // A comment in the file itself waives that file only, and a waiver written earlier (on disk) still counts.
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null { // unknown-matrix-ok: wraps a typed DB enum'] })).toEqual([]);
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null {'] }, null, () => ['// unknown-matrix-ok: wraps a typed DB enum, tested upstream'])).toEqual([]);
+    // Double-quoted 'unknown' and toStrictEqual(null) count as expecting unknown.
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null {'], 'src/lib/a.unit.test.ts': ['expect(f()).toStrictEqual(null);'] })).toEqual([]);
+    expect(unknownMatrixGaps({ 'src/lib/a.ts': ['export function f(): boolean | null {'], 'src/lib/a.unit.test.ts': ['expect(f()).toBe("unknown");'] })).toEqual([]);
+  });
+  it('S7 counts only the file\'s own test (same matcher as S3), never a test whose path merely contains its name (Reviewer B on #3547)', () => {
+    const nullTest = ['expect(x).toBeNull();'];
+    const reader = (f: string) => ({ [f]: ['export function f(): boolean | null {'] });
+    // Unrelated tests in the same diff: substring of the base name, or the same word in another folder.
+    expect(unknownMatrixGaps({ ...reader('src/lib/evals/help.ts'), 'src/lib/evals/helper.unit.test.ts': nullTest })).toEqual(['src/lib/evals/help.ts']);
+    expect(unknownMatrixGaps({ ...reader('src/lib/chat/eval.ts'), 'src/lib/evals/report-lint.unit.test.ts': nullTest })).toEqual(['src/lib/chat/eval.ts']);
+    expect(unknownMatrixGaps({ ...reader('src/lib/records/a.ts'), 'tests/unit/data.test.ts': nullTest })).toEqual(['src/lib/records/a.ts']);
+    // A same-named test in another folder (not the same directory, not tests/unit/) is not this file's test either.
+    expect(unknownMatrixGaps({ ...reader('src/lib/records/a.ts'), 'src/lib/other/a.unit.test.ts': nullTest })).toEqual(['src/lib/records/a.ts']);
+    // The file's own tests still count: same folder (test, unit.test, spec) and tests/unit/.
+    for (const t of ['src/lib/records/a.test.ts', 'src/lib/records/a.unit.test.ts', 'src/lib/records/a.spec.ts', 'tests/unit/a.test.ts']) {
+      expect(unknownMatrixGaps({ ...reader('src/lib/records/a.ts'), [t]: nullTest })).toEqual([]);
+    }
+  });
+});
+
