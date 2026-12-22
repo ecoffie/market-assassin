@@ -151,6 +151,16 @@ describe('readNoticeText: other real-world withdrawal and restriction wording', 
     'Only current BPA holders may submit quotes.',
     'Only existing SeaPort-NxG prime contract holders may respond.',
   ];
+  // Codex round 5 on #3607.
+  it('a cancellation "until/pending further notice" still withdraws', () => {
+    for (const d of ['This solicitation is cancelled pending further notice.', 'This solicitation is cancelled until further notice.']) {
+      expect(statusWithNoticeText('open', readNoticeText(d, own))).toMatchObject({ status: 'closed', not_biddable: true });
+    }
+    expect(readNoticeText('This solicitation is cancelled until funds are available.', own).withdrawn).toBe(false);
+  });
+  it('holder-only wording that recalls who responded before does not restrict', () => {
+    expect(readNoticeText('Only current BPA holders responded to the previous solicitation. This RFI seeks input from all interested parties.', own).restricted).toBe(false);
+  });
   for (const d of restricted) {
     it(`restricted: ${d}`, () => {
       const t = readNoticeText(d, own);

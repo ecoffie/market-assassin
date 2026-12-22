@@ -516,7 +516,13 @@ export function makeTier1Tools(db: Tier1Db) {
     const uncheckedOut = reopenChecked ? {} : { latest_version_unchecked: true, latest_version_note: 'Newer versions of these notices could not be checked: whether any was withdrawn after the version shown is unknown.' };
     // More listings exist past this page when the listings in hand go beyond it, or the database was not read to the
     // end. A newer-version withdrawal on this page never hides that (a page may be shorter, never silently the last).
-    const hasMore = shown.length > offset + limit || !rawExhausted;
+    // At the raw cap the listings in hand are all that can be read (Codex round 5): offsets past them would re-slice the
+    // same capped prefix forever, so paging stops there and says more matches may exist, never "that's all".
+    const rawCapped = !rawExhausted && rawN >= SAM_RAW_WINDOW_MAX;
+    const hasMore = shown.length > offset + limit || (!rawExhausted && !rawCapped);
+    const cappedOut = rawCapped && shown.length <= offset + limit
+      ? { window_capped: true, window_note: `Only the first ${SAM_RAW_WINDOW_MAX} matching notices could be read and every listing in them has been shown; more matches may exist past them. Narrow the search (NAICS, state, set-aside or a more specific keyword) to see them.` }
+      : {};
     if (rows.length === 0) {
       // Name EVERY filter that was applied. The old note omitted set_aside, so a
       // zero caused by the set-aside filter read as "nothing exists" — which is
@@ -545,6 +551,7 @@ export function makeTier1Tools(db: Tier1Db) {
         note: `No more open notices matched "${keyword}" past offset ${offset}${withdrawn.length ? ' (some matches were left out because their own text says they no longer stand: see withdrawn_excluded)' : ''}.`,
         ...withdrawnOut,
         ...uncheckedOut,
+        ...cappedOut,
       };
     }
     if (page.length === 0) {
@@ -559,6 +566,7 @@ export function makeTier1Tools(db: Tier1Db) {
         note: `Notices matched "${keyword}", but every one on this page says it no longer stands (see withdrawn_excluded).${hasMore ? ' More matches exist: ask for the next page.' : ''}`,
         ...withdrawnOut,
         ...uncheckedOut,
+        ...cappedOut,
       };
     }
     return {
@@ -568,6 +576,7 @@ export function makeTier1Tools(db: Tier1Db) {
       offset,
       limit,
       ...uncheckedOut,
+      ...cappedOut,
       ...(matchedToken
         ? {
             matched_token: matchedToken,

@@ -312,6 +312,19 @@ describe('search_sam_opportunities — notice text overrides dates', () => {
     expect(seen).toEqual(['B', 'C']);
   });
 
+  // Codex round 5 on #3607: offsets past a capped raw window re-sliced the same prefix with has_more true forever.
+  it('a raw window filled by withdrawn matches stops paging and says more may exist', async () => {
+    const dead = Array.from({ length: 1000 }, (_, i) => ({ ...plainRow(`W${i}`, `FA000027RW${String(i).padStart(3, '0')}`, '2026-12-01'), description: 'This solicitation is cancelled.' }));
+    const search = [...dead, plainRow('S', 'FA000027RS001', '2026-12-01')];
+    const out = await makeTier1Tools(splitDb(search, [])).execute('search_sam_opportunities', { keyword: 'network', limit: 1, offset: 0 }) as {
+      items: unknown[]; has_more: boolean; window_capped?: boolean; window_note?: string;
+    };
+    expect(out.items).toEqual([]);
+    expect(out.has_more).toBe(false);
+    expect(out.window_capped).toBe(true);
+    expect(out.window_note).toMatch(/more matches may exist/);
+  });
+
   it('a notice whose text cannot be read is listed as unknown and not biddable', async () => {
     const out = await makeTier1Tools(splitDb([{ ...plainRow('U', 'FA000027RU001', '2026-12-01'), description: null }], [])).execute('search_sam_opportunities', { keyword: 'network' }) as {
       items: Array<{ notice_text_unavailable?: boolean; not_biddable?: boolean; status?: string }>;
