@@ -232,6 +232,11 @@ describe('departments add one exact in.(…) clause per column and no regex, how
     expect(pred.match(/\.in\.\(/g)).toHaveLength(2);
     expect(pred).not.toMatch(/imatch/);
   });
+  it('the department in.(…) clauses come FIRST, before any regex (the OR stops at the first match)', () => {
+    const pred = buyerPredicate([...depts, resolveBuyer('NASA')], ['department', 'sub_tier'])!;
+    expect(pred.indexOf('department.in.(')).toBe(0);
+    expect(pred.lastIndexOf('.in.(')).toBeLessThan(pred.indexOf('imatch'));
+  });
   it('a plan with no department buyer has no in.(…) clause at all', () => {
     expect(buyerPredicate([resolveBuyer('NASA'), resolveBuyer('Defense Logistics Agency')], ['department', 'sub_tier'])).not.toMatch(/\.in\.\(/);
   });

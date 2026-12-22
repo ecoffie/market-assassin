@@ -215,15 +215,18 @@ const wordClause = (c: string, w: string) => imatchClause(c, `\\m${escapeRe(w)}\
 export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[]): string | null {
   const { plain, departmentNames } = groupSets(buyers);
   const parts: string[] = [];
+  // Departments FIRST: Postgres evaluates the OR left to right and stops at the first match. The exact in.(…)
+  // check is cheap and matches the biggest buyers (DoD alone is most SAM rows); placed last, every such row
+  // first paid for every failing regex (measured 2026-12-22 on the preview: 51 agencies timed out at 8 s).
+  if (departmentNames.length) {
+    for (const c of cols) parts.push(`${c}.in.${inList([...new Set(departmentNames.flatMap((n) => departmentSpellings(n, c)))])}`);
+  }
   // Plain sets: emitted exactly as before this change (buyer → set → column order).
   for (const words of plain) {
     for (const c of cols) {
       const clauses = words.map((w) => wordClause(c, w));
       parts.push(clauses.length === 1 ? clauses[0] : `and(${clauses.join(',')})`);
     }
-  }
-  if (departmentNames.length) {
-    for (const c of cols) parts.push(`${c}.in.${inList([...new Set(departmentNames.flatMap((n) => departmentSpellings(n, c)))])}`);
   }
   return parts.length ? parts.join(',') : null;
 }

@@ -1481,7 +1481,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\",department.in.(\"VETERANS AFFAIRS, DEPARTMENT OF\",\"DEPT OF VETERANS AFFAIRS\"),sub_tier.in.(\"VETERANS AFFAIRS, DEPARTMENT OF\",\"DEPT OF VETERANS AFFAIRS\")"
+            "expr": "department.in.(\"VETERANS AFFAIRS, DEPARTMENT OF\",\"DEPT OF VETERANS AFFAIRS\"),sub_tier.in.(\"VETERANS AFFAIRS, DEPARTMENT OF\",\"DEPT OF VETERANS AFFAIRS\"),department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\""
           }
         ]
       },
@@ -1505,7 +1505,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\",awarding_agency.in.(\"Department of Veterans Affairs\"),awarding_sub_agency.in.(\"Department of Veterans Affairs\")"
+            "expr": "awarding_agency.in.(\"Department of Veterans Affairs\"),awarding_sub_agency.in.(\"Department of Veterans Affairs\"),awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\""
           }
         ],
         "naics": []
@@ -1667,7 +1667,7 @@
           },
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\",department.in.(\"VETERANS AFFAIRS, DEPARTMENT OF\",\"DEPT OF VETERANS AFFAIRS\"),sub_tier.in.(\"VETERANS AFFAIRS, DEPARTMENT OF\",\"DEPT OF VETERANS AFFAIRS\")"
+            "expr": "department.in.(\"VETERANS AFFAIRS, DEPARTMENT OF\",\"DEPT OF VETERANS AFFAIRS\"),sub_tier.in.(\"VETERANS AFFAIRS, DEPARTMENT OF\",\"DEPT OF VETERANS AFFAIRS\"),department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\""
           }
         ]
       },
@@ -1695,7 +1695,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\",awarding_agency.in.(\"Department of Veterans Affairs\"),awarding_sub_agency.in.(\"Department of Veterans Affairs\")"
+            "expr": "awarding_agency.in.(\"Department of Veterans Affairs\"),awarding_sub_agency.in.(\"Department of Veterans Affairs\"),awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\""
           }
         ],
         "naics": [
@@ -2552,7 +2552,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\musda\\\\M\",sub_tier.imatch.\"\\\\musda\\\\M\",department.imatch.\"\\\\mag\\\\M\",sub_tier.imatch.\"\\\\mag\\\\M\",department.in.(\"AGRICULTURE, DEPARTMENT OF\",\"DEPT OF AGRICULTURE\"),sub_tier.in.(\"AGRICULTURE, DEPARTMENT OF\",\"DEPT OF AGRICULTURE\")"
+            "expr": "department.in.(\"AGRICULTURE, DEPARTMENT OF\",\"DEPT OF AGRICULTURE\"),sub_tier.in.(\"AGRICULTURE, DEPARTMENT OF\",\"DEPT OF AGRICULTURE\"),department.imatch.\"\\\\musda\\\\M\",sub_tier.imatch.\"\\\\musda\\\\M\",department.imatch.\"\\\\mag\\\\M\",sub_tier.imatch.\"\\\\mag\\\\M\""
           }
         ]
       },
@@ -2576,7 +2576,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\musda\\\\M\",awarding_sub_agency.imatch.\"\\\\musda\\\\M\",awarding_agency.imatch.\"\\\\mag\\\\M\",awarding_sub_agency.imatch.\"\\\\mag\\\\M\",awarding_agency.in.(\"Department of Agriculture\"),awarding_sub_agency.in.(\"Department of Agriculture\")"
+            "expr": "awarding_agency.in.(\"Department of Agriculture\"),awarding_sub_agency.in.(\"Department of Agriculture\"),awarding_agency.imatch.\"\\\\musda\\\\M\",awarding_sub_agency.imatch.\"\\\\musda\\\\M\",awarding_agency.imatch.\"\\\\mag\\\\M\",awarding_sub_agency.imatch.\"\\\\mag\\\\M\""
           }
         ],
         "naics": []
@@ -3766,7 +3766,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\musda\\\\M\",sub_tier.imatch.\"\\\\musda\\\\M\",department.imatch.\"\\\\mag\\\\M\",sub_tier.imatch.\"\\\\mag\\\\M\",department.in.(\"AGRICULTURE, DEPARTMENT OF\",\"DEPT OF AGRICULTURE\"),sub_tier.in.(\"AGRICULTURE, DEPARTMENT OF\",\"DEPT OF AGRICULTURE\")"
+            "expr": "department.in.(\"AGRICULTURE, DEPARTMENT OF\",\"DEPT OF AGRICULTURE\"),sub_tier.in.(\"AGRICULTURE, DEPARTMENT OF\",\"DEPT OF AGRICULTURE\"),department.imatch.\"\\\\musda\\\\M\",sub_tier.imatch.\"\\\\musda\\\\M\",department.imatch.\"\\\\mag\\\\M\",sub_tier.imatch.\"\\\\mag\\\\M\""
           }
         ]
       },
@@ -3790,7 +3790,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\musda\\\\M\",awarding_sub_agency.imatch.\"\\\\musda\\\\M\",awarding_agency.imatch.\"\\\\mag\\\\M\",awarding_sub_agency.imatch.\"\\\\mag\\\\M\",awarding_agency.in.(\"Department of Agriculture\"),awarding_sub_agency.in.(\"Department of Agriculture\")"
+            "expr": "awarding_agency.in.(\"Department of Agriculture\"),awarding_sub_agency.in.(\"Department of Agriculture\"),awarding_agency.imatch.\"\\\\musda\\\\M\",awarding_sub_agency.imatch.\"\\\\musda\\\\M\",awarding_agency.imatch.\"\\\\mag\\\\M\",awarding_sub_agency.imatch.\"\\\\mag\\\\M\""
           }
         ],
         "naics": []
@@ -3918,7 +3918,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\",department.in.(\"VETERANS AFFAIRS, DEPARTMENT OF\",\"DEPT OF VETERANS AFFAIRS\"),sub_tier.in.(\"VETERANS AFFAIRS, DEPARTMENT OF\",\"DEPT OF VETERANS AFFAIRS\")"
+            "expr": "department.in.(\"VETERANS AFFAIRS, DEPARTMENT OF\",\"DEPT OF VETERANS AFFAIRS\"),sub_tier.in.(\"VETERANS AFFAIRS, DEPARTMENT OF\",\"DEPT OF VETERANS AFFAIRS\"),department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\""
           }
         ]
       },
@@ -3942,7 +3942,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\",awarding_agency.in.(\"Department of Veterans Affairs\"),awarding_sub_agency.in.(\"Department of Veterans Affairs\")"
+            "expr": "awarding_agency.in.(\"Department of Veterans Affairs\"),awarding_sub_agency.in.(\"Department of Veterans Affairs\"),awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\""
           }
         ],
         "naics": []
@@ -4919,7 +4919,7 @@
           },
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mhud\\\\M\",sub_tier.imatch.\"\\\\mhud\\\\M\",department.in.(\"HOUSING AND URBAN DEVELOPMENT, DEPARTMENT OF\",\"DEPT OF HOUSING AND URBAN DEVELOPMENT\"),sub_tier.in.(\"HOUSING AND URBAN DEVELOPMENT, DEPARTMENT OF\",\"DEPT OF HOUSING AND URBAN DEVELOPMENT\")"
+            "expr": "department.in.(\"HOUSING AND URBAN DEVELOPMENT, DEPARTMENT OF\",\"DEPT OF HOUSING AND URBAN DEVELOPMENT\"),sub_tier.in.(\"HOUSING AND URBAN DEVELOPMENT, DEPARTMENT OF\",\"DEPT OF HOUSING AND URBAN DEVELOPMENT\"),department.imatch.\"\\\\mhud\\\\M\",sub_tier.imatch.\"\\\\mhud\\\\M\""
           }
         ]
       },
@@ -4947,7 +4947,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mhud\\\\M\",awarding_sub_agency.imatch.\"\\\\mhud\\\\M\",awarding_agency.in.(\"Department of Housing and Urban Development\"),awarding_sub_agency.in.(\"Department of Housing and Urban Development\")"
+            "expr": "awarding_agency.in.(\"Department of Housing and Urban Development\"),awarding_sub_agency.in.(\"Department of Housing and Urban Development\"),awarding_agency.imatch.\"\\\\mhud\\\\M\",awarding_sub_agency.imatch.\"\\\\mhud\\\\M\""
           }
         ],
         "naics": [
