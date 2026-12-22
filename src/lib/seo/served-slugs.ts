@@ -22,6 +22,7 @@
  */
 import { kv } from '@vercel/kv';
 import { DATA_VERSION } from '@/lib/bigquery/cache';
+import { seoCacheKeys } from '@/lib/bigquery/recipients';
 import { WARM_PRIORITY_KEY } from '@/lib/seo/warm-priority';
 
 /** Mirrors the cacheKey in getRollupBySlug(). Keep them identical. */
@@ -39,9 +40,15 @@ export async function getServeableSlugs(slugs: string[]): Promise<Set<string>> {
   return new Set((await getServeableProfiles(slugs)).profiles.keys());
 }
 
+export interface ServeableProfile {
+  /** The cached record's last_action_date (a DATA date: the latest award action). */
+  lastActionDate: string | null;
+  /** Keys the page's section reads; null when the record carries none. */
+  rollupUei: string | null;
+}
+
 export interface ServeableProfiles {
-  /** slug → the cached record's last_action_date (a DATA date: the latest award action). */
-  profiles: Map<string, { lastActionDate: string | null }>;
+  profiles: Map<string, ServeableProfile>;
   /** KV batches that could not be read. Non-zero means "unknown", not "not serveable". */
   failedBatches: number;
 }
@@ -52,7 +59,7 @@ export interface ServeableProfiles {
  * profile record is already in hand.
  */
 export async function getServeableProfiles(slugs: string[]): Promise<ServeableProfiles> {
-  const profiles = new Map<string, { lastActionDate: string | null }>();
+  const profiles = new Map<string, ServeableProfile>();
   let failedBatches = 0;
   for (let i = 0; i < slugs.length; i += KEYS_PER_MGET) {
     const part = slugs.slice(i, i + KEYS_PER_MGET);
@@ -65,8 +72,11 @@ export async function getServeableProfiles(slugs: string[]): Promise<ServeablePr
         // not count as serveable.
         const row = Array.isArray(v) ? v[0] : v;
         if (row == null) return;
-        const last = (row as { last_action_date?: unknown }).last_action_date;
-        profiles.set(slug, { lastActionDate: typeof last === 'string' ? last : null });
+        const { last_action_date: last, rollup_uei: uei } = row as { last_action_date?: unknown; rollup_uei?: unknown };
+        profiles.set(slug, {
+          lastActionDate: typeof last === 'string' ? last : null,
+          rollupUei: typeof uei === 'string' && uei ? uei : null,
+        });
       });
     } catch (err) {
       failedBatches++;
@@ -78,6 +88,35 @@ export async function getServeableProfiles(slugs: string[]): Promise<ServeablePr
     }
   }
   return { profiles, failedBatches };
+}
+
+/**
+ * Of these cached profiles, the slugs whose page has a core section to render. An identity record
+ * alone is not enough: with recent awards AND yearly totals both cold the profile page answers 5xx
+ * (coreSectionsUnavailable in contractor-resolve.ts). A cached [] counts: the source answered.
+ *
+ * Cold slugs are queued for the hourly warm, since dropping their links also removes the visits that
+ * would have queued them. Returns null when KV cannot be read (unknown, not cold). KV only.
+ */
+export async function slugsWithCoreSections(profiles: ServeableProfiles['profiles']): Promise<Set<string> | null> {
+  const ready = new Set<string>();
+  let pending = [...profiles].flatMap(([slug, p]) => (p.rollupUei ? [{ slug, uei: p.rollupUei }] : []));
+  try {
+    // Yearly totals first (small rows); the larger recent-awards rows only for slugs still unproven.
+    for (const keyOf of [seoCacheKeys.yearlyTotals, (uei: string) => seoCacheKeys.recentAwards(uei, 25)]) {
+      for (let i = 0; i < pending.length; i += KEYS_PER_MGET) {
+        const part = pending.slice(i, i + KEYS_PER_MGET);
+        const vals = await kv.mget<unknown[]>(...part.map(({ uei }) => `bq:${DATA_VERSION}:${keyOf(uei)}`));
+        part.forEach(({ slug }, j) => { if (vals[j] != null) ready.add(slug); });
+      }
+      pending = pending.filter(({ slug }) => !ready.has(slug));
+    }
+  } catch (err) {
+    console.error('[served-slugs] section check failed:', err instanceof Error ? err.message : err);
+    return null;
+  }
+  await Promise.all([...profiles.keys()].filter((s) => !ready.has(s)).map(recordWarmMiss));
+  return ready;
 }
 
 /**
