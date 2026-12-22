@@ -6,13 +6,10 @@
  * leaked into their briefings, feed and best-fit card.
  *
  * Only a genuine missing column (Postgres 42703, pre-migration) may drop provenance.
+ * The briefing audience (rollout.ts) is covered in rollout.unit.test.ts.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-
-vi.mock('@vercel/kv', () => ({
-  kv: { get: vi.fn(async () => null), set: vi.fn(), del: vi.fn(), mget: vi.fn(async () => []) },
-}));
 
 type Row = Record<string, unknown>;
 type Err = { code?: string; message: string };
@@ -100,22 +97,6 @@ beforeAll(() => {
 beforeEach(() => {
   state.sourceError = null;
   state.selects = [];
-});
-
-describe('briefing audience (rollout.ts)', () => {
-  it.each(NOT_MISSING)('%s is NOT a missing column: no retry without provenance, the error surfaces', async (_n, err) => {
-    const { fetchBriefingAudienceCandidates } = await import('@/lib/briefings/delivery/rollout');
-    state.sourceError = err;
-    await expect(fetchBriefingAudienceCandidates(fakeClient() as never)).rejects.toMatchObject({ code: err.code });
-    expect(withoutSource()).toEqual([]);
-  });
-
-  it('a genuinely missing column (pre-migration) still retries without it', async () => {
-    const { fetchBriefingAudienceCandidates } = await import('@/lib/briefings/delivery/rollout');
-    state.sourceError = MISSING;
-    await fetchBriefingAudienceCandidates(fakeClient() as never).catch(() => undefined);
-    expect(withoutSource().length).toBeGreaterThan(0);
-  });
 });
 
 describe('GET /api/app/opportunities', () => {
