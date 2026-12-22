@@ -730,6 +730,9 @@ export async function expiringContracts(
   const incomplete = hasMore
     ? `returned records ${pageOffset + 1}-${pageOffset + rawConsumed} of ${res.total} matching; call again with offset=${nextOffset} for the next page, or narrow the filters, before saying this is the full list`
     : undefined;
+  // A later LAST page that eligibility / intent pruning emptied: has_more is false, so nothing says "page on", but the
+  // earlier pages held matches (total > 0). Page-scoped empty, never a verified zero for the whole query.
+  const emptiedLaterPage = !grounded && !res.degraded && !incomplete && !listCountUnknown && pageOffset > 0 && res.total > 0;
   const result: ExpiringContractsToolResult = {
     queried,
     contracts: contractsOut,
@@ -773,7 +776,7 @@ export async function expiringContracts(
       // The list's OWN count is unknown on an empty page: not_reported, never none_found (overrides the near-term state).
       ...(listCountUnknown && !incomplete ? { result_state: 'not_reported' as const } : {}),
       // An empty page with more pages to read (eligibility / intent pruning emptied it) is never a verified zero.
-      ...(!grounded && !res.degraded && incomplete ? { result_state: 'partial' as const } : {}),
+      ...(!grounded && !res.degraded && (incomplete || emptiedLaterPage) ? { result_state: 'partial' as const } : {}),
       ...(!res.degraded ? {
         page: { offset: pageOffset, limit: pageLimit, returned: rowsReturned, total: listCountUnknown ? null : res.total, has_more: hasMore, next_offset: nextOffset },
       } : {}),
@@ -793,6 +796,8 @@ export async function expiringContracts(
         // An empty page with more rows left: page on, never "change the window".
         : incomplete
         ? `This page listed nothing new, but more matching rows remain: ${incomplete}.`
+        : emptiedLaterPage
+        ? `This last page listed nothing: its rows were left out by the filters, but ${res.total} record(s) matched in total and earlier pages may have listed some (offset ${pageOffset}). This is a page-scoped empty, not a verified zero for the whole query.`
         // The list's own count is unknown on an empty page (#3045): not a verified zero.
         : listCountUnknown
         ? 'No expiring contracts were returned, but the match count could not be confirmed, so this is not a verified zero. Retry, or narrow the filters.'
@@ -809,6 +814,8 @@ export async function expiringContracts(
           + 'A small firm asking "what can I win" wants the set-aside rows, not the biggest dollar rows — a $90M Full & Open recompete held by a top-10 prime is not a target, and listing it as one reads as noise.'
         : incomplete
         ? `Page on before concluding anything: ${incomplete}. Do not change the date window to find these rows.`
+        : emptiedLaterPage
+        ? `This is an empty LAST page (offset ${pageOffset}), not a result for the whole query: ${res.total} record(s) matched in total and earlier pages may have listed some. Do not say none matched; refer back to the earlier pages or start again at offset=0.`
         : listCountUnknown
         ? 'Nothing came back, but the match count could not be confirmed (_meta.result_state not_reported, _meta.total null). Say the lookup could not confirm the count; do not say none matched.'
         : nearTermExcluded !== undefined && nearTermExcluded !== 0

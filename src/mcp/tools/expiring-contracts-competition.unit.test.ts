@@ -501,6 +501,31 @@ describe('eligible_set_asides after the award-record lookup (unseen AP-H1, 2026-
       annotateResultContract(res, { naics: '561320', limit: 2, eligible_set_asides: ['WOSB'] }, toolParameters('get_expiring_contracts'));
       expect(res._meta.result_state).toBe('partial');
     });
+
+    it('a LATER last page emptied by eligibility (offset > 0, has_more false, total > 0): partial, never none_found (through annotateResultContract)', async () => {
+      only(['I1', 'I2'], 4);
+      const args = { naics: '561320', months_min: 0, limit: 2, offset: 2, eligible_set_asides: ['WOSB'] };
+      vi.stubEnv('MCP_ENABLE_AI_HINT', 'true');
+      const res = await expiringContracts(args, { vehicleLookup: async () => null, competition: { lookup: async (id: string) => REC[id] ?? null } });
+      vi.unstubAllEnvs();
+      expect(res.contracts).toEqual([]);
+      expect(res._meta.grounded).toBe(false);
+      expect(res._meta.page).toMatchObject({ offset: 2, has_more: false, total: 4 });
+      expect(res._meta.incomplete_reason).toBeUndefined();
+      annotateResultContract(res, args, toolParameters('get_expiring_contracts'));
+      expect(res._meta.result_state).toBe('partial');
+      expect(res._meta.result_state).not.toBe('none_found');
+      expect(res._ai_hint?.summary).toMatch(/last page/i);
+      expect(res._ai_hint?.summary).toMatch(/not a verified zero/i);
+    });
+
+    it('the same empty page at offset 0 stays a verified zero (the whole query matched nothing eligible)', async () => {
+      only(['I1', 'I2'], 2);
+      const args = { naics: '561320', months_min: 0, limit: 2, eligible_set_asides: ['WOSB'] };
+      const res = await expiringContracts(args, { vehicleLookup: async () => null, competition: { lookup: async (id: string) => REC[id] ?? null } });
+      annotateResultContract(res, args, toolParameters('get_expiring_contracts'));
+      expect(res._meta.result_state).not.toBe('partial');
+    });
   });
 });
 
@@ -510,6 +535,7 @@ describe('real USASpending set-aside strings are allowed by their canonical elig
   const TABLE: Array<[raw: string, label: string, code: string, notCode: string]> = [
     ['NO SET ASIDE USED.', 'Full & Open (no set-aside)', 'Full & Open', 'SB-Total'],
     ['SMALL BUSINESS SET ASIDE - TOTAL', 'SB-Total', 'SB-Total', 'WOSB'],
+    ['RESERVED FOR SMALL BUSINESS', 'SB-Total', 'SB-Total', 'WOSB'],
     ['SMALL BUSINESS SET ASIDE - PARTIAL', 'SB-Partial', 'SB-Partial', 'SB-Total'],
     ['SERVICE DISABLED VETERAN OWNED SMALL BUSINESS SET-ASIDE', 'SDVOSB', 'SDVOSB', 'VOSB'],
     ['SDVOSB SOLE SOURCE', 'SDVOSB', 'SDVOSB', 'WOSB'],

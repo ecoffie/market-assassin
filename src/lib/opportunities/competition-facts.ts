@@ -144,7 +144,7 @@ export function setAsideLabelFromRecord(raw: string | null | undefined): string 
   if (/\bedwosb\b|economically disadvantaged wom/i.test(s)) return 'EDWOSB';
   if (/\bwosb\b|wom[ae]n/i.test(s)) return 'WOSB';
   if (/partial small business|small business set.?aside\s*-\s*partial/i.test(s)) return 'SB-Partial';
-  if (/small business set.?aside\s*-\s*total|total small business/i.test(s)) return 'SB-Total';
+  if (/small business set.?aside\s*-\s*total|total small business|reserved for small/i.test(s)) return 'SB-Total';
   if (/\bvosb\b|veteran/i.test(s)) return 'VOSB';
   return s;
 }
