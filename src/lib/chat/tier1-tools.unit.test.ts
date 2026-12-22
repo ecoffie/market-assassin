@@ -265,6 +265,36 @@ describe('search_sam_opportunities — notice text overrides dates', () => {
     expect(out.withdrawn_excluded).toHaveLength(1);
   });
 
+  // Step 36 (2026-12-21, from Eric's fix-notice-integrity-unseen12 worktree): this search returned uncollapsed
+  // amendment rows, stale deadlines first, so Opus read the Dec 14 RFI deadline instead of the Dec 16 amendment's.
+  it('collapses same-solicitation amendments to the latest posted version and reports version_count + deadline_conflict', async () => {
+    const rows = [
+      {
+        notice_id: '96cf7b8d4c794b6ab87aeba851561356', solicitation_number: '797-FSS-00-0115-R5',
+        title: 'RFP-797-FSS-00-0115-R4: 621I Healthcare Staffing', department: 'VETERANS AFFAIRS, DEPARTMENT OF',
+        posted_date: '2026-12-14T00:00:00+00:00', response_deadline: '2027-01-14T23:00:00+00:00',
+        description: 'Response deadline: January 14, 2027 at 6:00 pm CT. RFI Disclaimer: This RFI does not constitute a solicitation.',
+      },
+      {
+        notice_id: '3e68158b511f453d9a1ae77874333399', solicitation_number: '797-FSS-00-0115-R5',
+        title: 'RFI - FSS 797-FSS-00-0115 - 621I Healthcare Staffing', department: 'VETERANS AFFAIRS, DEPARTMENT OF',
+        posted_date: '2026-12-16T00:00:00+00:00', response_deadline: '2027-01-15T23:00:00+00:00',
+        description: 'Response deadline: January 15, 2027 at 6:00 pm CT. RFI Disclaimer: This RFI does not constitute a solicitation.',
+      },
+    ];
+    const res = await makeTier1Tools(stubDb(rows, { calls: [] })).execute('search_sam_opportunities', { keyword: 'healthcare staffing' }) as {
+      count: number; items: Array<Record<string, unknown>>;
+    };
+    expect(res.count).toBe(1);
+    expect(res.items[0]).toMatchObject({
+      notice_id: '3e68158b511f453d9a1ae77874333399', posted_date: '2026-12-16T00:00:00+00:00',
+      deadline: '2027-01-15T23:00:00+00:00', version_count: 2, deadline_conflict: true,
+    });
+    // An RFI saying it is not a solicitation stays answerable.
+    expect(res.items[0].not_biddable).toBeUndefined();
+    expect(res.items[0].notice_text).toBeUndefined();
+  });
+
   it('a notice without readable text is marked unknown, never confirmed', async () => {
     const db = stubDb([{ notice_id: 'nodesc', title: 'X', response_deadline: '2027-02-01', description: null }], { calls: [] });
     const out = await makeTier1Tools(db).execute('search_sam_opportunities', { keyword: 'x' }) as { items: Array<Record<string, unknown>> };

@@ -25,6 +25,8 @@
 import { getVocabularyForCodes } from '@/lib/market/vocabulary';
 import { noticeTextNote, readNoticeText, type NoticeTextStatus } from '@/lib/sam/notice-text-status';
 import { newerVersionTexts } from '@/lib/sam/latest-notice-text';
+import { canonicalListingKey } from '@/lib/opportunities/canonical-listing';
+import { deadlineDay } from '@/lib/sam/notice-identity';
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import { placeOfPerformanceWinsExpr, performedOutsideRegion } from '@/lib/discovery/apply';
 
@@ -133,6 +135,41 @@ interface SamRow {
   posted_date?: string | null;
 }
 
+type SamVersioned = SamRow & { _version_count?: number; _deadline_conflict?: boolean };
+
+function postedMs(value: string | null | undefined): number {
+  if (!value) return Number.NEGATIVE_INFINITY;
+  const t = Date.parse(value);
+  return Number.isFinite(t) ? t : Number.NEGATIVE_INFINITY;
+}
+
+/**
+ * One row per solicitation (canonicalListingKey), the LATEST posted version winning, in first-seen order. Step 36
+ * (2026-12-21): this search returned 9 uncollapsed CNECTS rows with conflicting deadlines and 4 dredging-MATOC rows,
+ * so a model read an older amendment's deadline, or never saw the version that withdrew the notice. The version
+ * count and whether the versions' deadline days disagree are kept for the item.
+ */
+export function collapseSamVersions(rows: SamRow[]): SamVersioned[] {
+  const byKey = new Map<string, { row: SamRow; ids: Set<string>; days: Set<string> }>();
+  for (const r of rows) {
+    const k = canonicalListingKey(r as unknown as Record<string, unknown>) || `${r.title ?? ''}|${r.response_deadline ?? ''}`;
+    const id = String(r.notice_id ?? '').trim();
+    const day = deadlineDay(r.response_deadline);
+    const g = byKey.get(k);
+    if (!g) {
+      byKey.set(k, { row: r, ids: new Set(id ? [id] : []), days: new Set(day ? [day] : []) });
+      continue;
+    }
+    if (id) g.ids.add(id);
+    if (day) g.days.add(day);
+    const newer = postedMs(r.posted_date) - postedMs(g.row.posted_date);
+    if (newer > 0 || (newer === 0 && String(r.notice_id ?? '').localeCompare(String(g.row.notice_id ?? '')) > 0)) g.row = r;
+  }
+  return [...byKey.values()].map((g) => (g.ids.size > 1
+    ? { ...g.row, _version_count: g.ids.size, _deadline_conflict: g.days.size > 1 }
+    : g.row));
+}
+
 export interface SamWithdrawn { notice_id: string | null; solicitation: string | null; quote: string; replaced_by: string | null }
 
 /**
@@ -141,7 +178,7 @@ export interface SamWithdrawn { notice_id: string | null; solicitation: string |
  * solicitation number (this search does not collapse versions, and an older version still reads valid). The removed
  * notices are returned so the caller can name them; restricted notices stay, carrying their text.
  */
-export function applySamNoticeText(rows: SamRow[]): { rows: Array<SamRow & { _text: NoticeTextStatus }>; withdrawn: SamWithdrawn[] } {
+export function applySamNoticeText<R extends SamRow>(rows: R[]): { rows: Array<R & { _text: NoticeTextStatus }>; withdrawn: SamWithdrawn[] } {
   const withText = rows.map((r) => ({ ...r, _text: readNoticeText(r.description, r.solicitation_number) }));
   const sol = (v: string | null | undefined) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const ms = (v: string | null | undefined) => { const t = Date.parse(String(v ?? '')); return Number.isFinite(t) ? t : null; };
@@ -429,7 +466,7 @@ export function makeTier1Tools(db: Tier1Db) {
         }
       }
     }
-    const textApplied = applySamNoticeText(rows);
+    const textApplied = applySamNoticeText(collapseSamVersions(rows));
     const withdrawn = textApplied.withdrawn;
     const shown = textApplied.rows;
     // A newer version that missed this search's words or filters still decides (latest-notice-text.ts).
@@ -516,6 +553,9 @@ export function makeTier1Tools(db: Tier1Db) {
           pop_city: r.pop_city ?? null,
           office_state: r.office_address?.state ?? null,
         },
+        ...(r.posted_date ? { posted_date: r.posted_date } : {}),
+        // Several versions of this solicitation matched; this is the latest. Their deadline days disagree when true.
+        ...(r._version_count ? { version_count: r._version_count, deadline_conflict: r._deadline_conflict === true } : {}),
         // FMP who-to-talk rows — search_sam used to omit POCs so contacts never grounded.
         ...(r.points_of_contact != null ? { points_of_contact: r.points_of_contact } : {}),
         // Its own words limit it to existing vehicle holders or one source: real demand, not biddable by the customer.

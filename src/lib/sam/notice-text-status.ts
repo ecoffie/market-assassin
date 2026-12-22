@@ -58,7 +58,7 @@ const SOL_TOKEN = '((?=[A-Z0-9-]*\\d)[A-Z0-9][A-Z0-9-]{5,}[A-Z0-9])';
 /** Present / present-perfect withdrawal verbs. Future ("will be") and past ("was") are conditional or history. */
 const NOW_VERB = '(?:is|are|has\\s+been|have\\s+been|has\\s+to\\s+be|is\\s+being|is\\s+hereby|are\\s+hereby|has\\s+hereby\\s+been)';
 
-const NO_LONGER_VALID = new RegExp(`\\b(?:this|the)\\s+${SELF}\\s+is\\s+no\\s+long(?:er)?\\s+valid\\b`, 'i');
+const NO_LONGER_VALID = new RegExp(`\\b(?:this|the)\\s+${SELF}\\s+(?:is|was)\\s+(?:no\\s+long(?:er)?\\s+valid|invalid|void|posted\\s+in\\s+error)\\b`, 'i');
 const WITHDRAWN_SELF = new RegExp(`\\b(?:this|the)\\s+${SELF}\\s+${NOW_VERB}\\s+(?:hereby\\s+)?withdrawn\\b`, 'i');
 const CANCEL_THIS = new RegExp(`\\b(?:this|the)\\s+${SELF}\\s+${NOW_VERB}\\s+(?:hereby\\s+)?cancell?ed\\b`, 'i');
 /** "The purpose of Amendment 0002 is to cancel this solicitation". */

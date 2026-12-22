@@ -21,6 +21,8 @@ import {
   type DocTextRequest,
   type MentionedNotice,
 } from '@/lib/sam/solicitation-documents';
+import type { NewerVersion } from '@/lib/sam/newer-version';
+import type { LookupItem } from '@/lib/sam/lookup-solicitation';
 import { mcpFlags } from '@/lib/mcp/flags';
 import { issueContinuation, verifyContinuation, MAX_FREE_CONTINUATIONS } from '@/lib/mcp/doc-continuation';
 
@@ -74,6 +76,11 @@ export interface SolicitationDocumentsToolResult {
   listed_attachments: ListedAttachment[];
   /** The id given only appears in these notices' text (or several solicitations claim it): no documents are returned for it. */
   mentioned_in?: MentionedNotice[];
+  /** #3279 disclosure: set when the requested notice_id UUID has been superseded by a newer amendment. */
+  newer_version?: NewerVersion;
+  newer_version_note?: string;
+  /** The notice's own words (or a newer version's) withdraw or restrict it — never present it as open or biddable. */
+  notice_text?: LookupItem['notice_text'];
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean;
@@ -205,6 +212,9 @@ export async function solicitationDocuments(
     scope_document: scope,
     listed_attachments: res.listed_attachments,
     ...(res.mentioned_in ? { mentioned_in: res.mentioned_in } : {}),
+    ...(res.newer_version ? { newer_version: res.newer_version } : {}),
+    ...(res.newer_version_note ? { newer_version_note: res.newer_version_note } : {}),
+    ...(res.notice_text ? { notice_text: res.notice_text } : {}),
     _meta: {
       grounded,
       degraded: res.degraded,
@@ -254,6 +264,8 @@ export async function solicitationDocuments(
         'download_url expires (~1h) — re-call the tool to mint a fresh link.',
         'extracted_text is truncated for inline delivery; the full text is in the downloadable file (char_count is the true length). Check location_note — a SAM.gov URL is an external attachment, not a Mindy-stored copy.',
         'Not every notice has attachments — an empty documents list can be legitimate (e.g. a Sources Sought with only body text).',
+        ...(res.newer_version_note ? [res.newer_version_note] : []),
+        ...(res.notice_text ? [res.notice_text.note] : []),
         ...(res.retrieval_limitation ? [res.retrieval_limitation] : []),
       ],
     };

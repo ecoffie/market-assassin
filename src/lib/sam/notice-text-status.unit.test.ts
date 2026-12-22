@@ -145,3 +145,28 @@ describe('readNoticeText: other real-world withdrawal and restriction wording', 
     });
   }
 });
+
+// Cases from Eric's notice-disposition classifier (fix-notice-integrity-unseen12, 2026-12-21), kept as one suite.
+describe('readNoticeText: cases carried over from the notice-disposition worktree', () => {
+  it('a new notice that cites a prior cancelled solicitation is not withdrawn', () => {
+    expect(readNoticeText('This notice replaces RFQ No. W912DY26Q0001X, which is cancelled. Proposals are due 15 January 2027.', 'W912DY27Q0001').withdrawn).toBe(false);
+    expect(readNoticeText('Background. Previous Solicitation Number for the cancelled effort at Vogelweh HQ is N0017425R0999.', 'N0017427R0001').withdrawn).toBe(false);
+  });
+  it('the DCMA sole-source intent is restricted even with HTML entities left in the text', () => {
+    const d = 'NOTICE OF INTENT - SOURCES SOUGHT. The Defense Information Systems Agency intends to negotiate a sole-source contract with Ryan Consulting Group Inc. A sole source Justification and Approval (J&amp;A) is being coordinated.';
+    const t = readNoticeText(d, '632776097A');
+    expect(t.restricted).toBe(true);
+    for (const f of t.findings) expect(d).toContain(f.quote);
+  });
+  it('an RFI disclaimer alone changes nothing', () => {
+    const t = readNoticeText('RFI Disclaimer: This RFI is issued solely for information and planning purposes and does not constitute a solicitation, request for proposal, invitation for bid, or promise to issue a future procurement.', '797-FSS-00-0115-R5');
+    expect(t.withdrawn || t.restricted).toBe(false);
+  });
+  it('"posted in error" withdraws the notice', () => {
+    expect(readNoticeText('This notice was posted in error. Disregard.', 'X12345').withdrawn).toBe(true);
+  });
+  it('an ordinary competitive notice changes nothing', () => {
+    const t = readNoticeText('Phoenix VA Health Care System has a need for preventive and emergency repair services for their GE Lunar IDXA bone densitometer.', '36C26227Q0174');
+    expect(t).toMatchObject({ state: 'read', withdrawn: false, restricted: false, findings: [] });
+  });
+});
