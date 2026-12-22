@@ -28,7 +28,8 @@ describe('auditAgencyBoundary', () => {
   });
 
   it('ignores customers whose list is not confirmed', () => {
-    expect(run([row('s@example.com', '2026-01-11', ['navy']), row('u@example.com', '2026-01-11', ['navy'])])).toEqual({});
+    const r = run([row('s@example.com', '2026-01-11', ['navy']), row('u@example.com', '2026-01-11', ['navy'])]);
+    expect(Object.values(r).map((s) => s.after.deliveries)).toEqual([0, 0, 0, 0]);
   });
 
   it('an item with no notice or no buyer is unjudged, and unjudged is never a pass', () => {
@@ -55,8 +56,10 @@ describe('auditAgencyBoundary', () => {
     const sent = (items: unknown[], count: number) => run([{ user_email: 'c@example.com', at: '2026-01-11', surface: 'weekly alert', items, count }])['weekly alert'].after;
     const gsa = { noticeId: 'gsa' };
     expect(sent([gsa, gsa, gsa, gsa, gsa], 15)).toMatchObject({ judged: 5, outside: 0, unjudged: 10 });
-    expect(sent([gsa, { ...gsa, hiddenMatch: true }], 2)).toMatchObject({ judged: 2, unjudged: 1 });
-    expect(sent([gsa, { ...gsa, hiddenMatch: true }], 1)).toMatchObject({ judged: 2, unjudged: 0 });
+    expect(sent([gsa, { ...gsa, hiddenMatch: true }], 2)).toMatchObject({ judged: 1, unjudged: 1 });
+    expect(sent([gsa, { ...gsa, hiddenMatch: true }], 1)).toMatchObject({ judged: 1, unjudged: 0 });
+    // Logged for the in-app badge, never emailed: an off-list one is not an off-list delivery.
+    expect(sent([gsa, { noticeId: 'navy', hiddenMatch: true }], 1)).toMatchObject({ judged: 1, outside: 0 });
   });
 
   it('judges a weekly briefing item by its logged agency when its source id is not a SAM notice', () => {
@@ -124,6 +127,13 @@ describe('auditAgencyBoundary', () => {
   it('splits on the time it was sent', () => {
     const r = auditAgencyBoundary(profiles, [row('c@example.com', '2026-01-10T03:00:00Z', ['navy'])], buyers, '2026-01-10');
     expect(r['daily alert'].after.outside).toBe(1);
+  });
+
+  it('a surface with no deliveries is reported as unmeasured, never left out', () => {
+    const r = run([row('c@example.com', '2026-01-11', ['gsa'])]);
+    expect(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, boundaryVerdict(v.after)]))).toEqual({
+      'daily alert': 'pass', 'daily briefing': 'unmeasured', 'weekly alert': 'unmeasured', 'weekly briefing': 'unmeasured',
+    });
   });
 
   it('keeps surfaces apart', () => {

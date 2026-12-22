@@ -2,6 +2,7 @@
  * Server side of "Is this your company?": read the owner's signals + memory, compute the suggestion with the shared
  * resolver, and record "Yes" / "Not us". Used only by /api/app/uei-suggest and /api/app/uei-confirm.
  */
+import { ciEmailPattern } from '@/lib/email-ci-pattern';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { UeiResolution, CompanyIdentityInput } from '@/lib/identity/uei-name-resolve';
 import { addRejected, offeredUeis, signalsToInput, suggestionFrom, type Suggestion } from '@/lib/identity/uei-suggest';
@@ -20,14 +21,8 @@ export interface OwnerIdentity {
 
 const MISSING_COLUMN = /column .* does not exist|42703/i;
 
-/**
- * Case-insensitive EXACT match on user_email (Reviewer B on #2849): a Vault row saved with a mixed-case email must be
- * found, or "Not us" would INSERT a duplicate identity row. LIKE wildcards are escaped and rows are post-filtered to the
- * exact address; PostgREST's `*` wildcard cannot be escaped, so such an address falls back to an exact `.eq`.
- */
-function ciPattern(email: string): string | null {
-  return email.includes('*') ? null : email.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
+/** Case-insensitive EXACT match on user_email; see ciEmailPattern. Rows are also post-filtered to the exact address. */
+const ciPattern = ciEmailPattern;
 
 export async function readOwnerIdentity(sb: Pick<SupabaseClient, 'from'>, owner: string): Promise<{ ok: true; value: OwnerIdentity } | { ok: false; error: string }> {
   const base = 'user_email, uei, legal_name, dba, website, hq_state';

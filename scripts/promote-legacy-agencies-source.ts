@@ -167,6 +167,7 @@ const emptyReasons = (): Record<LegacyPromotionReason, number> => ({
   has_provenance: 0,
   empty_list: 0,
   no_authorship_evidence: 0,
+  includes_searched: 0,
   unresolved_entries: 0,
   includes_defense: 0,
   keeps_others: 0,

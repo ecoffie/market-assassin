@@ -20,6 +20,9 @@ export interface BoundaryProfile { user_email: string; agencies: string[] | null
 export interface DeliveryRow { user_email: string; at: string; surface: string; items: unknown; count?: number | null; extraItems?: unknown }
 export type BuyerById = Map<string, { department: string | null; sub_tier: string | null }>;
 
+/** `<type> alert` from alert_log, `<type> briefing` from briefing_log. */
+export const BOUNDARY_SURFACES = ['daily alert', 'daily briefing', 'weekly alert', 'weekly briefing'];
+
 export interface BoundaryCount { customers: number; deliveries: number; judged: number; outside: number; unjudged: number; customersOutside: number }
 
 /**
@@ -75,6 +78,8 @@ export function auditAgencyBoundary(
     .filter(([, c]) => c.applied));
   const empty = () => ({ customers: new Set<string>(), outsideBy: new Set<string>(), deliveries: 0, judged: 0, outside: 0, unjudged: 0 });
   const acc: Record<string, { before: ReturnType<typeof empty>; after: ReturnType<typeof empty> }> = {};
+  // Every surface reports, so one with no deliveries reads as unmeasured instead of vanishing from the result.
+  for (const s of BOUNDARY_SURFACES) acc[s] = { before: empty(), after: empty() };
   for (const d of deliveries) {
     const customer = key(d.user_email);
     const boundary = compiled.get(customer);
@@ -82,10 +87,11 @@ export function auditAgencyBoundary(
     const c = (acc[d.surface] ??= { before: empty(), after: empty() })[d.at >= fixedOn ? 'after' : 'before'];
     c.customers.add(customer);
     c.deliveries++;
-    const items = deliveredItems(d.items);
-    // Sent but not recorded: weekly alerts log 5 of up to 15 items. Hidden matches are logged outside the count.
+    // Hidden matches are logged for the in-app feed badge and are never in the email, so they are not deliveries.
+    const items = deliveredItems(d.items).filter((i) => !(i as { hiddenMatch?: unknown }).hiddenMatch);
+    // Sent but not recorded: weekly alerts log 5 of up to 15 items.
     // An empty alert is logged as skipped, never sent, so a sent row that recorded nothing is never a clean one.
-    const recorded = items.filter((i) => !(i as { hiddenMatch?: unknown }).hiddenMatch).length;
+    const recorded = items.length;
     const counted = d.count ?? 0;
     c.unjudged += recorded === 0 ? Math.max(1, counted) : Math.max(0, counted - recorded);
     const seen = new Set(items.map(itemKey).filter(Boolean));
