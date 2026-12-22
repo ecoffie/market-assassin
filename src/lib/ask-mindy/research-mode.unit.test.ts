@@ -608,3 +608,11 @@ describe('the cached prefix is stable (any byte change invalidates it)', () => {
     expect(RESEARCH_SYSTEM_STATIC).not.toMatch(/Today is|SAVED COMPANY PROFILE/);
   });
 });
+
+describe('action-plan / first-steps prompts do not halt at P2 ONE FIND / WAIT (Step 44 unseen-12 AP-H4 regression)', () => {
+  it('RESEARCH_INSTRUCTIONS exempts action plans and first-steps requests from one-FIND-then-WAIT while keeping P2 for open-ended discovery', () => {
+    expect(RESEARCH_INSTRUCTIONS).toMatch(/action plan|capture plan|first steps/i);
+    expect(RESEARCH_INSTRUCTIONS).toMatch(/open-ended discovery|broad market questions/i);
+    expect(RESEARCH_INSTRUCTIONS).toMatch(/keep researching past find_opportunities/i);
+  });
+});

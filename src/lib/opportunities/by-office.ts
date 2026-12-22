@@ -16,6 +16,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { dodaacCodesForAgency } from '@/lib/gov-contacts/dodaac-directory';
 import { normalizeAgencyKey, isValidDodaac } from '@/lib/gov-contacts/agency-key';
+import { isValidOfficeCode } from '@/lib/gov-contacts/dodaac-prefix';
+import { normalizeStateCode } from '@/lib/utils/us-states';
 import agencyAliases from '@/data/agency-aliases.json';
 
 /** Expand an abbreviation/alias to its full agency name (e.g. "VA" → "Department of
@@ -85,21 +87,25 @@ export async function searchOppsByOffice(input: OfficeOppsInput): Promise<Office
   const agencyRaw = (input.agency || '').trim();
   const agencyExpanded = agencyRaw ? expandAlias(agencyRaw) : '';
 
-  // 1. Resolve DoDAAC prefixes — explicit dodaac wins, else resolve from the agency
-  //    name. Try the alias-expanded name first (VA → Department of Veterans Affairs,
-  //    ARMY CORPS → U.S. Army Corps of Engineers…) then the raw input.
+  // 1. Resolve contracting office prefixes (DoD DoDAACs like W912PL and civilian 6-char
+  //    office codes like 1240BE, 36C262, 6973GH, 70RFP4) — explicit code wins, else resolve
+  //    from the agency name.
   let dodaacs: string[] = [];
   const explicit = (input.dodaac || '').toUpperCase().trim();
   if (explicit) {
-    if (isValidDodaac(explicit)) {
+    if (isValidOfficeCode(explicit)) {
       dodaacs = [explicit];
-      trace.push(`explicit dodaac ${explicit}`);
+      trace.push(`explicit office code ${explicit}`);
     } else {
-      trace.push(`ignored invalid dodaac "${input.dodaac}"`);
+      trace.push(`ignored invalid office code "${input.dodaac}"`);
     }
   } else if (agencyRaw) {
     for (const candidate of [agencyExpanded, agencyRaw]) {
       try {
+        // Keep agency-name auto-resolution DoD-only (isValidDodaac): civilian departments carry
+        // hundreds of digit-leading FPDS office codes in dodaac_directory (would blow up `.or()`
+        // URL length and miss non-prefixed civilian notices); they stay on department fallback
+        // unless the caller passes an explicit 6-char civilian office code via `dodaac`.
         const codes = (await dodaacCodesForAgency(candidate)).filter(isValidDodaac);
         if (codes.length > 0) {
           dodaacs = codes;
@@ -145,7 +151,8 @@ export async function searchOppsByOffice(input: OfficeOppsInput): Promise<Office
     query = n.length < 6 ? query.like('naics_code', `${n}%`) : query.eq('naics_code', n);
   }
   if (input.state?.trim()) {
-    query = query.eq('pop_state', input.state.trim().toUpperCase());
+    const st = normalizeStateCode(input.state) ?? input.state.trim().toUpperCase();
+    query = query.eq('pop_state', st);
   }
 
   query = query.order('posted_date', { ascending: false }).limit(limit);

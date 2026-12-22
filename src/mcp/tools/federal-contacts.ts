@@ -55,7 +55,7 @@ export async function searchFederalContacts(input: FederalContactsToolInput): Pr
   // agent must not tell the user "this office has no contacts" (W912PL has 182 — the query
   // timed out, it did not come back empty).
   const grounded = !res.degraded && res.contacts.length > 0;
-  const officePrecise = res.anchor === 'dodaac' || res.anchor === 'agency-dodaac';
+  const officePrecise = res.anchor === 'dodaac' || res.anchor === 'agency-dodaac' || res.anchor === 'office-code';
 
   const moCount = res.moContractorCount ?? res.contacts.filter((c) => c.buyer_type === 'mo_contractor').length;
   const result: FederalContactsToolResult = {
@@ -87,12 +87,12 @@ export async function searchFederalContacts(input: FederalContactsToolInput): Pr
         : !grounded
         ? 'No contacts matched. Try the parent command, a DoDAAC if you have one, or drop the role filter.'
         : officePrecise
-        ? `${res.contacts.length} contact(s) at this office (${res.anchor === 'dodaac' ? 'DoDAAC-anchored' : 'agency DoDAAC codes'}), ${res.emailableCount} emailable${named ? ` — e.g. ${named.contact_fullname} (${named.role || 'POC'})` : ''}.${moNote}`
+        ? `${res.contacts.length} contact(s) at this office (${res.anchor === 'dodaac' ? 'DoDAAC-anchored' : res.anchor === 'office-code' ? 'office-code anchored' : 'agency DoDAAC codes'}), ${res.emailableCount} emailable${named ? ` — e.g. ${named.contact_fullname} (${named.role || 'POC'})` : ''}.${moNote}`
         : `${res.contacts.length} contact(s) via a department-wide match (no DoDAAC path) — these may span multiple offices; ${res.emailableCount} emailable.${moNote}`,
       how_to_use:
         'The OSBP row (is_osbp=true) is the small-business front door — start there, then federal Contracting Officers / Contract Specialists. Present any buyer_type="mo_contractor" rows as "M&O contractor procurement" (a prime contractor\'s lab purchasing office, not a federal CO). Only email contacts with a real address; a null email means no public address (do not guess one).',
       key_caveats: [
-        'anchor="dodaac"/"agency-dodaac" = office-precise; anchor="department" = a broad department preview (civilian agencies have no DoDAAC path) that may mix offices — say which you got.',
+        'anchor="dodaac"/"office-code"/"agency-dodaac" = office-precise; anchor="department" = a broad department preview (when no office code is supplied) that may mix offices — say which you got.',
         'Overseas offices are intentionally filtered out (a US small business will not bid them). POC data is from SAM solicitations and can lag staff changes.',
         ...(moCount > 0 ? ['M&O / national-lab rows (buyer_type="mo_contractor") are contractor-operated purchasing offices buying under prime contracts, not federal government contracting officers.'] : []),
       ],

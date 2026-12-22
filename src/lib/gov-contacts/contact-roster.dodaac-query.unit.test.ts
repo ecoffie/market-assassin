@@ -51,6 +51,43 @@ describe('queryFederalContacts — DoDAAC prefix query', () => {
     expect(or?.[1]).toBe('solicitation_number.ilike.W912PL%,solicitation_number.ilike.W912BV%');
   });
 
+  it('accepts civilian 6-char office codes (36C262, 1240BE, 6973GH) via dodaac with office-code anchor', async () => {
+    const r = await queryFederalContacts({ dodaac: '36c262' });
+    expect(r.anchor).toBe('office-code');
+    expect(calls).toContainEqual(['ilike', 'solicitation_number', '36C262%']);
+    expect(calls.some((c) => c[0] === 'ilike' && c[1] === 'office')).toBe(false);
+  });
+
+  it('does not run an unfiltered full-table scan when only an invalid office code or invalid officeCodes is passed', async () => {
+    const r = await queryFederalContacts({ dodaac: 'FOREST' });
+    expect(r.anchor).toBe('none');
+    expect(r.contacts).toEqual([]);
+    expect(r.total).toBe(0);
+    expect(r.degraded).toBe(false);
+    expect(calls).toHaveLength(0);
+
+    const r2 = await queryFederalContacts({ officeCodes: ['FOREST', '123456'] });
+    expect(r2.anchor).toBe('none');
+    expect(r2.contacts).toEqual([]);
+    expect(r2.total).toBe(0);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('keeps overseas contacts when caller explicitly targets a civilian office code (both filter passes)', async () => {
+    response = {
+      data: [{
+        id: '1', contact_fullname: 'Jane Doe', contact_title: 'Contracting Officer', contact_email: 'doe@state.gov',
+        contact_phone: null, department_ind_agency: 'STATE, DEPARTMENT OF', office: 'Embassy Frankfurt Germany',
+        sub_tier: null, role_category: 'contracting', solicitation_number: '19GE5026R0001', posted_date: '2024-06-15',
+      }],
+      error: null,
+      count: 1,
+    };
+    const r = await queryFederalContacts({ dodaac: '19GE50' });
+    expect(r.anchor).toBe('office-code');
+    expect(r.contacts).toHaveLength(1);
+  });
+
   it('a statement timeout returns degraded with the error in the trace, not an empty grounded roster', async () => {
     response = { data: null, error: { message: 'canceling statement due to statement timeout' }, count: null };
     const r = await queryFederalContacts({ dodaac: 'W912PL' });
