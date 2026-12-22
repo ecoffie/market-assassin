@@ -18,6 +18,14 @@ describe('agents inherit the Mindy principles', () => {
     expect(read(entry)).toContain(PRINCIPLES);
   });
 
+  // Measured 2026-12-22 with fresh sessions: behind a "read on demand" pointer, 0 of 6 opened the principles and 0 of 2
+  // asked "is it fixed?" opened mindy-verification. Loaded by import with the skill rule, 2 of 2 opened it.
+  it('Claude Code loads the principles by import, in the always-on core, next to the skill rule', () => {
+    const core = read('CLAUDE.md').split('\n## Roles and release authority')[0];
+    expect(core).toMatch(new RegExp(`^@${PRINCIPLES}$`, 'm'));
+    expect(core).toMatch(/Open the matching skill before you act, without being asked: `mindy-verification` .*; `notice-verify` /);
+  });
+
   it('Cursor applies the principles as an owner decision, not as an optional pstack import', () => {
     const rule = read('.cursor/rules/instruction-precedence.mdc');
     expect(rule).toMatch(/owner decision: apply them as written/);
