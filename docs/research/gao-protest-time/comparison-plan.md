@@ -1,115 +1,86 @@
-# Study 5 comparison group: plan v2 (frozen before any control is pulled)
+# Study 5 comparison, plan v3: protested losses against ordinary losses
 
-Status: **draft v2, for independent review (Antigravity) before anything runs.** $0: public USAspending data only.
-v1 (2026-12-17) was not reviewed or run; v2 replaces it after the research-study skill's plan checks (§4) found
-choices the v1 text left to the coder (listed under "What changed from v1").
+Status: **draft v3, for independent review before any control outcome is read.** $0: public data only.
+Replaces v2, which review rejected at commit 3cd4a8be. No control outcome was read under v1, v2 or v3.
 
-## Question, and why it is worth running
-16 of 33 protested incumbent contracts kept working past their end date other than through a routine option year
-(`end_dates.csv`, `findings.md`). Is that more than for contracts nobody protested? Without a comparison, 48% is a
-description, not an effect of the protest.
+## The question
 
-Worth it either way: the control side alone answers a question incumbents and challengers ask, "how often does a
-contract near its end get extended, short-optioned or bridged anyway?", which no study here measures yet. Cost: about
-10 to 25 hours of background downloads (per-award histories arrive at 20 to 30 an hour), no model calls.
+An incumbent loses its recompete. How often does it keep working past the end date it had, when it files a GAO protest,
+and when no protest is known? This is a description of two groups. **It cannot show that a protest buys time.**
 
-## Order of work (no rule is chosen after a control is seen)
-1. This plan passes independent review.
-2. `comparison.py pull` and `measure` and the protester-name parser are written to these rules, tested offline,
-   committed and pushed; the commit is recorded in `findings.md`. `comparison.py check` (already committed) must still
-   give 16 of 33, and the parser must pass its 95-of-100 bar (see Prefilter).
-3. Only then are pools pulled and controls measured, once, at that commit. A later code change is reported with the
-   result before and after.
+## Why v2 was dropped
 
-## Protested group (frozen)
-The 33 rows of `end_dates.csv` whose protester matches the USAspending recipient and whose contract was running at
-the estimated filing date. Their outcomes are already measured and are not re-measured: kept working 16 (9
-extensions, 5 options of 6 months or less, 2 bridge awards), not kept 17. `comparison.py check` rebuilds this from the
-committed CSVs and fails if it does not give 16 of 33.
+v2 compared protested contracts with similar contracts that were mostly not being recompeted, so a gap could have come
+from the recompete rather than the protest. In v3 both groups lost a recompete. That also removes the parts review found broken:
+matching on lifetime dollars, the candidate list cut off in contract-number order, and the matched-set bootstrap.
 
-Not included: the 15 task orders draft PR #3383 matched to parent contracts. Their outcomes were read under an older
-rule, they are not on `main`, and adding them now would change the protested group after its outcomes were seen.
-They are listed under "What this still cannot say".
+## The two groups
 
-## Controls
-For each protested contract p, with estimated filing date F and end date in force at F written E_p:
+| | Protested | Ordinary loss |
+|---|---|---|
+| Source | `cases.csv` + `end_dates.csv`, already measured | T4 hand labels marked LOST, `scripts/incumbent-eval/followon-labels-109.json` |
+| Count | 33 running contracts, 16 kept working | 37 labels; 1 excluded because its incumbent protested; **36 frozen in `controls.csv`** |
+| Clock starts | estimated protest filing date | the day the follow-on contract was signed |
 
-**Pool (one pull, saved, then frozen).** `search/spending_by_award` with: awarding sub-agency = p's awarding
-sub-agency (`cases.csv` `awarding`); award type code = p's award type code (from p's own award record); award amount
-between half and double p's award amount; action dates in the 2 years before F. Up to 10 pages of 100, sorted by
-award ID. If more remain, the set is marked `pool_truncated` and reported. The pool file and its pull date are saved;
-every later step reads only the saved pool.
+- "No known protest" means no published GAO decision naming the incumbent from the signing date to 365 days after. The
+  source is the GAO dataset at commit fc079103 (file SHA-256 6a7e01c4…8dda, 7,004 rows).
+- The name match was tested on the 33 known protesters: it found 32. It missed one company that had changed its name.
+- `controls.csv` is frozen. No control may be added, dropped or replaced after review.
 
-**Prefilter (no download).** A pool row is dropped, with its reason recorded, if it is p's own award; its recipient
-name equals p's recipient; its recipient name equals any protester's name in a GAO decision published within 2 years of
-F; or its own start and end dates show it was not running on F. Names are compared whole after removing punctuation
-and legal suffixes (`norm_name`). Shared words such as "solutions" do not count as a match. The protester list comes
-from the KMisener90 GAO decisions dataset at commit `fc0791030c6bcc2d4c4368a777ab58df4f198f6d`. No parser for it exists
-yet. The protester is the name on the decision's "Matter of:" line, cut at the first line break. Before any pool is
-pulled, that parser must give the protester as named in the hand-checked `case_name` of
-`scripts/gao-incumbent-eval/labels.json` (same name after `norm_name`, ignoring any "d/b/a" part) for at least 95 of
-those 100 decisions; the score is recorded. Below 95, the plan stops here and the parser is reviewed.
+## The outcome, the same on both sides
 
-**Random order.** Remaining rows are read in order of md5(award ID + p's B-number). Nothing is read out of order.
+`end_dates.py`'s `judge()`, unchanged, reads the end date on every modification in the USAspending history.
 
-**Eligibility (from the control's own history).** Each control's full history comes from the per-award download, as for
-p. Using `end_dates.py`'s rule unchanged, the control is eligible if its end date in force on F is on or after F and
-within 90 days of E_p. The control is measured from the same F as p. This gives both sides the same calendar date
-and the same distance to the end date, so no pseudo filing date is needed. A download that fails after 3 tries is
-recorded as `lookup_failed`, and the next candidate is read.
+- **Kept:** the first later move of the end date is not an option, or is an option of 6 months or less, or the firm got a bridge award.
+- **Not kept:** no later move, or only an option longer than 6 months, and no bridge award.
+- **Unknown:** the download or the bridge search failed. Counted, and left out of the share. Never read as "not kept".
+- **Ended before:** the contract had already ended when the clock started. Counted, and left out, as on the protested side.
 
-**Take 3, widen only if needed.** Read candidates in order until 3 are eligible or 40 have been read. If fewer than 3,
-widen in this order: end-date window to 180 days; then the amount band to a quarter to four times (a new pool pull,
-same rules). Every step is logged per set. A set that still has fewer than 3 keeps the controls it found.
+A bridge award is a new award to the same firm (whole name) from the same sub-agency, starting within 550 days, with
+bridge, interim, extension, short-term or stop-gap in its description. A search that is cut off is unknown.
 
-**Each control is used once.** If a control is eligible for two protested contracts, the earlier B-number takes it, and
-the other set reads its next candidate.
+**The published 16 of 33 was re-checked.** The old search did not confirm the recipient and could miss new awards. The
+corrected search on the 17 "not kept" contracts found none (`protested_bridges.csv`), so 16 of 33 stands.
 
-## Measurement (the same rule as the protested side)
-`end_dates.py`'s judge() unchanged, from F: the first end-date move within 365 days of F. FPDS action type G = option,
-any other = extension. Plus `run.py`'s bridge-award search (`search_after`): a new award to the same recipient, same
-sub-agency, starting within 550 days after F, with bridge wording, and a different award ID. Per control:
-- **kept**: an extension, an option of 6 months or less, or a bridge award;
-- **not kept**: none of those (including a full option year);
-- **unknown**: the history could not be read, or nothing else was found and the bridge search failed. Counted and
-  reported, outside every rate. Never counted as not kept.
+## The numbers we will report
 
-## Pass mark (fixed now)
-- Kept-working share: protested (16 of 33) and controls (k of n decided), each with counts.
-- Difference (protested minus pooled controls), with a 95% percentile bootstrap interval. The bootstrap resamples whole
-  matched sets (a protested contract with its decided controls), uses 10,000 draws and seed 20261222. A set with no
-  decided control is dropped from both sides and counted.
-- Say "protested incumbents were kept on more often" only if the interval is entirely above 0. Say "less often" only if
-  it is entirely below 0. Otherwise report "no difference detected" with the interval.
-- Power, stated now: with 33 sets and about 99 controls at a 48% base, the smallest difference this design detects
-  with 80% power is about 28 percentage points (normal approximation). A smaller real effect will read as "no
-  difference detected".
-- Reported, not used for the claim: extensions alone (excluding short options and bridges), the months added, and
-  the control-side share by itself as the base rate.
+1. Primary: both shares, and the difference with Newcombe's 95% interval.
+2. The same with unknown controls counted as all kept, then as none kept.
+3. Two checks, never the headline: contracts with 90 days or less left, and definitive contracts only.
 
-## What this still cannot say
-- Matched controls are not identical. Every protested contract was being recompeted; most controls may not be, and a
-  recompete alone can cause extensions and bridges. A second arm, restricted to controls whose follow-on was awarded
-  within 12 months, would be fairer. It is not in this plan.
-- 33 protested contracts. The 15 task orders from #3383 and the 44 protests whose incumbent contract was never
-  identified would need a solicitation-to-award mapping first.
-- Filing dates are estimates (published date minus 100 days). The protested side's 30-days-earlier check (17 of 36)
-  is not repeated for controls.
-- USAspending is live. Pools are frozen at their pull date, and a re-pull later can differ.
+**Size of gap this can see:** about 34 points at 80% power, with 33 against 35 contracts. Smaller gaps will be missed.
 
-## What changed from v1
-- The "matching date" was undefined, and v1 compared the protested end date with each control's current end date.
-  The current end date already includes later extensions, so extended controls would not match. Controls are now
-  matched on their end date in force on the protested filing date, read from their own history.
-- The pseudo filing date is gone. Measuring both sides from the same F gives the same distance to the end date.
-- v1 matched protesters "in the loaded dataset" without a rule. They are now matched on normalized whole names, from
-  a pinned dataset commit.
-- The candidate pool is now pulled once and frozen, with a page cap and a truncation flag. A control is used only once.
-- An `unknown` outcome is added; v1 would have counted a failed lookup as "nothing happened".
-- Power and the case for running it are stated. The optional second control arm is dropped from this plan.
+## What we may say (`claim()` in `comparison.py`)
 
-## Files
-- `comparison.py`: `check` (committed, no network), `pull`, `measure`, `report` (written after review).
-- `test_comparison.py`: offline tests, including the 16-of-33 rebuild.
-- When run: `comparison_pools/` (saved pools, git-ignored if large), `comparison.csv` (one row per candidate read:
-  matched B-number, ladder step, reason or outcome); results appended to `findings.md`.
+- Fewer than 20 decided controls, or more than 20% unknown: counts only, no comparison.
+- "The shares differ in these two groups" only if the primary interval and both unknown-case intervals exclude zero.
+- Otherwise: "no difference shown; the study can only see a large one".
+- In every case: "not shown to be caused by the protest".
+
+## Known limits, to be printed with the result
+
+- **Different clocks.** A filing usually comes after the award, but can come before it. A contract whose end date passed in between is
+  excluded on one side only.
+- **Different contracts.** 21 of the 33 protested are task or delivery orders; every control is a definitive contract.
+  The definitive-only check has just 12 protested contracts.
+- **Different years.** Protest filings run from 2013 to 2025. Control follow-ons were signed from 2023 to 2025.
+- **Hidden protests.** Most protests end without a published decision, so some controls may have been protested. That
+  would hide a real difference.
+- **Controls needed a follow-on we could find by hand.** The protested side did not.
+- **Firms choose to protest.** Those with more to gain may be the ones who file.
+
+## What was seen before this plan was fixed
+
+- The 33 protested outcomes (published 2026-12-17).
+- For 21 of the controls, the days left on the clock's start date, read from saved histories to check they were running.
+- The T6 timing study's published group medians, which include 22 of these lost contracts.
+- No control's later end-date move, verdict or bridge award.
+
+## Steps
+
+1. Independent review of this plan and the code. `run` refuses until `REVIEWED` is set in the commit recording the pass.
+2. `python3 comparison.py run`: about 36 history downloads, roughly 1 to 2 hours at USAspending's usual pace. The saved
+   T6 histories cannot replace them, because they lack the field that separates options from extensions.
+3. Report, then a second review of the findings before anything is published.
+
+Checks without a network: `python3 comparison.py check` (must give 16 of 33) and `python3 -m unittest test_comparison`.
