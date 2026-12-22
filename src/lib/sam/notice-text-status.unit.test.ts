@@ -171,6 +171,8 @@ describe('readNoticeText: other real-world withdrawal and restriction wording', 
   it('holder-only wording that recalls who responded before does not restrict', () => {
     expect(readNoticeText('Only current BPA holders responded to the previous solicitation. This RFI seeks input from all interested parties.', own).restricted).toBe(false);
     expect(readNoticeText('Only current BPA holders had bid on the prior IDIQ. This RFI seeks input from all interested parties.', own).restricted).toBe(false);
+    // Codex round 9: a sole-source intent recalled from an earlier notice.
+    expect(readNoticeText('In 2021, the Government issued a notice of intent to sole source this requirement to Acme Corporation. This RFI invites all interested vendors to respond for a competitive follow-on.', own).restricted).toBe(false);
     // Codex round 8: the same for "restricted to" recalled from an earlier procurement.
     expect(readNoticeText('Under the previous solicitation, participation was restricted to existing BPA holders. This RFI invites all interested vendors to respond.', own).restricted).toBe(false);
   });

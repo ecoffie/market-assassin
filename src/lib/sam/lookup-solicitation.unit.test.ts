@@ -159,6 +159,8 @@ function makeDb(opts?: {
   sam?: typeof CORPUS;
   pipeline?: Array<{ user_email: string; notice_id: string; title?: string; agency?: string }>;
   docs?: Array<{ user_email: string; notice_id: string; filename?: string }>;
+  /** The family read by solicitation_number times out (Codex round 9 on #3607). */
+  failFamilyRead?: boolean;
 }) {
   const sam = opts?.sam ?? CORPUS;
   const pipeline = opts?.pipeline ?? [];
@@ -197,7 +199,9 @@ function makeDb(opts?: {
         rows = rows.filter((r) => set.has(String(r[col] ?? '')));
         return self;
       };
+      let failed = false;
       self.ilike = (col, pat) => {
+        if (opts?.failFamilyRead && col === 'solicitation_number') failed = true;
         rows = rows.filter((r) => ilikeMatch(r[col], pat));
         return self;
       };
@@ -219,7 +223,7 @@ function makeDb(opts?: {
         return self;
       };
       self.then = (resolve, reject) =>
-        Promise.resolve({ data: rows, error: table === 'user_saved_opportunities' ? null : null }).then(resolve, reject);
+        Promise.resolve(failed ? { data: null, error: { message: 'timeout' } } : { data: rows, error: table === 'user_saved_opportunities' ? null : null }).then(resolve, reject);
       return self;
     },
   };
@@ -802,6 +806,23 @@ describe('lookup_solicitation: the latest notice text overrides its dates', () =
     expect(item.newer_version?.notice_id).toBe(c.notice_id);
     expect(item.notice_text).toBeUndefined();
     expect(item.not_biddable).toBe(item.status !== 'open');
+  });
+
+  // Codex round 9 on #3607: a failed family read is "not checked", never "no newer version".
+  it('an exact UUID whose family read fails is unknown and not biddable, and says so', async () => {
+    const c = noticeTextCases.find((x) => x.case === 'FA251827RCNECTS')!;
+    const id = 'abcdefabcdefabcdefabcdefabcdef78';
+    const row = rowFor(c, { notice_id: id, description: 'Request for proposals for CNECTS.', response_deadline: '2027-02-01T18:00:00+00:00', active: true });
+    const result = await lookupSolicitation({ query: id, client: makeDb({ sam: [row] as never, failFamilyRead: true }) as never, now: NOW_DEC });
+    const item = result.items[0];
+    expect(item.notice_id).toBe(id);
+    expect(item.status).toBe('unknown');
+    expect(item.not_biddable).toBe(true);
+    expect(item.latest_version_unchecked).toBe(true);
+    // Control: the same record with a working family read is open.
+    const ok = (await lookupSolicitation({ query: id, client: makeDb({ sam: [row] as never }) as never, now: NOW_DEC })).items[0];
+    expect(ok.status).toBe('open');
+    expect(ok.latest_version_unchecked).toBeUndefined();
   });
 
   // Codex on #3607 round 2: unreadable text never reads as open.

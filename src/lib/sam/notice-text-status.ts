@@ -123,6 +123,8 @@ const VEHICLE_RE = new RegExp(`\\b${VEHICLE}`, 'i');
  * the previous solicitation"; Codex round 5), named by a past-tense verb right after it. Any other wording ("may bid",
  * "need respond", "are to submit", "are eligible to bid") limits it (Codex rounds 6-7).
  */
+/** The words before an intent to sole source place it in the past ("In 2021, the Government issued a notice of ..."). */
+const PAST_INTENT = /\b(?:issued|posted|published|announced|was|were|had|previous(?:ly)?|prior|earlier|former(?:ly)?|in\s+(?:19|20)\d\d)\b/i;
 /** The words before "restricted/limited to" place it in the past or in another procurement. */
 const PAST_RESTRICTION = /\b(?:was|were|had\s+been|has\s+been\s+previously|previous(?:ly)?|prior|earlier|former(?:ly)?|predecessor|last\s+(?:solicitation|procurement|acquisition|contract|competition|time))\b/i;
 const PAST_PARTICIPATION = /^\s*(?:(?:have|had)\s+)?(?:previously\s+|already\s+|also\s+)?(?:responded|submitted|participated|competed|quoted|offered|received|won|needed|were|was|(?:have|had)\s+bid|bid\s+(?:on|for)\s+(?:the|a)\s+(?:previous|prior|last|original|incumbent|predecessor)\b)\b/i;
@@ -283,7 +285,9 @@ export function readNoticeText(
       && !PAST_PARTICIPATION.test(text.slice(m.index + m[0].length, m.index + m[0].length + 120))
       && !NEGATED_RESPONSE.test(clauseAfter(text, m.index + m[0].length)));
   if (restricted) findings.push({ reason: 'restricted_to_holders', quote: quoteOf(restricted.m) });
-  const sole = firstUnhedged(text, SOLE_SOURCE_INTENT)
+  // An intent recalled from an earlier notice ("In 2021, the Government issued a notice of intent to sole source ...")
+  // is not this notice's intent (Codex round 9 on #3607).
+  const sole = firstUnhedged(text, SOLE_SOURCE_INTENT, (m) => !PAST_INTENT.test(text.slice(sentenceStart(text, m.index), m.index)))
     ?? firstUnhedged(text, SOLE_SOURCE_TO, (_m, sentence) => !HISTORY.test(sentence))
     ?? firstUnhedged(text, SOLE_SOURCE_DEFINITIVE);
   if (sole) findings.push({ reason: 'sole_source', quote: quoteOf(sole.m) });

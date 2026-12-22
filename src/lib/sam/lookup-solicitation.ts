@@ -11,7 +11,7 @@ import {
   type NoticeTextFinding,
   type NoticeTextStatus,
 } from '@/lib/sam/notice-text-status';
-import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
+import { findNewerVersion, findNewerVersionChecked, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { canonicalListingKey } from '@/lib/opportunities/canonical-listing';
 import { isValidDodaac } from '@/lib/gov-contacts/agency-key';
@@ -117,6 +117,9 @@ export interface LookupItem {
   newer_version?: NewerVersion;
   /** Plain-English disclosure to say when newer_version is set. */
   newer_version_note?: string;
+  /** The family read for newer versions failed: the latest text is unknown, so an open record is unknown (#3607). */
+  latest_version_unchecked?: true;
+  latest_version_note?: string;
 }
 
 export interface LookupSolicitationResult {
@@ -768,7 +771,7 @@ export async function lookupSolicitation(
     // record, but a newer version of the same solicitation number is DISCLOSED, with the family's version count and
     // deadline conflict, so "1 version, deadline D1" is never shown when 8 versions exist and the current one is D2.
     if (!confirm && isNoticeUuid(knownQuery)) {
-      const newer = await findNewerVersion(
+      const { newer, checked } = await findNewerVersionChecked(
         { notice_id: resolved.notice.notice_id, solicitation_number: resolved.notice.solicitation_number, posted_date: resolved.notice.posted_date },
         { client: sb, now },
       );
@@ -794,6 +797,16 @@ export async function lookupSolicitation(
           const f = fields.notice_text;
           if (f) item.notice_text = { ...f, note: `A newer version of this solicitation (${newer.notice_id}) says: ${f.note}` };
         }
+      }
+      // The family read failed: whether a newer version withdrew or restricted this record is unknown, so an open
+      // record is unknown and not biddable, never confirmed by its older text (Codex round 9 on #3607). Its own
+      // withdrawal still stands.
+      if (!checked && !item.notice_text?.withdrawn) {
+        const decided = statusWithNoticeText(deriveSolicitationStatus(row, now), readNoticeText(null, resolved.notice.solicitation_number));
+        item.status = decided.status;
+        item.not_biddable = decided.not_biddable || item.not_biddable === true;
+        item.latest_version_unchecked = true;
+        item.latest_version_note = 'Newer versions of this solicitation could not be checked: whether one withdrew or restricted it is unknown.';
       }
     }
     return {

@@ -60,19 +60,30 @@ export function newerVersionFrom(exact: ExactNotice, family: CanonicalSolicitati
   };
 }
 
+/**
+ * Resolve the family by solicitation_number and decide, saying whether the read succeeded: a failed family read is
+ * "not checked", never "no newer version" (Codex round 9 on #3607). Never throws.
+ */
+export async function findNewerVersionChecked(
+  exact: ExactNotice,
+  opts: Parameters<typeof resolveCanonicalSolicitation>[1],
+): Promise<{ newer: NewerVersion | null; checked: boolean }> {
+  const sol = exact.solicitation_number?.trim();
+  if (!sol) return { newer: null, checked: true };
+  try {
+    return { newer: newerVersionFrom(exact, await resolveCanonicalSolicitation(sol, opts)), checked: true };
+  } catch (err) {
+    console.warn('[newer-version] family read failed:', err instanceof Error ? err.message : err);
+    return { newer: null, checked: false };
+  }
+}
+
 /** Resolve the family by solicitation_number and decide. Never throws: a failed family read means no disclosure. */
 export async function findNewerVersion(
   exact: ExactNotice,
   opts: Parameters<typeof resolveCanonicalSolicitation>[1],
 ): Promise<NewerVersion | null> {
-  const sol = exact.solicitation_number?.trim();
-  if (!sol) return null;
-  try {
-    return newerVersionFrom(exact, await resolveCanonicalSolicitation(sol, opts));
-  } catch (err) {
-    console.warn('[newer-version] family read failed:', err instanceof Error ? err.message : err);
-    return null;
-  }
+  return (await findNewerVersionChecked(exact, opts)).newer;
 }
 
 /** Plain-English disclosure, the same wording on every surface. */

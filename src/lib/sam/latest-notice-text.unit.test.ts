@@ -11,7 +11,7 @@ function client(rows: Row[], opts: { error?: boolean; throws?: boolean } = {}) {
     select: (c: string) => { calls.push(['select', c]); return q; },
     in: (c: string, v: unknown) => { calls.push([`in:${c}`, v]); return q; },
     gte: (c: string, v: unknown) => { calls.push([`gte:${c}`, v]); return q; },
-    order: () => q,
+    order: (c: string, o: unknown) => { calls.push([`order:${c}`, o]); return q; },
     limit: async () => {
       if (opts.throws) throw new Error('network');
       return opts.error ? { data: null, error: { message: 'timeout' } } : { data: rows, error: null };
@@ -98,5 +98,15 @@ describe('newerVersionTexts', () => {
     expect(r.checked).toBe(false);
     expect(r.byNotice.get('old')).toBeDefined();
     expect((await newerVersionTexts(client(rows.slice(0, 999)).db, [shown])).checked).toBe(true);
+  });
+
+  // Codex round 9 on #3607: a cut at the row cap must keep the canonical tie (posted_date, then notice_id, descending).
+  it('orders the capped read by posted_date then notice_id, both descending', async () => {
+    const { db, calls } = client([]);
+    await newerVersionTexts(db, [shown]);
+    expect(calls.filter(([k]) => k.startsWith('order:'))).toEqual([
+      ['order:posted_date', { ascending: false }],
+      ['order:notice_id', { ascending: false }],
+    ]);
   });
 });

@@ -65,7 +65,8 @@ export async function newerVersionTexts(
         .select('notice_id, solicitation_number, posted_date, description')
         .in('solicitation_number', sols.slice(i, i + BATCH));
       if (since) q = q.gte('posted_date', since);
-      const { data, error } = await q.order('posted_date', { ascending: false }).limit(MAX_ROWS);
+      // Same order as isLater / selectCanonicalVersion, so a cut at the row cap never keeps an older tie (Codex round 9).
+      const { data, error } = await q.order('posted_date', { ascending: false }).order('notice_id', { ascending: false }).limit(MAX_ROWS);
       if (error) return { checked: false, byNotice };
       // A full window may have cut off another solicitation's newer versions: what was read still counts (newest
       // first, so each solicitation that appears has its newest row), but the rest is unknown (Max review on #3607).
