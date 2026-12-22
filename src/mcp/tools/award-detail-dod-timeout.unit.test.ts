@@ -16,6 +16,12 @@ vi.mock('@/lib/usaspending/award-detail-context', async (importOriginal) => ({
   fetchParentAwardContext: vi.fn(async () => null),
 }));
 
+const defaultSource = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/dod-contracts/lookup', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/dod-contracts/lookup')>()),
+  defaultDodAwardsSource: (...a: unknown[]) => defaultSource(...a),
+}));
+
 import { getAwardDetail } from './award-detail';
 import { DOD_CHECK_TIMEOUT_MS } from '@/lib/dod-contracts/timed-check';
 import type { DodAwardsSource } from '@/lib/dod-contracts/lookup';
@@ -53,5 +59,20 @@ describe('get_award_detail: a hung DoD check reads unavailable inside the time b
     expect(r._meta.announced_award_check).toBe('unavailable');
     expect(r._meta.result_state).toBe('unavailable');
     expect(r.announced_award).toBeUndefined();
+  }, 10_000);
+
+  it("production wiring: the box's signal reaches defaultDodAwardsSource and is aborted when the box runs out", async () => {
+    const signals: AbortSignal[] = [];
+    defaultSource.mockReset().mockImplementation((opts?: { signal?: AbortSignal }) => {
+      if (opts?.signal) signals.push(opts.signal);
+      return hung;
+    });
+    resolve.mockResolvedValue({ state: 'found', value: RECORD.generatedId });
+    fetchDetail.mockResolvedValue({ state: 'found', value: { ...RECORD } });
+    const r = await getAwardDetail({ piid: RECORD.awardId }, { now: NOW });
+    expect(r.dod_announcement?.check).toBe('unavailable');
+    expect(defaultSource).toHaveBeenCalled();
+    expect(signals.length).toBe(defaultSource.mock.calls.length);
+    expect(signals.every((s) => s.aborted)).toBe(true);
   }, 10_000);
 });

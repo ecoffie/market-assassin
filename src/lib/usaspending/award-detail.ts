@@ -70,7 +70,7 @@ export interface AwardDetail {
 }
 
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
-import { withTimeoutRetry } from '@/lib/usaspending/with-timeout';
+import { TimeoutError, withTimeoutRetry } from '@/lib/usaspending/with-timeout';
 import { classifyCompetition, type CompetitionFacts } from '@/lib/opportunities/competition-facts';
 import { checkAwardRecord, isMaskedRecipient, type RecordChecks } from '@/lib/usaspending/record-checks';
 
@@ -137,7 +137,7 @@ const SEARCH = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
  * readers folded an upstream failure into "no such award", and get_award_detail told a customer a real VA award
  * did not exist (found 82 s later with the same args). Unknown is never zero.
  */
-export type AwardLookup<T> = { state: 'found'; value: T } | { state: 'not_found' } | { state: 'unavailable'; reason: string };
+export type AwardLookup<T> = { state: 'found'; value: T } | { state: 'not_found' } | { state: 'unavailable'; reason: string; timedOut?: true };
 
 /** USASpending drops connections from cloud/serverless IPs that send no User-Agent (see fetchAwardDetail). */
 function usaspendingHeaders(): Record<string, string> {
@@ -510,6 +510,8 @@ export async function fetchAwardDetailChecked(
     });
     return { state: 'found', value };
   } catch (err) {
-    return { state: 'unavailable', reason: `detail error: ${(err as Error)?.message || String(err)}` };
+    const reason = `detail error: ${(err as Error)?.message || String(err)}`;
+    // Only a TimeoutError is a timeout: a caller must not guess it from elapsed time or the message text.
+    return err instanceof TimeoutError ? { state: 'unavailable', reason, timedOut: true } : { state: 'unavailable', reason };
   }
 }

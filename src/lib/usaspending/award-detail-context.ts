@@ -209,8 +209,12 @@ export async function fetchParentAwardContext(
   const timeoutMs = opts.timeoutMs ?? PARENT_FETCH_TIMEOUT_MS;
   const controller = new AbortController();
   const baseFetch = opts.fetcher ?? fetch;
+  // Each request is cancelled by this box OR by the caller's own per-attempt signal (withTimeout), never just one.
   const timedFetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
-    baseFetch(input, { ...init, signal: controller.signal })) as typeof fetch;
+    baseFetch(input, {
+      ...init,
+      signal: init?.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal,
+    })) as typeof fetch;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<'timeout'>((resolve) => {
     timer = setTimeout(() => {
@@ -218,13 +222,13 @@ export async function fetchParentAwardContext(
       resolve('timeout');
     }, timeoutMs);
   });
-  const startedAt = Date.now();
   try {
     // The race also covers a fetcher that ignores the abort signal and never settles. The detail fetch gets the same
-    // budget, so its own retry never plans past this box; when it gives up because that budget is spent, the parent
-    // reads as this box's timeout, the same as when the race ends it.
+    // budget, so its own retry never plans past this box. Whichever side gives up on time (this timer, or the detail
+    // fetch's own TimeoutError) reads as a timeout; any other failure keeps its own reason. The finally below aborts
+    // every request still open when this returns.
     const res = await Promise.race([fetchAwardDetailChecked(parentId, timedFetch, { timeoutMs }), timedOut]);
-    if (res === 'timeout' || (res.state === 'unavailable' && Date.now() - startedAt >= timeoutMs)) {
+    if (res === 'timeout' || (res.state === 'unavailable' && res.timedOut)) {
       console.warn(`[award-detail] parent award fetch timed out after ${timeoutMs}ms: ${parentId}`);
       return unknownParentAward({ id: parentId, piid: parentPiid }, `unavailable: timeout after ${timeoutMs}ms`);
     }
@@ -246,5 +250,6 @@ export async function fetchParentAwardContext(
     return unknownParentAward({ id: parentId, piid: parentPiid }, 'unavailable: fetch_error');
   } finally {
     clearTimeout(timer);
+    controller.abort();
   }
 }

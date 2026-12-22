@@ -31,4 +31,24 @@ describe('fetchParentAwardContext: the detail fetch gets the parent budget', () 
     await fetchParentAwardContext({ id: 'CONT_IDV_BUDGET_2', piid: 'BUDGET2' }, { timeoutMs: 1_234 });
     expect(fetchDetail.mock.calls[0]![2]).toEqual({ timeoutMs: 1_234 });
   });
+
+  it('reports the detail fetch giving up on time as the parent timeout', async () => {
+    fetchDetail.mockResolvedValue({ state: 'unavailable', reason: 'detail error: timed out after 3000ms', timedOut: true });
+    const ctx = await fetchParentAwardContext({ id: 'CONT_IDV_BUDGET_3', piid: 'BUDGET3' }, { timeoutMs: 3_200 });
+    expect(ctx).toMatchObject({ status: 'unknown', reason: 'unavailable: timeout after 3200ms' });
+  });
+
+  it('reports a slow non-timeout failure as that failure, however long it took', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      fetchDetail.mockImplementation(async () => {
+        vi.setSystemTime(Date.now() + 10_000);
+        return { state: 'unavailable', reason: 'detail HTTP 503' };
+      });
+      const ctx = await fetchParentAwardContext({ id: 'CONT_IDV_BUDGET_4', piid: 'BUDGET4' }, { timeoutMs: 3_200 });
+      expect(ctx).toMatchObject({ status: 'unknown', reason: 'unavailable: detail HTTP 503' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

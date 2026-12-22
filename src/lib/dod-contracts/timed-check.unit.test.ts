@@ -52,8 +52,27 @@ describe('time-boxed DoD checks', () => {
     expect(Date.now() - t0).toBeLessThan(2_000);
   });
 
-  it('a non-Defense award that times out is not_applicable, never unavailable', async () => {
-    const block = await timedAnnouncementForAward(() => hung, { awardId: 'X', awardingAgency: 'Department of Veterans Affairs' } as never, 'X', 30);
-    expect(block.check).toBe('not_applicable');
+  const VA = { awardId: 'X', awardingAgency: 'Department of Veterans Affairs' } as Parameters<typeof timedAnnouncementForAward>[1];
+
+  it('a non-Defense award never reaches the source: not_applicable on the fast path', async () => {
+    const sourceFor = vi.fn(() => hung);
+    expect((await timedAnnouncementForAward(sourceFor, VA, 'X', 30)).check).toBe('not_applicable');
+    expect(sourceFor).toHaveBeenCalledTimes(1);
+  });
+
+  it('the catch branch: a non-Defense award whose check fails is not_applicable, a Defense award is unavailable', async () => {
+    const failing = vi.fn(() => { throw new Error('source setup failed'); });
+    expect((await timedAnnouncementForAward(failing, VA, 'X', 30)).check).toBe('not_applicable');
+    expect((await timedAnnouncementForAward(failing, DEFENSE, 'W912DW26FA094', 30)).check).toBe('unavailable');
+    expect(failing).toHaveBeenCalledTimes(2);
+    expect(console.error).toHaveBeenCalledTimes(2);
+  });
+
+  it('the catch branch: a box with no time left reads not_applicable for non-Defense and unavailable for Defense', async () => {
+    const sourceFor = vi.fn(() => hung);
+    expect((await timedAnnouncementForAward(sourceFor, VA, 'X', 0)).check).toBe('not_applicable');
+    expect((await timedAnnouncementForAward(sourceFor, DEFENSE, 'W912DW26FA094', 0)).check).toBe('unavailable');
+    expect(sourceFor).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledTimes(2);
   });
 });
