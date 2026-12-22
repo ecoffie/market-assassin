@@ -61,3 +61,27 @@ describe('wiring', () => {
     expect(extract('_profileSignInNotice')).toContain('Sign in to see opportunities matched to your profile.');
   });
 });
+
+describe('the Open URL keeps scope=profile', () => {
+  // Runs the exact page line that adds profile scope to the Open request.
+  const LINE = SRC.split('\n').map((l) => l.trim()).find((l) => l.startsWith("if(FILT.scope==='profile'){"));
+  function build(scope: string, email: string): string {
+    expect(LINE, 'profile-scope line found').toBeTruthy();
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    return new Function('FILT', '_uemail', `var url='/api/app/opportunity-map?bbox=1,2,3,4'; ${LINE} return url;`)({ scope }, () => email);
+  }
+
+  it('signed out (no stored email): still sends scope=profile, so the API answers "sign in", not the whole market', () => {
+    const u = build('profile', '');
+    expect(u).toContain('&scope=profile');
+    expect(u).not.toContain('email=');
+  });
+
+  it('signed in: sends scope=profile with the email', () => {
+    expect(build('profile', 'a@b.test')).toContain('&scope=profile&email=a%40b.test');
+  });
+
+  it('"All opportunities": no profile scope', () => {
+    expect(build('all', 'a@b.test')).not.toContain('scope=profile');
+  });
+});

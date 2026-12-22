@@ -2845,7 +2845,9 @@ const VIEWPORT_JS = `<script>
     if(FILT.agency)url+='&agency='+encodeURIComponent(FILT.agency);
     if(m==='open'){
       if(FILT.fullOpen)url+='&fullOpen=1';
-      if(FILT.scope==='profile'){ var _pe=_uemail(); if(_pe)url+='&scope=profile&email='+encodeURIComponent(_pe); }
+      // Always send scope=profile when it is chosen: with no stored email the API answers "sign in" (401),
+      // never the whole market. Dropping it here silently showed a signed-out visitor every opportunity.
+      if(FILT.scope==='profile'){ var _pe=_uemail(); url+='&scope=profile'+(_pe?'&email='+encodeURIComponent(_pe):''); }
       var _nt=_merge(FILT.noticeType, FILT.noticeMulti);
       if(_nt)url+='&noticeType='+encodeURIComponent(_nt);
       if(FILT.state)url+='&state='+encodeURIComponent(FILT.state);
