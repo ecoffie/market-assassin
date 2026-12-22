@@ -20,6 +20,7 @@ CI `verify` (`.github/workflows/decision-chain.yml`) runs tsc and the full unit 
 | Step | Blocks | Cached |
 |---|---|---|
 | hooksPath, checkout-selection and gate-slot checks (unchanged) | yes | never |
+| **screen proof** (`scripts/prepush-screen-proof.mjs`): a changed page, component, screen API, or library one of them imports needs a `screen-proof` block in the PR body for exactly this commit. No waiver; stops the gate before the slow steps | yes | **never** |
 | **0d secret/PII scan** of the lines this branch adds (`scripts/audit-pushed-secrets.mjs`), with its self-test | yes | **never** |
 | tsc (incremental, unchanged) | yes | through `tsconfig.tsbuildinfo` |
 | every static audit (unchanged, all 28) | yes | no (12 s together) |

@@ -122,6 +122,21 @@ if [ ! -x node_modules/.bin/vitest ] || [ ! -x node_modules/.bin/tsc ]; then
   exit 1
 fi
 
+# 0b2) HARD BLOCK, NEVER CACHED, NO WAIVER (Eric, 2026-12-22): a push that changes what a customer sees needs proof in
+#      the PR body, for exactly this commit, that someone looked at the signed-in screen. Runs before the slow steps and
+#      stops here: green tests are not the customer's screen. Reads git's ref list from stdin, so nothing before it may.
+#      (Replay-eval mode can only target the eval's dummy remote; see 0a.)
+if [ "${GATE_REPLAY_EVAL:-}" != "1" ]; then
+  echo -e "  ${BOLD}screen${NC}   proof of the customer's screen for this commit…"
+  if node scripts/prepush-screen-proof.mjs "$@" > "$PREPUSH_LOG_DIR/screen-proof.log" 2>&1; then
+    sed 's/^/      /' "$PREPUSH_LOG_DIR/screen-proof.log"
+  else
+    sed 's/^/      /' "$PREPUSH_LOG_DIR/screen-proof.log"
+    echo -e "  ${RED}${BOLD}✗ no proof of the customer's screen for this commit — push refused.${NC}"
+    exit 1
+  fi
+fi
+
 # 0c) Machine-wide concurrency limit (2026-11-17). Queue behind other gate runs instead of
 #     overloading the machine (load 65 → pglite timeouts, "Channel closed" worker crashes).
 #     Waiting is fine; skipping is not: no slot within the timeout BLOCKS the push.
