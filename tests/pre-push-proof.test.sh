@@ -44,9 +44,38 @@ repo() {
 }
 save() { git add -A && git commit -qm "$1" || die "commit failed in $PWD"; }
 put() { mkdir -p "$(dirname "$1")" && echo "${2:-x}" >"$1" || die "cannot write $1"; }
-# A real 1x1 PNG.
-PNG=iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
-png() { mkdir -p proof && printf %s "$PNG" | base64 -d >proof/screen.png || die "cannot write the PNG"; }
+# makepng <file> [good|nodata|short|badsum|tiny|interlaced]: a 300x300 PNG, or one broken in the named way.
+makepng() {
+  node - "$1" "${2:-good}" <<'JS' || die "cannot make a PNG"
+const { deflateSync, crc32: native } = require('node:zlib')
+const [file, kind] = process.argv.slice(2)
+const crc = native ?? ((bytes) => {
+  let c = ~0
+  for (const b of bytes) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0) }
+  return ~c >>> 0
+})
+const block = (type, data) => {
+  const body = Buffer.concat([Buffer.from(type), data]), size = Buffer.alloc(4), sum = Buffer.alloc(4)
+  size.writeUInt32BE(data.length); sum.writeUInt32BE(crc(body))
+  if (kind === 'badsum' && type === 'IDAT') sum[0] ^= 1
+  return Buffer.concat([size, body, sum])
+}
+const side = kind === 'tiny' ? 1 : 300
+const header = Buffer.alloc(13)
+header.writeUInt32BE(side, 0); header.writeUInt32BE(side, 4); header[8] = 8; header[9] = 2
+header[12] = kind === 'interlaced' ? 1 : 0
+// Interlaced: seven passes, as [columns, rows], each row led by a filter byte.
+const passes = kind === 'interlaced'
+  ? [[38, 38], [37, 38], [75, 37], [75, 75], [150, 75], [150, 150], [300, 150]] : [[side, kind === 'short' ? 10 : side]]
+const pixels = Buffer.alloc(passes.reduce((sum, [w, h]) => sum + h * (1 + w * 3), 0))
+const parts = [Buffer.from('89504e470d0a1a0a', 'hex'), block('IHDR', header)]
+if (kind !== 'nodata') parts.push(block('IDAT', deflateSync(pixels)))
+parts.push(block('IEND', Buffer.alloc(0)))
+require('node:fs').writeFileSync(file, Buffer.concat(parts))
+JS
+}
+makepng "$TMP/good.png"
+png() { mkdir -p proof && cp "$TMP/good.png" proof/screen.png || die "cannot write the PNG"; }
 proof() { png; printf 'sha %s\nurl %s\n' "${1:-$(git rev-parse HEAD)}" "${2:-https://preview.example.com/app}" >proof/screen.txt; }
 # want <exit code> <text the output must contain> <name>
 want() {
@@ -102,9 +131,12 @@ for u in "" "https://" "https://x" "http://preview.example.com" "https:///app" "
   want 1 "no preview url" "bad url: '$u'"
 done
 screen; proof; rm proof/screen.png; save p; want 1 "no screenshot" "no screenshot"
-screen; proof; : >proof/screen.png; save p; want 1 "not a PNG" "empty screenshot"
-screen; proof; echo text >proof/screen.png; save p; want 1 "not a PNG" "text named .png"
-screen; proof; head -c 30 proof/screen.png >"$TMP/cut"; cp "$TMP/cut" proof/screen.png; save p; want 1 "not a PNG" "cut-off PNG"
+BAD="not a readable PNG"
+screen; proof; : >proof/screen.png; save p; want 1 "$BAD" "empty screenshot"
+screen; proof; echo text >proof/screen.png; save p; want 1 "$BAD" "text named .png"
+screen; proof; head -c 60 "$TMP/good.png" >proof/screen.png; save p; want 1 "$BAD" "cut-off PNG"
+for k in nodata short badsum tiny; do screen; proof; makepng proof/screen.png $k; save p; want 1 "$BAD" "broken PNG: $k"; done
+screen; proof; makepng proof/screen.png interlaced; save p; want 0 "$OK" "interlaced PNG"
 
 echo "GitHub checkouts"
 # GitHub's test merge: first parent is main, second is the PR head.

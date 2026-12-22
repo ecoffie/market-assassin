@@ -49,13 +49,43 @@ if test -n "$visible$published"; then
   url='^url https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:[0-9]+)?([/?#][^[:space:]]*)?$'
   test -n "$(grep -E "$url" "$tmp/screen.txt" || true)" || fail "no preview url"
   git show "$head:proof/screen.png" >"$tmp/screen.png" 2>/dev/null || fail "no screenshot"
-  # A PNG starts with a fixed signature and an IHDR block holding a width and height, and ends with an IEND block.
-  start="$(od -An -v -tx1 -N24 "$tmp/screen.png" | tr -d ' \n')"
-  end="$(tail -c 12 "$tmp/screen.png" | od -An -v -tx1 | tr -d ' \n')"
-  [[ "$start" =~ ^89504e470d0a1a0a0000000d49484452([0-9a-f]{8})([0-9a-f]{8})$ ]] \
-    && test "${BASH_REMATCH[1]}" != 00000000 && test "${BASH_REMATCH[2]}" != 00000000 \
-    && test "$end" = 0000000049454e44ae426082 \
-    || fail "screenshot is not a PNG image"
+  command -v node >/dev/null || fail "cannot check the screenshot: node is not installed"
+  node - "$tmp/screen.png" <<'JS' >/dev/null 2>&1 || fail "screenshot is not a readable PNG at least 300 by 300"
+// Decodes the whole image: every block's checksum, then the pixel data, which must fill the stated size exactly.
+const { inflateSync } = require('node:zlib')
+const png = require('node:fs').readFileSync(process.argv[2])
+const need = (ok) => { if (!ok) process.exit(1) }
+const crc = (bytes) => {
+  let c = ~0
+  for (const b of bytes) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0) }
+  return ~c >>> 0
+}
+need(png.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')))
+const blocks = []
+let at = 8
+while (at < png.length) {
+  const end = at + 8 + png.readUInt32BE(at)
+  need(crc(png.subarray(at + 4, end)) === png.readUInt32BE(end))
+  blocks.push({ type: png.toString('latin1', at + 4, at + 8), data: png.subarray(at + 8, end) })
+  at = end + 4
+}
+need(blocks[0].type === 'IHDR' && blocks.at(-1).type === 'IEND')
+const header = blocks[0].data
+const [width, height, depth, color, interlaced] =
+  [header.readUInt32BE(0), header.readUInt32BE(4), header[8], header[9], header[12]]
+const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[color]
+need(width >= 300 && height >= 300 && width * height <= 2e8 && channels && [1, 2, 4, 8, 16].includes(depth))
+const passes = interlaced
+  ? [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]
+  : [[0, 0, 1, 1]]
+const pixels = inflateSync(Buffer.concat(blocks.filter((b) => b.type === 'IDAT').map((b) => b.data)))
+let offset = 0
+for (const [x, y, dx, dy] of passes) {
+  const row = 1 + Math.ceil((Math.ceil((width - x) / dx) * channels * depth) / 8)
+  for (let line = y; line < height; line += dy) { need(pixels[offset] <= 4); offset += row }
+}
+need(offset === pixels.length)
+JS
 fi
 
 # Each claim and its evidence must be on the same line. "May" and "March" are also ordinary words, so they count as
