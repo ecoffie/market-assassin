@@ -1148,6 +1148,7 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
                   }`}
                 >
                   <button
+                    aria-expanded={isExpanded}
                     onClick={() => {
                       const opening = !isExpanded;
                       setExpandedId(opening ? opp.id : null);
@@ -1276,7 +1277,8 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
                   </div>
 
                   {isExpanded && (
-                    <div className="px-4 pb-4 pt-3 border-t border-gray-800 bg-gray-900/50 space-y-4">
+                    // mindy-expand-in: the details ease open under the card (UI batch 3).
+                    <div data-testid="opp-expanded" className="mindy-expand-in px-4 pb-4 pt-3 border-t border-gray-800 bg-gray-900/50 space-y-4">
                       {/* Mindy Analyst — AI bid/no-bid. Same logic as the
                           Source Feed drawer. Pro gated; free shows
                           teaser. PRD-ai-bd-department.md Agent #2. */}

@@ -11,6 +11,7 @@
  *    (e.g. 'saved'), the surrounding button gives one soft pulse to confirm the action worked.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 
 export function useChangedRecently<T>(value: T, ms = 600): boolean {
   const mounted = useRef(false);
@@ -75,3 +76,62 @@ export function FeedbackLabel({
     </span>
   );
 }
+
+/**
+ * Expand the same element (UI batch 3). When a card opens a detail view, the card itself grows
+ * into that view instead of the view popping up from nowhere. Built on the browser's View
+ * Transitions API, so it is pure presentation:
+ *  - the state update always runs, synchronously, whether or not the animation can;
+ *  - no View Transitions support, reduced motion, or a server render → the update just happens;
+ *  - the detail view carries `EXPAND_STYLE` (view-transition-name) so the browser knows the
+ *    card and the view are "the same element". Only one element may hold the name at a time,
+ *    which is why the card gets it only for the instant the browser snapshots it.
+ */
+export const EXPAND_NAME = 'mindy-expand';
+export const EXPAND_STYLE = { viewTransitionName: EXPAND_NAME } as const;
+
+type ViewTransitionDoc = Document & {
+  startViewTransition?: (update: () => void) => { finished: Promise<void> };
+};
+
+function canMorph(): boolean {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return false;
+  if (typeof (document as ViewTransitionDoc).startViewTransition !== 'function') return false;
+  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+function setName(el: HTMLElement | null | undefined, on: boolean) {
+  if (el) el.style.viewTransitionName = on ? EXPAND_NAME : '';
+}
+
+/** Card → detail. `update` must render the detail view (which carries EXPAND_STYLE). */
+export function expandFrom(card: HTMLElement | null | undefined, update: () => void): void {
+  if (!card || !canMorph()) { update(); return; }
+  setName(card, true);
+  try {
+    const t = (document as ViewTransitionDoc).startViewTransition!(() => {
+      setName(card, false);
+      flushSync(update);
+    });
+    t.finished.catch(() => {}).finally(() => setName(card, false));
+  } catch {
+    setName(card, false);
+    update();
+  }
+}
+
+/** Detail → card. `update` must remove the detail view; the card shrinks back if still on screen. */
+export function collapseTo(card: HTMLElement | null | undefined, update: () => void): void {
+  if (!card || !card.isConnected || !canMorph()) { update(); return; }
+  try {
+    const t = (document as ViewTransitionDoc).startViewTransition!(() => {
+      flushSync(update);
+      if (card.isConnected) setName(card, true);
+    });
+    t.finished.catch(() => {}).finally(() => setName(card, false));
+  } catch {
+    setName(card, false);
+    update();
+  }
+}
+
