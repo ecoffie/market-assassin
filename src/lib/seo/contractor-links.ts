@@ -97,7 +97,8 @@ export async function confirmedDeadContractorSlugs(slugs: string[]): Promise<Set
 /**
  * The subset of `slugs` whose page answers 5xx once the daily live-lookup budget is spent: the company
  * is cached, but neither core award section of the page it lands on is (2026-12-22: hall-brian, 500
- * for hours while /awards linked it). slugsWithCoreSections queues each one for the hourly warm.
+ * for hours while /awards linked it). slugsWithCoreSections queues each one for the hourly warm,
+ * which skips thin contractors (isThinContractor): those stay plain text.
  *
  * KV only. Fails OPEN like the check above: a company that is not cached, or an unreadable KV, keeps its link.
  */
