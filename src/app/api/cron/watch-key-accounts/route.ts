@@ -224,7 +224,7 @@ export async function GET(request: NextRequest) {
   // ---- Fleet-wide invariant: entitled ⇒ deliverable -------------------
   // Not per-account: this catches the whole population, including people we
   // aren't explicitly watching. access_briefings=true with briefings_enabled=
-  // false means precompute-briefings skips them — entitled, never sent.
+  // false means the briefing senders skip them — entitled, never sent.
   // Found 2026-08-05 affecting 27 accounts, 14 of them paying ($7,202).
   // Silent by construction: they still get alerts, so nothing looks broken.
   let briefingsDrift: DriftRow[] = [];

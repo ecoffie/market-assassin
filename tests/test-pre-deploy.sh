@@ -239,7 +239,7 @@ echo ""
 echo -e "${BLUE}── Market Intelligence Pipeline ──${NC}"
 
 # Check that briefings endpoint exists
-BRIEFINGS=$(curl -sL -o /dev/null -w "%{http_code}" "$BASE_URL/api/cron/send-briefings" 2>/dev/null)
+BRIEFINGS=$(curl -sL -o /dev/null -w "%{http_code}" "$BASE_URL/api/cron/send-briefings-fast" 2>/dev/null)
 if [ "$BRIEFINGS" == "200" ]; then
   test_result "Briefings endpoint accessible" "pass"
 else

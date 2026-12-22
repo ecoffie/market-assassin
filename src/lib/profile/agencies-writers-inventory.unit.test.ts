@@ -508,7 +508,6 @@ const OTHER_AGGREGATED_USERS: Record<string, string> = {
   'src/components/app/panels/UnifiedSettingsPanel.tsx': 'priorities + alert mode',
   'src/lib/access-codes.ts': 'writes a default aggregated_profile',
   'src/lib/briefings/chat/engine.ts': 'context.agencies = the stored list',
-  'src/lib/briefings/delivery/ai-briefing-generator.ts': 'resolves agencies through profileTargetAgencies',
   'src/lib/briefings/delivery/weekly-briefing-generator.ts': 'resolves agencies through profileTargetAgencies',
 };
 
@@ -545,7 +544,6 @@ describe('aggregated_profile.agencies readers are all classified', () => {
 
   it('the briefing generators resolve agencies through profileTargetAgencies', () => {
     for (const f of [
-      'src/lib/briefings/delivery/ai-briefing-generator.ts',
       'src/lib/briefings/delivery/weekly-briefing-generator.ts',
       'src/lib/briefings/delivery/generator.ts',
     ]) {

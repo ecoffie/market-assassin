@@ -55,7 +55,7 @@ In all four skip cases the **entitlement is still fully repaired**
    field "defaults to FALSE on profile creation" without that qualification,
    which reads as a property of the column and is not one.
 2. **It gates delivery, and grant paths are expected to set it.**
-   `precompute-briefings` and the weekly/pursuit precomputes all filter
+   `send-briefings-fast` and the weekly precompute both filter
    `.eq('briefings_enabled', true)`, so entitlement alone delivers nothing.
    `enableBriefingsDelivery()` exists precisely so that **grant** paths flip it,
    and `cron/watch-key-accounts` + `check-briefing-health` treat

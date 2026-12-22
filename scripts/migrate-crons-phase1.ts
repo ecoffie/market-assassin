@@ -37,7 +37,8 @@ const ROWS: Array<{ job_name: string; route: string; cron_expr: string; timeout_
   { job_name: 'check-provider-health', route: '/api/cron/check-provider-health', cron_expr: '0 */6 * * *', timeout_ms: 60000, notes: 'Provider health every 6h (minute 0 — dispatcher-reachable). Migrated 2026-06-19.' },
   { job_name: 'extract-sam-events', route: '/api/cron/extract-sam-events', cron_expr: '0 7 * * *', timeout_ms: 120000, notes: 'Daily SAM events extraction. Migrated 2026-06-19.' },
   { job_name: 'manage-briefing-rollout', route: '/api/cron/manage-briefing-rollout', cron_expr: '0 12 * * *', timeout_ms: 60000, notes: 'Daily briefing rollout cohort management. Migrated 2026-06-19.' },
-  { job_name: 'precompute-briefings', route: '/api/cron/precompute-briefings', cron_expr: '0 2 * * *', timeout_ms: 120000, notes: 'Daily briefing precompute (was 02:00-04:00 window; resumable via templatesRemaining). Migrated 2026-06-19.' },
+  // 2026-12-22: 'precompute-briefings' entry REMOVED: the AI-written daily briefing was retired and the route deleted.
+  // Re-running this one-off must not recreate it.
   { job_name: 'precompute-weekly-briefings', route: '/api/cron/precompute-weekly-briefings', cron_expr: '0 20 * * 4', timeout_ms: 120000, notes: 'Thu weekly precompute (was 20:00-22:00 window; resumable). Migrated 2026-06-19.' },
   // 2026-09-28: 'precompute-pursuit-briefs' entry REMOVED — Pursuit Brief was retired
   // (product decision) and the route deleted. Re-running this one-off must not recreate it.

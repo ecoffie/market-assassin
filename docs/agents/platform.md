@@ -263,8 +263,7 @@ return (
 | `src/lib/sam/attachment-metadata.ts` | SAM attachment filename resolution (HEAD / Content-Disposition) |
 | `src/components/app/SamAttachmentLinks.tsx` | Lazy attachment labels in Alerts + Market Dashboard |
 | `src/app/api/sam-attachment/metadata/route.ts` | `GET ?url=` → `{ filename }` for SAM download links |
-| `src/app/api/cron/precompute-briefings/route.ts` | Pre-compute daily templates by NAICS |
-| `src/app/api/cron/send-briefings-fast/route.ts` | Send daily briefings (~100ms/user) |
+| `src/app/api/cron/send-briefings-fast/route.ts` | Build the daily briefing from SAM records (no AI) and send it (~100ms/user) |
 | `src/app/api/cron/precompute-weekly-briefings/route.ts` | Pre-compute weekly templates by NAICS |
 | `src/app/api/cron/send-weekly-fast/route.ts` | Send weekly briefings (~100ms/user) |
 | `src/app/api/cron/precompute-pursuit-briefs/route.ts` | Pre-compute pursuit templates by NAICS |

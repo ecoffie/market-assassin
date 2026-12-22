@@ -208,7 +208,7 @@ It does not remove the need for future batching or queue-based fanout if briefin
 ## Files
 
 Primary code:
-- `src/app/api/cron/send-briefings/route.ts`
+- `src/app/api/cron/send-briefings-fast/route.ts`
 - `src/app/api/admin/briefing-rollout/route.ts`
 - `src/lib/briefings/delivery/rollout.ts`
 

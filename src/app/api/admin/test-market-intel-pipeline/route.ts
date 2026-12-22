@@ -338,7 +338,7 @@ export async function POST(request: NextRequest) {
       testUrl = `${baseUrl}/api/admin/trigger-alerts?password=${ADMIN_PASSWORD}&email=${email}&test=true`;
       break;
     case 'briefs':
-      testUrl = `${baseUrl}/api/cron/send-briefings?email=${email}&test=true`;
+      testUrl = `${baseUrl}/api/cron/send-briefings-fast?email=${email}&test=true`;
       break;
     case 'deepdive':
       testUrl = `${baseUrl}/api/cron/weekly-deep-dive?email=${email}&test=true`;

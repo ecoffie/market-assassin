@@ -31,7 +31,7 @@ export function reasonsByDefault(provider: string, model: string): boolean {
 }
 
 const HOSTS: Array<[string, string]> = [['api.openai.com', 'openai'], ['api.groq.com', 'groq'], ['api.anthropic.com', 'anthropic'], ['api.x.ai', 'grok']];
-const ENV_CLEAR = ['LLM_CHAIN', 'SENSITIVE_LLM_PROVIDERS', 'LLM_CLAUDE_MODEL', 'PROPOSAL_GROQ_MODEL', 'LLM_OPENAI_MODEL', 'LLM_GROK_MODEL', 'BRIEFING_DAILY_PRIMARY_MODEL', 'BRIEFING_DAILY_GROQ_MODEL', 'BRIEFING_DAILY_FALLBACK_MODEL', 'BRIEFING_WEEKLY_PRIMARY_MODEL', 'BRIEFING_WEEKLY_GROQ_MODEL', 'BRIEFING_WEEKLY_FALLBACK_MODEL', 'BRIEFING_PURSUIT_PRIMARY_MODEL', 'BRIEFING_PURSUIT_FALLBACK_MODEL', 'BRIEFING_ANTHROPIC_API_KEY'];
+const ENV_CLEAR = ['LLM_CHAIN', 'SENSITIVE_LLM_PROVIDERS', 'LLM_CLAUDE_MODEL', 'PROPOSAL_GROQ_MODEL', 'LLM_OPENAI_MODEL', 'LLM_GROK_MODEL', 'BRIEFING_WEEKLY_PRIMARY_MODEL', 'BRIEFING_WEEKLY_GROQ_MODEL', 'BRIEFING_WEEKLY_FALLBACK_MODEL', 'BRIEFING_PURSUIT_PRIMARY_MODEL', 'BRIEFING_PURSUIT_FALLBACK_MODEL', 'BRIEFING_ANTHROPIC_API_KEY'];
 const ORIGINAL_ENV = { ...process.env };
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -65,7 +65,7 @@ async function bodiesFor(job: ModelJob): Promise<Wire[]> {
   }
   if (job.surface === 'briefings') {
     const { generateBriefingJson } = await import('@/lib/briefings/delivery/llm-router');
-    await generateBriefingJson(job.job.split('.')[1] as 'daily' | 'weekly' | 'pursuit', 's', 'u', 500).catch(() => undefined);
+    await generateBriefingJson(job.job.split('.')[1] as 'weekly' | 'pursuit', 's', 'u', 500).catch(() => undefined);
     return wire();
   }
   return [job.primary, ...job.fallbacks].filter((s) => s.provider !== 'anthropic').map((s) => ({
@@ -145,9 +145,6 @@ const GRANDFATHERED: Readonly<Record<string, string>> = {
   'llm.reasoning:openai': 'gpt-6-luna',
   'llm.reasoning:claude': 'claude-haiku-4-5-20251001',
   'llm.reasoning:groq70b': 'openai/gpt-oss-120b',
-  'briefing.daily:openai': 'gpt-4o-mini',
-  'briefing.daily:groq': 'openai/gpt-oss-120b',
-  'briefing.daily:anthropic': 'claude-haiku-5-5',
   'briefing.weekly:openai': 'gpt-6-luna',
   'briefing.weekly:groq': 'openai/gpt-oss-120b',
   'briefing.weekly:anthropic': 'claude-sonnet-5-5',

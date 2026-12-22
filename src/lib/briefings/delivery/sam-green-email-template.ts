@@ -565,13 +565,11 @@ function buildNoticeSummary(opportunities: SAMOpportunity[]): NoticeSummary {
 /**
  * @deprecated DO NOT USE IN CRONS - Takes ~4 seconds per call (Claude API)
  *
- * For batch sending, use pre-computed templates from `briefing_templates` table
- * with `generateAIEmailTemplate()` from `ai-email-template.ts`
+ * For batch sending use send-briefings-fast, which builds the email from SAM records with no model call.
  *
  * This function is only for:
  * - Admin testing (single user)
  * - Manual trigger endpoints
- * - Template pre-computation (precompute-briefings cron)
  */
 /**
  * WINNABILITY GUARD (2026-08-19) — a DETERMINISTIC backstop, not a prompt rule.

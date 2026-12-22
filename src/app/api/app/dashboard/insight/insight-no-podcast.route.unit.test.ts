@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   podcast: vi.fn(async () => ({ quote: 'A guest said this.', format: 'sentence', attribution: 'Guest, Episode 900', relevanceScore: 0.99, matchTier: 'exact', source: 'podcast_guest' })),
   snapshot: null as { data: Record<string, unknown>; savedAt: string } | null,
   outage: false,
+  tables: [] as string[],
+  alert: null as unknown,
 }));
 
 vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: vi.fn(async (_r: unknown, email: string) => ({ authenticated: true, email })) }));
@@ -29,12 +31,14 @@ vi.mock('@/lib/resilience/last-good', async (orig) => ({
 }));
 vi.mock('@supabase/supabase-js', () => {
   const make = (table: string) => {
+    h.tables.push(table);
     const q: Record<string, unknown> = {};
     for (const m of ['select', 'eq', 'gte', 'lte', 'lt', 'gt', 'order', 'limit', 'in', 'neq', 'not', 'or', 'ilike', 'is']) q[m] = () => q;
     q.maybeSingle = async () => {
       if (h.outage) throw new Error('fetch failed');
       if (table === 'dashboard_insights') return { data: h.cached, error: null };
       if (table === 'user_notification_settings') return { data: { naics_codes: ['561720'], agencies: [] }, error: null };
+      if (table === 'alert_log') return { data: h.alert ? { opportunities_data: h.alert } : null, error: null };
       return { data: null, error: null };
     };
     q.single = q.maybeSingle;
@@ -48,7 +52,7 @@ vi.mock('@supabase/supabase-js', () => {
 const req = (qs = '') => new NextRequest(`https://getmindy.ai/api/app/dashboard/insight?email=pat@example.com&localDate=2026-11-27${qs}`);
 
 beforeEach(() => {
-  h.cached = null; h.upserts.length = 0; h.podcast.mockClear(); h.snapshot = null; h.outage = false;
+  h.cached = null; h.upserts.length = 0; h.podcast.mockClear(); h.snapshot = null; h.outage = false; h.tables.length = 0; h.alert = null;
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://x.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'srk';
   delete process.env.OPENAI_API_KEY;
@@ -118,5 +122,39 @@ describe('dashboard insight: no podcast quotes', () => {
     const { body } = await get();
     expect(body.insight?.source).toBe('fallback');
     expect([STATIC_FALLBACK_QUOTE, ...PROFILE_LESS_QUOTES.map((x) => x.quote)]).toContain(body.insight?.quote);
+  });
+});
+
+describe('dashboard insight: the AI daily briefing is retired', () => {
+  const OPEN = { title: 'Janitorial Services, Building 12', agency: 'VETERANS AFFAIRS, DEPARTMENT OF', deadline: '2026-12-10T17:00:00-05:00' };
+
+  it('shows a listing copied from the latest alert, and never reads briefing templates or calls a model', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    process.env.GROQ_API_KEY = 'k';
+    h.alert = [{ title: 'Already closed', agency: 'X', deadline: '2026-11-26' }, { title: 'No date', agency: 'X' }, OPEN];
+    const { body } = await get();
+    delete process.env.GROQ_API_KEY;
+    expect(body.insight).toMatchObject({
+      source: 'deterministic_data', mode: 'pulse', attribution: 'From your latest alert',
+      quote: 'Due Dec 10: Janitorial Services, Building 12, Department of Veterans Affairs',
+    });
+    expect(h.tables).toContain('alert_log');
+    expect(h.tables).not.toContain('briefing_templates');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('refresh moves to another listing, and to a general line when there is no other', async () => {
+    const other = { title: 'Grounds Maintenance', agency: 'GSA', deadline: '2026-12-15' };
+    h.cached = { quote: 'Due Dec 10: Janitorial Services, Building 12, Department of Veterans Affairs' };
+    h.alert = [OPEN, other];
+    expect((await get('&refresh=1')).body.insight?.quote).toBe('Due Dec 15: Grounds Maintenance, GSA');
+    h.alert = [OPEN];
+    expect((await get('&refresh=1')).body.insight?.source).toBe('fallback');
+  });
+
+  it('with only closed listings the card gets a general line, never a closed one', async () => {
+    h.alert = [{ title: 'Already closed', agency: 'X', deadline: '2026-11-26' }];
+    expect((await get()).body.insight?.source).toBe('fallback');
   });
 });

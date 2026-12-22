@@ -14,7 +14,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const ENV_KEYS = [
   'GROQ_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GROK_API_KEY', 'BRIEFING_ANTHROPIC_API_KEY',
   'LLM_CHAIN', 'SENSITIVE_LLM_PROVIDERS', 'LLM_CLAUDE_MODEL', 'PROPOSAL_GROQ_MODEL', 'LLM_OPENAI_MODEL', 'LLM_GROK_MODEL',
-  'BRIEFING_DAILY_PRIMARY_MODEL', 'BRIEFING_DAILY_GROQ_MODEL', 'BRIEFING_DAILY_FALLBACK_MODEL',
   'BRIEFING_WEEKLY_PRIMARY_MODEL', 'BRIEFING_WEEKLY_GROQ_MODEL', 'BRIEFING_WEEKLY_FALLBACK_MODEL',
   'BRIEFING_PURSUIT_PRIMARY_MODEL', 'BRIEFING_PURSUIT_FALLBACK_MODEL',
   'CHAT_OPENAI_MODEL', 'CHAT_CLAUDE_ENABLED', 'CHAT_CLAUDE_MODEL', 'CHAT_PLANNER_FALLBACKS', 'CHAT_ANSWER_FALLBACKS',
@@ -31,9 +30,6 @@ const OVERRIDES: Env = {
   PROPOSAL_GROQ_MODEL: 'llama-env-groq',
   LLM_OPENAI_MODEL: 'gpt-env-openai',
   LLM_GROK_MODEL: 'grok-env',
-  BRIEFING_DAILY_PRIMARY_MODEL: 'gpt-env-daily-primary',
-  BRIEFING_DAILY_GROQ_MODEL: 'llama-env-daily-groq',
-  BRIEFING_DAILY_FALLBACK_MODEL: 'claude-env-daily-fallback',
   BRIEFING_WEEKLY_PRIMARY_MODEL: 'gpt-env-weekly-primary',
   BRIEFING_WEEKLY_GROQ_MODEL: 'llama-env-weekly-groq',
   BRIEFING_WEEKLY_FALLBACK_MODEL: 'claude-env-weekly-fallback',
@@ -51,7 +47,6 @@ const OVERRIDES: Env = {
 const RETIRED_GROQ: Env = {
   ...ALL_KEYS,
   PROPOSAL_GROQ_MODEL: 'llama-3.3-70b-versatile',
-  BRIEFING_DAILY_GROQ_MODEL: 'llama-3.3-70b-versatile',
   BRIEFING_WEEKLY_GROQ_MODEL: 'llama-3.1-8b-instant',
 };
 
@@ -101,7 +96,7 @@ async function callLlmChain(env: Env, opts: { job?: 'extraction' | 'drafting' | 
   return requests();
 }
 
-async function briefingChain(env: Env, task: 'daily' | 'weekly' | 'pursuit') {
+async function briefingChain(env: Env, task: 'weekly' | 'pursuit') {
   setEnv(env);
   // TASK_ROUTES read env when the module loads, so the env is set before the import.
   const { generateBriefingJson } = await import('@/lib/briefings/delivery/llm-router');
@@ -250,7 +245,7 @@ describe('briefings: resolved chain per task', () => {
   for (const [name, env] of [['defaults', ALL_KEYS], ['overrides', OVERRIDES], ['retired groq', RETIRED_GROQ], ['openai only', OPENAI_ONLY]] as const) {
     it(name, async () => {
       const out: Record<string, string[]> = {};
-      for (const task of ['daily', 'weekly', 'pursuit'] as const) {
+      for (const task of ['weekly', 'pursuit'] as const) {
         vi.resetModules();
         fetchMock.mockClear();
         out[task] = await briefingChain(env, task);

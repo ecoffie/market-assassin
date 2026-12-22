@@ -74,8 +74,8 @@ function getSupabase() {
         .eq('email', profile.email);
 
       // Entitlement lives in user_profiles; DELIVERY is gated separately by
-      // user_notification_settings.briefings_enabled, which precompute-briefings
-      // filters on. Granting one without the other = entitled but never sent.
+      // user_notification_settings.briefings_enabled, which the briefing senders
+      // filter on. Granting one without the other = entitled but never sent.
       await enableBriefingsDelivery(getSupabase(), profile.email);
 
       // Set KV access

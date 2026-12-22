@@ -209,7 +209,6 @@ async function main() {
     notificationProfiles,
     dailyAlerts,
     weeklyAlerts,
-    dailyTemplates,
     weeklyTemplates,
     pursuitTemplates,
     recentRuns,
@@ -228,7 +227,6 @@ async function main() {
     ),
     safeRows('daily alerts', 'alert_log', 'user_email, delivery_status, alert_type', q => q.eq('alert_date', reportDate).eq('alert_type', 'daily')),
     safeRows('weekly alerts', 'alert_log', 'user_email, delivery_status, alert_type', q => q.eq('alert_date', reportDate).eq('alert_type', 'weekly')),
-    safeCount('daily templates', 'briefing_templates', q => q.eq('template_date', reportDate).eq('briefing_type', 'daily')),
     safeCount('weekly templates', 'briefing_templates', q => q.eq('template_date', reportDate).eq('briefing_type', 'weekly')),
     safeCount('pursuit templates', 'briefing_templates', q => q.eq('template_date', reportDate).eq('briefing_type', 'pursuit')),
     safeRows(
@@ -264,14 +262,13 @@ async function main() {
 
   const runCountsByType = countBy(recentRuns, 'briefing_type');
   const templates = [
-    { type: 'daily', templateCount: dailyTemplates, recentRunCount: runCountsByType.daily || 0 },
     { type: 'weekly', templateCount: weeklyTemplates, recentRunCount: runCountsByType.weekly || 0 },
     { type: 'pursuit', templateCount: pursuitTemplates, recentRunCount: runCountsByType.pursuit || 0 },
   ];
 
   const recommendations = [];
   if (briefingsEnabled && dailyBriefings.length === 0) {
-    recommendations.push('No daily briefing rows found for the report date. Check precompute/send cron windows and day guards.');
+    recommendations.push('No daily briefing rows found for the report date. Check the send-briefings-fast cron window and day guards.');
   }
   if (profileGaps.length > 0) {
     recommendations.push(`Briefings still has ${profileGaps.length} users with no NAICS, keywords, or agencies. Check the Profile Completion Reminder Agent before sending another reminder batch.`);

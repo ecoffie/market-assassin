@@ -48,7 +48,7 @@ const CALL_SITE_TOOLS: Record<string, string> = {
  */
 export function modelJobsForTag(tool: string, job: string): string[] | null {
   if (CALL_SITE_TOOLS[tool]) return [CALL_SITE_TOOLS[tool]];
-  if (tool === 'briefing_generate') return ['briefing.daily', 'briefing.weekly', 'briefing.pursuit'];
+  if (tool === 'briefing_generate') return ['briefing.weekly', 'briefing.pursuit'];
   if (tool === 'chat' && job === '') return ['ask-mindy.planner', 'ask-mindy.answer'];
   if (tool === 'chat_tool_round') return ['ask-mindy.planner'];
   // Every other callLLM call logs tool = caller tag (or 'untagged') and job = its callLLM job.

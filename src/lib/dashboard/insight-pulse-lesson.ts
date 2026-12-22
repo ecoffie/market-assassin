@@ -151,37 +151,3 @@ export function selectPulseOrLesson(input: PulseLessonInput): PulseLessonPick | 
 
   return null;
 }
-
-// ---- Briefing urgency detection ------------------------------------
-
-function parseDaysRemaining(value: unknown): number | null {
-  if (value === null || value === undefined) return null;
-  const n = typeof value === 'number' ? value : parseInt(String(value), 10);
-  return Number.isFinite(n) ? n : null;
-}
-
-function daysUntilDate(deadline: unknown): number | null {
-  const raw = String(deadline || '').trim();
-  if (!raw) return null;
-  const d = new Date(raw.includes('T') ? raw : `${raw}T12:00:00Z`);
-  if (Number.isNaN(d.getTime())) return null;
-  const now = new Date();
-  return Math.ceil((d.getTime() - now.getTime()) / 86_400_000);
-}
-
-/**
- * True when any opportunity in the briefing template is due within N days.
- */
-export function briefingHasUrgentOpportunity(
-  briefing: Record<string, unknown> | null | undefined,
-  maxDays = URGENT_DEADLINE_DAYS,
-): boolean {
-  const opps = (briefing?.opportunities || []) as Array<Record<string, unknown>>;
-  for (const opp of opps) {
-    const days =
-      parseDaysRemaining(opp.daysRemaining) ??
-      daysUntilDate(opp.responseDeadline ?? opp.deadline ?? opp.response_deadline);
-    if (days !== null && days >= 0 && days <= maxDays) return true;
-  }
-  return false;
-}

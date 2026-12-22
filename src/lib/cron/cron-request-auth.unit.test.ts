@@ -94,7 +94,7 @@ describe('authorizeCronRequest', () => {
 });
 
 describe('every briefing/alert cron route uses it, before any work', () => {
-  const ROUTES = ['weekly-deep-dive', 'send-briefings', 'send-weekly-fast', 'send-briefings-fast', 'precompute-briefings', 'precompute-weekly-briefings'];
+  const ROUTES = ['weekly-deep-dive', 'send-weekly-fast', 'send-briefings-fast', 'precompute-weekly-briefings'];
   for (const r of ROUTES) {
     it(`${r}: no header trust, no email/test bypass, auth before the first data/LLM/send call`, () => {
       const src = readFileSync(join(process.cwd(), `src/app/api/cron/${r}/route.ts`), 'utf8');
@@ -104,7 +104,7 @@ describe('every briefing/alert cron route uses it, before any work', () => {
       const get = code.indexOf('export async function GET');
       const authAt = code.indexOf('authorizeCronRequest(request', get);
       expect(authAt).toBeGreaterThan(get);
-      for (const sideEffect of ['getSupabase()', 'sendEmail(', 'generateBriefingJson(', 'generateAIBriefing(', 'resolveBriefingAudience(']) {
+      for (const sideEffect of ['getSupabase()', 'sendEmail(', 'generateBriefingJson(', 'resolveBriefingAudience(']) {
         const at = code.indexOf(sideEffect, get);
         if (at !== -1) expect(authAt).toBeLessThan(at);
       }

@@ -183,7 +183,7 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      // Entitlement alone delivers NOTHING — precompute-briefings builds its
+      // Entitlement alone delivers NOTHING — the briefing senders build their
       // audience with .eq('briefings_enabled', true) on user_notification_settings,
       // a different table. Granting access without this leaves them entitled and
       // undelivered (27 such accounts found 2026-08-05, 14 of them paying).

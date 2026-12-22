@@ -7,7 +7,7 @@
  *   user_profiles.access_briefings            — "they are entitled"
  *   user_notification_settings.briefings_enabled — "the cron will send to them"
  *
- * `precompute-briefings` builds its audience with
+ * The briefing senders build their audience with
  * `.eq('briefings_enabled', true)`. So entitlement alone delivers nothing.
  *
  * `briefings_enabled` has NO single default — which is the whole trap. The

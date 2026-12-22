@@ -73,7 +73,7 @@ export function allowedOrDefault(value: string, fallback: string, source: string
 
 /**
  * Does this provider's API serve `id`? A Claude id sent to OpenAI returns 404 model_not_found (briefings, 2026-12:
- * BRIEFING_DAILY_PRIMARY_MODEL named the Anthropic slot until 2026-06-29 and still held a Claude id). Anthropic serves
+ * BRIEFING_DAILY_PRIMARY_MODEL (retired 2026-12-22) named the Anthropic slot until 2026-06-29 and still held a Claude id). Anthropic serves
  * only Claude; OpenAI only its own unprefixed models (gpt-oss is open-weight, served by Groq as `openai/...`); xAI only
  * grok; Groq neither Claude, grok nor OpenAI's hosted (unprefixed) models.
  */

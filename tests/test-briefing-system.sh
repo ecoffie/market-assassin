@@ -5,10 +5,8 @@
 #
 # Run this script before and after deploying briefing system changes.
 # Tests the following:
-# 1. LLM Router (Groq → Claude Haiku → OpenAI fallback)
-# 2. Briefing generation speed
-# 3. Email delivery
-# 4. Batch processing
+# 1. Recent briefing deliveries (briefing_log)
+# 2. Recent daily alerts (alert_log), as the control
 #
 # Usage:
 #   ./tests/test-briefing-system.sh local   # Test local dev
@@ -54,49 +52,9 @@ warn() {
 }
 
 # =============================================================================
-# TEST 1: Check if GROQ_API_KEY is configured (via LLM Router test)
+# TEST 1: Check briefing_log for recent deliveries
 # =============================================================================
-echo "TEST 1: LLM Router Configuration"
-echo "--------------------------------"
-
-RESPONSE=$(curl -s "${BASE_URL}/api/admin/test-ai-briefing?password=${PASSWORD}&email=${TEST_EMAIL}" 2>/dev/null)
-
-if echo "$RESPONSE" | grep -q '"success":true'; then
-  pass "AI Briefing generator is working"
-
-  # Extract processing time
-  PROCESSING_TIME=$(echo "$RESPONSE" | grep -o '"processingTimeMs":[0-9]*' | grep -o '[0-9]*')
-
-  if [ -n "$PROCESSING_TIME" ]; then
-    echo "   Processing time: ${PROCESSING_TIME}ms"
-
-    if [ "$PROCESSING_TIME" -lt 5000 ]; then
-      pass "Processing time < 5s (likely using Groq)"
-    elif [ "$PROCESSING_TIME" -lt 15000 ]; then
-      warn "Processing time 5-15s (may be using Claude)"
-    else
-      warn "Processing time > 15s (slow - check LLM config)"
-    fi
-  fi
-
-  # Extract opportunity count
-  OPP_COUNT=$(echo "$RESPONSE" | grep -o '"opportunities":[0-9]*' | grep -o '[0-9]*')
-  if [ -n "$OPP_COUNT" ] && [ "$OPP_COUNT" -gt 0 ]; then
-    pass "Generated $OPP_COUNT opportunities"
-  else
-    warn "No opportunities generated"
-  fi
-else
-  fail "AI Briefing generator failed"
-  echo "   Response: $(echo "$RESPONSE" | head -c 200)"
-fi
-
-echo ""
-
-# =============================================================================
-# TEST 2: Check briefing_log for recent deliveries
-# =============================================================================
-echo "TEST 2: Briefing Delivery Status"
+echo "TEST 1: Briefing Delivery Status"
 echo "--------------------------------"
 
 # Query Supabase for recent briefing logs
@@ -128,9 +86,9 @@ fi
 echo ""
 
 # =============================================================================
-# TEST 3: Check daily-alerts (control group - known working)
+# TEST 2: Check daily-alerts (control group - known working)
 # =============================================================================
-echo "TEST 3: Daily Alerts (Control)"
+echo "TEST 2: Daily Alerts (Control)"
 echo "--------------------------------"
 
 ALERT_LOGS=$(curl -s "https://krpyelfrbicmvsmwovti.supabase.co/rest/v1/alert_log?select=delivery_status,created_at&order=created_at.desc&limit=20" \
@@ -147,62 +105,6 @@ fi
 
 echo ""
 
-# =============================================================================
-# TEST 4: Check vercel.json cron config
-# =============================================================================
-echo "TEST 4: Cron Configuration"
-echo "--------------------------------"
-
-CRON_COUNT=$(grep -c '"path": "/api/cron/send-briefings"' /Users/ericcoffie/Market\ Assasin/market-assassin/vercel.json 2>/dev/null || echo "0")
-
-echo "   send-briefings cron entries: $CRON_COUNT"
-
-if [ "$CRON_COUNT" -ge 10 ]; then
-  pass "Multiple cron runs configured ($CRON_COUNT runs/day)"
-else
-  warn "Only $CRON_COUNT cron runs - may not cover 250 users"
-fi
-
-# Check batch size
-BATCH_SIZE=$(grep -o 'BATCH_SIZE = [0-9]*' /Users/ericcoffie/Market\ Assasin/market-assassin/src/app/api/cron/send-briefings/route.ts 2>/dev/null | grep -o '[0-9]*')
-
-if [ -n "$BATCH_SIZE" ]; then
-  echo "   BATCH_SIZE: $BATCH_SIZE users/run"
-
-  DAILY_CAPACITY=$((CRON_COUNT * BATCH_SIZE))
-  echo "   Daily capacity: $DAILY_CAPACITY users"
-
-  if [ "$DAILY_CAPACITY" -ge 250 ]; then
-    pass "Capacity sufficient for 250 users"
-  else
-    warn "Capacity ($DAILY_CAPACITY) may be insufficient for 250 users"
-  fi
-fi
-
-echo ""
-
-# =============================================================================
-# TEST 5: Email delivery test (optional)
-# =============================================================================
-echo "TEST 5: Email Delivery Test"
-echo "--------------------------------"
-
-if [ "$ENV" == "prod" ]; then
-  echo "   Skipping email send test in prod (use &send=true manually)"
-  echo "   To test: ${BASE_URL}/api/admin/test-ai-briefing?password=${PASSWORD}&email=${TEST_EMAIL}&send=true"
-else
-  echo "   Running email delivery test..."
-
-  EMAIL_RESPONSE=$(curl -s "${BASE_URL}/api/admin/test-ai-briefing?password=${PASSWORD}&email=${TEST_EMAIL}&send=true" 2>/dev/null)
-
-  if echo "$EMAIL_RESPONSE" | grep -q '"emailSent":true'; then
-    pass "Email delivered successfully"
-  else
-    warn "Email delivery failed or skipped"
-  fi
-fi
-
-echo ""
 echo "=========================================="
 echo "QA/QC TESTS COMPLETE"
 echo "=========================================="

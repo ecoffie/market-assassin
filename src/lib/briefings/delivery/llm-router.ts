@@ -17,7 +17,7 @@ export class TruncatedResponseError extends Error {
   }
 }
 
-export type BriefingTask = 'daily' | 'weekly' | 'pursuit';
+export type BriefingTask = 'weekly' | 'pursuit';
 export type LlmProvider = 'groq' | 'anthropic' | 'openai';
 
 interface RouteCandidate {
@@ -27,17 +27,15 @@ interface RouteCandidate {
 
 /**
  * LLM route per briefing task: primary, then fallbacks. The models, env overrides and order live in
- * src/lib/llm/model-table.ts (jobs briefing.daily / briefing.weekly / briefing.pursuit).
+ * src/lib/llm/model-table.ts (jobs briefing.weekly / briefing.pursuit).
  *
- * Why this order (all three tasks): OpenAI gpt-4o-mini leads. Daily briefings are HIGH-VOLUME (230 templates/day)
- * and Groq's free tier is capped at 100K tokens/day (paid tier is CLOSED), so leading with Groq failed ~daily. Groq
- * is the next fallback when it has quota left that day; Claude is last because it needs funded credits (Haiku for
- * daily, Sonnet for weekly, Opus for pursuit). Pursuit briefs are currently disabled (memory pursuit_briefs_cut).
+ * Why this order: OpenAI leads; Groq is the next fallback when it has quota left that day; Claude is last because it
+ * needs funded credits (Sonnet for weekly, Opus for pursuit). Pursuit briefs are currently disabled (memory
+ * pursuit_briefs_cut). The daily task was retired 2026-12-22 with the AI-written daily briefing nobody was emailed.
  *
  * Env is read once, when this module loads.
  */
 const TASK_ROUTES: Record<BriefingTask, RouteCandidate[]> = {
-  daily: routeFor('daily'),
   weekly: routeFor('weekly'),
   pursuit: routeFor('pursuit'),
 };
@@ -68,15 +66,13 @@ function getTaskRoutes(task: BriefingTask): RouteCandidate[] {
 
 /**
  * The single user message a Claude briefing sends: Claude gets no system turn, the system prompt leads the message.
- * Exported so scripts/eval-briefing-daily.ts sends a reference model exactly what this router would.
  */
 export function claudeBriefingPrompt(systemPrompt: string, userPrompt: string): string {
   return `${systemPrompt}\n\n${userPrompt}\n\nRespond with valid JSON only.`;
 }
 
 /**
- * The Anthropic request body a briefing sends. Exported so scripts/eval-briefing-daily.ts measures a Claude reference
- * arm with exactly these params (the output ceiling it reports is this body's max_tokens).
+ * The Anthropic request body a briefing sends.
  */
 export function anthropicBriefingBody(model: string, prompt: string, maxTokens: number) {
   return {
@@ -209,8 +205,7 @@ async function generateWithGroq(
 }
 
 /**
- * The OpenAI request body a briefing sends. Exported so scripts/eval-briefing-daily.ts measures with exactly these
- * params (the output ceiling it reports is this body's max_completion_tokens).
+ * The OpenAI request body a briefing sends.
  */
 export function openAiBriefingBody(model: string, systemPrompt: string, userPrompt: string, maxTokens: number) {
   return {
