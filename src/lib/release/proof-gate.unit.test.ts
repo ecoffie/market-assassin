@@ -21,7 +21,7 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('customer-visible files need a signed-in screen of this commit', () => {
-  it.each(['src/app/api/x/route.ts', 'src/lib/dashboard/x.ts', 'src/lib/alerts/x.ts', 'public/insight-card.html'])('%s without proof fails', (f) => {
+  it.each(['src/app/api/x/route.ts', 'src/lib/dashboard/x.ts', 'src/lib/alerts/x.ts', 'public/insight-card.html', 'src/app/app/signup/page.tsx', 'src/components/app/x.tsx'])('%s without proof fails', (f) => {
     commit(f);
     expect(gate()).toEqual({ code: 1, last: 'no screen proof' });
   });

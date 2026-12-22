@@ -4,7 +4,7 @@
 # this repository is public while proof/screen.png is a signed-in screen.
 
 # customer-visible files: routes, dashboard, alerts, anything rendered
-if git diff --name-only origin/main...HEAD | grep -Eq 'route\.ts|dashboard|alert|insight-'; then
+if git diff --name-only origin/main...HEAD | grep -Eq 'route\.ts|dashboard|alert|insight-|page\.tsx|src/components/'; then
   test -f proof/screen.txt || { echo "no screen proof"; exit 1; }
   grep -q "^sha $(git rev-parse HEAD)$" proof/screen.txt || { echo "proof is not this commit"; exit 1; }
   grep -q '^url https://' proof/screen.txt || { echo "no preview url"; exit 1; }
