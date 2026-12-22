@@ -363,6 +363,10 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   const eligRemoved = elig ? num(elig.removed_after_lookup) : null;
   const eligHas = eligRemoved !== null && eligRemoved > 0;
   const eligLine = elig && eligHas ? str(elig.line) : '';
+  // The competition filter (max_offers / competition) removes rows separately; its line names what it left out.
+  const intent = (compMeta?.intent && typeof compMeta.intent === 'object' ? compMeta.intent : null) as Rec | null;
+  const intentRemovedAny = !!intent && ['no_match', 'not_reported', 'not_checked'].some((k) => { const n = num(intent[k]); return n !== null && n > 0; });
+  const intentLine = eligHas && intentRemovedAny ? str(intent?.line) : '';
   const pageMeta = (meta.page && typeof meta.page === 'object' ? meta.page : null) as Rec | null;
   const hasMore = pageMeta?.has_more === true;
   // Only a response that covers the whole result (first page, nothing left) can replace the tool's total with the rows
@@ -407,9 +411,11 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   } else if (retrieved === 0 && (eligHas || hasMore)) {
     lines.push(hasMore
       ? `None listed on this page (${filters}), but more matching records remain on later pages, so this is not a zero: ask for the next page${pageMeta && num(pageMeta.next_offset) !== null ? ` (offset ${num(pageMeta.next_offset)})` : ''}. Source: Mindy recompete data (USASpending).`
+      : firstPage && intentLine
+        ? `None listed (${filters}): each contract found was left out either by the set-aside eligibility check or by the competition filter asked for (both below); a contract left out by the competition filter may still be one you can bid. Source: Mindy recompete data (USASpending).`
       : firstPage
         ? `None listed (${filters}): every contract found was left out by the set-aside eligibility check below, so this is not a match for you. Source: Mindy recompete data (USASpending).`
-        : `None listed on this last page (${filters}): its contracts were left out by the set-aside eligibility check below. This says nothing about earlier pages, which may hold eligible contracts. Source: Mindy recompete data (USASpending).`);
+        : `None listed on this last page (${filters}): its contracts were left out by the set-aside eligibility check${intentLine ? ' or the competition filter asked for' : ''} below. This says nothing about earlier pages, which may hold eligible contracts. Source: Mindy recompete data (USASpending).`);
   } else if (retrieved === 0) {
     lines.push(`No expiring contracts or task orders match (${filters}). Source: Mindy recompete data (USASpending).`);
   } else {
@@ -437,6 +443,7 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   }
   if (ignored) lines.push(ignored);
   if (eligLine) lines.push(eligLine);
+  if (intentLine) lines.push(intentLine);
   if (page.length) {
     lines.push('');
     const obCol = moneyColumn(page.map((r) => r.total_obligation));

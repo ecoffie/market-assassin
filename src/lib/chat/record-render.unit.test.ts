@@ -638,6 +638,20 @@ describe('eligible_set_asides pruning is not a retrieval cap (Review B P2, PR #3
     expect(r.text).toContain(eligibility.line);
   });
 
+  it('eligibility plus a competition filter emptying the result never says every contract failed eligibility (Codex P2 on #3618)', () => {
+    const intent = { max_offers: 2, matched: 0, no_match: 1, not_reported: 0, not_checked: 0, line: 'Kept only contracts recorded as 2 or fewer offers: 0 matched; 1 did not; 0 looked up with no offer count or class reported and 0 not looked up were left out (never counted as low competition).' };
+    const m = meta({
+      grounded: false, result_state: 'none_found', total: 2,
+      competition: { eligibility: { ...eligibility, removed_after_lookup: 1, by_set_aside: { 'INDIAN SMALL BUSINESS ECONOMIC ENTERPRISE (ISBEE)': 1 } }, intent },
+      page: { offset: 0, limit: 25, returned: 2, total: 2, has_more: false, next_offset: null },
+    });
+    const r = renderExpiringRecords({ contracts: [], _meta: m })!;
+    expect(r.text).not.toMatch(/every contract found was left out by the set-aside eligibility check/);
+    expect(r.text).not.toMatch(/not a match for you/);
+    expect(r.text).toMatch(/competition filter/);
+    expect(r.text).toContain(intent.line);
+  });
+
   it('without eligibility pruning a shortfall is still a retrieval cap', () => {
     const r = renderExpiringRecords({ contracts: three, _meta: meta({ total: 5 }) })!;
     expect(r.text).toMatch(/Mindy retrieved 3 of the 5/);
