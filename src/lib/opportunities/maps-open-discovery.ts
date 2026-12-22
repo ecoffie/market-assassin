@@ -23,6 +23,11 @@ export interface MapsOpenRequest {
   filters: MapFilters;
   input: DiscoveryInput;
   plan: DiscoveryPlan;
+  /**
+   * The customer's CONFIRMED-agency boundary for "my profile" (profile-agency-boundary.ts): exact-value PostgREST
+   * predicate built by the alert boundary's own matcher. Applied with the profile NAICS; see applyMapsOpenFilters.
+   */
+  profileAgencyPredicate: string | null;
 }
 
 /**
@@ -45,7 +50,7 @@ export function mapsSurfaceScope(f: MapFilters): string[] {
 /** Request params (+ resolved profile) → canonical input + plan under MAPS_POLICY. */
 export function mapsOpenRequest(
   get: Get,
-  opts?: { profileNaics?: string[]; profileStates?: string[]; ctx?: PlanContext },
+  opts?: { profileNaics?: string[]; profileStates?: string[]; profileAgencyPredicate?: string | null; ctx?: PlanContext },
 ): MapsOpenRequest {
   const filters = parseMapFilters(get, { profileNaics: opts?.profileNaics, profileStates: opts?.profileStates });
   const t = (k: string) => String(get(k) ?? '').trim() || null;
@@ -60,7 +65,7 @@ export function mapsOpenRequest(
     psc: t('psc'),
     hasSurfaceScope: mapsSurfaceScope(filters).length > 0,
   };
-  return { filters, input, plan: buildDiscoveryPlan(input, MAPS_POLICY, opts?.ctx ?? contextFor()) };
+  return { filters, input, plan: buildDiscoveryPlan(input, MAPS_POLICY, opts?.ctx ?? contextFor()), profileAgencyPredicate: opts?.profileAgencyPredicate ?? null };
 }
 
 /**
@@ -93,7 +98,13 @@ export function applyMapsOpenFilters(query: any, req: MapsOpenRequest): any {
     profileNaics: escapeProfile ? [] : f.profileNaics,
     profileStates: escapeProfile ? [] : f.profileStates,
   };
-  return applyOps(applyMapFilters(query, surface), plan.horizons.open.ops);
+  const q = applyOps(applyMapFilters(query, surface), plan.horizons.open.ops);
+  // "My profile" also means the customer's confirmed agencies (issue #3564). An agency picked on the Map replaces
+  // them for that dimension (NASA shows NASA, never nothing); a query that names its own market drops them, as it
+  // drops the profile NAICS.
+  const explicitAgency = Array.isArray(req.input.agency) ? req.input.agency.length > 0 : !!req.input.agency;
+  const boundary = escapeProfile || explicitAgency ? null : req.profileAgencyPredicate;
+  return boundary ? q.or(boundary) : q;
 }
 
 /** The additive `discovery` block on the API response (status is never presented as a zero market). */

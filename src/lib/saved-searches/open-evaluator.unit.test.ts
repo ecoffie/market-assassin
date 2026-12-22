@@ -246,3 +246,17 @@ describe('flag OFF (legacy engine) is byte-identical to main\u2019s cron after #
     });
   }
 });
+
+describe('a profile-scoped saved search carries the confirmed-agency boundary (canonical engine)', () => {
+  const PRED = 'department.in.("TRANSPORTATION, DEPARTMENT OF")';
+  const ors = (engine: 'canonical' | 'legacy') => {
+    const ev = savedSearchOpenEvaluation({ scope: 'profile' }, { profileNaics: ['541512'], profileAgencyPredicate: PRED }, engine);
+    const seen: string[] = [];
+    const q: Record<string, unknown> = {};
+    for (const m of ['eq', 'gt', 'lt', 'or', 'in', 'not', 'lte', 'gte', 'neq', 'contains', 'is', 'ilike']) q[m] = (...a: unknown[]) => { if (m === 'or') seen.push(String(a[0])); return q; };
+    if (ev.ok) ev.apply(q);
+    return seen;
+  };
+  it('canonical: the boundary is applied, exactly as on the Map', () => expect(ors('canonical')).toContain(PRED));
+  it('legacy (the byte-identical rollback) is unchanged', () => expect(ors('legacy')).not.toContain(PRED));
+});

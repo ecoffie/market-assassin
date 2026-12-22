@@ -15,6 +15,7 @@
  * hideCommodity (default FALSE — nothing is self-filtered; the user opts to hide FSC micro-buys).
  */
 import { NextRequest, NextResponse } from 'next/server';
+import { loadProfileBoundary, readProfileScopeRow, type LoadedBoundary } from '@/lib/opportunities/profile-agency-boundary';
 import { createClient } from '@supabase/supabase-js';
 import { DIBBS_MAP_ENABLED } from '@/lib/dibbs/availability';
 import { openViewCapped } from '@/lib/opportunities/open-map-capped';
@@ -142,17 +143,20 @@ function estComparableCount(vr: unknown): number {
   return m ? parseInt(m[1], 10) : 0;
 }
 
-// Profile NAICS/states for scope=profile — same table/columns as mi-dashboard.
-async function loadProfile(email: string): Promise<{ naics: string[]; states: string[] }> {
+// Profile NAICS/states for scope=profile — same table/columns as mi-dashboard — plus the customer's CONFIRMED-agency
+// boundary (issue #3564): the alert boundary's own decision, sent as exact values (profile-agency-boundary.ts).
+async function loadProfile(email: string): Promise<{ naics: string[]; states: string[]; boundary: LoadedBoundary | null }> {
   try {
-    const { data, error } = await sb()
-      .from('user_notification_settings')
-      .select('naics_codes, location_states')
-      .eq('user_email', email)
-      .maybeSingle();
-    if (error) { console.error('[opportunity-map] profile load error:', error.message); return { naics: [], states: [] }; }
-    return { naics: data?.naics_codes || [], states: data?.location_states || [] };
-  } catch { return { naics: [], states: [] }; }
+    const { data, error } = await readProfileScopeRow(sb(), email);
+    if (error) { console.error('[opportunity-map] profile load error:', error.message); return { naics: [], states: [], boundary: null }; }
+    let boundary: LoadedBoundary;
+    try { boundary = await loadProfileBoundary(sb(), data); } catch (e) { boundary = { state: 'unavailable', predicate: null, reason: (e as Error)?.message || 'threw' }; }
+    if (boundary.state === 'unavailable') console.error('[opportunity-map] confirmed-agency boundary unavailable:', boundary.reason);
+    if (boundary.state === 'all_unresolvable') {
+      console.warn(`[agency-filter] [opportunity-map] All ${boundary.unresolved.length} profile agency entries matched no known agency — no agency boundary applied`);
+    }
+    return { naics: data?.naics_codes || [], states: data?.location_states || [], boundary };
+  } catch { return { naics: [], states: [], boundary: null }; }
 }
 
 export async function GET(request: NextRequest) {
@@ -198,14 +202,15 @@ export async function GET(request: NextRequest) {
 
   // Resolve profile only when scope=profile (default is All SAM — the full 11k).
   let profileNaics: string[] = [], profileStates: string[] = [];
+  let profileBoundary: LoadedBoundary | null = null;
   if (p.get('scope') === 'profile') {
     const email = (p.get('email') || '').trim().toLowerCase();
-    if (email) { const prof = await loadProfile(email); profileNaics = prof.naics; profileStates = prof.states; }
+    if (email) { const prof = await loadProfile(email); profileNaics = prof.naics; profileStates = prof.states; profileBoundary = prof.boundary; }
   }
 
   // ONE canonical plan for this request; the headline count, unmapped count and viewport pins
   // below all apply it through applyMapsOpenFilters, so they can never interpret the query apart.
-  const openReq = mapsOpenRequest((k) => p.get(k), { profileNaics, profileStates });
+  const openReq = mapsOpenRequest((k) => p.get(k), { profileNaics, profileStates, profileAgencyPredicate: profileBoundary?.predicate ?? null });
   const applyFilters = (q: any) => applyMapsOpenFilters(q, openReq); // eslint-disable-line @typescript-eslint/no-explicit-any
 
   try {
@@ -423,6 +428,9 @@ export async function GET(request: NextRequest) {
       // Canonical discovery status for the Open query. needs_positive_scope / needs_refinement mean
       // "not a searchable market yet" — the SAM counts are then 0 by construction, not market truth.
       discovery: mapsOpenDiscoveryMeta(openReq.plan),
+      // scope=profile: the confirmed-agency boundary's state. 'unavailable' = it should apply but could not be built,
+      // so these results are NOT bounded by the customer's agencies (never shown as zero).
+      ...(profileBoundary ? { profileAgencyBoundary: { state: profileBoundary.state, ...(profileBoundary.state === 'applied' ? { acceptedPairs: profileBoundary.acceptedPairs } : {}) } } : {}),
       // counts=0 (map-counts-mode.ts): the market-wide fields below are OMITTED, never 0/null — the
       // client already holds them for this exact intent. `early` totals are derived from the returned
       // pins, not from a count query, so they always ship.

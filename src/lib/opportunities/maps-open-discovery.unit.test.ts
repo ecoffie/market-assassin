@@ -107,3 +107,23 @@ describe('profile scope is suppressed only when the query names a market', () =>
     expect(hasProfile(ors)).toBe(true);
   });
 });
+
+describe('"my profile" is bounded by the confirmed-agency predicate (issue #3564)', () => {
+  const PRED = 'department.in.("TRANSPORTATION, DEPARTMENT OF")';
+  const ors = (params: Record<string, string>, predicate: string | null) => {
+    const r = mapsOpenRequest((k) => (k === 'status' ? 'active' : params[k] ?? null), { profileNaics: ['541512'], profileAgencyPredicate: predicate, ctx: CTX });
+    const s = stub();
+    applyMapsOpenFilters(s.q, r);
+    return s.calls.filter((c) => c.m === 'or').map((c) => String(c.a[0]));
+  };
+  it('applies the boundary predicate as its own AND-ed or()', () => expect(ors({ scope: 'profile' }, PRED)).toContain(PRED));
+  it('no boundary → no extra predicate', () => expect(ors({ scope: 'profile' }, null)).not.toContain(PRED));
+  it('an agency picked on the Map replaces the boundary (NASA shows NASA, never nothing)', () => {
+    const o = ors({ scope: 'profile', agency: 'NASA' }, PRED);
+    expect(o).not.toContain(PRED);
+    expect(o.some((e) => /nasa|aeronautics/i.test(e))).toBe(true);
+  });
+  it('a query that names its own market drops the boundary, as it drops the profile NAICS', () => {
+    expect(ors({ scope: 'profile', q: 'USDA janitorial' }, PRED)).not.toContain(PRED);
+  });
+});

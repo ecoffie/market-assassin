@@ -34,7 +34,12 @@ export function resolveOpenEngine(env: string | undefined, preview: boolean, req
   return 'legacy';
 }
 
-export interface ProfileScope { profileNaics?: string[]; profileStates?: string[] }
+export interface ProfileScope {
+  profileNaics?: string[];
+  profileStates?: string[];
+  /** Confirmed-agency boundary (profile-agency-boundary.ts). The canonical engine applies it; legacy is the byte-identical rollback. */
+  profileAgencyPredicate?: string | null;
+}
 
 /**
  * A stored saved-search row read EXACTLY as the Map reads the same search from its URL.

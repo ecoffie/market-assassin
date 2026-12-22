@@ -40,6 +40,7 @@
  * fetch page, not the day's work.
  */
 import { NextRequest, NextResponse } from 'next/server';
+import { loadProfileBoundary, readProfileScopeRow, type LoadedBoundary } from '@/lib/opportunities/profile-agency-boundary';
 import { createClient } from '@supabase/supabase-js';
 import { multiVal } from '@/lib/opportunities/map-filters';
 import { openEngineChanged, resolveOpenEngine, savedSearchOpenEvaluation, type SavedSearchOpenEngine } from '@/lib/saved-searches/open-evaluator';
@@ -231,8 +232,8 @@ function applyDueSavedSearchScope(q: any, dueFrequencies: readonly string[], exc
   return q;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function fetchDueSavedSearchBatch(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any,
   dueFrequencies: readonly string[],
   excludeIds: readonly string[],
@@ -248,8 +249,8 @@ function fetchDueSavedSearchBatch(
     .order('id', { ascending: true });
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function countDueSavedSearches(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any,
   dueFrequencies: readonly string[],
   excludeIds: readonly string[],
@@ -261,8 +262,8 @@ function countDueSavedSearches(
   );
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function evaluateSavedSearch(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any,
   s: SavedSearch,
   now: Date,
@@ -304,17 +305,15 @@ async function evaluateSavedSearch(
     // this cron was running a profile-scoped search against the ENTIRE active corpus with
     // no NAICS filter at all, then emailing the result as the user's saved market.
     const savedFilters = s.filters as Record<string, string>;
-    let profileOpts: { profileNaics?: string[]; profileStates?: string[] } | undefined;
+    let profileOpts: { profileNaics?: string[]; profileStates?: string[]; profileAgencyPredicate?: string | null } | undefined;
     if (savedFilters.scope === 'profile') {
       // Gold master: opportunity-map loadProfile. Onboarding writes NAICS/states to
       // user_notification_settings.user_email. user_profiles has no location_states
       // (PostgREST 42703) — selecting it fails every profile-scoped search, measured
       // 2026-09-09 as a standing profile_query_failed=6 on the daily cron.
-      const { data: prof, error: profErr } = await db
-        .from('user_notification_settings')
-        .select('naics_codes, location_states')
-        .eq('user_email', s.user_email)
-        .maybeSingle();
+      // + the customer's confirmed agencies (issue #3564): "my market" on the Map is bounded by them, so the alert
+      // that replays it is too (readProfileScopeRow guards the pre-migration agencies_source column).
+      const { data: prof, error: profErr } = await readProfileScopeRow(db, s.user_email);
       // A failed profile read and an empty profile are indistinguishable, and treating a
       // failure as "no codes" would fall through to the unscoped query this fix exists to
       // prevent. Skip and retry tomorrow rather than email the whole corpus once.
@@ -334,7 +333,15 @@ async function evaluateSavedSearch(
         }
         return { skippedNoProfile: 1 };
       }
-      profileOpts = { profileNaics: pn, profileStates: ps };
+      // A confirmed boundary that could not be built must not email the unbounded market: skip and retry, exactly
+      // like a failed profile read. 'not_deployed' (view not yet migrated) behaves as before the boundary existed.
+      let boundary: LoadedBoundary;
+      try { boundary = await loadProfileBoundary(db, prof); } catch (e) { boundary = { state: 'unavailable', predicate: null, reason: (e as Error)?.message || 'threw' }; }
+      if (boundary.state === 'unavailable') {
+        console.error(`[saved-search-alerts] confirmed-agency boundary unavailable for ${s.id}:`, boundary.reason);
+        return { failureClass: 'profile_query_failed' };
+      }
+      profileOpts = { profileNaics: pn, profileStates: ps, profileAgencyPredicate: boundary.predicate };
     }
     // A stored filter the parser cannot read (sapBuyer saved as `true`, 2026-10-01) is THIS search's
     // failure, reported by id — never an anonymous unexpected_schedule_error, and nothing is stamped, so
