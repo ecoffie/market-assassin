@@ -373,7 +373,10 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   // listed: a later page's has_more=false says that page reached the end, not that the earlier pages are in this response.
   // An unreported offset is not assumed to be the first page.
   const firstPage = num(pageMeta?.offset) === 0;
-  const eligPruned = eligHas && !hasMore && firstPage;
+  // A competition filter that left rows out unchecked or unreported has NOT established the rest, so the result is not
+  // complete even on a fully read page: an absent tally is unknown, never zero (Codex P2 on #3618).
+  const intentUnsettled = !!intent && ['not_reported', 'not_checked'].some((k) => num(intent[k]) !== 0);
+  const eligPruned = eligHas && !hasMore && firstPage && !intentUnsettled;
   // The tool's total counts matching rows; never show a total smaller than what was retrieved.
   const total = eligPruned ? retrieved : Math.max(reportedTotal ?? retrieved, retrieved);
   const state = str(meta.result_state);

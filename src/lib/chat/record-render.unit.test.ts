@@ -652,6 +652,20 @@ describe('eligible_set_asides pruning is not a retrieval cap (Review B P2, PR #3
     expect(r.text).toContain(intent.line);
   });
 
+  it('a competition filter that left rows unchecked keeps the result visibly incomplete (Codex P2 on #3618)', () => {
+    const settled = { max_offers: 2, matched: 3, no_match: 1, not_reported: 0, not_checked: 0, line: 'Kept only contracts recorded as 2 or fewer offers: 3 matched.' };
+    for (const intent of [{ ...settled, no_match: 0, not_checked: 1 }, { ...settled, no_match: 0, not_reported: 1 }, { max_offers: 2, matched: 3, line: 'x' }]) {
+      const r = renderExpiringRecords({ contracts: three, _meta: pruned(false, { competition: { eligibility, intent } }) })!;
+      expect(r.exhaustive).toBe(false);
+      expect(r.total).toBe(5);
+      expect(r.text).not.toMatch(/^3 expiring records match/);
+    }
+    // Every row checked and the non-matches established: the pruned total stands.
+    const r = renderExpiringRecords({ contracts: three, _meta: pruned(false, { competition: { eligibility, intent: settled } }) })!;
+    expect(r.exhaustive).toBe(true);
+    expect(r.total).toBe(3);
+  });
+
   it('an emptied page with more pages left names the next page even when near-term contracts were left out (Codex P2 on #3618)', () => {
     for (const count of [4, null]) {
       const m = pruned(true, { grounded: false, result_state: 'partial', total: 40, near_term: { months: 3, excluded_count: count } });
