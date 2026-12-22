@@ -304,6 +304,8 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
   const explicitHeld = new Set<string>();
   const negated = new Set<string>();
   const conflict = new Set<string>();
+  /** Programs whose latest statement is pending / applying / unsure: never re-added through another programme's implication. */
+  const unsure = new Set<string>();
   let named = false;
 
   for (const turn of turns) {
@@ -396,18 +398,23 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
         explicitHeld.delete(k);
         negated.delete(k);
         conflict.delete(k);
+        unsure.add(k);
       } else if (turnUnsure.has(k) || (inH && inN)) {
         explicitHeld.delete(k);
         negated.delete(k);
         conflict.add(k);
+        unsure.delete(k);
       } else if (inH) {
         explicitHeld.add(k);
         negated.delete(k);
         conflict.delete(k);
+        unsure.delete(k);
+        for (const imp of PROGRAMS[k]?.implies ?? []) unsure.delete(imp);
       } else {
         negated.add(k);
         explicitHeld.delete(k);
         conflict.delete(k);
+        unsure.delete(k);
       }
     }
   }
@@ -416,7 +423,7 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
   const held = new Set<string>(explicitHeld);
   for (const k of explicitHeld) {
     for (const imp of PROGRAMS[k]?.implies ?? []) {
-      if (!negated.has(imp) && !conflict.has(imp)) held.add(imp);
+      if (!negated.has(imp) && !conflict.has(imp) && !unsure.has(imp)) held.add(imp);
     }
   }
   return { held, negated, conflict };
@@ -431,7 +438,8 @@ export function customerPrograms(question: string | readonly string[]): Set<stri
 const stripMarkdown = (s: string) => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Split a line into sentence/clause units without splitting decimals ($7.5M), abbreviations (approx., avg., c.), or dash ranges ($1M–$2M). */
-const CLAUSE_BREAK_G = /[;!?]|(?<!\b(?:approx|est|avg|vs|dr|mr|mrs|ms|jr|sr|st|ft|no|c))\.(?=\s|$)|[—–]/gi;
+const ABBREVIATIONS = 'approx|est|avg|vs|dr|mr|mrs|ms|jr|sr|st|ft|no|ext|prof|sgt|col|gen|lt|capt|maj';
+const CLAUSE_BREAK_G = new RegExp(String.raw`[;!?]|(?<!\b(?:${ABBREVIATIONS}|c))\.(?=\s|$)|[—–]`, 'gi');
 const TRAILING_DOLLAR = /\$\s*\d[\d,.]*(?:\s*(?:thousand|million|billion|bn|mm|mn|k|m|b)\b)?[*_`]*\s*$/i;
 const LEADING_DOLLAR = /^\s*[*_`]*~?\$\s*\d|^\s*[*_`]*\d[\d,.]*\s*(?:thousand|million|billion|bn|mm|mn|k|m|b)\b/i;
 const LEADING_BARE_NUM = /^\d[\d,.]*(?:\b|%)/;
@@ -527,7 +535,22 @@ const SOURCE_NOUNS = String.raw`notices?|solicitations?|rfps?|rfqs?|rfis?|sows?|
  * Attribution cues indicating a quoted span claims to quote a record, notice, solicitation, or requirement. Stops at a sentence
  * boundary (`.!?;`) and never crosses markdown table pipes (`|`), so a record named in an earlier sentence does not attribute a later quote.
  */
-const QUOTE_ATTRIBUTION = new RegExp(String.raw`\b(?:${SOURCE_NOUNS})\b[^"\n|.!?;]{0,80}$`, 'i');
+/**
+ * A `.` that does not end a sentence: inside an email or domain ("jane.doe@army.mil", "sam.gov": followed by a non-space), or after an
+ * honorific/abbreviation ("Ms. Smith", "(ext. 4)"). The two branches are disjoint (second needs a following space), so a bounded
+ * repeat of `NO_BREAK` stays linear (T5).
+ */
+const INNER_DOT = String.raw`(?:\.(?!\s|$)|(?<=\b(?:${ABBREVIATIONS}))\.(?=\s|$))`;
+/** One character inside a single sentence/clause: never a quote, line, table pipe, or real sentence boundary. */
+const NO_BREAK = String.raw`(?:[^"\n|.!?;]|${INNER_DOT})`;
+const SENTENCE_BREAK_G = new RegExp(String.raw`[!?;|]|(?<!\b(?:${ABBREVIATIONS}))\.(?=\s|$)`, 'gi');
+/** The text after the last real sentence boundary (an email, domain, honorific, or "ext." dot is not one). */
+function lastSentence(s: string): string {
+  let start = 0;
+  for (const m of s.matchAll(SENTENCE_BREAK_G)) start = (m.index ?? 0) + m[0].length;
+  return s.slice(start);
+}
+const QUOTE_ATTRIBUTION = new RegExp(String.raw`\b(?:${SOURCE_NOUNS})\b${NO_BREAK}{0,80}$`, 'i');
 /** A source document as the grammatical subject of the verb directly before the quote ("the solicitation states:", "Section L of the RFP requires:"). */
 const SOURCE_SUBJECT_VERB = new RegExp(String.raw`\b(?:${SOURCE_NOUNS})(?:['’]s)?\b(?:\s+(?!(?:and|then|to|you|we|i)\b)[\w()§-]+){0,3}?\s+${QUOTE_VERB}\s*:?\s*$`, 'i');
 /** Customer-facing coaching words in the current sentence: a bare "say:" / "list" there introduces a script, not a record quote. */
@@ -538,7 +561,7 @@ const OUTREACH_END_LEAD = new RegExp(
   'i',
 );
 const OUTREACH_CLAUSE_LEAD = new RegExp(
-  String.raw`\b(?:ask(?:ing)?|email(?:ing)?|outreach|pitch|${DRAFT_OUTREACH}|template|script|search(?:\s+sam(?:\.gov)?)?\s+for)\b[^"\n|.!?;]{0,80}:\s*$|\b(?:open|start)\s+with\s+(?:their|your|the\s+(?:buyer|agency)['’]s)\b[^"\n|.!?;]{0,60}(?::|\bfor\s+example|,)\s*$`,
+  String.raw`\b(?:ask(?:ing)?|email(?:ing)?|outreach|pitch|${DRAFT_OUTREACH}|template|script|search(?:\s+sam(?:\.gov)?)?\s+for)\b${NO_BREAK}{0,80}:\s*$|\b(?:open|start)\s+with\s+(?:their|your|the\s+(?:buyer|agency)['’]s)\b${NO_BREAK}{0,60}(?::|\bfor\s+example|,)\s*$`,
   'i',
 );
 /** Disjoint linear-time list separator between adjacent quotes (no nested ambiguity / T5 backtracking). */
@@ -570,7 +593,7 @@ function quotesIn(text: string): Array<{ quote: string; line: string; attributed
         const attrMatch = QUOTE_ATTRIBUTION.exec(before);
         const sourceVerb = SOURCE_SUBJECT_VERB.test(before);
         const bareVerb = !sourceVerb && QUOTE_ATTRIBUTION_VERB.test(before);
-        const coachingScript = bareVerb && (isQuestion || COACHING_CONTEXT.test(before.split(/[.!?;|]/).pop() ?? ''));
+        const coachingScript = bareVerb && (isQuestion || COACHING_CONTEXT.test(lastSentence(before)));
         // An explicit outreach lead ("draft email ...:", "email the CO ...:", "ask ...:") beats an incidental record reference
         // ("on the solicitation:") unless a source-subject verb or "wording" introduces the quote.
         const explicitRecordIntro = sourceVerb || (Boolean(attrMatch) && /\bwording\s*:?\s*$/i.test(before));
@@ -655,6 +678,12 @@ const OK_STATUSES = new Set(['ok', 'grounded', 'results', 'complete', 'success',
 
 export function isErrorPayload(parsed: unknown): boolean {
   return isObj(parsed) && (parsed.ok === false || (typeof parsed.error === 'string' && parsed.error.length > 0));
+}
+
+/** A saved excerpt that parses as a soft error payload (`ok: false` / `error`): the call returned no evidence, so it is never "cut" either. */
+export function isSoftErrorExcerpt(excerpt: string | undefined): boolean {
+  if (excerpt === undefined) return false;
+  try { return isErrorPayload(JSON.parse(excerpt)); } catch { return false; }
 }
 
 function stripRequestNode(node: unknown, depth = 0): unknown {
@@ -753,7 +782,7 @@ function purchasingEvidence(calls: readonly AuditCall[]): { offices: Set<string>
   let unknown = false;
 
   for (const c of calls) {
-    if (c.is_error || c.tool_error || !PURCHASING_TOOLS.has(c.tool)) continue;
+    if (c.is_error || c.tool_error || !PURCHASING_TOOLS.has(c.tool) || isSoftErrorExcerpt(c.result_excerpt)) continue;
     if (c.truncated) cut = true;
     if (c.result_excerpt === undefined) { if (!c.truncated) unknown = true; continue; }
     if (!c.result_excerpt.trim()) continue;
@@ -836,6 +865,7 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
   let cut = false;
   let unrecorded = false;
   for (const c of nonError) {
+    if (isSoftErrorExcerpt(c.result_excerpt)) continue;
     if (c.truncated) cut = true;
     if (c.result_excerpt === undefined) { if (!c.truncated) unrecorded = true; continue; }
     const san = sanitizeExcerpt(c.result_excerpt);

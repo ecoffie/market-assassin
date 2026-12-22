@@ -23,12 +23,13 @@
  *
  * Offline and exploratory only: changes no answer, no research loop, and no benchmark acceptance criteria.
  */
-// branch-tests-ok: scorecard(), parseAuditArgs(), loadPromptInput(), and failingClaimCount() and reviewFindingsBehindOtherStatus() branches are tested in src/lib/evals/answer-audit.unit.test.ts; main() only invokes them and prints.
-import { readFileSync } from 'node:fs';
+// branch-tests-ok: scorecard(), aggregateDistinctRuns(), parseAuditArgs(), loadPromptInput(), and failingClaimCount() and reviewFindingsBehindOtherStatus() branches are tested in src/lib/evals/answer-audit.unit.test.ts; main() only invokes them and prints.
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   auditAnswer,
+  isSoftErrorExcerpt,
   mechanicalCause,
   sanitizeExcerpt,
   type AuditResult,
@@ -36,8 +37,18 @@ import {
   type FailureCause,
 } from '../../../src/lib/evals/answer-audit';
 import { caseTurns, type TurnCase } from '../../../src/lib/evals/multi-turn';
-import { idFates, load, loadEvidenceRun, recordIds, type IdFate } from './coverage-diff.mjs';
-import { acrossQuestions, DATE_LIKE, entityIds, idTokens, returnedIdTokens, stripQueryEchoes, type ForensicRun } from '../../../src/lib/evals/miss-forensics';
+import { idFates, load, recordIds, type IdFate } from './coverage-diff.mjs';
+import {
+  acrossQuestions,
+  DATE_LIKE,
+  entityIds,
+  idTokens,
+  returnedIdTokens,
+  stripQueryEchoes,
+  type ForensicCall,
+  type ForensicRun,
+  type MissForensics,
+} from '../../../src/lib/evals/miss-forensics';
 
 export type SavedCall = { tool: string; args?: Record<string, unknown>; is_error?: boolean; tool_error?: boolean; truncated?: boolean; result_excerpt?: string };
 export type Trace = { answer?: string; tool_calls?: SavedCall[]; turns?: string[] };
@@ -69,7 +80,7 @@ function traceEvidence(t: Trace): { text: string; cut: boolean; unrecorded: bool
   let cut = false;
   let unrecorded = false;
   for (const c of t.tool_calls ?? []) {
-    if (isCallError(c)) continue;
+    if (isCallError(c) || isSoftErrorExcerpt(c.result_excerpt)) continue;
     if (c.truncated === true) cut = true;
     let callCut = c.truncated === true;
     if (c.result_excerpt === undefined) {
@@ -97,6 +108,8 @@ export function failingClaimCount(audit: readonly AuditResult[]): number {
     .reduce((n, r) => n + r.findings.filter((f) => f.severity === 'hard').length, 0);
 }
 
+const returnedIn = (calls: readonly { text: string; truncated: boolean }[]) => new Set(calls.flatMap((c) => [...returnedIdTokens(c.text, c.truncated)]));
+
 const auditOf = (q: string, attachments: string, t: Trace) =>
   auditAnswer({ question: q, attachments: attachments || undefined, answer: t.answer ?? '', calls: (t.tool_calls ?? []).map((c) => ({ ...c })) });
 
@@ -118,12 +131,11 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
   const refCalls = ref?.tool_calls ?? [];
   const candInfo = traceEvidence(cand);
   const refInfo = ref ? traceEvidence(ref) : { text: '', cut: false, unrecorded: false, calls: [] };
-  const returnedIn = (calls: readonly { text: string; truncated: boolean }[]) => new Set(calls.flatMap((c) => [...returnedIdTokens(c.text, c.truncated)]));
   const evIds = returnedIn(candInfo.calls);
   const candParents = parentIdvTokens(candInfo.calls);
   const refCited = new Set(ref ? recordIds(ref.answer ?? '') : []);
   // Companies (UEI/DUNS/CAGE) and fiscal periods are not records, here as in idFates and missForensics.
-  const notRecords = entityIds(`${cand.answer ?? ''}\n${candInfo.text}\n${ref?.answer ?? ''}\n${refInfo.text}`);
+  const notRecords = entityIds(`${question}\n${attachments}\n${cand.answer ?? ''}\n${candInfo.text}\n${ref?.answer ?? ''}\n${refInfo.text}`);
   const ownFinds = recordIds(cand.answer ?? '').filter((x) => (evIds.has(x) || candParents.has(x)) && !refCited.has(x) && !notRecords.has(x) && !DATE_LIKE.test(x));
 
   const customerIds = idTokens(`${question}\n${attachments}`);
@@ -170,6 +182,81 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
     reference: ref ? { audit: auditOf(question, attachments, ref), calls: refCalls.length } : null,
     missed, refTruncated, refUnknown: refUnknownIds, refUnsupported, causes,
   };
+}
+
+export type RawTrace = Trace & { error?: string | null };
+export interface DistinctRunTrace { run: number; trace: RawTrace | null }
+export interface DistinctQuestionInput {
+  id: string;
+  /** The customer's prompt and earlier turns (evidence for every candidate run). */
+  question: string;
+  /** Attached customer files (evidence for every candidate run, never a status source). */
+  attachments?: string;
+  /** Every requested candidate run; `null` = the trace file is missing or unreadable (an unseen run is unknown, never "never retrieved"). */
+  candidates: readonly DistinctRunTrace[];
+  /** Every requested reference run; `null`, errored, or empty-answer traces contribute nothing. */
+  references: readonly DistinctRunTrace[];
+}
+
+/** Candidate run for the cross-run forensics: scorecard()'s evidence rules (errors, soft errors, unrecorded and cut JSON excerpts, customer input). */
+function candidateForensicRun(t: RawTrace | null, run: number, customerInput: string): ForensicRun {
+  // Customer-supplied ids (question/attachments) count as evidence: an id the candidate omitted is retrieved_not_used, never never_retrieved.
+  const calls: ForensicCall[] = [{ tool: 'customer_input', evidence: customerInput, truncated: false }];
+  if (!t) return { run: `r${run}`, answer: '', calls, incomplete: true };
+  let incomplete = Boolean(t.error) || !String(t.answer ?? '').trim();
+  for (const c of t.tool_calls ?? []) {
+    if (isCallError(c) || isSoftErrorExcerpt(c.result_excerpt)) continue;
+    let truncated = c.truncated === true;
+    if (c.result_excerpt === undefined) {
+      // Unrecorded excerpt: what it returned is unknown, so records absent elsewhere are unknown, never never_retrieved.
+      if (!truncated) incomplete = true;
+      calls.push({ tool: c.tool, evidence: '', truncated });
+      continue;
+    }
+    const san = sanitizeExcerpt(c.result_excerpt);
+    if (san.truncatedJson) truncated = true;
+    calls.push({ tool: c.tool, evidence: san.text ?? '', truncated });
+  }
+  return { run: `r${run}`, answer: t.answer ?? '', calls, incomplete };
+}
+
+/**
+ * Multi-run `distinct` summary with scorecard()'s invariants, so the global count can never exceed what the per-run cards
+ * would call a candidate miss:
+ *  - a reference-cited record counts only when complete reference evidence or the customer's own input supports it
+ *    (refUnsupported, refTruncated, refUnknown, and parent IDVs only named inside a CONT_AWD key are left out);
+ *  - customer-supplied ids (question/attachments) are candidate evidence;
+ *  - failed calls (tool_error / is_error / soft error payloads) are no evidence, an unrecorded excerpt or a cut JSON excerpt
+ *    makes absence unknown (never_retrieved only when every run's evidence is whole).
+ * Judged per record across every question and run by acrossQuestions (T9).
+ */
+export function aggregateDistinctRuns(parts: readonly DistinctQuestionInput[]): MissForensics {
+  return acrossQuestions(parts.map((q) => {
+    const customerInput = `${q.question}\n${q.attachments ?? ''}`;
+    const customerIds = idTokens(customerInput);
+    const runs = q.candidates.map((c) => candidateForensicRun(c.trace, c.run, customerInput));
+    const candidateText = runs.flatMap((r) => [r.answer, ...r.calls.map((c) => c.evidence)]).join('\n');
+    const referenceIds = new Set<string>();
+    const referenceAnswers: string[] = [];
+    const referenceEvidence: string[] = [];
+    for (const { trace: r } of q.references) {
+      if (!r || r.error || !String(r.answer ?? '').trim()) continue;
+      const info = traceEvidence(r);
+      referenceAnswers.push(r.answer ?? '');
+      referenceEvidence.push(info.text);
+      const entities = entityIds(`${customerInput}\n${candidateText}\n${r.answer ?? ''}\n${info.text}`);
+      const supported = new Set([...customerIds, ...returnedIn(info.calls)]);
+      for (const id of recordIds(r.answer ?? '')) if (supported.has(id) && !entities.has(id) && !DATE_LIKE.test(id)) referenceIds.add(id);
+    }
+    return { id: q.id, referenceAnswer: referenceAnswers.join('\n'), referenceEvidence: referenceEvidence.join('\n'), referenceIds: [...referenceIds], runs };
+  }));
+}
+
+/** Any trace file that parses (even errored or empty-answer: its successful tool results were still retrieved). null = missing or unreadable. */
+function loadRawTrace(runDir: string, sys: string, id: string, run: number): RawTrace | null {
+  const f = join(runDir, sys, `${id}.r${run}.json`);
+  if (!existsSync(f)) return null;
+  try { return JSON.parse(readFileSync(f, 'utf8')) as RawTrace; } catch { return null; } // trap-ok: returned as an unseen (incomplete) run, so its records are unknown
 }
 
 export interface PromptEntry { id: string; prompt?: string; question?: string; turns?: string[]; follow_up_of?: string; attachments?: string[] }
@@ -245,27 +332,23 @@ function main(argv: string[]): number {
   const prompts = rawPrompts.filter((p) => !only.size || only.has(p.id));
   const cards: Scorecard[] = [];
   const skipped: string[] = [];
-  const globalParts: Parameters<typeof acrossQuestions>[0] = [];
+  const globalParts: DistinctQuestionInput[] = [];
   for (const p of prompts) {
     const { question, attachments } = loadPromptInput(p, byId);
-    const qRuns: ForensicRun[] = [];
-    let qReference = '';
-    let qRefEvidence = '';
+    const qCandidates: DistinctRunTrace[] = [];
+    const qReferences: DistinctRunTrace[] = [];
     for (const run of runs) {
       const c = load(runDir, candidate, p.id, run), r = load(runDir, reference, p.id, run);
-      qRuns.push(loadEvidenceRun(runDir, candidate, p.id, run));
-      if (typeof r !== 'string') {
-        qReference += `\n${r.answer ?? ''}`;
-        qRefEvidence += `\n${(r.tool_calls ?? []).filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n')}`;
-      }
+      qCandidates.push({ run, trace: loadRawTrace(runDir, candidate, p.id, run) });
+      qReferences.push({ run, trace: loadRawTrace(runDir, reference, p.id, run) });
       if (typeof c === 'string') { skipped.push(`${p.id}.r${run}: ${c}`); continue; }
       if (typeof r === 'string') skipped.push(`${p.id}.r${run}: reference ${r} (candidate audited alone)`);
       cards.push(scorecard(question, c as Trace, typeof r === 'string' ? null : (r as Trace), p.id, run, attachments));
     }
-    if (qRuns.length) globalParts.push({ id: p.id, referenceAnswer: qReference, referenceEvidence: qRefEvidence, runs: qRuns });
+    globalParts.push({ id: p.id, question, attachments, candidates: qCandidates, references: qReferences });
   }
   const distinctOwnFinds = new Set(cards.flatMap((s) => s.candidate.ownFinds));
-  const distinctMisses = runs.length > 1 && globalParts.length ? acrossQuestions(globalParts) : null;
+  const distinctMisses = runs.length > 1 && globalParts.length ? aggregateDistinctRuns(globalParts) : null;
   if (json) {
     const distinct = runs.length > 1 ? { ownFinds: [...distinctOwnFinds], referenceRecords: distinctMisses?.records ?? [] } : undefined;
     console.log(JSON.stringify({ candidate, reference, skipped, ...(distinct ? { distinct } : {}), cards }, null, 1));

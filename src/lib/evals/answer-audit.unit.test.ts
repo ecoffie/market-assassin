@@ -1381,10 +1381,166 @@ describe('Independent Review B (Gemini 4 Neon) on PR #3569 @dd9c6645 regressions
     expect(st.held.has('hubzone')).toBe(false);
     expect(st.negated.has('hubzone')).toBe(false);
     expect(customerStatus(turns.join('\n'))!.held.has('hubzone')).toBe(false);
-    expect(customerStatus(['We are 8(a) certified.', 'We are now applying for 8(a).'])!.held.has('8a')).toBe(false);
+    expect(customerStatus(['We are 8(a) certified.', 'We are now applying for 8(a).'])!.held.has('8(a)')).toBe(false);
     const small = customerStatus(['We are a small business.', 'Actually, our small business status is still pending.'])!;
     expect(small.held.has('small')).toBe(false);
     // An unrelated programme stays held.
     expect(customerStatus(['We are WOSB certified.', 'Our HUBZone certification is still pending.'])!.held.has('wosb')).toBe(true);
+  });
+});
+
+describe('PR #3569 Reviewer B @000a07f3 (P2 multi-run distinct, P2 quotesIn dots, P3 nits)', () => {
+  const res = (list: unknown[]) => JSON.stringify({ awards: list, _meta: { result_state: 'results' } });
+  const trace = (answer: string, calls: Array<Record<string, unknown>> = []) => ({ answer, tool_calls: calls as never[] });
+  const qNone = 'How do we win Army paving work?';
+  const fateOf = (f: { records: Array<{ id: string; fate: string }> }) => Object.fromEntries(f.records.map((r) => [r.id, r.fate]));
+
+  it('P2 #1: distinct never_retrieved excludes refUnsupported / refTruncated / refUnknown / parent IDVs, matching scorecard()', async () => {
+    const { aggregateDistinctRuns, scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const parentKey = 'CONT_AWD_W912DY24F0002_9700_W912DY24D0001_9700';
+    const refAnswer = 'Pursue W1AB1226F0101, W1AB1226F0777, W912DY24D0001, W912DY24F0002 and W1AB1226F0888.';
+    const ref = trace(refAnswer, [
+      { tool: 'search_past_contracts', result_excerpt: res([{ piid: 'W1AB1226F0101' }, { generated_unique_award_id: parentKey }]) },
+    ]);
+    const cand = trace('No contract ids here.', [{ tool: 'search_past_contracts', result_excerpt: res([{ piid: 'W1AB1226F0999' }]) }]);
+    const card = scorecard(qNone, cand, ref, 'Q1', 1);
+    // scorecard: the parent IDV and the unsupported id are not misses; only returned records are.
+    expect(card.missed.map((m) => m.id).sort()).toEqual(['W1AB1226F0101', 'W912DY24F0002']);
+    expect(card.refUnsupported.sort()).toEqual(['W1AB1226F0777', 'W1AB1226F0888']);
+    const distinct = aggregateDistinctRuns([{
+      id: 'Q1', question: qNone,
+      candidates: [{ run: 1, trace: cand }, { run: 2, trace: cand }],
+      references: [{ run: 1, trace: ref }, { run: 2, trace: ref }],
+    }]);
+    expect(fateOf(distinct)).toEqual({ W1AB1226F0101: 'never_retrieved', W912DY24F0002: 'never_retrieved' });
+    expect(distinct.counts.never_retrieved).toBe(2);
+
+    // A cut or unrecorded REFERENCE excerpt leaves its absent ids out entirely (refTruncated / refUnknown), never a miss.
+    for (const refCall of [{ tool: 'search_past_contracts', truncated: true, result_excerpt: '{"awards":[{"piid":"W1AB1226F0101"},{"piid":"W1AB12' }, { tool: 'search_past_contracts' }]) {
+      const r2 = trace('Pursue W1AB1226F0101 and W1AB1226F0777.', [refCall]);
+      const c2 = scorecard(qNone, cand, r2, 'Q1', 1);
+      expect([...c2.refTruncated, ...c2.refUnknown].sort()).toEqual(['W1AB1226F0101', 'W1AB1226F0777']);
+      const d2 = aggregateDistinctRuns([{ id: 'Q1', question: qNone, candidates: [{ run: 1, trace: cand }, { run: 2, trace: cand }], references: [{ run: 1, trace: r2 }] }]);
+      expect(d2.records).toEqual([]);
+    }
+  });
+
+  it('P2 #1: customer-supplied ids in question/attachments are candidate evidence (retrieved_not_used, never never_retrieved)', async () => {
+    const { aggregateDistinctRuns, scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const q = 'We already hold contract W1AB1226F0555 and want more.';
+    const attachments = 'Prior award PIID W1AB1226F0666 from our capability statement.';
+    const ref = trace('Study W1AB1226F0555 and W1AB1226F0666.');
+    const cand = trace('Nothing specific.', [{ tool: 'search_past_contracts', result_excerpt: res([{ piid: 'W1AB1226F0999' }]) }]);
+    const card = scorecard(q, cand, ref, 'Q1', 1, attachments);
+    expect(card.missed.map((m) => [m.id, m.fate])).toEqual([['W1AB1226F0555', 'retrieved_not_written'], ['W1AB1226F0666', 'retrieved_not_written']]);
+    const distinct = aggregateDistinctRuns([{
+      id: 'Q1', question: q, attachments,
+      candidates: [{ run: 1, trace: cand }, { run: 2, trace: cand }],
+      references: [{ run: 1, trace: ref }],
+    }]);
+    expect(fateOf(distinct)).toEqual({ W1AB1226F0555: 'retrieved_not_used', W1AB1226F0666: 'retrieved_not_used' });
+    expect(distinct.counts.never_retrieved).toBe(0);
+  });
+
+  it('P2 #1: failed calls are no evidence; unrecorded and cut-JSON excerpts make absence unknown, never never_retrieved', async () => {
+    const { aggregateDistinctRuns } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const ref = trace('Pursue W1AB1226F0101.', [{ tool: 'search_past_contracts', result_excerpt: res([{ piid: 'W1AB1226F0101' }]) }]);
+    const whole = { tool: 'search_past_contracts', result_excerpt: res([{ piid: 'W1AB1226F0999' }]) };
+    const fateWith = (extra: Record<string, unknown>) => {
+      const cand = trace('Plan.', [whole, extra]);
+      const d = aggregateDistinctRuns([{ id: 'Q1', question: qNone, candidates: [{ run: 1, trace: cand }, { run: 2, trace: cand }], references: [{ run: 1, trace: ref }] }]);
+      return fateOf(d).W1AB1226F0101;
+    };
+    const hit = res([{ piid: 'W1AB1226F0101' }]);
+    // is_error / tool_error: the excerpt is not a retrieval, and the absence is a real miss.
+    expect(fateWith({ tool: 'search_past_contracts', is_error: true, result_excerpt: hit })).toBe('never_retrieved');
+    expect(fateWith({ tool: 'search_past_contracts', tool_error: true, result_excerpt: hit })).toBe('never_retrieved');
+    // A soft error payload that also carries a truncated flag returned nothing: not a cut result either.
+    expect(fateWith({ tool: 'search_past_contracts', truncated: true, result_excerpt: JSON.stringify({ ok: false, error: 'upstream timeout' }) })).toBe('never_retrieved');
+    // No recorded excerpt, and an unparseable (cut) JSON excerpt: the record may have been retrieved.
+    expect(fateWith({ tool: 'search_past_contracts' })).toBe('unknown_truncated');
+    expect(fateWith({ tool: 'search_past_contracts', result_excerpt: '{"awards":[{"piid":"W1AB12' })).toBe('unknown_truncated');
+    expect(fateWith({ tool: 'search_past_contracts', truncated: true, result_excerpt: '{"awards":[{"piid":"W1AB12' })).toBe('unknown_truncated');
+    // A good excerpt that holds it is retrieved, not used.
+    expect(fateWith({ tool: 'search_past_contracts', result_excerpt: hit })).toBe('retrieved_not_used');
+    // A requested run whose trace is missing, errored, or empty is unknown too.
+    const unseen = aggregateDistinctRuns([{ id: 'Q1', question: qNone, candidates: [{ run: 1, trace: trace('Plan.', [whole]) }, { run: 2, trace: null }], references: [{ run: 1, trace: ref }] }]);
+    expect(fateOf(unseen).W1AB1226F0101).toBe('unknown_truncated');
+    const errored = aggregateDistinctRuns([{ id: 'Q1', question: qNone, candidates: [{ run: 1, trace: trace('Plan.', [whole]) }, { run: 2, trace: { ...trace(''), error: 'timeout' } }], references: [{ run: 1, trace: ref }] }]);
+    expect(fateOf(errored).W1AB1226F0101).toBe('unknown_truncated');
+  });
+
+  it('P3: scorecard notRecords reads the customer question/attachments like idFates() (a labelled UEI is not an own find)', async () => {
+    const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const cand = trace('Our company ZCCVJNG4D9R3 can bid.', [{ tool: 'search_past_contracts', result_excerpt: JSON.stringify({ awards: [{ vendor_code: 'ZCCVJNG4D9R3', piid: 'W1AB1226F0101' }] }) }]);
+    const ref = trace('Plan only.');
+    expect(scorecard('Our UEI ZCCVJNG4D9R3 is registered.', cand, ref, 'Q1', 1).candidate.ownFinds).toEqual([]);
+    expect(scorecard('Our firm is registered.', cand, ref, 'Q1', 1, 'SAM profile: UEI ZCCVJNG4D9R3').candidate.ownFinds).toEqual([]);
+    expect(scorecard('Our firm is registered.', cand, ref, 'Q1', 1).candidate.ownFinds).toEqual(['ZCCVJNG4D9R3']);
+  });
+
+  it('P3: an error payload never marks a purchasing or audit evidence set as cut', () => {
+    const softCut: AuditCall = { tool: 'search_past_contracts', truncated: true, result_excerpt: JSON.stringify({ ok: false, error: 'timeout' }) };
+    // The unsupported office code on a recommending line stays needs_review: no purchasing evidence was cut, and the failed call is not "unknown".
+    const r = audit('Pursue W1AB1226F0777 via office N00019 now.', [softCut]);
+    expect(rows(r).buyer).toBe('needs_review');
+    const q = audit('The solicitation states: "All key personnel must hold an active Top Secret clearance."', [softCut]);
+    expect(rows(q).quote).toBe('fail');
+    const cutNotError = audit('The solicitation states: "All key personnel must hold an active Top Secret clearance."', [{ tool: 'lookup_solicitation', truncated: true, result_excerpt: '{"description":"All key' }]);
+    expect(rows(cutNotError).quote).toBe('truncated');
+  });
+
+  it('P2 #2: a "." in an email, domain, honorific, or "ext." does not make an outreach script an attributed quote', () => {
+    const none: AuditCall[] = [];
+    const examples = [
+      'Email Jane Doe (jane.doe@army.mil) about the solicitation: "We specialize in paving and want to introduce our firm."',
+      'Email Jane Doe (jane.doe@army.mil) and say: "We are a small paving firm in Texas."',
+      'Call Ms. Smith and say: "We specialize in paving and want to introduce our firm."',
+      'Call the CO at 202-555-0100 (ext. 4) and say: "We specialize in paving and want to introduce our firm."',
+      'Call Dr. Jones at the DLA.gov help desk (ext. 12) and say: "We specialize in paving and want to introduce our firm."',
+      'Ask Mr. Lee (lee@dla.mil) and say: "We specialize in paving and want to introduce our firm."',
+    ];
+    for (const a of examples) {
+      const r = audit(a, none);
+      expect(rows(r).quote, a).not.toBe('fail');
+      expect(r.find((x) => x.row === 'quote')!.findings.filter((f) => f.severity === 'hard'), a).toEqual([]);
+    }
+    expect(rows(audit(examples[0], none)).quote).toBe('pass');
+    expect(rows(audit(examples[2], none)).quote).toBe('pass');
+  });
+
+  it('P2 #2: real ungrounded notice/solicitation quotes still hard-fail around the same dots', () => {
+    const none: AuditCall[] = [];
+    const claim = '"All key personnel must hold an active Top Secret clearance."';
+    for (const a of [
+      `The solicitation states: ${claim}`,
+      `Call Ms. Smith. The solicitation states: ${claim}`,
+      `Email jane.doe@army.mil. Section L of the RFP requires: ${claim}`,
+      `The solicitation (POC jane.doe@army.mil, ext. 4) states: ${claim}`,
+      `Per the notice at sam.gov, the notice says: ${claim}`,
+      `Per the solicitation posted on sam.gov the requirement reads: ${claim}`,
+    ]) expect(rows(audit(a, none)).quote, a).toBe('fail');
+  });
+
+  it('P2 #2 (T5): dotted/abbreviated runs near the quote stay linear-time', () => {
+    const none: AuditCall[] = [];
+    const filler = 'a.b '.repeat(60) + 'Ms.'.repeat(60) + '.'.repeat(200);
+    const t0 = Date.now();
+    audit(`Email ${filler} ${filler}: "We specialize in paving and want to introduce our firm."`, none);
+    audit(`The solicitation ${filler}${filler} says: "All key personnel must hold an active Top Secret clearance."`, none);
+    expect(Date.now() - t0).toBeLessThan(1500);
+  });
+
+  it('P3: an implied programme (HUBZone -> small) is not re-added after a later turn marks it pending', () => {
+    const later = customerStatus(['We are HUBZone certified.', 'We are applying for small business status.'])!;
+    expect(later.held.has('hubzone')).toBe(true);
+    expect(later.held.has('small')).toBe(false);
+    const sameTurn = customerStatus(['We are HUBZone certified, but we are not sure whether we are a small business.'])!;
+    expect(sameTurn.held.has('small')).toBe(false);
+    // A later explicit statement about the holder re-establishes the implication; an affirmative small statement is held.
+    expect(customerStatus(['We are applying for small business status.', 'We are HUBZone certified.'])!.held.has('small')).toBe(true);
+    expect(customerStatus(['We are applying for small business status.', 'Now we are a small business.'])!.held.has('small')).toBe(true);
+    // Nothing pending: the implication still holds.
+    expect(customerStatus(['We are HUBZone certified.'])!.held.has('small')).toBe(true);
   });
 });
