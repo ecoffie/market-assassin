@@ -178,8 +178,12 @@ export async function runRollback(
 ): Promise<{ restored: number; skipped: number; mode: 'dry-run' | 'execute' }> {
   const log = opts.log ?? console.log;
   const now = opts.now ?? (() => new Date());
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { rows: PlannedPromotion[] };
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { host?: string; rows: PlannedPromotion[] };
   if (!Array.isArray(manifest.rows)) throw new Error('Manifest has no rows.');
+  const host = extractHost(supabaseUrl);
+  if (manifest.host !== host) {
+    throw new Error(`Manifest was written for host ${String(manifest.host)}, not ${host}; refusing to roll back.`);
+  }
   if (!args.go) {
     log(`DRY-RUN: would restore agencies_source to NULL on up to ${manifest.rows.length} rows. Nothing was written.`);
     return { restored: 0, skipped: 0, mode: 'dry-run' };

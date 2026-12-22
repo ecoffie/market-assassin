@@ -110,6 +110,19 @@ describe('scripts/promote-legacy-agencies-source', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('rollback refuses a manifest written for a different host', async () => {
+    const { db, calls } = makeDb(rows());
+    const report = await runPromotion({ go: true, limit: null, rollback: null }, LOCAL, db, { manifestDir: dir, log: vi.fn() });
+    const other = makeDb(rows());
+    for (const go of [false, true]) {
+      await expect(
+        runRollback(report.manifestPath!, { go, limit: null, rollback: report.manifestPath }, 'http://127.0.0.1:54399', other.db, { log: vi.fn() }),
+      ).rejects.toThrow(/refusing to roll back/);
+    }
+    expect(other.calls).toHaveLength(0);
+    expect(calls).toHaveLength(2);
+  });
+
   it('rollback restores NULL from the manifest, only where the row is still the promoted one', async () => {
     const first = makeDb(rows());
     const report = await runPromotion({ go: true, limit: null, rollback: null }, LOCAL, first.db, { manifestDir: dir, log: vi.fn() });
