@@ -382,10 +382,10 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     ].join('');
   }
   const anthropicBodies: Array<{ url: string; body: Record<string, unknown> }> = [];
-  const claude = { plannerCutOff: false, answerFails: false };
+  const claude = { plannerCutOff: false, answerFails: false, plannerCache: false };
   beforeEach(() => {
     anthropicBodies.length = 0;
-    Object.assign(claude, { plannerCutOff: false, answerFails: false });
+    Object.assign(claude, { plannerCutOff: false, answerFails: false, plannerCache: false });
     vi.stubEnv('ANTHROPIC_API_KEY', 'ak');
     const orig = globalThis.fetch as unknown as (u: string, i: { body: string }) => Promise<Response>;
     vi.stubGlobal('fetch', vi.fn(async (u: string | URL, init: { body: string }) => {
@@ -397,7 +397,8 @@ describe('Benchmark: preview-only Claude answer arm', () => {
       if (body.stream) return new Response(anthropicSse('Claude answered from the records.'), { status: 200, headers: { 'content-type': 'text/event-stream' } });
       // A planner reply cut off at max_tokens inside a tool call (#2970): a failed attempt whose output was still billed.
       if (claude.plannerCutOff) return new Response(JSON.stringify({ id: 'p', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'tool_use', id: 'tu1', name: 'search_sam_opportunities', input: {} }], stop_reason: 'max_tokens', usage: { input_tokens: 10, output_tokens: body.max_tokens } }), { status: 200 });
-      return new Response(JSON.stringify({ id: 'p', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text: 'No tools needed.' }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } }), { status: 200 });
+      const usage = claude.plannerCache ? { input_tokens: 10, cache_creation_input_tokens: 500, cache_read_input_tokens: 2000, output_tokens: 5 } : { input_tokens: 10, output_tokens: 5 };
+      return new Response(JSON.stringify({ id: 'p', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text: 'No tools needed.' }], stop_reason: 'end_turn', usage }), { status: 200 });
     }));
   });
 
@@ -458,6 +459,29 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     const res = await POST(new Request('https://x/api/app/chat', { method: 'POST', body: JSON.stringify({ email: ME, message }) }) as never);
     return (await res.text()).split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
   };
+
+  it('a cached Claude planner call keeps its cache reads and writes in the traced usage (whole prompt, not input_tokens alone)', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    claude.plannerCache = true;
+    vi.resetModules();
+    const { POST } = await import('./route');
+    const res = await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'opus-5.6-low' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never);
+    const events = (await res.text()).split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
+    const calls = anthropicBodies.filter((b) => !b.body.stream).length;
+    expect(calls).toBeGreaterThan(0);
+    const tu = events.find((e) => e.type === 'trace_usage');
+    expect(tu.planner.usage).toMatchObject({ prompt_tokens: 2510 * calls, completion_tokens: 5 * calls, cached_input_tokens: 2000 * calls, cache_write_tokens: 500 * calls });
+  });
+
+  it('an arm that pins its OpenAI model (terra-low) keeps its OpenAI answer when the preview turns CHAT_CLAUDE_ANSWER on', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true'); vi.stubEnv('CHAT_CLAUDE_MODEL', 'claude-opus-5-5'); vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true');
+    vi.resetModules();
+    const { POST } = await import('./route');
+    await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'terra-low' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never)).text();
+    expect(anthropicBodies.filter((b) => b.body.stream)).toHaveLength(0);
+    expect(state.answerModels).toEqual(['gpt-6.1-terra']);
+  });
 
   it('the baseline arms (current, current-fixed-tools) answer as production would: on Claude when CHAT_CLAUDE_ANSWER is on, else on the OpenAI model', async () => {
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
@@ -747,6 +771,26 @@ describe('gpt-6-luna as the PLANNER (gpt-4o / gpt-4o-mini shut down 2027-01-14)'
     expect(state.plannerBodies[0]).toMatchObject({ model: 'gpt-6.2-sol', reasoning_effort: 'medium' });
     expect(sent.every((n) => n > 1024)).toBe(true);
     expect(tu.planner.calls.map((c) => c.max_tokens)).toEqual(sent);
+  });
+
+  it('CHAT_PLANNER_REASONING_EFFORT reaches the baseline arm but never an arm that pins its own OpenAI model (gpt-6-luna rejects any effort but none)', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.2-sol');
+    vi.stubEnv('CHAT_PLANNER_REASONING_EFFORT', 'medium');
+    const plannerEffort = async (arm: string) => {
+      state.plannerBodies = [];
+      vi.resetModules();
+      const { POST } = await import('./route');
+      await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': arm }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never)).text();
+      return state.plannerBodies.map((b) => [b.model, b.reasoning_effort]);
+    };
+    expect(await plannerEffort('current')).toContainEqual(['gpt-6.2-sol', 'medium']);
+    for (const [arm, model] of [['luna-low', 'gpt-6-luna'], ['luna-medium', 'gpt-6-luna'], ['terra-low', 'gpt-6.1-terra'], ['terra-medium', 'gpt-6.1-terra']]) {
+      const sent = await plannerEffort(arm);
+      expect(sent.length).toBeGreaterThan(0);
+      for (const b of sent) expect(b).toEqual([model, 'none']);
+    }
+    expect(await plannerEffort('sol-medium')).toContainEqual(['gpt-6.2-sol', 'medium']);
   });
 
   it('without CHAT_PLANNER_REASONING_EFFORT the planner keeps today\'s \'none\'', async () => {

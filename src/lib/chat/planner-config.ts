@@ -173,7 +173,7 @@ export function anthropicSupportsForcedToolChoice(model: string): boolean {
  * provider:model, providers openai|groq) replaces the default fallbacks when set; set it to
  * the literal 'none' for no fallback. Groq runs only when listed explicitly.
  */
-/** 'anthropic' is reachable ONLY as a staging config's answer primary (preview benchmark); CHAT_ANSWER_FALLBACKS accepts openai|groq. */
+/** 'anthropic' is reachable as a staging config's answer primary (preview benchmark) or, in production, through CHAT_CLAUDE_ANSWER (resolveAnswerPrimary); CHAT_ANSWER_FALLBACKS accepts openai|groq. */
 export type AnswerProvider = 'openai' | 'groq' | 'anthropic';
 export interface AnswerTarget { provider: AnswerProvider; model: string }
 
@@ -242,10 +242,10 @@ export function isReasoningFamily(model: string): boolean {
 export type ReasoningEffort = 'none' | 'low' | 'medium';
 
 /**
- * `reasoningEffort` defaults to 'none'. Only the ANSWER step may pass another value: from a preview staging config
- * (#2970), or in any environment from CHAT_ANSWER_REASONING_EFFORT (resolveAnswerReasoningEffort below). The answer
- * call sends no tools, so the gpt-6-luna function-calling limit above does not apply to it. The planner always sends
- * 'none'.
+ * `reasoningEffort` defaults to 'none'. The ANSWER step may pass another value from a preview staging config (#2970)
+ * or CHAT_ANSWER_REASONING_EFFORT; the answer call sends no tools, so the gpt-6-luna function-calling limit above does
+ * not apply to it. The planner sends 'none' unless a staging arm's plannerReasoningEffort or
+ * CHAT_PLANNER_REASONING_EFFORT names another (needed for GPT-6.2 Sol, which rejects 'none').
  */
 /**
  * Reasoning tokens count against max_completion_tokens, so an answer at effort 'low'/'medium' gets this much headroom

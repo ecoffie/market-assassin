@@ -1318,10 +1318,13 @@ export async function POST(request: NextRequest) {
         // Standard-chat model canary (chat-model-canary.ts): named accounts only, never with a staging arm.
         const canary = staging ? null : chatModelCanary(process.env, auth.email);
         const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : canary?.env ?? process.env;
-        // A staging arm that names its answer model owns its answer routing and Claude effort; any other arm (and every
-        // production turn) answers through resolveAnswerPrimary with CHAT_CLAUDE_EFFORT, as production does.
-        const armRoutesAnswer = !!staging && (staging.config.answerPrimary !== undefined || staging.config.answerProvider !== undefined);
+        // A staging arm that names its models (an answer model, or CHAT_OPENAI_MODEL) owns its answer routing, Claude effort
+        // and planner reasoning effort, so a preview env setting cannot leak into it. Any other arm (current,
+        // current-fixed-tools) and every production turn uses resolveAnswerPrimary, CHAT_CLAUDE_EFFORT and
+        // CHAT_PLANNER_REASONING_EFFORT, as production does.
+        const armRoutesAnswer = !!staging && (staging.config.answerPrimary !== undefined || staging.config.answerProvider !== undefined || staging.config.env.CHAT_OPENAI_MODEL !== undefined);
         const claudeEffortSetting = armRoutesAnswer ? staging!.config.claudeEffort : resolveClaudeEffort(modelEnv);
+        const plannerEffortSetting = armRoutesAnswer ? staging!.config.plannerReasoningEffort : resolvePlannerReasoningEffort(modelEnv);
         const downgradeEarly = budgetDowngradeActive(modelEnv, overBudgetEarly);
         const chatModelEarly = resolveChatModel(modelEnv, downgradeEarly);
         // The notice names the model that actually serves: a budget-downgraded canary turn says so (Neon, #3507).
@@ -2000,7 +2003,9 @@ export async function POST(request: NextRequest) {
               .map((b: any) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }));
             return {
               choices: [{ message: { content: textBlock?.text ?? null, tool_calls: calls.length ? calls : undefined } }],
-              usage: j?.usage ? { prompt_tokens: j.usage.input_tokens, completion_tokens: j.usage.output_tokens } : undefined,
+              // Normalized, so cache reads and writes (the planner caches its system prompt) stay in the prompt total and are
+              // priced as such; a bare input_tokens would drop them.
+              usage: j?.usage ? normalizeUsage(j.usage) : undefined,
             };
           };
 
@@ -2116,7 +2121,7 @@ export async function POST(request: NextRequest) {
                 return { ok: false, status: cr.status, detail: (await cr.text().catch(() => '')).slice(0, 300) };
               }
               // The ceiling actually sent (a reasoning model gets its reasoning headroom on top), so the trace records it.
-              const oParams = openAiChatParams(t.model, { temperature: 0, maxTokens: plannerMaxTokens, reasoningEffort: staging?.config.plannerReasoningEffort ?? resolvePlannerReasoningEffort(modelEnv) });
+              const oParams = openAiChatParams(t.model, { temperature: 0, maxTokens: plannerMaxTokens, reasoningEffort: plannerEffortSetting });
               const oCeiling = Number(oParams.max_completion_tokens ?? oParams.max_tokens);
               const r = await fetch('https://api.openai.com/v1/chat/completions', {
                 method: 'POST', signal: AbortSignal.timeout(deadlines.plannerMs), headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
@@ -3194,7 +3199,7 @@ export async function POST(request: NextRequest) {
           // object, so cost attribution (esp. gpt-4o Chat) would log $0. The extra
           // frame is usage-only (empty choices) and the SSE parser already tolerates it.
           // reasoningEffort: a preview staging config's (#2970), else CHAT_ANSWER_REASONING_EFFORT, else undefined ('none').
-          // Answer step only; the planner always sends 'none'.
+          // Answer step only; the planner's effort is plannerEffortSetting.
           body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, reasoningEffort: answerReasoningEffort }), stream: true, stream_options: { include_usage: true } }),
         });
 

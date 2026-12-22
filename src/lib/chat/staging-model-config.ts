@@ -41,8 +41,8 @@ export interface StagingModelConfig {
   fixedToolOrder?: boolean;
   /**
    * Benchmark (2026-12-11, Eric: in-app Ask Mindy vs Claude Opus + the Mindy MCP connector): the answer primary's
-   * provider. 'anthropic' sends `answerPrimary` to Claude through anthropic-answer.ts. Preview-only by construction:
-   * no production setting can select it.
+   * provider. 'anthropic' sends `answerPrimary` to Claude through anthropic-answer.ts. This field is preview-only;
+   * production reaches a Claude answer only through CHAT_CLAUDE_ANSWER (resolveAnswerPrimary).
    */
   answerProvider?: 'anthropic';
   /** Claude effort (output_config.effort) for the Claude planner AND the Claude answer in this config. */
