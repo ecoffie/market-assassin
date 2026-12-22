@@ -150,13 +150,13 @@ export function setAsideLabelFromRecord(raw: string | null | undefined): string 
   if (/no set.?aside used/i.test(s)) return 'Full & Open (no set-aside)';
   if (/8\s*\(?a\)?\s*sole source/i.test(s)) return '8(a) Sole Source';
   if (/8\s*\(?a\)?/i.test(s)) return '8(a)';
-  if (/service[- ]disabled/i.test(s)) return 'SDVOSB';
+  if (/\bsdvosb\b|service[- ]disabled/i.test(s)) return 'SDVOSB';
   if (/hubzone/i.test(s)) return 'HUBZone';
-  if (/economically disadvantaged wom/i.test(s)) return 'EDWOSB';
-  if (/wom[ae]n/i.test(s)) return 'WOSB';
-  if (/partial small business/i.test(s)) return 'SB-Partial';
-  if (/small business set.?aside\s*-\s*total|total small business/i.test(s)) return 'SB-Total';
-  if (/veteran/i.test(s)) return 'VOSB';
+  if (/\bedwosb\b|economically disadvantaged wom/i.test(s)) return 'EDWOSB';
+  if (/\bwosb\b|wom[ae]n/i.test(s)) return 'WOSB';
+  if (/partial small business|small business set.?aside\s*-\s*partial/i.test(s)) return 'SB-Partial';
+  if (/small business set.?aside\s*-\s*total|total small business|reserved for small/i.test(s)) return 'SB-Total';
+  if (/\bvosb\b|veteran/i.test(s)) return 'VOSB';
   return s;
 }
 
@@ -448,6 +448,9 @@ export function mergeParentVehicleFacts(own: CompetitionFacts, parent: Competiti
       source: 'usaspending_parent_idv',
       offers_source: parent.offers_received != null ? 'usaspending_parent_idv' : null,
       set_aside_source: parent.set_aside_reported ? 'usaspending_parent_idv' : null,
+      // The order's own reported set-aside wins over the vehicle's: a WOSB order on a no-set-aside vehicle is still a
+      // WOSB order, and eligibility pruning reads this value (Codex P2 on #3618).
+      ...(own.set_aside_reported ? { set_aside_reported: own.set_aside_reported, set_aside: own.set_aside, set_aside_source: own.set_aside_source ?? 'usaspending_award' } : {}),
       award_record: own.award_record ?? null,
       order_fair_opportunity: own.order_fair_opportunity ?? null,
       order_competed_among_holders: own.order_competed_among_holders ?? null,

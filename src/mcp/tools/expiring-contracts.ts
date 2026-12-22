@@ -182,6 +182,31 @@ export function orderLookupCandidates(
     .map((x) => x.r.contract_id);
 }
 
+/** FPDS spellings of the Indian-owned programs (see setAsideAllowed). */
+const INDIAN_PROGRAM_RE = /\bINDIAN\b|\bISBEE\b|\bIEE\b/i;
+
+/**
+ * Pure. Is a set-aside read from the award record one the caller named in eligible_set_asides? Same exact-code rule as
+ * the stored-value filter (queryExpiringContracts), plus two spellings of one program: "8(a) Sole Source" is the 8(a)
+ * program and "Full & Open (no set-aside)" is "Full & Open". Empty / unknown is never ineligible.
+ *
+ * Indian-owned programs: FPDS spells them "INDIAN SMALL BUSINESS ECONOMIC ENTERPRISE (ISBEE)", "INDIAN ECONOMIC
+ * ENTERPRISE (IEE)" and "BUY INDIAN SET ASIDE"; the documented bidder code for them is "Indian-SB" (vault
+ * certifications, MCP eligible_set_asides). Without this mapping an Indian-owned bidder lost every such award. A caller
+ * that does not name Indian-SB still loses them.
+ */
+export function setAsideAllowed(setAside: string | null | undefined, eligible: string[] | null | undefined): boolean {
+  const v = (setAside || '').trim();
+  const elig = new Set((eligible || []).map((e) => e.trim().toUpperCase()).filter(Boolean));
+  if (!v || !elig.size) return true;
+  const u = v.toUpperCase();
+  if (elig.has(u)) return true;
+  if (INDIAN_PROGRAM_RE.test(v) && elig.has('INDIAN-SB')) return true;
+  if (/^8\s*\(A\)\s*SOLE SOURCE$/.test(u) && elig.has('8(A)')) return true;
+  if (/FULL\s*(&|AND)\s*OPEN|UNRESTRICTED|NO SET.?ASIDE/.test(u) && [...elig].some((e) => /FULL\s*(&|AND)\s*OPEN|UNRESTRICTED/.test(e))) return true;
+  return false;
+}
+
 /** Which competition intent leads the ranking. */
 export type CompetitionIntentKey = 'offers' | 'not_competed';
 const NOT_COMPETED_RE = /\bnot competed\b|not available for competition|^8\(a\) sole source$/i;
@@ -377,6 +402,11 @@ export interface ExpiringContractsToolResult {
       ranking_truncated?: true;
       /** The question's intent filter (max_offers / competition) and what it kept and left out. */
       intent?: { max_offers?: number; competition?: 'not_competed'; matched: number; no_match: number; not_reported: number; not_checked: number; line: string };
+      /**
+       * eligible_set_asides keeps rows whose stored set-aside is unknown. When the award-record lookup then shows a
+       * set-aside the caller did not name (for example Buy Indian / ISBEE), the row is left out here and counted.
+       */
+      eligibility?: { removed_after_lookup: number; by_set_aside: Record<string, number>; line: string };
       /** Cite this line: "Competition checked on X of Y …; offers reported on N …". */
       coverage_line: string;
     };
@@ -518,6 +548,7 @@ export async function expiringContracts(
   // Competition: the returned standalone contracts first, then in-window orders, capped.
   let competitionMeta: ExpiringContractsToolResult['_meta']['competition'];
   let intentMeta: NonNullable<ExpiringContractsToolResult['_meta']['competition']>['intent'];
+  let eligibilityMeta: NonNullable<ExpiringContractsToolResult['_meta']['competition']>['eligibility'];
   let withCompetition: Array<ExpiringContract & WithCompetition> = standalone;
   let ordersOut: ExpiringOrderInWindow[] = expiringOrders;
   let facts: Map<string, CompetitionFacts> | null = null;
@@ -556,6 +587,29 @@ export async function expiringContracts(
       : list);
     withCompetition = byRank(standalone).map(attach);
     ordersOut = byRank(expiringOrders).map(attach);
+    // A row kept as "set-aside unknown" whose looked-up record names a set-aside the caller did not name is not
+    // eligible after all (AP-H1, 2026-12-21: 9 of 25 rows for a WOSB were Buy Indian / ISBEE). Stored values were
+    // already filtered by the query, so only looked-up values are checked here.
+    if (input.eligible_set_asides?.length) {
+      const bySetAside: Record<string, number> = {};
+      const eligible = <T extends ExpiringContract & WithCompetition>(c: T) => {
+        if (!c.set_aside_type_source || c.set_aside_type_source === 'stored') return true;
+        if (setAsideAllowed(c.set_aside_type, input.eligible_set_asides)) return true;
+        const k = String(c.set_aside_type);
+        bySetAside[k] = (bySetAside[k] ?? 0) + 1;
+        return false;
+      };
+      withCompetition = withCompetition.filter(eligible);
+      ordersOut = ordersOut.filter(eligible);
+      const removed = Object.values(bySetAside).reduce((a, b) => a + b, 0);
+      if (removed) {
+        eligibilityMeta = {
+          removed_after_lookup: removed,
+          by_set_aside: bySetAside,
+          line: `Left out ${removed} contract${removed === 1 ? '' : 's'} whose award record shows a set-aside outside ${input.eligible_set_asides.join(', ')} (${Object.entries(bySetAside).map(([k, n]) => `${k}: ${n}`).join('; ')}); their stored set-aside was blank.`,
+        };
+      }
+    }
     // Intent filter: keep rows whose KNOWN facts match; count what was left out and why (never read as low).
     if (hasIntent) {
       const tally = { matched: 0, no_match: 0, not_reported: 0, not_checked: 0 };
@@ -630,9 +684,9 @@ export async function expiringContracts(
   const listCountUnknown = !grounded && !res.degraded && res.count == null;
 
   if (deps.competition && facts) {
-    // When an intent filter ran, report competition coverage over the full candidate set checked (matches the
-    // intent tally); otherwise report over the bounded returned rows so counts match what the caller received.
-    const scopeIds = hasIntent
+    // When an intent or eligibility filter ran, report competition coverage over the full candidate set checked
+    // (matches the filters' tallies); otherwise report over the bounded returned rows so counts match what the caller received.
+    const scopeIds = hasIntent || !!eligibilityMeta
       ? new Set([...standalone, ...expiringOrders].map((c) => c.contract_id).filter(Boolean) as string[])
       : new Set([...contractsOut, ...finalOrdersOut].map((c) => c.contract_id).filter(Boolean) as string[]);
     const scopedFacts = [...scopeIds].map((id) => facts!.get(id)).filter((f): f is CompetitionFacts => !!f);
@@ -655,9 +709,10 @@ export async function expiringContracts(
       looked_up: toCheckLen,
       ...(res.pool?.truncated ? { ranking_truncated: true } : {}),
       ...(intentMeta ? { intent: intentMeta } : {}),
+      ...(eligibilityMeta ? { eligibility: eligibilityMeta } : {}),
       coverage_line: `${poolOk
         ? `Ranked ${res.pool!.ranked}${res.pool!.truncated ? ' (the first, by contract id; more matched)' : ''} matching contracts on stored signals (set-aside fit, recorded offers, value, end date); looked up the top ${toCheckLen}. `
-        : ''}Competition checked on ${scopedFacts.length} of ${scopeIds.size} contracts; offers reported on ${offersReported}${offersFromParent ? ` (${offersFromParent} from the parent vehicle)` : ''}, set-aside reported on ${setAsideReported}${notChecked ? `; ${notChecked} not checked (lookup cap)` : ''}.${intentMeta ? ` ${intentMeta.line}` : ''}`,
+        : ''}Competition checked on ${scopedFacts.length} of ${scopeIds.size} contracts; offers reported on ${offersReported}${offersFromParent ? ` (${offersFromParent} from the parent vehicle)` : ''}, set-aside reported on ${setAsideReported}${notChecked ? `; ${notChecked} not checked (lookup cap)` : ''}.${eligibilityMeta ? ` ${eligibilityMeta.line}` : ''}${intentMeta ? ` ${intentMeta.line}` : ''}`,
     };
   }
   const applied: Record<string, unknown> = {};
@@ -686,6 +741,9 @@ export async function expiringContracts(
   const incomplete = hasMore
     ? `returned records ${pageOffset + 1}-${pageOffset + rawConsumed} of ${res.total} matching; call again with offset=${nextOffset} for the next page, or narrow the filters, before saying this is the full list`
     : undefined;
+  // A later LAST page that eligibility / intent pruning emptied: has_more is false, so nothing says "page on", but the
+  // earlier pages held matches (total > 0). Page-scoped empty, never a verified zero for the whole query.
+  const emptiedLaterPage = !grounded && !res.degraded && !incomplete && !listCountUnknown && pageOffset > 0 && res.total > 0;
   const result: ExpiringContractsToolResult = {
     queried,
     contracts: contractsOut,
@@ -728,6 +786,8 @@ export async function expiringContracts(
         : {}),
       // The list's OWN count is unknown on an empty page: not_reported, never none_found (overrides the near-term state).
       ...(listCountUnknown && !incomplete ? { result_state: 'not_reported' as const } : {}),
+      // An empty page with more pages to read (eligibility / intent pruning emptied it) is never a verified zero.
+      ...(!grounded && !res.degraded && (incomplete || emptiedLaterPage) ? { result_state: 'partial' as const } : {}),
       ...(!res.degraded ? {
         page: { offset: pageOffset, limit: pageLimit, returned: rowsReturned, total: listCountUnknown ? null : res.total, has_more: hasMore, next_offset: nextOffset },
       } : {}),
@@ -747,6 +807,8 @@ export async function expiringContracts(
         // An empty page with more rows left: page on, never "change the window".
         : incomplete
         ? `This page listed nothing new, but more matching rows remain: ${incomplete}.`
+        : emptiedLaterPage
+        ? `This last page listed nothing: its rows were left out by the filters, but ${res.total} record(s) matched in total and earlier pages may have listed some (offset ${pageOffset}). This is a page-scoped empty, not a verified zero for the whole query.`
         // The list's own count is unknown on an empty page (#3045): not a verified zero.
         : listCountUnknown
         ? 'No expiring contracts were returned, but the match count could not be confirmed, so this is not a verified zero. Retry, or narrow the filters.'
@@ -763,6 +825,8 @@ export async function expiringContracts(
           + 'A small firm asking "what can I win" wants the set-aside rows, not the biggest dollar rows — a $90M Full & Open recompete held by a top-10 prime is not a target, and listing it as one reads as noise.'
         : incomplete
         ? `Page on before concluding anything: ${incomplete}. Do not change the date window to find these rows.`
+        : emptiedLaterPage
+        ? `This is an empty LAST page (offset ${pageOffset}), not a result for the whole query: ${res.total} record(s) matched in total and earlier pages may have listed some. Do not say none matched; refer back to the earlier pages or start again at offset=0.`
         : listCountUnknown
         ? 'Nothing came back, but the match count could not be confirmed (_meta.result_state not_reported, _meta.total null). Say the lookup could not confirm the count; do not say none matched.'
         : nearTermExcluded !== undefined && nearTermExcluded !== 0

@@ -337,7 +337,7 @@ export const CHATGPT_TOOL_COPY: Readonly<Record<string, ChatgptToolCopy>> = {
   search_agency_opps_by_office: {
     title: 'Open Opportunities by Buying Office',
     description:
-      'Open SAM.gov solicitations from one specific buying office rather than a whole department. A DoD sub-agency shares one department label, so this anchors on the 6-character DoDAAC at the start of solicitation numbers (for example W912PL for the USACE Los Angeles District). Pass a command or agency name, or a known DoDAAC, plus optional NAICS and state. The result says whether it was anchored on the office or only the department (a broad civilian preview). Nothing open for an office-anchored search is a real empty result, not an error.',
+      'Open SAM.gov solicitations from one specific buying office rather than a whole department. A DoD sub-agency shares one department label, so this anchors on the 6-character office code at the start of solicitation numbers: a DoDAAC (for example W912PL for the USACE Los Angeles District) or a civilian office code (for example 36C262 for a VA office, 1240BG for a Forest Service office). Pass a command or agency name, or a known office code, plus optional NAICS and state. The result says whether it was anchored on the office or only the department (a broad civilian preview). A code that is not valid is not applied and is reported in the result, so an empty result then does not mean that office has nothing open. Nothing open for an office-anchored search is a real empty result, not an error.',
     openWorldHint: false,
   },
   get_sblo_contact: {
@@ -673,6 +673,8 @@ export const CHATGPT_META_ALLOW: ReadonlySet<string> = new Set([
   'note', 'source_note',
   // argument names the host sent that the tool does not declare (not commerce, not diagnostics)
   'ignored_parameters',
+  // search_agency_opps_by_office: the office code the caller passed that was not applied (a disclosure, not commerce)
+  'ignored_dodaac',
   // capability_market_match: grounded | candidate | empty | degraded (2026-10-04)
   'result_tier',
   // section / coverage accounting

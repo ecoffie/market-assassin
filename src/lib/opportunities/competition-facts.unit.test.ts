@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { setAsideAllowed } from '@/mcp/tools/expiring-contracts';
 import { classifyCompetition, competitionCacheKey, competitionFactsFor, competitionCounts, fetchAwardCompetition, awardRecordFacts, orderFairOpportunity, toGeneratedAwardId, pickUniqueAward, searchPiidHits, compactCompetition, mergeParentVehicleFacts, applyParentVehicleFallback } from './competition-facts';
 
 // Field values copied from the live USASpending award records (2026-11-16).
@@ -194,6 +195,15 @@ describe('parent-vehicle fallback (shared helper)', () => {
     const m = mergeParentVehicleFacts(own, vehicle)!;
     expect(m).toMatchObject({ class: 'competed', source: 'usaspending_parent_idv', offers_received: 2, offers_source: 'usaspending_parent_idv', set_aside_source: 'usaspending_parent_idv' });
     expect(m.award_record).toEqual(own.award_record);
+  });
+  it("an unknown-class order keeps its OWN reported set-aside when it borrows the vehicle's competition (Codex P2 on #3618)", () => {
+    const own = classifyCompetition({ type_set_aside_description: 'WOMEN OWNED SMALL BUSINESS' });
+    expect(own.class).toBe('unknown');
+    const noSetAsideVehicle = classifyCompetition({ extent_competed: 'A', number_of_offers_received: '4', type_set_aside_description: 'NO SET ASIDE USED.' });
+    const m = mergeParentVehicleFacts(own, noSetAsideVehicle)!;
+    expect(m).toMatchObject({ class: 'competed', source: 'usaspending_parent_idv', offers_received: 4, set_aside_reported: 'WOMEN OWNED SMALL BUSINESS', set_aside_source: 'usaspending_award' });
+    expect(compactCompetition(m).set_aside).toBe(compactCompetition(own).set_aside);
+    expect(setAsideAllowed(compactCompetition(m).set_aside, ['WOSB'])).toBe(true);
   });
   it('established order without offers → vehicle offers (+ set-aside when the order has none)', () => {
     const own = classifyCompetition({ extent_competed: 'A' });
