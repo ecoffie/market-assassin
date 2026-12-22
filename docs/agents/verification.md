@@ -126,18 +126,24 @@ The assignment and pull-request loop that uses these recipes is `docs/agents/eng
 A merged PR with green CI is not proof that the customer problem is solved. After production serves main,
 `.github/workflows/prod-serves-main.yml` runs `scripts/release/customer-outcomes.ts`. It connects as the
 read-only role `mindy_verifier` and runs every `verify.*` function. Exit 1 opens one issue ("Customer-outcome check
-failing in production"); exit 2 means unknown and fails the job without opening an issue.
+failing in production") and only when a check returned `pass = false` (a `FAIL ` line in the output). Exit 2 means
+unknown and fails the job without opening an issue: a missing URL, a dropped connection, an unhandled error and a
+missing module are all unknown, and the workflow treats any other exit 1 (no `FAIL ` line) as unknown too.
 
 - **Access (Eric approved the configuration 2026-12-22; migration `20261222_mindy_verifier.sql`):** the role may only
   execute the `verify.*` functions. It has no table access and no write, at most 2 connections and 10-second
   statements, and every session starts read-only. Each function is a fixed query with no arguments that returns
-  `check_name / pass / detail`, with counts and keys only, never customer data.
-- **Checks today:** `briefing_dead_letter`, `cron_job_health` (the run's `http_status`, not "registered and firing")
-  and `data_source_freshness`. Planned: confirmed agency boundaries in delivered alerts, once the delivery log table is
+  `check_name / pass / detail`, with counts and keys only, never customer data. Each is `SECURITY DEFINER` with
+  `search_path = pg_catalog, pg_temp`: without `pg_temp` named last, a caller can shadow a type in its own temp schema
+  and run code as the owner (PGlite test `SECURITY DEFINER search_path`).
+- **Checks today:** `briefing_dead_letter`, `cron_job_health` (the newest judged run inside the job's own schedule
+  window must be a 2xx `success` or a `continuing` 202 handoff, not "registered and firing"; `dispatched` is judged only
+  for jobs proven to self-report) and `data_source_freshness` (skips the sources `check-data-freshness` does not judge
+  from `last_built`). Planned: confirmed agency boundaries in delivered alerts, once the delivery log table is
   identified. A new check is a new `verify.*` function in a reviewed migration, never an ad-hoc query.
 - **Enabling (Eric only, in this order):**
   1. apply the migration with `--only`;
-  2. run `scripts/verifier/exposure-check.sql` and confirm all three queries return no rows;
+  2. run `scripts/verifier/exposure-check.sql` and confirm it returns no rows (it is one query; a `role_missing` row means the role is not there);
   3. set the role's password out of band;
   4. store its connection string as the Actions secret `VERIFIER_DATABASE_URL`;
   5. set the repo variable `VERIFIER_ENABLED=true`.

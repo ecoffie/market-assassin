@@ -78,7 +78,13 @@ jobs:
           set +e
           npx tsx scripts/release/customer-outcomes.ts | tee outcomes.txt
           code=${PIPESTATUS[0]}
-          if [ "$code" -eq 0 ]; then echo "result=pass" >> "$GITHUB_OUTPUT"; elif [ "$code" -eq 1 ]; then echo "result=fail" >> "$GITHUB_OUTPUT"; else echo "result=unknown" >> "$GITHUB_OUTPUT"; fi
+          # Exit 1 alone is not a customer-outcome failure: node, tsx or npx exit 1 on a crash, a missing module or a
+          # failed install. A failure needs the runner's own verdict, a `FAIL ` line. A pass needs a `PASS ` line and
+          # no FAIL or UNKNOWN line. Everything else is unknown, which fails the job without opening an issue.
+          if [ "$code" -eq 0 ] && grep -q '^PASS ' outcomes.txt && ! grep -qE '^(FAIL|UNKNOWN) ' outcomes.txt; then result=pass
+          elif [ "$code" -eq 1 ] && grep -q '^FAIL ' outcomes.txt; then result=fail
+          else result=unknown; fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
           exit 0
       - name: Open or update the customer-outcome issue
         if: steps.outcomes.outputs.result == 'fail'
