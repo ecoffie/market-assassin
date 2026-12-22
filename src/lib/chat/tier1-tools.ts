@@ -180,8 +180,12 @@ export interface SamWithdrawn { notice_id: string | null; solicitation: string |
  * solicitation number (this search does not collapse versions, and an older version still reads valid). The removed
  * notices are returned so the caller can name them; restricted notices stay, carrying their text.
  */
-export function applySamNoticeText<R extends SamRow>(rows: R[]): { rows: Array<R & { _text: NoticeTextStatus }>; withdrawn: SamWithdrawn[] } {
-  const withText = rows.map((r) => ({ ...r, _text: readNoticeText(r.description, r.solicitation_number) }));
+export function applySamNoticeText<R extends SamRow>(
+  rows: R[],
+  /** A newer version's text per shown notice_id: it replaces that row's own reading (a newer version may reopen it). */
+  overrides: ReadonlyMap<string, NoticeTextStatus> = new Map(),
+): { rows: Array<R & { _text: NoticeTextStatus }>; withdrawn: SamWithdrawn[] } {
+  const withText = rows.map((r) => ({ ...r, _text: overrides.get(String(r.notice_id ?? '')) ?? readNoticeText(r.description, r.solicitation_number) }));
   const sol = (v: string | null | undefined) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const ms = (v: string | null | undefined) => { const t = Date.parse(String(v ?? '')); return Number.isFinite(t) ? t : null; };
   const withdrawnRows = withText.filter((r) => r._text.withdrawn);
@@ -472,7 +476,17 @@ export function makeTier1Tools(db: Tier1Db) {
     if (fetched.failed) {
       return { ok: false, error: 'sam_unavailable', count: 0, items: [] };
     }
-    let listings = applySamNoticeText(collapseSamVersions(fetched.rows));
+    // A notice whose own text withdraws it is excluded only after its NEWER versions are read: a later version that
+    // missed this search can reopen it (Codex round 3 on #3607).
+    let reopenChecked = true;
+    const assess = async (raw: SamRow[]) => {
+      const collapsed = collapseSamVersions(raw);
+      const ownWithdrawn = collapsed.filter((r) => readNoticeText(r.description, r.solicitation_number).withdrawn);
+      const reopened = ownWithdrawn.length ? await newerVersionTexts(db, ownWithdrawn) : { checked: true, byNotice: new Map<string, { text: NoticeTextStatus }>() };
+      reopenChecked = reopened.checked;
+      return applySamNoticeText(collapsed, new Map([...reopened.byNotice].map(([id, n]) => [id, n.text])));
+    };
+    let listings = await assess(fetched.rows);
     while (
       listings.rows.length <= offset + limit
       && fetched.rows.length >= rawN
@@ -482,7 +496,7 @@ export function makeTier1Tools(db: Tier1Db) {
       const wider = await fetchRaw(rawN);
       if (wider.failed) break;
       fetched = wider;
-      listings = applySamNoticeText(collapseSamVersions(fetched.rows));
+      listings = await assess(fetched.rows);
     }
     const rows = fetched.rows;
     const matchedToken = fetched.matchedToken;
@@ -513,7 +527,7 @@ export function makeTier1Tools(db: Tier1Db) {
           withdrawn_note: `${withdrawn.length} matching notice${withdrawn.length === 1 ? '' : 's'} left out: the latest version's own text says ${withdrawn.length === 1 ? 'it no longer stands' : 'they no longer stand'} (no longer valid, canceled or replaced). Never present ${withdrawn.length === 1 ? 'it' : 'them'} as open.`,
         }
       : {};
-    const uncheckedOut = newer.checked ? {} : { latest_version_unchecked: true, latest_version_note: 'Newer versions of these notices could not be checked: whether any was withdrawn after the version shown is unknown.' };
+    const uncheckedOut = newer.checked && reopenChecked ? {} : { latest_version_unchecked: true, latest_version_note: 'Newer versions of these notices could not be checked: whether any was withdrawn after the version shown is unknown.' };
     // More listings exist past this page when the listings in hand go beyond it, or the database was not read to the
     // end. A newer-version withdrawal on this page never hides that (a page may be shorter, never silently the last).
     const hasMore = shown.length > offset + limit || !rawExhausted;

@@ -95,11 +95,21 @@ const SOLE_SOURCE_INTENT = new RegExp(
 );
 /** "... on a sole source basis to Acme": counts only when the sentence is about THIS action, not a past award. */
 const SOLE_SOURCE_TO = new RegExp(`\\bsole[\\s-]source\\b${SENT}{0,60}?\\b(?:award|contract|purchase\\s+order|basis)\\b${SENT}{0,80}?\\bto\\s+[A-Z]`, 'i');
+/**
+ * A definitive statement that THIS action is sole-sourced, with no recipient named: "This requirement will be procured
+ * on a sole-source basis", "This procurement is a sole-source acquisition". A negation ("is not a sole-source ...")
+ * never matches, and a condition before or right after it hedges it like every other finding.
+ */
+const SOLE_SOURCE_DEFINITIVE = new RegExp(
+  '\\b(?:this|the)\\s+(?:[\\w-]+\\s+){0,2}?(?:requirement|procurement|acquisition|action|effort|purchase|contract)\\s+'
+  + '(?:will\\s+be|is\\s+being|is|are)\\s+(?:(?!not\\b|never\\b|no\\b)[\\w-]+\\s+){0,4}?sole[\\s-]sourc(?:e|ed)\\b(?:\\s+(?:basis|procurement|acquisition|award|contract))?',
+  'i',
+);
 /** A sentence that describes the incumbent or a past award, not the action this notice proposes. */
 const HISTORY = /\b(?:awarded|was|were|had|currently|performed|incumbent|previous(?:ly)?|existing|predecessor|background|history|in\s+(?:19|20)\d\d)\b/i;
 const NOT_A_SOLICITATION = /\bthis\s+is\s+not\s+a\s+(?:solicitation|request\s+for\s+(?:proposals?|quot(?:e|ations?)))\b/i;
 /** A sentence that only imagines or negates the event ("If this solicitation is canceled", "is not an intent to award"). */
-const HEDGED = /\b(?:if|unless|should|in\s+the\s+event|may\s+be|could\s+be|would\s+be|previously|prior\s+to|not\s+(?:an?\s+)?(?:intent(?:ion)?s?|notice)|no\s+(?:current\s+)?(?:intent(?:ion)?s?|plans?)|(?:do|does|did|will|shall)\s+not\s+(?:currently\s+|presently\s+)?(?:intend|plan|propose|anticipate)|does\s+not|is\s+not\s+(?:restricted|limited)|reserves\s+the\s+right)\b/i;
+const HEDGED = /\b(?:if|unless|should|in\s+the\s+event|may\s+be|could\s+be|would\s+be|previously|prior\s+to|not\s+(?:an?\s+)?(?:intent(?:ion)?s?|notice)|no\s+(?:current\s+)?(?:intent(?:ion)?s?|plans?)|(?:do|does|did|will|shall)\s+not\s+(?:currently\s+|presently\s+)?(?:intend|plan|propose|anticipate)|does\s+not|(?:no\s+longer|not)\s+(?:be\s+)?(?:restricted|limited)|reserves\s+the\s+right)\b/i;
 /**
  * A condition right AFTER the disposition ("is cancelled if no offers are received"). Words later in the sentence that
  * explain or follow from it ("... and should be disregarded", "... because the Government does not have funding")
@@ -257,7 +267,8 @@ export function readNoticeText(
     ?? firstUnhedged(text, ONLY_HOLDERS, (_m, sentence) => VEHICLE_RE.test(sentence));
   if (restricted) findings.push({ reason: 'restricted_to_holders', quote: quoteOf(restricted.m) });
   const sole = firstUnhedged(text, SOLE_SOURCE_INTENT)
-    ?? firstUnhedged(text, SOLE_SOURCE_TO, (_m, sentence) => !HISTORY.test(sentence));
+    ?? firstUnhedged(text, SOLE_SOURCE_TO, (_m, sentence) => !HISTORY.test(sentence))
+    ?? firstUnhedged(text, SOLE_SOURCE_DEFINITIVE);
   if (sole) findings.push({ reason: 'sole_source', quote: quoteOf(sole.m) });
   const notSol = NOT_A_SOLICITATION.exec(text);
   if (notSol) findings.push({ reason: 'not_a_solicitation', quote: quoteOf(notSol) });

@@ -1153,13 +1153,21 @@ async function queryOpenNow(
     // is always the latest version's text. Counted and named, never silently dropped.
     const noticeText = new Map<Record<string, unknown>, NoticeTextStatus>();
     const withdrawn: NonNullable<HorizonResult['withdrawn_excluded']>['notices'] = [];
-    const rows = collapseOpenSiblings(inScopeRows).filter((r) => {
-      const t = readNoticeText(r.description as string, r.solicitation_number as string);
+    const collapsedRows = collapseOpenSiblings(inScopeRows);
+    // A notice whose own text withdraws it leaves only after its NEWER versions are read: a later version that missed
+    // this search's words or filters can reopen it (Codex round 3 on #3607).
+    const ownWithdrawn = collapsedRows.filter((r) => readNoticeText(r.description as string, r.solicitation_number as string).withdrawn);
+    const reopened = ownWithdrawn.length
+      ? await newerVersionTexts(client, ownWithdrawn as ShownNotice[])
+      : { checked: true, byNotice: new Map<string, { notice_id: string; text: NoticeTextStatus }>() };
+    const rows = collapsedRows.filter((r) => {
+      const newerText = reopened.byNotice.get(String(r.notice_id || ''));
+      const t = newerText?.text ?? readNoticeText(r.description as string, r.solicitation_number as string);
       noticeText.set(r, t);
       if (!t.withdrawn) return true;
       const f = t.findings.find((x) => x.reason !== 'not_a_solicitation')!;
       withdrawn.push({
-        notice_id: String(r.notice_id || ''),
+        notice_id: newerText?.notice_id ?? String(r.notice_id || ''),
         solicitation_number: (r.solicitation_number as string) || null,
         quote: f.quote,
         replaced_by: t.findings.find((x) => x.replaced_by)?.replaced_by ?? null,
@@ -1174,7 +1182,8 @@ async function queryOpenNow(
       const e = withdrawn.length && (primaryCapped || baseCapped)
         ? { ...base, matched_count: null, semantics_note: `Every notice in the first ${fetchCap} matches says it no longer stands (see withdrawn_excluded); more matches may exist past that window. Narrow the search.`, ...withdrawnExcluded }
         : { ...base, ...withdrawnExcluded };
-      return stageInfo ? { ...e, stage: { ...stageInfo, returned_by_signal: { structured_notice_type: 0, title_keyword: 0 } } } : e;
+      const unchecked = reopened.checked ? e : { ...e, latest_version_unchecked: true as const };
+      return stageInfo ? { ...unchecked, stage: { ...stageInfo, returned_by_signal: { structured_notice_type: 0, title_keyword: 0 } } } : unchecked;
     }
 
     // Stage 5 ranking: MCP evidence tier (surface labelling) → canonical breadth → score → retained deadline.
@@ -1329,12 +1338,12 @@ async function queryOpenNow(
       error: null,
       allowed_handoffs: OPEN_HANDOFFS,
       ...pageWithdrawn,
-      ...(newer.checked ? {} : { latest_version_unchecked: true as const }),
+      ...(newer.checked && reopened.checked ? {} : { latest_version_unchecked: true as const }),
       semantics_note:
         'Canonical discovery eligibility (word-bounded). Ranked DIRECT_MATCH → RELATED_MARKET_CANDIDATE → other, then by how many of the query’s concepts a notice carries, then deadline. Geography: place-of-performance state when SAM records one; the buying-office state only when it does not (work performed in another state or territory is never shown).'
         + (p.company ? ' Company-anchored: rows recalled only by the company’s registered PSC/NAICS rank after related-market rows and are never DIRECT_MATCH. eligibility is a separate screen.' : '')
         + (withdrawnOnPage ? ` ${withdrawnOnPage} notice${withdrawnOnPage === 1 ? '' : 's'} on this page left out: a newer version says ${withdrawnOnPage === 1 ? 'it no longer stands' : 'they no longer stand'} (see withdrawn_excluded), so the page holds fewer items.` : '')
-        + (newer.checked ? '' : ' Newer versions of these notices could not be checked: whether any was withdrawn after the version shown is unknown.'),
+        + (newer.checked && reopened.checked ? '' : ' Newer versions of these notices could not be checked: whether any was withdrawn after the version shown is unknown.'),
       evidence_counts,
       // Release control: OPEN_EVIDENCE_GROUPS (literal 'true'). Off = output byte-identical to before C2.
       ...(evidenceGroupsEnabled() ? { evidence_counts_scope: evidence.scope, evidence_totals: evidence.totals } : {}),

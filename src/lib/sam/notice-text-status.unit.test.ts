@@ -331,3 +331,48 @@ describe('readNoticeText: negated intent is not a sole-source restriction', () =
     expect(readNoticeText('The Government intends to sole-source this requirement to Acme Corporation.', 'X123456').restricted).toBe(true);
   });
 });
+
+// Codex round 3 on #3607 (1f75a8a9).
+describe('readNoticeText: a definitive sole-source action with no recipient named', () => {
+  for (const d of [
+    'This requirement will be procured on a sole-source basis.',
+    'This procurement is a sole-source acquisition.',
+    'This requirement is being sole sourced.',
+  ]) {
+    it(`restricted: ${d}`, () => {
+      const t = readNoticeText(d, 'X123456');
+      expect(t.restricted).toBe(true);
+      expect(t.findings[0]).toEqual({ reason: 'sole_source', quote: d });
+      expect(statusWithNoticeText('open', t)).toEqual({ status: 'open', not_biddable: true });
+    });
+  }
+  for (const d of [
+    'This requirement will be procured on a sole-source basis if no offers are received.',
+    'If funds are approved, this requirement will be procured on a sole-source basis.',
+    'This requirement is not a sole-source procurement.',
+    'This requirement will not be procured on a sole-source basis.',
+    'The prior requirement was procured on a sole-source basis in 2021.',
+  ]) {
+    it(`not restricted: ${d}`, () => {
+      expect(readNoticeText(d, 'X123456').restricted).toBe(false);
+    });
+  }
+});
+
+describe('readNoticeText: a lifted or negated vehicle restriction is not a restriction', () => {
+  for (const d of [
+    'This procurement is no longer restricted to existing BPA holders. Full and open competition is authorized.',
+    'This procurement will not be restricted to existing BPA holders.',
+    'Offerors are not limited to BPA holders.',
+    'This procurement is no longer limited to approved contractors on the BPA.',
+  ]) {
+    it(`not restricted: ${d}`, () => {
+      const t = readNoticeText(d, 'X123456');
+      expect(t.restricted).toBe(false);
+      expect(t.findings).toEqual([]);
+    });
+  }
+  it('the same sentence without the negation is still restricted', () => {
+    expect(readNoticeText('This procurement is restricted to existing BPA holders.', 'X123456').restricted).toBe(true);
+  });
+});

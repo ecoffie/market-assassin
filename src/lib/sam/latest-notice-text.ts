@@ -67,6 +67,8 @@ export async function newerVersionTexts(
       if (since) q = q.gte('posted_date', since);
       const { data, error } = await q.order('posted_date', { ascending: false }).limit(MAX_ROWS);
       if (error) return { checked: false, byNotice };
+      // A full window may have cut off another solicitation's newer versions: what was read still counts (newest
+      // first, so each solicitation that appears has its newest row), but the rest is unknown (Max review on #3607).
       const got = (data || []) as typeof versions;
       if (got.length >= MAX_ROWS) truncated = true;
       versions.push(...got);

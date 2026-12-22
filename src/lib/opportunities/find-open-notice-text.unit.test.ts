@@ -135,6 +135,36 @@ describe('Open now: the latest notice text overrides its dates', () => {
     expect(open.window_size).toBe(2); // paging still advances over every ranked position it examined
   });
 
+  // Codex round 3 on #3607 (1f75a8a9): a withdrawn match left before its newer versions were read.
+  describe('a withdrawn match leaves only after its newer versions are read', () => {
+    const cancelled = { ...PLAIN, notice_id: 'older-cancel', description: 'This solicitation is cancelled. Maintenance dredging, Jacksonville Harbor.', posted_date: '2026-12-01T00:00:00+00:00' };
+    const ask = (all: Row[]) => findOpportunities({ query: 'maintenance dredging', limit_per_horizon: 10, horizons: OPEN_ONLY }, { client: splitClient([cancelled], all) });
+    it('a newer version that missed the search and reopens the solicitation brings it back', async () => {
+      const reissued = { ...PLAIN, notice_id: 'newer-reissue', description: 'Request for proposals reissued. Full and open competition.', posted_date: '2026-12-10T00:00:00+00:00' };
+      const open = (await ask([cancelled, reissued])).horizons.open_now;
+      expect(open.items.map((i) => i.notice_id)).toEqual(['older-cancel']);
+      expect(open.withdrawn_excluded).toBeUndefined();
+      expect(open.latest_version_unchecked).toBeUndefined();
+    });
+    it('a newer version that is also withdrawn keeps it out', async () => {
+      const dead = { ...PLAIN, notice_id: 'newer-dead', description: 'This posting is no longer valid.', posted_date: '2026-12-10T00:00:00+00:00' };
+      const open = (await ask([cancelled, dead])).horizons.open_now;
+      expect(open.items).toEqual([]);
+      expect(open.withdrawn_excluded?.notices.map((n) => n.notice_id)).toEqual(['newer-dead']);
+    });
+    it('no newer version: withdrawn by its own text, as before', async () => {
+      const open = (await ask([cancelled])).horizons.open_now;
+      expect(open.items).toEqual([]);
+      expect(open.withdrawn_excluded?.notices.map((n) => n.notice_id)).toEqual(['older-cancel']);
+    });
+    it('a newer-version read cut off at the row cap keeps it out and says so', async () => {
+      const filler = Array.from({ length: 1000 }, (_, i) => ({ notice_id: `f${i}`, solicitation_number: 'OTHER27R0001', posted_date: '2026-12-01T00:00:00+00:00', description: 'x' }));
+      const open = (await ask([cancelled, ...filler])).horizons.open_now;
+      expect(open.items).toEqual([]);
+      expect(open.latest_version_unchecked).toBe(true);
+    });
+  });
+
   // Codex on #3607: the newest version's text replaces the shown one's in full, not only when it is adverse.
   it('a newer unrestricted version lifts an older restriction, and a newer unreadable one makes it unknown', async () => {
     const older = row(fx['1240BG27Q0004'], 'Weed thinning for Medford Forest Nursery', {

@@ -316,6 +316,37 @@ describe('search_sam_opportunities — notice text overrides dates', () => {
     expect(out.items[0].notice_text_unavailable).toBe(true);
   });
 
+  // Codex round 3 on #3607 (1f75a8a9): a withdrawn match left before its newer versions were read, so a later version
+  // that missed the search could never reopen it.
+  describe('a withdrawn match is excluded only after its newer versions are read', () => {
+    const cancelled = { ...plainRow('older-c', 'FA000027RC009', '2026-12-01T00:00:00+00:00'), description: 'This solicitation is cancelled.' };
+    type Out = { count: number; items: Array<{ notice_id: string }>; withdrawn_excluded?: Array<{ notice_id: string | null }>; latest_version_unchecked?: boolean };
+    const run = (versions: unknown[]) => makeTier1Tools(splitDb([cancelled], versions)).execute('search_sam_opportunities', { keyword: 'network' }) as Promise<Out>;
+
+    it('a newer unrestricted version reopens it: shown, nothing attributed to the latest version', async () => {
+      const out = await run([{ notice_id: 'newer-c', solicitation_number: 'FA000027RC009', posted_date: '2026-12-10T00:00:00+00:00', description: 'Request for proposals reissued. Full and open competition.' }]);
+      expect(out.items.map((i) => i.notice_id)).toEqual(['older-c']);
+      expect(out.withdrawn_excluded).toBeUndefined();
+    });
+    it('a newer version that is also withdrawn keeps it out', async () => {
+      const out = await run([{ notice_id: 'newer-c', solicitation_number: 'FA000027RC009', posted_date: '2026-12-10T00:00:00+00:00', description: 'This posting is no longer valid.' }]);
+      expect(out.items).toEqual([]);
+      expect(out.withdrawn_excluded?.map((w) => w.notice_id)).toEqual(['older-c']);
+    });
+    it('no newer version at all: still withdrawn, and checked', async () => {
+      const out = await run([]);
+      expect(out.items).toEqual([]);
+      expect(out.withdrawn_excluded).toHaveLength(1);
+      expect(out.latest_version_unchecked).toBeUndefined();
+    });
+    it('a newer-version read cut off at the row cap leaves it withdrawn and says the read is unchecked', async () => {
+      const filler = Array.from({ length: 1000 }, (_, i) => ({ notice_id: `f${i}`, solicitation_number: 'OTHER27R0001', posted_date: '2026-12-01T00:00:00+00:00', description: 'x' }));
+      const out = await run(filler);
+      expect(out.items).toEqual([]);
+      expect(out.latest_version_unchecked).toBe(true);
+    });
+  });
+
   it('a page whose every match is withdrawn says notices matched, never "nothing matched"', async () => {
     const db = stubDb([row(fx.FA251827RCNECTS)], { calls: [] });
     const out = await makeTier1Tools(db).execute('search_sam_opportunities', { keyword: 'network' }) as { count: number; note: string; withdrawn_excluded: unknown[] };
