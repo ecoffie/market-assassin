@@ -3,6 +3,7 @@
 # Exit 2 (serving commit unreadable) is unknown: the job fails, and no mismatch issue is opened.
 # Exit 3 (main is under 20 minutes old) is deferred while a deploy may still be building.
 # Exit 4 is a Vercel firewall challenge: the job fails, and no mismatch issue is opened.
+# Then, only when VERIFIER_ENABLED=true: read-only customer-outcome checks (scripts/release/customer-outcomes.ts).
 name: prod-serves-main
 
 on:
@@ -65,6 +66,42 @@ jobs:
           title='Production is not serving main'
           n=$(gh issue list --state open --limit 20 --search "$title in:title" --json number,title --jq ".[] | select(.title==\"$title\") | .number" | head -1)
           if [ -n "$n" ]; then gh issue close "$n" --comment "getmindy.ai is serving main again."; fi
+      # Customer outcomes, read-only (Eric approved the access configuration 2026-12-22). Runs only once production is
+      # confirmed serving main and only when Eric has set the repo variable VERIFIER_ENABLED=true and the secret
+      # VERIFIER_DATABASE_URL (the mindy_verifier role, never the service key). Exit 1 opens or updates one issue;
+      # exit 2 is unknown and fails the job without an issue; a pass closes the issue.
+      - id: outcomes
+        if: steps.serve.outputs.result == 'match' && vars.VERIFIER_ENABLED == 'true'
+        env:
+          VERIFIER_DATABASE_URL: ${{ secrets.VERIFIER_DATABASE_URL }}
+        run: |
+          set +e
+          npx tsx scripts/release/customer-outcomes.ts | tee outcomes.txt
+          code=${PIPESTATUS[0]}
+          if [ "$code" -eq 0 ]; then echo "result=pass" >> "$GITHUB_OUTPUT"; elif [ "$code" -eq 1 ]; then echo "result=fail" >> "$GITHUB_OUTPUT"; else echo "result=unknown" >> "$GITHUB_OUTPUT"; fi
+          exit 0
+      - name: Open or update the customer-outcome issue
+        if: steps.outcomes.outputs.result == 'fail'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title='Customer-outcome check failing in production'
+          body="$(printf 'A read-only customer-outcome check failed after production served main.\n\n```\n%s\n```\n\nRun: %s' "$(cat outcomes.txt)" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}")"
+          n=$(gh issue list --state open --limit 20 --search "$title in:title" --json number,title --jq ".[] | select(.title==\"$title\") | .number" | head -1)
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+      - name: Close the customer-outcome issue when every check passes
+        if: steps.outcomes.outputs.result == 'pass'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title='Customer-outcome check failing in production'
+          n=$(gh issue list --state open --limit 20 --search "$title in:title" --json number,title --jq ".[] | select(.title==\"$title\") | .number" | head -1)
+          if [ -n "$n" ]; then gh issue close "$n" --comment "Every customer-outcome check passes again."; fi
+      - name: Fail the job on a failed or unknown customer-outcome check
+        if: steps.outcomes.outputs.result == 'fail' || steps.outcomes.outputs.result == 'unknown'
+        run: exit 1
       - name: Fail the job on a real mismatch, an unknown read, or a firewall challenge
         if: steps.serve.outputs.result == 'mismatch' || steps.serve.outputs.result == 'unknown' || steps.serve.outputs.result == 'firewall'
         run: exit 1

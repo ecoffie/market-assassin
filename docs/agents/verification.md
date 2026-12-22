@@ -120,3 +120,26 @@ Then: `/ui-fix` (render) → `/verify-panel` (prove) → draft PR through the re
 symptom → cause → fix → proof to the **fix-and-ship** agent, which stops at a draft PR; it never reviews or releases its own fix.
 
 The assignment and pull-request loop that uses these recipes is `docs/agents/engineering-workflow.md`.
+
+## Post-deploy customer outcomes (read-only verifier)
+
+A merged PR with green CI is not proof that the customer problem is solved. After production serves main,
+`.github/workflows/prod-serves-main.yml` runs `scripts/release/customer-outcomes.ts`. It connects as the
+read-only role `mindy_verifier` and runs every `verify.*` function. Exit 1 opens one issue ("Customer-outcome check
+failing in production"); exit 2 means unknown and fails the job without opening an issue.
+
+- **Access (Eric approved the configuration 2026-12-22; migration `20261222_mindy_verifier.sql`):** the role may only
+  execute the `verify.*` functions. It has no table access and no write, at most 2 connections and 10-second
+  statements, and every session starts read-only. Each function is a fixed query with no arguments that returns
+  `check_name / pass / detail`, with counts and keys only, never customer data.
+- **Checks today:** `briefing_dead_letter`, `cron_job_health` (the run's `http_status`, not "registered and firing")
+  and `data_source_freshness`. Planned: confirmed agency boundaries in delivered alerts, once the delivery log table is
+  identified. A new check is a new `verify.*` function in a reviewed migration, never an ad-hoc query.
+- **Enabling (Eric only, in this order):**
+  1. apply the migration with `--only`;
+  2. run `scripts/verifier/exposure-check.sql` and confirm all three queries return no rows;
+  3. set the role's password out of band;
+  4. store its connection string as the Actions secret `VERIFIER_DATABASE_URL`;
+  5. set the repo variable `VERIFIER_ENABLED=true`.
+
+  Agents never do any of these.
