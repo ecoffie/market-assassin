@@ -1,0 +1,47 @@
+# Builder claims on a pull request (src/lib/release/pr-claim.ts). A builder comments `/claim <holder> [minutes]`,
+# `/release <holder>` or `/claim-status`; this job answers with a comment, and only its own comments are claim records.
+#
+# Atomic: the concurrency group runs one job at a time per PR, so two requests cannot both be granted. A pending run
+# can be replaced by a newer one, so each run answers EVERY unanswered command on the PR, oldest first, and no request
+# is dropped. issue_comment always runs this file from the default branch with the repository token; comment bodies are
+# read through the API and parsed strictly, never interpolated into a shell.
+name: pr-claim
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+
+jobs:
+  claim:
+    # Job level, so a comment the `if` below skips never takes the slot or replaces a queued /claim or /release run.
+    concurrency:
+      group: pr-claim-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    # The same actors scripts/release/pr-claim.ts honors, so an outsider's `/` comment on a public repo spawns no runner.
+    if: >-
+      github.event.issue.pull_request
+      && startsWith(github.event.comment.body, '/')
+      && (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      || (github.event.comment.user.login == 'cursor[bot]' && github.event.comment.user.type == 'Bot'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: ./node_modules/.bin/tsx scripts/release/pr-claim.ts
