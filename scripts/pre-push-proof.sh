@@ -11,6 +11,9 @@
 
 changed="$(git diff --name-only origin/main...HEAD)" || { echo "cannot read the diff against origin/main"; exit 1; }
 
+# tests, docs, scripts, admin pages and scheduled routes can carry these names, but there is no customer screen to show
+changed="$(printf '%s\n' "$changed" | node "$(dirname "$0")/prepush-screen-proof.mjs" --can-be-seen)" || { echo "cannot tell which files a customer sees"; exit 1; }
+
 # customer-visible files: routes, dashboard, alerts, anything rendered
 if printf '%s\n' "$changed" | grep -Eq 'route\.ts|dashboard|alert|insight-'; then
   test -f proof/screen.txt || { echo "no screen proof"; exit 1; }

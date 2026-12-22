@@ -209,6 +209,19 @@ describe('scripts/pre-push-proof.sh', () => {
     rmSync(path.join(dir, 'finding.md'));
   });
 
+  // Max (Grok) on #3633: the pattern matched names with no customer screen behind them, so they could never be proved.
+  it('asks for no proof when only tests, docs, scripts, admin or scheduled routes match the names', () => {
+    const base = sh('rev-parse', 'HEAD');
+    for (const f of ['src/app/api/cron/example/route.ts', 'src/app/api/health/route.ts', 'src/app/api/admin/x/route.ts', 'src/app/admin/dashboard/page.tsx', 'src/lib/alerts/send.unit.test.ts', 'tests/unit/alerts.test.ts', 'docs/dashboard.md', 'scripts/audit-ops-alert-delivery.mjs', 'supabase/migrations/20260101_alert.sql']) put(f, '1');
+    sh('add', '.'); sh('commit', '-qm', 'unseen');
+    const r = gate();
+    expect(r.stdout).toContain('no path a customer sees');
+    expect(r.status).toBe(0);
+    put('src/lib/alerts/send.ts', '1'); sh('add', '.'); sh('commit', '-qm', 'an alert a customer gets');
+    expect(gate().stdout).toContain('no screen proof');
+    sh('reset', '-q', '--hard', base);
+  });
+
   it('refuses a route change at each missing piece, even inside a diff large enough to break a pipe', () => {
     put('src/app/api/app/a/route.ts', '1');
     for (let i = 0; i < 3000; i++) put(`src/zz/a-long-name-so-the-list-overflows-a-pipe-buffer-${i}.txt`, '');
@@ -240,6 +253,8 @@ describe('scripts/pre-push-proof.sh', () => {
     expect(existsSync(out)).toBe(false);
     await writeProofFiles(block({ screenshot: 'https://example.com/a.png' }), out, world());
     expect(readFileSync(path.join(out, 'screen.txt'), 'utf8')).toContain(`sha ${SHA}\nurl ${PREVIEW}\n`);
+    expect(existsSync(path.join(out, 'screen.png'))).toBe(false);
+    await writeProofFiles(block(), out, world({ type: 'text/html' }));
     expect(existsSync(path.join(out, 'screen.png'))).toBe(false);
     await writeProofFiles(block(), out, world());
     expect(existsSync(path.join(out, 'screen.png'))).toBe(true);

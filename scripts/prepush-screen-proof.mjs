@@ -21,6 +21,7 @@
  * What it cannot check: that the picture shows the right screen with real records. A person has to look.
  *
  * Run by scripts/pre-push-proof.sh, which passes on the hook's arguments and ref list, or `--pr <N>` on GitHub.
+ *   --can-be-seen   of the paths on stdin, print those a customer could see (the exemptions have one definition: here)
  *   --from-pr <N>   copy that PR's proof block into proof/screen.txt and proof/screen.png, and check nothing
  */
 import { execFileSync } from 'node:child_process';
@@ -45,6 +46,11 @@ const SCREEN = /^(src\/app\/(?!admin\/)|src\/components\/(?!admin\/)|public\/|sr
 /** A page, a component, or an API a screen calls. */
 export function isScreenFile(f) {
   return SCREEN.test(f) && !NOT_SHIPPED.test(f) && !NOT_A_SCREEN_API.test(f) && !MACHINE_READ.test(f);
+}
+
+/** Could a customer see this file at all? The names scripts/pre-push-proof.sh matches also occur in tests, docs and crons. */
+export function canBeSeen(f) {
+  return /^(src|public)\//.test(f) && !/^src\/(app|components)\/admin\//.test(f) && !NOT_SHIPPED.test(f) && !NOT_A_SCREEN_API.test(f) && !MACHINE_READ.test(f);
 }
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\(\s*)['"]([^'"]+)['"]/g;
@@ -173,11 +179,14 @@ export async function writeProofFiles(body, dir, get = fetch) {
   const shot = urlOf(p.screenshot);
   if (!shot || !PROOF_HOSTS.test(shot.hostname)) return;
   const res = await get(shot.href, { signal: AbortSignal.timeout(60_000) });
-  if (res.ok) writeFileSync(path.join(dir, 'screen.png'), Buffer.from(await res.arrayBuffer()));
+  // Read into memory only what can be proof: an image or video within GitHub's own 100 MB upload limit.
+  if (!res.ok || !/^(image|video)\//.test(res.headers.get('content-type') ?? '') || Number(res.headers.get('content-length')) > 100 * 2 ** 20) return;
+  writeFileSync(path.join(dir, 'screen.png'), Buffer.from(await res.arrayBuffer()));
 }
 
 async function main() {
   const [flag, number] = process.argv.slice(2);
+  if (flag === '--can-be-seen') return console.log(readFileSync(0, 'utf8').split('\n').filter(canBeSeen).join('\n'));
   const byNumber = flag === '--pr' || flag === '--from-pr';
   if (byNumber && !/^\d+$/.test(number ?? '')) throw new Error(`${flag} needs a PR number`);
   const fromGit = !byNumber && process.argv.length > 2;
