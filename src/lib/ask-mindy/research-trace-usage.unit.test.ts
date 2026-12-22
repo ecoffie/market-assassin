@@ -96,3 +96,12 @@ describe('a null request makes the research turn unpriced, never understated (Ge
     expect(turnCost(events)).toBeGreaterThan(0);
   });
 });
+
+describe('route wiring: both research cost-log rows carry the per-request list (Neon on #3590)', () => {
+  it('research_mode and research_mode_failed pass requests to recordLlmUsage', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../../app/api/app/chat/route.ts', import.meta.url), 'utf8');
+    expect(src).toMatch(/job: 'research_mode', [^\n]*requests: loop\.requests\.map\(\(r\) => \(r \? researchUsage\(r\) : null\)\)/);
+    expect(src).toMatch(/job: 'research_mode_failed', [^\n]*requests: failure\.progress\.requests\?\.map\(\(r\) => \(r \? researchUsage\(r\) : null\)\)/);
+  });
+});
