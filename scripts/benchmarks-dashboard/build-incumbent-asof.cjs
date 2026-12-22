@@ -1,8 +1,8 @@
 // Builds the two T4 facts-arm datasets for the benchmarks dashboard from the as-of rerun (2026-12-15), where each
 // contract's record is rebuilt from the USAspending transactions on file six months before it ended
 // (scripts/incumbent-eval/build-asof.mts):
-//   out/incumbent-results.json               original T4, 109 cases (replaces the 2026-12-06 snapshot-facts dataset)
-//   out/incumbent-postcutoff-results.json    post-cutoff, 58 verified cases, beside the as-of original-T4 score
+//   out/incumbent-asof-results.json            original T4, 109 cases (replaces the 2026-12-06 snapshot-facts dataset)
+//   out/incumbent-postcutoff-asof-results.json post-cutoff, 58 verified cases, beside the as-of original-T4 score
 // Inputs: docs/benchmarks/runs/2026-12-15/incumbent-asof/{t4,post}/runs/facts/*.json and spend-facts.json, plus the
 // 2026-12-06 dataset for the systems that were not rerun and for the separate memory (ID-only) check.
 // Rules: a failed call counts as 0.5 (scored in the run); a system under 90% answered is not scored; cost is shown
@@ -52,6 +52,13 @@ function row(j) {
 }
 const byAuc = (a, b) => (b.auc ?? -1) - (a.auc ?? -1);
 const t4 = load('t4'), post = load('post');
+// A missing or mixed run file must fail here, never turn into a "not rerun" row or a silently shorter table.
+for (const [set, m] of [['t4', t4], ['post', post]]) {
+  const missing = Object.keys(names).filter((id) => !m.has(id));
+  if (missing.length) throw new Error(`${set}: no run file for ${missing.join(', ')}`);
+  const prints = new Set([...m.values()].map((j) => j.summary.fingerprint ?? j.fingerprint));
+  if (prints.size !== 1) throw new Error(`${set}: run files come from ${prints.size} different case sets or prompts`);
+}
 
 // Original T4: as-of rows, then systems not rerun (no score), memory check carried over from 2026-12-06.
 const snap = readJson(path.join(orig, 'incumbent-results.json')).rows;
@@ -73,17 +80,39 @@ const spend = (set) => readJson(path.join(run, set, 'spend-facts.json'));
 const [sT4, sPost] = [spend('t4'), spend('post')];
 const start = Math.min(sT4.start_usage, sPost.start_usage), end = Math.max(sT4.end_usage, sPost.end_usage);
 const meta = readJson(path.join(run, 't4', 'asof-meta.json')).summary, metaP = readJson(path.join(run, 'post', 'asof-meta.json')).summary;
-const common = [
-  { label: 'Facts as of the prediction date', value: `Each record is rebuilt from the USAspending transactions signed on or before six months before the contract ended (final end date − 182 days); value with options, competition, offers and set-aside come from the base award. The first runs (2026-12-06 to 2026-12-10) read the current award record instead, which showed later extensions: the end date differed in ${meta.end_date_differs_from_snapshot} of ${meta.cases} original cases and ${metaP.end_date_differs_from_snapshot} of ${metaP.cases} post-cutoff cases. Those snapshot scores stay in docs/benchmarks/GOVCON-BENCH-LEDGER.md for comparison.` },
-  { label: 'Systems', value: 'The same 9 models plus the no-model baseline on both case sets. Systems from the first T4 run that were not rerun (including Claude Opus 5.5, the frontier reference that run had) show no score here rather than a snapshot score. GPT-6 Luna and GPT-6.1 Terra are the frontier references in the rerun.' },
-  { label: 'Answer key', value: 'Original T4: hand labels (scripts/incumbent-eval/labels.json). Post-cutoff: scripts/incumbent-eval/labels-postcutoff-all.json, every scored case confirmed by a separate Claude verifier agent. Claude also labelled the post-cutoff cases and is a system under test. Grading is deterministic (AUC, Brier) against the labels; no model grades another.' },
-  { label: 'Memory check', value: 'The ID-only memory check (contract number, incumbent and end date only) is from the 2026-12-06 run and was not rerun; its prompt used the snapshot end date.' },
-  { label: 'Run', value: `OpenRouter, temperature 0, no web search, 2026-12-15. Spend of record: API key usage ${start.toFixed(2)} → ${end.toFixed(2)} = $${(end - start).toFixed(2)} for both sets. Per-row cost is token counts times listed prices and is shown only when every call reported one. Archive: docs/benchmarks/runs/2026-12-15/incumbent-asof.` },
-  { label: 'Web arm', value: 'The with-web-search tables were not rerun and still used the snapshot facts.' },
+const labelsT4 = readJson(path.join(repo, 'scripts/incumbent-eval/labels.json'));
+const labelsP = readJson(path.join(repo, 'scripts/incumbent-eval/labels-postcutoff-all.json')).meta;
+const t4Scored = Object.values(labelsT4.labels).filter((l) => l.outcome === 'KEPT' || l.outcome === 'LOST');
+const t4Kept = t4Scored.filter((l) => l.outcome === 'KEPT').length;
+const ahead = (m) => m.followon_signed_before_asof;
+const asofNote = (m, set) => `Each record is rebuilt from the USAspending transactions signed on or before six months before the contract ended (final end date − 182 days); value with options, competition, offers and set-aside come from the base award. The first runs (2026-12-06 to 2026-12-10) read the current award record instead, which showed later extensions: here the end date differed in ${m.end_date_differs_from_snapshot} of ${m.cases} cases. Follow-on signed before the prediction date: ${ahead(m).yes} yes, ${ahead(m).no} no, ${ahead(m).unknown} unknown${set === 'post' && ahead(m).yes ? ' (still scored as a prediction)' : ''}${set === 't4' ? ' (these labels carry no follow-on signing date)' : ''}. The snapshot scores stay in docs/benchmarks/GOVCON-BENCH-LEDGER.md for comparison.`;
+const shared = [
+  { label: 'Scores', value: 'AUC: how well a system ranks kept contracts above lost ones (0.5 = chance), with a seeded bootstrap 95% range. Brier skill: probability accuracy against always guessing the keep rate (0 = no better, below 0 = worse). Accuracy counts p_keep of 0.5 or more as a "kept" call.' },
+  { label: 'Missing answers', value: 'A failed call is never dropped: it scores p_keep = 0.5, which counts as a "kept" call in accuracy. A system under 90% answered is not scored. Cost is shown only when every call reported one, else "—" (unknown).' },
+  { label: 'Baseline', value: 'Record numbers only: leave-one-out logistic regression on offers, set-aside, competition type, value and length. No model, so its cost is $0.' },
+  { label: 'Systems', value: 'The same 9 models plus the no-model baseline on both case sets. Claude Opus 5.5 was not rerun (no new Opus runs were wanted), so these tables have no Opus reference; systems from the first T4 run that were not rerun show no score rather than a snapshot score.' },
+  { label: 'Run', value: `OpenRouter, temperature 0, no web search, 2026-12-15. Spend of record: API key usage ${start.toFixed(2)} → ${end.toFixed(2)} = $${(end - start).toFixed(2)} for both sets together (the two runs overlapped, so their separate totals do not add up). Per-row cost is token counts times listed prices. Archive: docs/benchmarks/runs/2026-12-15/incumbent-asof.` },
+  { label: 'Web arm', value: 'The with-web-search tables were not rerun and still read the current record.' },
   { label: 'build-incumbent-asof.cjs', value: fs.readFileSync(__filename, 'utf8'), type: 'code', lang: 'javascript' },
 ];
-fs.writeFileSync(path.join(outDir, 'incumbent-results.json'), JSON.stringify({ rows: t4Rows, meta: common }, null, 1) + '\n');
-fs.writeFileSync(path.join(outDir, 'incumbent-postcutoff-results.json'), JSON.stringify({ rows: postRows, meta: common }, null, 1) + '\n');
+const metaT4 = [
+  { label: 'Test', value: 'Incumbent retention (T4), prompt incumbent-retention-v1: each model reads a contract record as it stood about six months before the contract ended (buyer, work, PSC/NAICS, dates, value with options, competition, offers, set-aside, incumbent) and gives the chance the incumbent or its corporate family wins the follow-on.' },
+  { label: 'Cases', value: `${t4Scored.length} competed federal service contracts that ended 2023-07 to 2025-03 (${t4Kept} kept, ${t4Scored.length - t4Kept} lost).` },
+  { label: 'Facts as of the prediction date', value: asofNote(meta, 't4') },
+  { label: 'Answer key', value: 'scripts/incumbent-eval/labels.json: labelled by Claude from USAspending records, with the evidence per case. These labels had no separate verifier pass. Claude is also a system under test.' },
+  { label: 'Memory check', value: 'The ID-only memory check (contract number, incumbent and end date only) is from the 2026-12-06 run and was not rerun; its prompt used the snapshot end date.' },
+  ...shared,
+];
+const metaPost = [
+  { label: 'Test', value: 'The same prompt and label rules as T4, on contracts whose follow-on award was signed on or after 2026-07-01 (USAspending date_signed), after the newest tested model\'s training cutoff.' },
+  { label: 'Cases', value: `${labelsP.scored} scored (${labelsP.counts.KEPT} kept, ${labelsP.counts.LOST} lost) out of ${labelsP.parents} contracts read; ${labelsP.pre_cutoff_excluded} had a follow-on signed before the cutoff and ${labelsP.verifier_rejected} were rejected by the verifier. A pilot: under about 100 cases the 95% ranges are about 0.25 wide.` },
+  { label: 'Facts as of the prediction date', value: asofNote(metaP, 'post') },
+  { label: 'Answer key', value: 'scripts/incumbent-eval/labels-postcutoff-all.json: labelled by Claude agents from USAspending records, and every scored case confirmed by a separate Claude verifier agent (rejected cases are left out, never flipped). Claude is also a system under test.' },
+  { label: 'Original test column', value: 'The original test score is the same system on the 109-case T4 set, also from the as-of rerun.' },
+  ...shared,
+];
+fs.writeFileSync(path.join(outDir, 'incumbent-asof-results.json'), JSON.stringify({ rows: t4Rows, meta: metaT4 }, null, 1) + '\n');
+fs.writeFileSync(path.join(outDir, 'incumbent-postcutoff-asof-results.json'), JSON.stringify({ rows: postRows, meta: metaPost }, null, 1) + '\n');
 console.log(`t4 ${t4Rows.length} rows, post ${postRows.length} rows; spend $${(end - start).toFixed(2)}`);
 for (const r of t4Rows) console.log('t4  ', r.model, r.status, r.auc, r.cost_usd, r.id_only_auc ?? r.id_only_status);
 for (const r of postRows) console.log('post', r.model, r.auc, r.original_auc, r.cost_usd);
