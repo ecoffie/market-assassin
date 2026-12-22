@@ -82,15 +82,18 @@ def case_names(s):
 
 
 def req(method, path, **k):
+    """Parsed JSON, or None after 3 failures. Every caller turns None into unknown / lookup_failed, never 'none found'."""
     import requests
     for a in range(3):
         try:
             r = requests.request(method, API + path, timeout=60, **k)
             if r.status_code == 200:
                 return r.json()
-        except (requests.RequestException, ValueError):
-            pass
+            why = f'HTTP {r.status_code}'
+        except (requests.RequestException, ValueError) as e:
+            why = repr(e)[:200]
         time.sleep(3 * (a + 1))
+    print(f'request failed, recorded as unknown: {path}: {why}', file=sys.stderr)
     return None
 
 
@@ -193,7 +196,7 @@ def gao_date(r):
     for f in ('%b %d, %Y', '%B %d, %Y'):
         try:
             return dt.datetime.strptime((r.get('Published Date') or '').strip(), f).date()
-        except ValueError:
+        except ValueError:  # trap-ok: tries the next format; an unreadable date stays None and near() counts it as a protest
             pass
     return None
 
