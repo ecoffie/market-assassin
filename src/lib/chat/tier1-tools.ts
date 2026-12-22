@@ -484,7 +484,17 @@ export function makeTier1Tools(db: Tier1Db) {
       const collapsed = collapseSamVersions(raw);
       const latest = collapsed.length ? await newerVersionTexts(db, collapsed) : { checked: true, byNotice: new Map<string, { text: NoticeTextStatus }>() };
       reopenChecked = latest.checked;
-      return applySamNoticeText(collapsed, new Map([...latest.byNotice].map(([id, n]) => [id, n.text])));
+      const overrides = new Map<string, NoticeTextStatus>([...latest.byNotice].map(([id, n]) => [id, n.text]));
+      // A failed or cut-off newer-version read leaves each row without one unconfirmed, never decided by its older text
+      // (Codex round 8 on #3607). Its own withdrawal still removes it.
+      if (!latest.checked) {
+        for (const r of collapsed) {
+          const id = String(r.notice_id ?? '');
+          if (!id || overrides.has(id) || readNoticeText(r.description, r.solicitation_number).withdrawn) continue;
+          overrides.set(id, readNoticeText(null, r.solicitation_number));
+        }
+      }
+      return applySamNoticeText(collapsed, overrides);
     };
     let listings = await assess(fetched.rows);
     while (

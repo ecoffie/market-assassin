@@ -123,6 +123,8 @@ const VEHICLE_RE = new RegExp(`\\b${VEHICLE}`, 'i');
  * the previous solicitation"; Codex round 5), named by a past-tense verb right after it. Any other wording ("may bid",
  * "need respond", "are to submit", "are eligible to bid") limits it (Codex rounds 6-7).
  */
+/** The words before "restricted/limited to" place it in the past or in another procurement. */
+const PAST_RESTRICTION = /\b(?:was|were|had\s+been|has\s+been\s+previously|previous(?:ly)?|prior|earlier|former(?:ly)?|predecessor|last\s+(?:solicitation|procurement|acquisition|contract|competition|time))\b/i;
 const PAST_PARTICIPATION = /^\s*(?:(?:have|had)\s+)?(?:previously\s+|already\s+|also\s+)?(?:responded|submitted|participated|competed|quoted|offered|received|won|needed|were|was|(?:have|had)\s+bid|bid\s+(?:on|for)\s+(?:the|a)\s+(?:previous|prior|last|original|incumbent|predecessor)\b)\b/i;
 /** A negated response instruction in the same clause ("do not need to respond", "may not submit", "will not be considered"). */
 const NEGATED_RESPONSE = /^\s*(?:[\w./'’-]+\s+){0,6}?(?:not|never|cannot|no\s+longer|\w+n['’]t)\b/i;
@@ -274,7 +276,9 @@ export function readNoticeText(
     }
   }
 
-  const restricted = firstUnhedged(text, RESTRICTED, (_m, sentence) => VEHICLE_RE.test(sentence))
+  // A restriction recalled from an earlier procurement ("Under the previous solicitation, participation was restricted
+  // to existing BPA holders") is not one on this notice (Codex round 8 on #3607).
+  const restricted = firstUnhedged(text, RESTRICTED, (m, sentence) => VEHICLE_RE.test(sentence) && !PAST_RESTRICTION.test(text.slice(sentenceStart(text, m.index), m.index)))
     ?? firstUnhedged(text, ONLY_HOLDERS, (m, sentence) => VEHICLE_RE.test(sentence)
       && !PAST_PARTICIPATION.test(text.slice(m.index + m[0].length, m.index + m[0].length + 120))
       && !NEGATED_RESPONSE.test(clauseAfter(text, m.index + m[0].length)));

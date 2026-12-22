@@ -325,6 +325,24 @@ describe('search_sam_opportunities — notice text overrides dates', () => {
     expect(out.window_note).toMatch(/more matches may exist/);
   });
 
+  // Codex round 8 on #3607: a failed newer-version read must not leave the older text deciding.
+  it('a failed newer-version read leaves an ordinary notice unknown and not biddable', async () => {
+    const make = () => {
+      let newerRead = false;
+      const chain: Record<string, unknown> = {};
+      for (const m of ['select', 'eq', 'gte', 'ilike', 'textSearch', 'order', 'or', 'like']) chain[m] = () => chain;
+      chain.in = (c: string) => { if (c === 'solicitation_number') newerRead = true; return chain; };
+      chain.limit = async (n: number) => (newerRead ? { data: null, error: { message: 'timeout' } } : { data: [plainRow('P', 'FA000027RP001', '2026-12-01')].slice(0, n), error: null });
+      return chain;
+    };
+    const db = { from: () => make() as unknown as ReturnType<Tier1Db['from']> } as Tier1Db;
+    const out = await makeTier1Tools(db).execute('search_sam_opportunities', { keyword: 'network' }) as {
+      items: Array<Record<string, unknown>>; latest_version_unchecked?: boolean;
+    };
+    expect(out.items[0]).toMatchObject({ notice_id: 'P', status: 'unknown', not_biddable: true, notice_text_unavailable: true });
+    expect(out.latest_version_unchecked).toBe(true);
+  });
+
   it('a notice whose text cannot be read is listed as unknown and not biddable', async () => {
     const out = await makeTier1Tools(splitDb([{ ...plainRow('U', 'FA000027RU001', '2026-12-01'), description: null }], [])).execute('search_sam_opportunities', { keyword: 'network' }) as {
       items: Array<{ notice_text_unavailable?: boolean; not_biddable?: boolean; status?: string }>;

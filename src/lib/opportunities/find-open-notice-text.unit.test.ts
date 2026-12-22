@@ -40,14 +40,16 @@ function client(rows: Row[]): any {
 }
 /** The search sees only `searched`; the unfiltered newer-version read (select with posted_date + description) sees `all`. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function splitClient(searched: Row[], all: Row[]): any {
+function splitClient(searched: Row[], all: Row[] | 'error'): any {
   const make = (table: string) => {
     let cols = '';
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const chain: any = new Proxy(function () {}, {
       get: (_t, k) => {
         if (k === 'then') {
-          const data = table !== 'sam_opportunities' ? [] : cols === 'notice_id, solicitation_number, posted_date, description' ? all : searched;
+          const newerRead = cols === 'notice_id, solicitation_number, posted_date, description';
+          if (newerRead && all === 'error') return (res: (v: unknown) => unknown) => res({ data: null, count: null, error: { message: 'timeout' } });
+          const data = table !== 'sam_opportunities' ? [] : newerRead ? all as Row[] : searched;
           return (res: (v: unknown) => unknown) => res({ data, count: data.length, error: null });
         }
         if (k === 'select') return (c: string) => { cols = c; return chain; };
@@ -202,5 +204,13 @@ describe('Open now: the latest notice text overrides its dates', () => {
     // Withdrawn rows leave before ranking (Codex round 4), so the one standing notice is on the first page and nothing follows.
     expect(seen).toEqual(['plain-13']);
     expect(offset).toBe(0);
+  });
+
+  // Codex round 8 on #3607: a failed newer-version read must not leave the older text deciding.
+  it('a failed newer-version read leaves an ordinary notice unknown and not biddable', async () => {
+    const r = await findOpportunities({ query: 'maintenance dredging', limit_per_horizon: 10, horizons: OPEN_ONLY }, { client: splitClient([PLAIN], 'error') });
+    const open = r.horizons.open_now;
+    expect(open.items[0]).toMatchObject({ notice_id: PLAIN.notice_id, status: 'unknown', not_biddable: true, notice_text_unavailable: true });
+    expect(open.latest_version_unchecked).toBe(true);
   });
 });

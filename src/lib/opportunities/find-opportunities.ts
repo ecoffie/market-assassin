@@ -1162,7 +1162,10 @@ async function queryOpenNow(
       : { checked: true, byNotice: new Map<string, { notice_id: string; text: NoticeTextStatus }>() };
     const rows = collapsedRows.filter((r) => {
       const newerText = reopened.byNotice.get(String(r.notice_id || ''));
-      const t = newerText?.text ?? readNoticeText(r.description as string, r.solicitation_number as string);
+      const own = readNoticeText(r.description as string, r.solicitation_number as string);
+      // A failed or cut-off newer-version read leaves a row without one unconfirmed (status unknown, not biddable), never
+      // decided by its older text; its own withdrawal still removes it (Codex round 8 on #3607).
+      const t = newerText?.text ?? (!reopened.checked && !own.withdrawn ? readNoticeText(null, r.solicitation_number as string) : own);
       noticeText.set(r, t);
       if (!t.withdrawn) return true;
       const f = t.findings.find((x) => x.reason !== 'not_a_solicitation')!;

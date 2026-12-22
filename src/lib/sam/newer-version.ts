@@ -44,7 +44,9 @@ export function newerVersionFrom(exact: ExactNotice, family: CanonicalSolicitati
   if (family.notice.notice_id === exact.notice_id) return null;
   const a = exact.posted_date ? Date.parse(exact.posted_date) : NaN;
   const b = family.notice.posted_date ? Date.parse(family.notice.posted_date) : NaN;
-  if (Number.isFinite(a) && Number.isFinite(b) && b <= a) return null;
+  // The canonical version wins ties on posted_date by notice_id (selectCanonicalVersion), so an equal timestamp with a
+  // different notice_id is still the later version and its text decides (Codex round 8 on #3607).
+  if (Number.isFinite(a) && Number.isFinite(b) && b < a) return null;
   return {
     notice_id: family.notice.notice_id,
     posted_date: family.notice.posted_date,
