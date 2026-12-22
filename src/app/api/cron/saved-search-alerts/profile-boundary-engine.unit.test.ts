@@ -41,14 +41,19 @@ vi.mock('@/lib/send-email', () => ({ sendEmail: vi.fn(async () => true) }));
 const { GET } = await import('./route');
 const dispatch = async () => (await GET(new NextRequest('https://x/api/cron/saved-search-alerts?limit=50', { headers: { 'x-cron-dispatch': '1' } }))).json();
 
+// A fixed clock: the search was last alerted the day before "now".
+const NOW = new Date('2026-12-22T12:00:00Z');
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
   state.tables = [];
   state.searches = [{
     id: '4651ee1d-0000-4000-8000-0000000000aa', user_email: 'customer@example.com', name: 'My market', mode: 'open',
     filters: { scope: 'profile' }, alert_frequency: 'daily', last_seen_notice_ids: [], total_alerts_sent: 0, last_alerted_at: '2026-12-21T11:00:00Z',
   }];
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 
 describe('saved-search-alerts: the agency boundary belongs to the canonical engine', () => {
   it('legacy (rollback): the pairs view is never read and a failing view never stops the alert', async () => {
