@@ -209,8 +209,8 @@
     "priorities without provenance are labelled as such (e.g. LEGACY_MANUAL — provenance unavailable), never presented as sourced"
    ],
    "asserts": [
-    "(.agency.painPoints | length) > 0 and ([.agency.painPoints[] | type == \"string\" and test(\"\\\\(Source: [^)]*(\\\\b(GAO|OIG|IG)\\\\b|\\\\b([a-z0-9-]+\\\\.)*(gao\\\\.gov|oversight\\\\.gov|vaoig\\\\.gov|oig\\\\.[a-z0-9-]+\\\\.gov)\\\\b)\")] | all)",
-    "._meta.withheld_unsourced_pain_points as $w | (._meta.withheld_unsourced_lower_bound == true) as $lb | (._meta.degraded == true) as $deg | (if ($w | type) == \"number\" then (if $deg or $lb then $w > 0 else $w >= 0 end) else $w == null and $deg end)",
+    "(.agency.painPointCitations // []) as $c | (.agency.painPoints | length) > 0 and ([.agency.painPoints[] | . as $p | type == \"string\" and (test(\"\\\\(Source: [^)]*(\\\\b(GAO|OIG|IG)\\\\b|\\\\b([a-z0-9-]+\\\\.)*(gao\\\\.gov|oversight\\\\.gov|vaoig\\\\.gov|oig\\\\.[a-z0-9-]+\\\\.gov)\\\\b)\") or any($c[]; (.document_number | type == \"string\" and length > 0) and (.document_number as $n | $p | contains($n)) and (.source_url | type == \"string\" and test(\"^https://([a-z0-9-]+\\\\.)+gov(/|$)\"))))] | all)",
+    "._meta.withheld_unsourced_pain_points as $w | (._meta.withheld_unsourced_lower_bound == true) as $lb | (._meta.degraded == true) as $deg | (if ($w | type) == \"number\" then (if ($deg and ._meta.sourced_pain_points == null) or $lb then $w > 0 else $w >= 0 end) else $w == null and $deg end)",
     "(.agency.priorities | length) > 0 and ([.agency.priorities[] | tostring] | all(test(\"LEGACY_MANUAL|Source:|https?://\")))"
    ]
   },
@@ -228,7 +228,7 @@
    ],
    "asserts": [
     "[.presentation.sections.opportunity, .presentation.sections.research, .presentation.sections.emphasize] | all(type == \"object\" and (.provenance_label | type == \"string\" and length > 0))",
-    "(.broader_agency_research_shows.pain_points | length) > 0 and ([.broader_agency_research_shows.pain_points[] | type == \"string\" and test(\"\\\\(Source: [^)]*(\\\\b(GAO|OIG|IG)\\\\b|\\\\b([a-z0-9-]+\\\\.)*(gao\\\\.gov|oversight\\\\.gov|vaoig\\\\.gov|oig\\\\.[a-z0-9-]+\\\\.gov)\\\\b)\")] | all) and (.broader_agency_research_shows as $b | ($b.withheld_unsourced_lower_bound == true) as $lb | ((._meta.degraded == true) or ($b.status == \"unavailable\") or ($b.legacy_read_failed == true)) as $deg | (if ($b.withheld_unsourced | type) == \"number\" then (if $deg or $lb then $b.withheld_unsourced > 0 else $b.withheld_unsourced >= 0 end) else $b.withheld_unsourced == null and $deg end))",
+    "((.broader_agency_research_shows.cited_findings // []) as $c | (.broader_agency_research_shows.pain_points | length) > 0 and ([.broader_agency_research_shows.pain_points[] | . as $p | type == \"string\" and (test(\"\\\\(Source: [^)]*(\\\\b(GAO|OIG|IG)\\\\b|\\\\b([a-z0-9-]+\\\\.)*(gao\\\\.gov|oversight\\\\.gov|vaoig\\\\.gov|oig\\\\.[a-z0-9-]+\\\\.gov)\\\\b)\") or any($c[]; (.document_number | type == \"string\" and length > 0) and (.document_number as $n | $p | contains($n)) and (.source_url | type == \"string\" and test(\"^https://([a-z0-9-]+\\\\.)+gov(/|$)\"))))] | all)) and (.broader_agency_research_shows as $b | ($b.withheld_unsourced_lower_bound == true) as $lb | ((._meta.degraded == true) or ($b.status == \"unavailable\") or ($b.legacy_read_failed == true)) as $deg | (if ($b.withheld_unsourced | type) == \"number\" then (if ($b.status == \"unavailable\") or ($b.legacy_read_failed == true) or $lb then $b.withheld_unsourced > 0 else $b.withheld_unsourced >= 0 end) else $b.withheld_unsourced == null and $deg end))",
     "(.what_that_suggests_you_emphasize.bullets | length) > 0 and ([.what_that_suggests_you_emphasize.bullets[] | type == \"string\" and test(\"not a buyer fact\")] | all)"
    ]
   },

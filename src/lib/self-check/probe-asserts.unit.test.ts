@@ -377,3 +377,30 @@ describe('predicate-vs-producer mismatches (Gemini 4 Neon at 8b1a2138)', () => {
     expect(r('report-army-484230', rep(null))[1]).toBe('FAIL');
   });
 });
+
+describe('correct output the predicates wrongly failed (Codex at d17093a4)', () => {
+  const r = (id: string, out: unknown) => gradeProbe(byId(id), out, NOW).map((x: { result: string }) => x.result);
+  const intel = (meta: Record<string, unknown>, agency: Record<string, unknown> = {}) => r('agency-intel-va', { agency: { painPoints: ['x (Source: GAO-27-1)'], priorities: ['Source: y'], ...agency }, _meta: meta });
+  const nccs = (b: Record<string, unknown>, meta: Record<string, unknown> = {}) => r('understand-dhs-nccs', { broader_agency_research_shows: { pain_points: ['x (Source: GAO-27-1)'], ...b }, _meta: meta });
+
+  it('spending or legislation degraded with the findings read: an exact 0 is measured; with the findings read failed it is not', () => {
+    expect(intel({ withheld_unsourced_pain_points: 0, degraded: true, sourced_pain_points: 1 })[1]).toBe('PASS');
+    expect(intel({ withheld_unsourced_pain_points: 0, degraded: true, sourced_pain_points: null })[1]).toBe('FAIL');
+    expect(nccs({ withheld_unsourced: 0 }, { degraded: true })[1]).toBe('PASS');
+    expect(nccs({ withheld_unsourced: 0, status: 'unavailable' }, { degraded: true })[1]).toBe('FAIL');
+  });
+
+  it('a claim that already carries its report number passes only when a structured citation backs it', () => {
+    const cite = { document_number: 'GAO-27-123', source_url: 'https://www.gao.gov/products/gao-27-123' };
+    const claim = ['GAO-27-123 found a backlog.'];
+    const va = (c: unknown) => intel({ withheld_unsourced_pain_points: 0 }, { painPoints: claim, painPointCitations: c })[0];
+    const dhs = (c: unknown) => nccs({ withheld_unsourced: 0, pain_points: claim, cited_findings: c })[1];
+    for (const g of [va, dhs]) {
+      expect(g([cite])).toBe('PASS');
+      expect(g(undefined)).toBe('FAIL');
+      expect(g([{ ...cite, document_number: 'GAO-27-999' }])).toBe('FAIL');
+      expect(g([{ ...cite, document_number: '' }])).toBe('FAIL');
+      expect(g([{ ...cite, source_url: 'https://example.com/gao' }])).toBe('FAIL');
+    }
+  });
+});
