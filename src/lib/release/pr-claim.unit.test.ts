@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { handleClaimComment, type ClaimDeps } from '../../../scripts/release/pr-claim';
-import { CLAIM_BOT, decideClaim, liveClaim, parseClaimCommand, recordFromComment, renderRecord, type ClaimRecord } from './pr-claim';
+import { handlePendingClaims, type ClaimComment, type ClaimDeps } from '../../../scripts/release/pr-claim';
+import { CLAIM_BOT, answeredIds, decideClaim, liveClaim, parseClaimCommand, recordFromComment, renderRecord, type ClaimRecord } from './pr-claim';
 
 const PR = 3589;
 const HEAD = 'a'.repeat(40);
@@ -78,45 +78,58 @@ describe('deciding a claim', () => {
   });
 });
 
-describe('the workflow script', () => {
-  const deps = (comments: Array<{ login: string; userType: string | null; body: string }>, open = true) => {
-    const posted: string[] = [];
+describe('the workflow script answers every unanswered command', () => {
+  let nextId = 100;
+  const cmd = (body: string, login = 'ecoffie', association = 'OWNER') => ({ id: nextId++, login, userType: login.endsWith('[bot]') ? 'Bot' : 'User', association, body });
+  const harness = (initial: ClaimComment[], open = true) => {
+    const thread: ClaimComment[] = [...initial];
     const d: ClaimDeps = {
       headSha: async () => ({ sha: HEAD, open }),
-      comments: async () => comments,
-      post: async (_pr, b) => { posted.push(b); },
+      comments: async () => thread.map((c) => ({ ...c })),
+      post: async (_pr, body) => { thread.push({ id: nextId++, login: CLAIM_BOT, userType: 'Bot', association: 'NONE', body }); },
       now: () => at(5),
     };
-    return { d, posted };
+    return { d, thread, bot: () => thread.filter((c) => c.login === CLAIM_BOT) };
   };
-  const bot = (r: ClaimRecord) => ({ login: CLAIM_BOT, userType: 'Bot', body: `PR claim: x\n\n${renderRecord(r)}` });
 
-  it('posts one record per grant, read back as a record', async () => {
-    const { d, posted } = deps([]);
-    expect(await handleClaimComment(PR, '/claim release-bay', 'OWNER', 'ecoffie', d)).toBe('granted');
-    expect(posted).toHaveLength(1);
-    expect(recordFromComment({ login: CLAIM_BOT, userType: 'Bot', body: posted[0]! })).toMatchObject({ kind: 'claim', holder: 'release-bay', head_sha: HEAD });
+  it('a run whose pending twin was cancelled still answers it: three quick claims, one run, one grant', async () => {
+    const h = harness([cmd('/claim release-bay'), cmd('/claim cursor-agent', 'cursor[bot]', 'NONE'), cmd('/claim max')]);
+    expect(await handlePendingClaims(PR, h.d)).toEqual(['granted', 'refused', 'refused']);
+    expect(h.bot()).toHaveLength(3);
+    expect(h.bot().map((c) => recordFromComment(c)).filter(Boolean)).toHaveLength(1);
   });
 
-  it('refuses a second builder from the records on the PR', async () => {
-    const { d, posted } = deps([bot(claim('release-bay'))]);
-    expect(await handleClaimComment(PR, '/claim cursor-agent', 'NONE', 'cursor[bot]', d)).toBe('refused');
-    expect(posted[0]).not.toContain('pr-claim:v1');
+  it('answers each command exactly once across runs', async () => {
+    const h = harness([cmd('/claim release-bay')]);
+    await handlePendingClaims(PR, h.d);
+    expect(await handlePendingClaims(PR, h.d)).toEqual([]);
+    expect(answeredIds(h.thread).size).toBe(1);
+  });
+
+  it('a human copy of the reply marker does not mark a command answered', async () => {
+    const c = cmd('/claim release-bay');
+    const h = harness([c, cmd(`<!-- pr-claim-reply:v1 {"to":${c.id}} -->`)]);
+    expect(await handlePendingClaims(PR, h.d)).toEqual(['granted']);
   });
 
   it('ignores outsiders and non-commands; never claims a closed PR', async () => {
-    const outsider = deps([]);
-    expect(await handleClaimComment(PR, '/claim drive-by', 'NONE', 'someone', outsider.d)).toMatch(/^ignored/);
-    expect(outsider.posted).toHaveLength(0);
-    expect(await handleClaimComment(PR, 'looks good', 'OWNER', 'ecoffie', outsider.d)).toBe('not a claim command');
-    const closed = deps([], false);
-    expect(await handleClaimComment(PR, '/claim release-bay', 'OWNER', 'ecoffie', closed.d)).toBe('not open');
+    const h = harness([cmd('/claim drive-by', 'someone', 'NONE'), cmd('looks good')]);
+    expect(await handlePendingClaims(PR, h.d)).toEqual([]);
+    expect(h.bot()).toHaveLength(0);
+    const closed = harness([cmd('/claim release-bay')], false);
+    expect(await handlePendingClaims(PR, closed.d)).toEqual(['not open']);
   });
 
-  it('a failed read of the records fails the run instead of granting', async () => {
-    const { d, posted } = deps([]);
-    d.comments = async () => { throw new Error('GitHub 502'); };
-    await expect(handleClaimComment(PR, '/claim release-bay', 'OWNER', 'ecoffie', d)).rejects.toThrow('502');
-    expect(posted).toHaveLength(0);
+  it('a malformed command gets an error reply and no record', async () => {
+    const h = harness([cmd('/claim $(rm -rf ~)')]);
+    expect(await handlePendingClaims(PR, h.d)).toEqual(['error']);
+    expect(recordFromComment(h.bot()[0]!)).toBeNull();
+  });
+
+  it('a failed read of the thread fails the run instead of granting', async () => {
+    const h = harness([cmd('/claim release-bay')]);
+    h.d.comments = async () => { throw new Error('GitHub 502'); };
+    await expect(handlePendingClaims(PR, h.d)).rejects.toThrow('502');
+    expect(h.bot()).toHaveLength(0);
   });
 });

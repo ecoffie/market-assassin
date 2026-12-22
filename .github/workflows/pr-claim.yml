@@ -1,9 +1,10 @@
 # Builder claims on a pull request (src/lib/release/pr-claim.ts). A builder comments `/claim <holder> [minutes]`,
 # `/release <holder>` or `/claim-status`; this job answers with a comment, and only its own comments are claim records.
 #
-# Atomic: the concurrency group runs one claim comment at a time per PR and never cancels a queued one, so two
-# requests cannot both be granted. issue_comment always runs this file from the default branch with the repository
-# token; the comment body is passed as an environment variable and parsed strictly, never interpolated into a shell.
+# Atomic: the concurrency group runs one job at a time per PR, so two requests cannot both be granted. A pending run
+# can be replaced by a newer one, so each run answers EVERY unanswered command on the PR, oldest first, and no request
+# is dropped. issue_comment always runs this file from the default branch with the repository token; comment bodies are
+# read through the API and parsed strictly, never interpolated into a shell.
 name: pr-claim
 
 on:
@@ -38,7 +39,4 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.issue.number }}
-          COMMENT_BODY: ${{ github.event.comment.body }}
-          COMMENT_AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
-          COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
         run: ./node_modules/.bin/tsx scripts/release/pr-claim.ts

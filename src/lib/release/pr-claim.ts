@@ -15,6 +15,8 @@
  */
 
 export const CLAIM_MARKER = 'pr-claim:v1';
+/** On every bot reply: the id of the command comment it answers, so each command is answered exactly once. */
+export const REPLY_MARKER = 'pr-claim-reply:v1';
 export const CLAIM_BOT = 'github-actions[bot]';
 export const DEFAULT_MINUTES = 60;
 export const MIN_MINUTES = 5;
@@ -119,4 +121,19 @@ export function decideClaim(records: ClaimRecord[], command: ClaimCommand, pr: n
     record,
     message: `${live ? 'Renewed' : 'Granted'}: \`${command.holder}\` holds this PR at \`${short}\` until ${expires}. A new push ends the claim; re-claim after pushing.`,
   };
+}
+
+/** The command comment ids the bot has already answered. Only the bot's own comments count. */
+export function answeredIds(comments: Array<{ login: string; userType: string | null; body: string }>): Set<number> {
+  const done = new Set<number>();
+  for (const c of comments) {
+    if (c.login !== CLAIM_BOT || c.userType !== 'Bot') continue;
+    const m = new RegExp(`<!-- ${REPLY_MARKER} \\{"to":(\\d+)\\} -->`).exec(c.body ?? '');
+    if (m) done.add(Number(m[1]));
+  }
+  return done;
+}
+
+export function renderReply(to: number, message: string, record: ClaimRecord | null): string {
+  return `PR claim: ${message}\n\n<!-- ${REPLY_MARKER} {"to":${to}} -->${record ? `\n${renderRecord(record)}` : ''}`;
 }

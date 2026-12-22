@@ -1,42 +1,61 @@
 /**
- * Handle one `/claim`, `/release` or `/claim-status` comment (src/lib/release/pr-claim.ts). Run only by
- * .github/workflows/pr-claim.yml, one comment at a time per PR. The comment body is untrusted input: it arrives through
- * an environment variable and is parsed strictly, never interpolated into a shell.
+ * Answer the unanswered `/claim`, `/release` and `/claim-status` comments on one PR (src/lib/release/pr-claim.ts).
+ * Run only by .github/workflows/pr-claim.yml, one run at a time per PR. Comment bodies are untrusted input: they are
+ * read from the GitHub API and parsed strictly, never interpolated into a shell.
  *
- * Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, COMMENT_BODY, COMMENT_AUTHOR_ASSOCIATION, COMMENT_AUTHOR.
+ * Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER.
  */
-import { decideClaim, parseClaimCommand, recordFromComment, renderRecord, type ClaimRecord } from '../../src/lib/release/pr-claim';
+import { CLAIM_BOT, answeredIds, decideClaim, parseClaimCommand, recordFromComment, renderReply, type ClaimRecord } from '../../src/lib/release/pr-claim';
 
 /** Only people with write access may claim; on a public repo anyone else can comment. */
 export const ALLOWED_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 /** Builder bots that post as an app, not a collaborator (Cursor cloud agents). */
 export const ALLOWED_BOTS = new Set(['cursor[bot]']);
 
+export interface ClaimComment { id: number; login: string; userType: string | null; association: string; body: string }
+
 export interface ClaimDeps {
   headSha(pr: number): Promise<{ sha: string; open: boolean }>;
   /** Every issue comment on the PR, oldest first. A failed or partial read must throw, never return fewer. */
-  comments(pr: number): Promise<Array<{ login: string; userType: string | null; body: string }>>;
+  comments(pr: number): Promise<ClaimComment[]>;
   post(pr: number, body: string): Promise<void>;
   now(): Date;
 }
 
-export async function handleClaimComment(pr: number, body: string, association: string, author: string, deps: ClaimDeps): Promise<string> {
-  const parsed = parseClaimCommand(body);
-  if (parsed === null) return 'not a claim command';
-  if (!ALLOWED_ASSOCIATIONS.has(association) && !ALLOWED_BOTS.has(author)) return `ignored: author ${author} (${association})`;
-  if ('error' in parsed) {
-    await deps.post(pr, `PR claim: ${parsed.error}.`);
-    return parsed.error;
-  }
+const allowed = (c: ClaimComment) => ALLOWED_ASSOCIATIONS.has(c.association) || ALLOWED_BOTS.has(c.login);
+
+/**
+ * Answer EVERY unanswered claim command on the PR, oldest first, not just the comment that triggered this run.
+ * GitHub's concurrency group keeps one running and one pending run, and a newer pending run cancels the older pending
+ * one, so a run can be dropped; the next run answers its comment. Runs are serialized, so each command is decided
+ * against every record written before it, including the ones this run just wrote.
+ */
+export async function handlePendingClaims(pr: number, deps: ClaimDeps): Promise<string[]> {
+  const all = await deps.comments(pr);
+  const done = answeredIds(all);
+  const pending = all.filter((c) => c.login !== CLAIM_BOT && allowed(c) && !done.has(c.id) && parseClaimCommand(c.body) !== null);
+  if (!pending.length) return [];
   const head = await deps.headSha(pr);
-  if (!head.open) {
-    await deps.post(pr, 'PR claim: this pull request is not open, so it cannot be claimed.');
-    return 'not open';
+  const records: ClaimRecord[] = all.map(recordFromComment).filter((r): r is ClaimRecord => r !== null);
+  const outcomes: string[] = [];
+  for (const c of pending) {
+    const parsed = parseClaimCommand(c.body)!;
+    if ('error' in parsed) {
+      await deps.post(pr, renderReply(c.id, `${parsed.error}.`, null));
+      outcomes.push('error');
+      continue;
+    }
+    if (!head.open) {
+      await deps.post(pr, renderReply(c.id, 'this pull request is not open, so it cannot be claimed.', null));
+      outcomes.push('not open');
+      continue;
+    }
+    const decision = decideClaim(records, parsed, pr, head.sha, deps.now());
+    await deps.post(pr, renderReply(c.id, decision.message, decision.record));
+    if (decision.record) records.push(decision.record);
+    outcomes.push(decision.outcome);
   }
-  const records: ClaimRecord[] = (await deps.comments(pr)).map(recordFromComment).filter((r): r is ClaimRecord => r !== null);
-  const decision = decideClaim(records, parsed, pr, head.sha, deps.now());
-  await deps.post(pr, `PR claim: ${decision.message}${decision.record ? `\n\n${renderRecord(decision.record)}` : ''}`);
-  return decision.outcome;
+  return outcomes;
 }
 
 async function gh(token: string, path: string, init: RequestInit = {}): Promise<unknown> {
@@ -59,10 +78,10 @@ async function main(): Promise<void> {
       return { sha: p.head.sha, open: p.state === 'open' };
     },
     async comments(n) {
-      const out: Array<{ login: string; userType: string | null; body: string }> = [];
+      const out: ClaimComment[] = [];
       for (let page = 1; ; page++) {
-        const batch = await gh(token, `repos/${repo}/issues/${n}/comments?per_page=100&page=${page}`) as Array<{ user: { login: string; type: string } | null; body: string | null }>;
-        for (const c of batch) if (c.user) out.push({ login: c.user.login, userType: c.user.type, body: c.body ?? '' });
+        const batch = await gh(token, `repos/${repo}/issues/${n}/comments?per_page=100&page=${page}`) as Array<{ id: number; user: { login: string; type: string } | null; author_association: string; body: string | null }>;
+        for (const c of batch) if (c.user) out.push({ id: c.id, login: c.user.login, userType: c.user.type, association: c.author_association, body: c.body ?? '' });
         if (batch.length < 100) return out;
         if (page >= 50) throw new Error('more than 5,000 comments: refusing to decide on a partial read');
       }
@@ -72,7 +91,7 @@ async function main(): Promise<void> {
     },
     now: () => new Date(),
   };
-  console.log(await handleClaimComment(pr, process.env.COMMENT_BODY ?? '', process.env.COMMENT_AUTHOR_ASSOCIATION ?? '', process.env.COMMENT_AUTHOR ?? '', deps));
+  console.log((await handlePendingClaims(pr, deps)).join(', ') || 'nothing to answer');
 }
 
 if (process.argv[1] && /pr-claim\.ts$/.test(process.argv[1])) {
