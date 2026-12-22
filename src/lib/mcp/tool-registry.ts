@@ -1709,15 +1709,17 @@ const AGENCY_OPPS_BY_OFFICE_TOOL_DEF = {
     description:
       'Open SAM.gov solicitations anchored to a specific BUYING OFFICE — not the whole department. A DoD ' +
       'sub-agency (a USACE district, DARPA, MDA) shares one department label, so a department filter returns the ' +
-      'whole-DoD firehose; this anchors on the 6-char DoDAAC that prefixes the solicitation number (W912PL = USACE ' +
-      'LA District) for THAT office\'s real open buys. Pass a command/agency name OR a known 6-char DoDAAC, plus ' +
-      'optional NAICS/state. _meta.anchor="dodaac" = office-precise; "department" = a broad civilian preview (no ' +
-      'DoDAAC path). grounded=false with anchor="dodaac" = genuinely nothing open now, not an error.',
+      'whole-DoD firehose; this anchors on the 6-char office code that prefixes the solicitation number: a DoDAAC (W912PL = USACE ' +
+      'LA District) or a civilian office code (36C262 = VA, 1240BG = Forest Service), for THAT office\'s real open buys. ' +
+      'Pass a command/agency name OR a known 6-char office code, plus optional NAICS/state. _meta.anchor="dodaac" = ' +
+      'office-precise; "department" = a broad civilian preview (no office code used). An invalid code is not applied ' +
+      'and is reported in _meta.ignored_dodaac, so an empty result then is not "nothing open". grounded=false with ' +
+      'anchor="dodaac" = genuinely nothing open now, not an error.',
     parameters: {
       type: 'object',
       properties: {
         agency: { type: 'string', description: 'Command / agency / sub-agency name, e.g. "USACE", "Naval Sea Systems Command".' },
-        dodaac: { type: 'string', description: 'A known 6-char office code that starts the office\'s solicitation numbers: a DoDAAC (e.g. "W912PL") or a civilian office code (e.g. "36C262", "1240BG"); takes precedence over agency. A code that is not 6 letters and digits is not applied and is reported in the result.' },
+        dodaac: { type: 'string', description: 'A known 6-char office code that starts the office\'s solicitation numbers: a DoDAAC (e.g. "W912PL") or a civilian office code (e.g. "36C262", "1240BG"); takes precedence over agency. A code that is not 6 alphanumeric characters with at least one letter and one digit is not applied and is reported in the result.' },
         naics: { type: 'string', description: 'NAICS filter; ≤4 digits = prefix, 6 = exact.' },
         state: { type: 'string', description: '2-letter place-of-performance state.' },
         limit: { type: 'number', description: 'Max results (default 25, max 100).' },

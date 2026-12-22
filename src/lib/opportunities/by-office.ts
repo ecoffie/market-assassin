@@ -31,7 +31,7 @@ function expandAlias(s: string): string {
 export interface OfficeOppsInput {
   /** Agency / command / sub-agency name, e.g. "USACE", "Naval Sea Systems Command". */
   agency?: string;
-  /** A known 6-char DoDAAC (e.g. "W912PL"); takes precedence over agency resolution. */
+  /** A known 6-char office code: a DoDAAC ("W912PL") or a civilian office code ("36C262"); takes precedence over agency resolution. */
   dodaac?: string;
   /** NAICS filter: <=4 digits = prefix, 6 = exact. */
   naics?: string;
@@ -63,7 +63,7 @@ export interface OfficeOpp {
 export interface OfficeOppsResult {
   opportunities: OfficeOpp[];
   dodaacs: string[];
-  /** The caller's office code when it could not be used (not 6 letters and digits); the search then ran without it. */
+  /** The caller's office code when it could not be used (not 6 alphanumeric characters with at least one letter and one digit); the search then ran without it. */
   ignored_dodaac?: string;
   anchor: 'dodaac' | 'department' | 'none';
   total: number;
@@ -78,7 +78,7 @@ export interface OfficeOppsResult {
  * search fell back or returned nothing, and nothing in the result said the code was dropped.
  */
 export function isOfficeCode(code: string | null | undefined): boolean {
-  return isValidDodaac(code) || isValidOfficeCode(code);
+  return isValidOfficeCode(code);
 }
 
 const LIGHT_COLS =
@@ -109,8 +109,8 @@ export async function searchOppsByOffice(input: OfficeOppsInput): Promise<Office
     trace.push(`explicit office code ${explicit}`);
   } else if (explicit) {
     // An unusable code no longer blocks the agency name: it is reported and the name is resolved as usual.
-    ignored = String(input.dodaac);
-    trace.push(`ignored invalid office code "${input.dodaac}"`);
+    ignored = String(input.dodaac).trim();
+    trace.push(`ignored invalid office code "${ignored}"`);
   }
   if (!dodaacs.length && agencyRaw) {
     for (const candidate of [agencyExpanded, agencyRaw]) {
