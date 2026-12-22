@@ -20,7 +20,7 @@ CI `verify` (`.github/workflows/decision-chain.yml`) runs tsc and the full unit 
 | Step | Blocks | Cached |
 |---|---|---|
 | hooksPath, checkout-selection and gate-slot checks (unchanged) | yes | never |
-| **0a2 proof** (`scripts/pre-push-proof.sh`): a customer-visible change needs a screenshot of its own commit. Runs before every other content check and stops the push at once | yes | **never** |
+| **0a2 proof** (`scripts/pre-push-proof.sh`): a customer-visible change needs a screenshot of its own commit. Runs before every other content check. Missing or stale screen proof only warns here, because a preview exists only after a push; the GitHub check `pre-push-proof` stays red until it is there | yes, except missing or stale screen proof | **never** |
 | **0d secret/PII scan** of the lines this branch adds (`scripts/audit-pushed-secrets.mjs`), with its self-test | yes | **never** |
 | tsc (incremental, unchanged) | yes | through `tsconfig.tsbuildinfo` |
 | every static audit (unchanged, all 28) | yes | no (12 s together) |

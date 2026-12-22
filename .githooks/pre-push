@@ -101,9 +101,10 @@ echo -e "  ${BOLD}checkout${NC} $ROOT"
 echo -e "  ${BOLD}HEAD${NC}     $GATE_HEAD ($GATE_BRANCH)"
 echo -e "  ${BOLD}logs${NC}     $PREPUSH_LOG_DIR"
 
-# 0a2) HARD BLOCK, NEVER CACHED: the proof rule (Eric, 2026-12-22). First of the content checks, and it exits at once: no
-#      proof means no push and no long test run. GitHub runs the same script (.github/workflows/pre-push-proof.yml).
-bash scripts/pre-push-proof.sh
+# 0a2) HARD BLOCK, NEVER CACHED: the proof rule (Eric, 2026-12-22). First of the content checks, and it exits at once: a
+#      failure means no push and no long test run. --draft: missing or stale screen proof only warns here, because a
+#      preview exists only after a push. GitHub runs the same script without it (.github/workflows/pre-push-proof.yml).
+bash scripts/pre-push-proof.sh --draft
 proof_exit=$?
 if [ "$proof_exit" -ne 0 ]; then
   echo -e "  ${RED}✗ scripts/pre-push-proof.sh exited $proof_exit — push blocked, no other check was run${NC}"

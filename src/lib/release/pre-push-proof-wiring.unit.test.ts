@@ -9,12 +9,12 @@ const job = workflow.slice(workflow.indexOf('\n  pre-push-proof:\n'), workflow.i
 
 describe('the proof rule is wired in', () => {
   it('stops the push before the dependency check, the queue and every long check', () => {
-    const at = hook.indexOf('\nbash scripts/pre-push-proof.sh\n');
+    const at = hook.indexOf('\nbash scripts/pre-push-proof.sh --draft\n');
     expect(at).toBeGreaterThan(0);
     for (const later of ['if [ -L node_modules ]', 'gate_slot_acquire;', 'npx tsc --noEmit']) {
       expect(hook.indexOf(later)).toBeGreaterThan(at);
     }
-    expect(hook.slice(at)).toMatch(/^\nbash scripts\/pre-push-proof\.sh\nproof_exit=\$\?\nif \[ "\$proof_exit" -ne 0 \]; then\n.*\n {2}exit 1\nfi\n/);
+    expect(hook.slice(at)).toMatch(/^\nbash scripts\/pre-push-proof\.sh --draft\nproof_exit=\$\?\nif \[ "\$proof_exit" -ne 0 \]; then\n.*\n {2}exit 1\nfi\n/);
   });
 
   it('runs on every pull request, with nothing that could skip it', () => {
@@ -25,6 +25,7 @@ describe('the proof rule is wired in', () => {
 
   it("judges a pull request with main's script and full history", () => {
     expect(job).toContain('fetch-depth: 0\n');
+    expect(workflow).not.toContain('--draft');
     expect(job).toMatch(/git show origin\/main:scripts\/pre-push-proof\.sh > "\$RUNNER_TEMP\/pre-push-proof\.sh"\n\s+bash "\$RUNNER_TEMP\/pre-push-proof\.sh"$/m);
   });
 

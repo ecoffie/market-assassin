@@ -1,4 +1,5 @@
-# The proof rule (Eric, 2026-12-22): the GitHub check is the same script the pre-push hook runs.
+# The proof rule (Eric, 2026-12-22): the GitHub check is the same script the pre-push hook runs. The hook lets a push go
+# without screen proof (--draft). This check does not, for draft and ready pull requests alike.
 #
 # The script comes from main, never from the pull request, so a change cannot loosen the rule that judges it. No path
 # filter and no job-level `if`: a skipped job would count as a pass once this check is required.

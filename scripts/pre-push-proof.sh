@@ -7,7 +7,18 @@ set -euo pipefail
 # Results are read into variables or files, never piped into `grep -q`: with pipefail, `grep -q` stopping early makes a
 # long match look like no match, and the check would be skipped.
 
+#
+# --draft is for the pre-push hook (Eric, 2026-12-22, "Allow draft pushes"): a preview exists only after a push, so
+# missing or stale screen proof is a warning there. Everything else still fails. GitHub runs this without --draft, so
+# its check stays red until the proof is committed.
+
 fail() { echo "$1"; exit 1; }
+
+draft=no
+case "$#:${1:-}" in 0:) ;; 1:--draft) draft=yes ;; *) fail "unknown option: $*" ;; esac
+owed=""
+# Screen proof that is missing or out of date. Returns only for a draft push.
+no_proof() { test "$draft" = yes || fail "$1"; owed="$1"; }
 
 # Plain bytes, so that a stray character cannot change what a pattern matches.
 export LC_ALL=C
@@ -42,17 +53,19 @@ hidden_paths='\.(test|spec)\.[cm]?[jt]sx?$|(^|/)__(tests|fixtures|mocks|snapshot
 visible="$(grep -E "$visible_paths" <<<"$changed" | grep -Ev "$hidden_paths" || true)"
 published="$(grep -E '^src/content/.*\.mdx?$' <<<"$changed" || true)"
 
-if test -n "$visible$published"; then
-  git show "$head:proof/screen.txt" 2>/dev/null | tr -d '\r' >"$tmp/screen.txt" || fail "no screen proof"
+check_screen() {
+  git show "$head:proof/screen.txt" 2>/dev/null | tr -d '\r' >"$tmp/screen.txt" \
+    || { no_proof "no screen proof"; return 0; }
   # Committing the proof makes a new commit, so the proof may name an earlier commit only if nothing outside proof/
   # changed since then.
   sha="$(awk '$1 == "sha" && NF == 2 { print $2; exit }' "$tmp/screen.txt")"
   [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$sha" "$head" 2>/dev/null \
     && git diff --quiet "$sha" "$head" -- . ':(exclude)proof' \
-    || fail "proof is not this commit"
+    || { no_proof "proof is not this commit"; return 0; }
   url='^url https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:[0-9]+)?([/?#][^[:space:]]*)?$'
   test -n "$(grep -E "$url" "$tmp/screen.txt" || true)" || fail "no preview url"
-  git show "$head:proof/screen.png" >"$tmp/screen.png" 2>/dev/null || fail "no screenshot"
+  git show "$head:proof/screen.png" >"$tmp/screen.png" 2>/dev/null \
+    || { no_proof "no screenshot"; return 0; }
   command -v node >/dev/null || fail "cannot check the screenshot: node is not installed"
   node - "$tmp/screen.png" <<'JS' >/dev/null 2>&1 || fail "screenshot is not a readable PNG at least 300 by 300"
 // Decodes the whole image: every block's checksum and order, then the pixel data, which must fill the stated size
@@ -100,7 +113,8 @@ for (const [x, y, dx, dy] of passes) {
 }
 need(offset === pixels.length)
 JS
-fi
+}
+if test -n "$visible$published"; then check_screen; fi
 
 # Each claim and its evidence must be on the same line. "May" and "March" are also ordinary words, so they count as
 # dates only with a capital and beside a number.
@@ -141,5 +155,9 @@ if test -e finding.md || test -L finding.md; then
   check_finding finding.md
 fi
 
+if test -n "$owed"; then
+  echo "WARNING: $owed. Draft push only: the GitHub check stays red, and this must not be undrafted or merged, until proof/ is committed."
+  exit 0
+fi
 echo "pre-push proof ok"
 exit 0
