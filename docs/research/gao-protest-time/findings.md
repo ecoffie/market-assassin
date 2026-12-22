@@ -1,9 +1,20 @@
 # Does a GAO protest buy the losing incumbent time? (Mindy research study #5)
 
-Status: **measuring**. Every identified case can now be decided; not publishable until a comparison group of
-unprotested contracts exists (see "What this cannot say").
+Status: **WITHDRAWN 2026-12-22. Do not quote 16 of 33 (48%), or any other count of contracts kept, extended or not kept below.**
 
-## End dates on every modification (2026-12-16, supersedes the 2026-12-10 recount below)
+The incumbent contracts were not checked against the GAO decisions. Reading each decision next to its contract
+(`protested_identity_audit.csv`) found **7 of the 33 are the wrong contract and 4 more are doubtful**. Example: B-412960
+is about a clinic in Beaver County, Pennsylvania; the contract used is a clinic in Kingston, New York.
+
+- **Cause, file: `run.py:119-122`.** A contract was accepted on firm name, agency and as little as one or two shared words. Place and program were not compared.
+- **The 2 bridge awards are also wrong for the contracts they were counted for** (file: `run.py:243`, which checks firm, office and wording, not the work). B-407079's contract is in Wheeling, West Virginia; the award found is in Greenville, North Carolina. B-412960's award is for the Beaver clinic, not Kingston.
+- **Checks that missed it:** "the protester's name matches the recipient" and the 2026-12-22 bridge re-check. Neither compares the work.
+
+The audit was done by one reader who had already seen the outcomes, so no corrected rate is given. To restore this
+study, someone who cannot see the outcomes must confirm each contract against its decision, and then the same rule is run again.
+Everything below is kept as the record of what was done.
+
+## Withdrawn: end dates on every modification (2026-12-16, supersedes the 2026-12-10 recount below)
 
 **What to do differently:** if you lose a recompete as the incumbent and protest, plan for the agency to keep you
 working a few more months through a short extension, but don't count on it: in about a third of these cases nothing
@@ -64,7 +75,7 @@ recipient: SRA International vs a General Dynamics award (the winner), SOC vs a 
 Computer Sciences Corporation vs CSRA LLC (CSC's later spin-off, so this one may be the right contract).
 
 
-## Verified recount (2026-12-10, superseded by the 2026-12-16 section above)
+## Withdrawn: recount (2026-12-10, superseded by the 2026-12-16 section above)
 
 The first pass counted matches that cannot be checked. Recounted on matches where the contract number is complete
 (9+ characters, so the award can be looked up) **and** the protester's name matches the USAspending recipient:

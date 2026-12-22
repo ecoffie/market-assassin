@@ -13,6 +13,11 @@
  * Shown IN PLACE from the floating Ask Mindy button (owner, 2026-11-27): no bar across the top of the
  * tab. The box stays mounted (so the question and its Clear survive closing it) but is hidden until
  * the button sends TAB_ASK_TOGGLE_EVENT; then it floats just above the button. Escape or × closes it.
+ *
+ * Stage the focus (UI batch 2): while the person is still writing the question (open, no answer
+ * yet), the rest of the page dims softly so the box is the one thing in focus. The moment Mindy
+ * starts searching the dim lifts, so the tab's list updating underneath is fully visible. The dim
+ * never takes clicks (pointer-events: none): the page stays usable behind it.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Sparkles, X, MessageCircle } from 'lucide-react';
@@ -80,7 +85,16 @@ export default function TabAskBox<P>({ adapter, onAsk, onClear, onAskInChat = ha
     onClear();
   }
 
+  const dimPage = open && (state.kind === 'idle' || state.kind === 'handoff');
+
   return (
+    <>
+    <div
+      aria-hidden="true"
+      data-testid="tab-ask-dim"
+      data-on={dimPage ? 'true' : 'false'}
+      className={`fixed inset-0 z-30 bg-black/25 pointer-events-none transition-opacity duration-200 motion-reduce:transition-none print:hidden ${dimPage ? 'opacity-100' : 'opacity-0'}`}
+    />
     <section
       aria-label="Ask Mindy about this list"
       data-testid="tab-ask"
@@ -175,5 +189,6 @@ export default function TabAskBox<P>({ adapter, onAsk, onClear, onAskInChat = ha
         )}
       </div>
     </section>
+    </>
   );
 }
