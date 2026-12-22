@@ -8,6 +8,7 @@
  */
 import { queryExpiringContracts, type ExpiringContract, type PoolRow } from '@/lib/recompete/query';
 import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
+import { ceilingWithAwardRecord } from '@/lib/recompete/contract-value';
 import { recompeteTiming, FOLLOW_ON_TIMING_RULE, type RecompeteTiming } from '@/lib/recompete/recompete-timing';
 import { outcomesFor, FOLLOW_ON_OUTCOME_RULE, type FollowOnOutcome } from '@/lib/recompete/follow-on-outcome';
 import { getReadClient } from '@/lib/supabase/server-clients';
@@ -122,9 +123,13 @@ export function fillAwardRecordFields<T extends ExpiringContract & WithCompetiti
   out.place_of_performance_source = filledPlace ? 'usaspending_award' : hadPlace ? 'stored' : null;
   // The stored row's ceiling is often the obligation copied over (contract-value.ts) and then reads as unknown. The award
   // record read for this row reports the real ceiling (base + all options): use it, labelled, never the obligation.
-  if (out.ceiling_basis !== 'source_reported' && r?.ceiling_base_and_all_options != null) {
-    out.potential_total_value = r.ceiling_base_and_all_options;
-    out.ceiling_basis = 'award_record';
+  const ceiling = ceilingWithAwardRecord(
+    { ceiling: out.potential_total_value ?? null, basis: out.ceiling_basis ?? 'not_established' },
+    r?.ceiling_base_and_all_options,
+  );
+  if (ceiling.basis === 'award_record') {
+    out.potential_total_value = ceiling.ceiling;
+    out.ceiling_basis = ceiling.basis;
   }
   return out;
 }
