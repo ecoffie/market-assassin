@@ -591,7 +591,7 @@ const firstSha = (l: string): string | null => l.match(/\b[0-9a-f]{7,40}\b/i)?.[
  * verdict, but it never earns family credit at HIGH (only the strict one-line forms do).
  */
 function blockVerdict(heading: string, rest: string[], headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean; blockForm: true } | null {
-  const h = new RegExp(`${LOOSE_PREFIX}${ROLE}${WRAP}(?:\\(([^)]*)\\)${WRAP})?(?:[:—–-]+.*)?$`, 'i').exec(heading);
+  const h = new RegExp(`${LOOSE_PREFIX}${ROLE}${WRAP}(?:\\(([^)]*)\\)${WRAP})?(?:[:—–-].*)?$`, 'i').exec(heading);
   if (!h) return null;
   const block: string[] = [];
   for (const raw of rest) {
@@ -666,7 +666,7 @@ function looseBlockingHeader(line: string, headSha: string): { role: 'A' | 'B'; 
 }
 
 /**
- * What `/model:\s*([^,—–]+?)\s*(?:,|\s+[—–-]+\s|$)/i.exec(line)?.[1]` returned, in linear time. That pattern's lazy
+ * What `/model:\s*([^,—–]+?)\s*(?:,|\s+[—–-]+\s|$)/i.exec(line)?.[1]` returned, linear in runs of whitespace. That pattern's lazy
  * capture re-scanned a run of spaces at every position inside it, while its leading `\s*` backtracked over the spaces
  * after `model:`, so `model: a` + 2,000 spaces + `x` took over a second. Its three outcomes at each `model:`, in its own
  * order (fuzzed against it, see the PR):

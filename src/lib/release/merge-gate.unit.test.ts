@@ -339,6 +339,7 @@ describe('Reviewer A/B verdict headers', () => {
       `#${ws}Reviewer B (gemini)${ws}review at ${HEAD}${ws}x`, // LOOSE_FORMS[2]
       `#${ws}Independent${ws}x`, // INDEPENDENT_REVIEW_ALIAS
       `## Reviewer A (Max)\n\n**Verdict:** PASS${ws}x\n**Reviewed SHA:** \`${HEAD}\``, // BLOCK_PASS_TAIL (cubic)
+      `Reviewer B ${'-'.repeat(20_000)}\u2028x`, // blockVerdict heading: `[:—–-]+.*` then `$` re-split the dashes (quadratic)
     ];
     // Before the fix, `Reviewer B` + 2,000 spaces + `x` took seconds (cubic) and the `#`-led lines grew quadratically;
     // 20,000 would take hours.
