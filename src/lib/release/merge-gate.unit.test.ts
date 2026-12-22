@@ -1435,4 +1435,11 @@ describe('a verdict the gate cannot read is named, never credited (#3590, 2026-1
     expect(unreadVerdictLine('NEEDS WORK @539fdad29', h)).toBe('NEEDS WORK @539fdad29');
     expect(unreadVerdictLine('CHANGES REQUESTED at 539fdad29', h)).toBe('CHANGES REQUESTED at 539fdad29');
   });
+
+  it('a bare CR ends the first line, so no CR reaches the quoted code span (Neon P3 on #3599)', () => {
+    const h = '539fdad29719881e7c385ab209605631d239e4e9';
+    expect(unreadVerdictLine('PASS @539fdad29\r\r<details><summary>boom</summary></details>', h)).toBe('PASS @539fdad29');
+    // The verdict is on the second line once CR splits, so this is not a first-line verdict.
+    expect(unreadVerdictLine('Routing note\rPASS @539fdad29', h)).toBeNull();
+  });
 });
