@@ -409,4 +409,30 @@ describe('correct output the predicates wrongly failed (Codex at d17093a4)', () 
       expect(g([{ ...cite, source_url: 'https://example.com/gao' }])).toBe('FAIL');
     }
   });
+
+  it('depth: a firm whose size is explicitly unknown needs no source; a stated size does (Codex at f750436f)', () => {
+    const firm = (b: Record<string, unknown>) => r('depth-541512', { caveats: ['c'], data_as_of: '2025-06-01', small_status_unknown: 1, businesses: [{ sizeStatus: 'Y', sizeStatusSource: 'sam_entity_api' }, b] })[0];
+    expect(firm({ sizeStatus: null, sizeStatusNaics: null, sizeStatusSource: null })).toBe('PASS');
+    expect(firm({ sizeStatus: 'N', sizeStatusSource: null })).toBe('FAIL');
+    expect(firm({ sizeStatusSource: null })).toBe('FAIL');
+  });
+
+  it('depth: a net de-obligation is a measured amount, a $0 beside real awards is not', () => {
+    const firm = (totalObligated: number) => r('depth-541512', { small_status_unknown: 0, businesses: [{ awardCount: 2, totalObligated }] })[1];
+    expect(firm(-50)).toBe('PASS');
+    expect(firm(0)).toBe('FAIL');
+  });
+
+  it('spend: an unavailable set-aside bucket passes only when disclosed, and is never compared as zero (Codex at f750436f)', () => {
+    const spend = (amounts: unknown[], incomplete_reason?: string) => r('spend-dhs', { total_obligated: 100, set_aside_breakdown: amounts.map((amount) => ({ amount })), sub_agencies: [{ amount: 1 }], _meta: { incomplete_reason } })[0];
+    const why = 'Set-aside bucket 8(a) unavailable from USASpending';
+    expect(spend([5, null], why)).toBe('PASS');
+    expect(spend([5, null])).toBe('FAIL');
+    expect(spend([5, null], '')).toBe('FAIL');
+    expect(spend([60, 60, null], why)).toBe('FAIL');
+    expect(spend([101, null], why)).toBe('FAIL');
+    expect(spend(['5', null], why)).toBe('FAIL');
+    expect(spend([null, null], why)).toBe('UNGRADED'); // nothing measured to compare
+    expect(spend([5, -2])).toBe('PASS'); // signed net of de-obligations
+  });
 });
