@@ -118,7 +118,8 @@ describe('the loop is Claude\'s: call, read, call again, then answer', () => {
     ]);
     const onFinalStep = vi.fn();
     const r = await runResearchLoop({ ...base, client, harness, onFinalStep, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) });
-    const last = (create.mock.calls[2] as never[])[0] as { tool_choice: { type: string }; messages: Array<{ content: Block[] }> };
+    const last = (create.mock.calls[2] as never[])[0] as { max_tokens: number; tool_choice: { type: string }; messages: Array<{ content: Block[] }> };
+    expect(last.max_tokens).toBe(32_000);
     expect(last.tool_choice).toEqual({ type: 'none' });
     expect(JSON.stringify(last.messages[last.messages.length - 1].content)).toMatch(/Research is complete/);
     expect(onFinalStep).toHaveBeenCalledWith('cut_off');
@@ -193,9 +194,16 @@ describe('the loop is Claude\'s: call, read, call again, then answer', () => {
       const create = vi.fn(async () => { n++; if (n === 1) return tool(); if (n === 2) return cut(); throw err; });
       return { client: { messages: { create } } as never, create };
     };
-    for (const err of [new Error('request timed out'), Object.assign(new Error('overloaded'), { status: 529 })]) {
-      const { client } = fail(err);
-      expect(await runResearchLoop({ ...base, client, execute: exec })).toMatchObject({ text: 'Move 1: half', truncated: true });
+    // A timeout may still be billed, so the request list is marked incomplete with a null; an HTTP 529 never ran, so it is not.
+    const cases: Array<[Error, boolean]> = [[new Error('request timed out'), true], [Object.assign(new Error('overloaded'), { status: 529 }), false]];
+    for (const [err, billed] of cases) {
+      const { client, create } = fail(err);
+      const r = await runResearchLoop({ ...base, client, execute: exec });
+      expect(create).toHaveBeenCalledTimes(3);
+      expect(r).toMatchObject({ text: 'Move 1: half', truncated: true });
+      expect(r.requests).toHaveLength(billed ? 3 : 2);
+      expect(r.requests.includes(null)).toBe(billed);
+      if (billed) expect(r.requests.at(-1)).toBeNull();
     }
     const empty = scripted([tool(), cut(), msg([], 'end_turn')]);
     expect(await runResearchLoop({ ...base, client: empty.client, execute: exec })).toMatchObject({ text: 'Move 1: half', truncated: true });
@@ -441,6 +449,30 @@ describe('the writing budget (Eric: 30 calls of breadth and no report)', () => {
     });
     await runResearchLoop({ ...base, client: { messages: { create } } as never, maxCalls: 4, reportTool: 'create_document', execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) });
     expect(create.mock.calls.some((c) => ((c as never[])[0] as { tool_choice: { disable_parallel_tool_use?: boolean } }).tool_choice.disable_parallel_tool_use === true)).toBe(false);
+  });
+});
+
+describe('a cut-off answer rewrite with a report tool set (Reviewer B on #3605)', () => {
+  it('rewrites with tools off and no report prompt: no create_document step, 3 calls in all', async () => {
+    const create = vi.fn(async (body: { tool_choice: { type: string } }) => {
+      const n = create.mock.calls.length;
+      if (n === 1) return msg([toolUse('a', 'find_opportunities')], 'tool_use');
+      if (n === 2) return msg([text('Move 1: half of the ans')], 'max_tokens');
+      return body.tool_choice.type === 'none' ? msg([text('The whole answer.')], 'end_turn') : msg([toolUse('doc', 'create_document', { doc_model: {} })], 'tool_use');
+    });
+    const executed: string[] = [];
+    const r = await runResearchLoop({ ...base, client: { messages: { create } } as never, reportTool: 'create_document', execute: async (cs) => { executed.push(...cs.map((c) => c.name)); return cs.map((c) => ({ id: c.id, content: 'ok' })); } });
+    expect(create).toHaveBeenCalledTimes(3);
+    const bodies = create.mock.calls.map((c) => (c as never[])[0] as { max_tokens: number; tool_choice: { type: string; disable_parallel_tool_use?: boolean }; messages: unknown[] });
+    expect(bodies[2].tool_choice).toEqual({ type: 'none' });
+    expect(bodies[2].max_tokens).toBe(32_000);
+    const sent = JSON.stringify(bodies[2].messages);
+    expect(sent).toMatch(/cut off at the length limit/);
+    expect(sent).not.toMatch(/create_document/);
+    expect(sent).not.toMatch(/Call create_document now/);
+    expect(executed).toEqual(['find_opportunities']);
+    expect(r).toMatchObject({ text: 'The whole answer.', stop: 'cut_off', calls: 1, steps: 3 });
+    expect(r.truncated).toBeUndefined();
   });
 });
 

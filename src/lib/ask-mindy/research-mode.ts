@@ -395,7 +395,8 @@ export async function runResearchLoop(a: {
       else if (now() >= writingFrom || left() < FINAL_RESERVE_MS) forced = 'deadline';
       if (forced) {
         a.onFinalStep?.(forced);
-        const writeReport = !!a.reportTool && !reportDone;
+        // A rewrite of a cut-off answer only writes the answer again: it never asks for the report tool (Reviewer B on #3605).
+        const writeReport = !!a.reportTool && !reportDone && !rewrite;
         const note = {
           type: 'text',
           text: [
@@ -410,7 +411,7 @@ export async function runResearchLoop(a: {
       }
     }
     // When research stopped before the report was written: one step that asks for the report tool (and only it).
-    const forceReport = !!forced && !!a.reportTool && !reportDone && !reportForced;
+    const forceReport = !!forced && !!a.reportTool && !reportDone && !reportForced && !rewrite;
     if (forceReport) {
       const ask = { type: 'text', text: `[Call ${a.reportTool} now, once, with the full report. Call no other tool.]` };
       const last = msgs[msgs.length - 1];
