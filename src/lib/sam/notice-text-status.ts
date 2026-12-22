@@ -120,9 +120,10 @@ const TAIL_HEDGED = /^\s*,?\s*(?:if|unless|in\s+the\s+event|subject\s+to|(?:pend
 const VEHICLE_RE = new RegExp(`\\b${VEHICLE}`, 'i');
 /**
  * "Only ... holders" limits THIS notice unless it recalls who took part before ("Only current BPA holders responded to
- * the previous solicitation"; Codex round 5). Any other wording ("may submit", "need respond", "are to submit") limits it.
+ * the previous solicitation"; Codex round 5), named by a past-tense verb right after it. Any other wording ("may bid",
+ * "need respond", "are to submit", "are eligible to bid") limits it (Codex rounds 6-7).
  */
-const PAST_PARTICIPATION = /^\s*(?:[\w./-]+\s+){0,6}?(?:responded|submitted|participated|competed|bid|quoted|offered|received|won|were|was|had|have\s+(?:responded|submitted|participated|competed|bid))\b/i;
+const PAST_PARTICIPATION = /^\s*(?:(?:have|had)\s+)?(?:previously\s+|already\s+|also\s+)?(?:responded|submitted|participated|competed|quoted|offered|received|won|were|was|(?:have|had)\s+bid|bid\s+(?:on|for)\s+(?:the|a)\s+(?:previous|prior|last|original|incumbent|predecessor)\b)\b/i;
 
 /** Words whose trailing period does not end a sentence ("Corp.", "Inc.", "FAR 15.206" is handled as a decimal). */
 const ABBREVIATIONS = new Set([

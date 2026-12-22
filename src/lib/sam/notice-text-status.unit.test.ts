@@ -153,6 +153,10 @@ describe('readNoticeText: other real-world withdrawal and restriction wording', 
     // Codex round 6 on #3607: holder-only response instructions without a modal.
     'Only current BPA holders need respond.',
     'Only current BPA holders are to submit quotes.',
+    // Codex round 7: "bid" after a modal, or as a noun, is a current instruction.
+    'Only current BPA holders may bid on this solicitation.',
+    'Only current BPA holders shall submit a bid.',
+    'Only current BPA holders are eligible to bid.',
   ];
   // Codex round 5 on #3607.
   it('a cancellation "until/pending further notice" still withdraws', () => {
@@ -163,6 +167,7 @@ describe('readNoticeText: other real-world withdrawal and restriction wording', 
   });
   it('holder-only wording that recalls who responded before does not restrict', () => {
     expect(readNoticeText('Only current BPA holders responded to the previous solicitation. This RFI seeks input from all interested parties.', own).restricted).toBe(false);
+    expect(readNoticeText('Only current BPA holders had bid on the prior IDIQ. This RFI seeks input from all interested parties.', own).restricted).toBe(false);
   });
   for (const d of restricted) {
     it(`restricted: ${d}`, () => {
