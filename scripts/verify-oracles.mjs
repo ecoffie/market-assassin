@@ -711,43 +711,53 @@ if (want('lens-link')) {
 // customer. Items whose notice can't be looked up are reported as unjudged (not a pass).
 if (want('agency-boundary')) {
   try {
-    const { auditAgencyBoundary, boundaryVerdict, deliveredItems, deliveredNoticeId } = await import('@/lib/alerts/agency-boundary-audit');
+    const { agencyListPopulations, auditAgencyBoundary, boundaryVerdict, deliveredItems, deliveredNoticeId } = await import('@/lib/alerts/agency-boundary-audit');
     const { fetchAllPaged, fetchAllByKeys } = await import('@/lib/supabase/paged-read');
     const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
-    const fixedOn = arg('--fixed-on') || '2026-12-20'; // the day after #3528 completed the alert + briefing filters
+    const fixedOn = arg('--fixed-on') || '2026-12-22'; // first sends after the reporting customer's list was enforced (12-20 and 12-21 still leaked)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fixedOn)) throw new Error('--fixed-on must be YYYY-MM-DD');
     const customer = arg('--customer')?.toLowerCase();
     const since = new Date(Date.parse(fixedOn) - 14 * 86400000).toISOString().slice(0, 10);
-    const profiles = await fetchAllPaged(() => {
+    const everyone = await fetchAllPaged(() => {
       // unranged-ok: fetchAllPaged ranges every page
-      const q = sb.from('user_notification_settings').select('user_email,agencies,agencies_source').eq('agencies_source', 'user_confirmed');
+      const q = sb.from('user_notification_settings').select('user_email,agencies,agencies_source').not('agencies', 'is', null);
       return (customer ? q.eq('user_email', customer) : q).order('user_email');
     });
+    // Only `confirmed` is enforced. A long list of unknown origin predates the provenance column: the customer
+    // probably chose it, and nothing protects it. Audited as if confirmed, reported apart, never a pass.
+    const pop = agencyListPopulations(everyone);
+    const profiles = [...pop.confirmed, ...pop.unknownLong];
     const deliveries = [];
     for (let i = 0; i < profiles.length; i += 50) {
       const emails = profiles.slice(i, i + 50).map((p) => p.user_email);
       const [alerts, briefs] = await Promise.all([
         // unranged-ok: fetchAllPaged ranges every page
-        fetchAllPaged(() => sb.from('alert_log').select('user_email,alert_date,alert_type,opportunities_data').in('user_email', emails)
+        fetchAllPaged(() => sb.from('alert_log').select('user_email,alert_date,sent_at,alert_type,opportunities_count,opportunities_data').in('user_email', emails)
           .eq('delivery_status', 'sent').gte('alert_date', since).order('user_email').order('alert_date').order('alert_type'), 200),
         // unranged-ok: fetchAllPaged ranges every page
-        fetchAllPaged(() => sb.from('briefing_log').select('user_email,briefing_date,briefing_type,opportunities:briefing_content->opportunities').in('user_email', emails)
+        fetchAllPaged(() => sb.from('briefing_log').select('user_email,briefing_date,email_sent_at,briefing_type,items_count,opportunities:briefing_content->opportunities').in('user_email', emails)
           .eq('delivery_status', 'sent').gte('briefing_date', since).order('user_email').order('briefing_date').order('briefing_type'), 200),
       ]);
-      for (const a of alerts) deliveries.push({ user_email: a.user_email, date: a.alert_date, surface: `${a.alert_type} alert`, items: a.opportunities_data });
-      for (const b of briefs) deliveries.push({ user_email: b.user_email, date: b.briefing_date, surface: `${b.briefing_type} briefing`, items: b.opportunities });
+      for (const a of alerts) deliveries.push({ user_email: a.user_email, at: a.sent_at || a.alert_date, surface: `${a.alert_type} alert`, items: a.opportunities_data, count: a.opportunities_count });
+      for (const b of briefs) deliveries.push({ user_email: b.user_email, at: b.email_sent_at || b.briefing_date, surface: `${b.briefing_type} briefing`, items: b.opportunities, count: b.items_count });
     }
     const ids = deliveries.flatMap((d) => deliveredItems(d.items).map(deliveredNoticeId)).filter(Boolean);
     // unranged-ok: notice_id is unique, so a chunk of 150 ids returns at most 150 rows
     const { data: notices, error: nErr } = await fetchAllByKeys(ids, (chunk) => sb.from('sam_opportunities').select('notice_id,department,sub_tier').in('notice_id', chunk), 150);
     if (nErr) throw new Error(`notice lookup failed: ${nErr}`);
-    const report = auditAgencyBoundary(profiles, deliveries, new Map(notices.map((n) => [n.notice_id, n])), fixedOn);
+    const buyers = new Map(notices.map((n) => [n.notice_id, n]));
+    const report = auditAgencyBoundary(pop.confirmed, deliveries, buyers, fixedOn);
+    const asIf = auditAgencyBoundary(pop.unknownLong.map((p) => ({ ...p, agencies_source: 'user_confirmed' })), deliveries, buyers, fixedOn);
     const line = (c) => `${c.outside}/${c.judged} items outside, ${c.customersOutside}/${c.customers} customers, ${c.unjudged} unjudged`;
-    if (!Object.keys(report).length) record('agency-boundary: deliveries to customers with confirmed agencies', false, `${profiles.length} confirmed profile(s), no deliveries since ${since}`, 'unmeasured');
+    if (!Object.keys(report).length) record('agency-boundary: deliveries to customers with confirmed agencies', false, `${pop.confirmed.length} confirmed profile(s), no deliveries since ${since}`, 'unmeasured');
     for (const [surface, { before, after }] of Object.entries(report).sort()) {
       const v = boundaryVerdict(after);
       record(`agency-boundary: ${surface}`, v === 'pass', `since ${fixedOn}: ${line(after)} · before: ${line(before)}`, v);
     }
+    const counts = `${pop.confirmed.length} confirmed (enforced) · ${pop.autoSeeded.length} auto-seeded · unknown origin: ${pop.unknownLong.length} with over 10 agencies, ${pop.unknownShort.length} with 10 or fewer`;
+    const exposed = Object.entries(asIf).sort().map(([surface, { after }]) => `${surface}: ${line(after)}`).join(' · ');
+    const unprotected = pop.unknownLong.length > 0;
+    record('agency-boundary: customers whose agency list is not enforced', !unprotected, counts + (exposed ? ` · unknown lists over 10, judged as if confirmed since ${fixedOn}: ${exposed}` : ''), unprotected ? 'unmeasured' : 'pass');
   } catch (e) {
     record('agency-boundary: deliveries', false, 'threw: ' + (e?.message || e), 'unmeasured');
   }

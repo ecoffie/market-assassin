@@ -3,34 +3,54 @@
  * (alert_log, briefing_log), not from the code that built the email: a merged fix is not proof that a
  * customer's email changed. Pure; `npm run verify:oracles -- --only agency-boundary` supplies the rows.
  *
- * An item is judged by its SAM notice (department + sub-tier), because the logs keep only a display
- * agency. An item we cannot look up is `unjudged`, never counted as clean.
+ * An item is judged by its SAM notice (department + sub-tier). Without one (weekly briefing items may
+ * carry another source id) the logged agency decides, but only if it names a known agency. Anything else,
+ * including a sent row that logged a count and no items, is `unjudged`, never counted as clean.
  *
  * The confirmed list is today's list. A customer who changed it since a delivery is judged by the new one.
  */
-import { compileProfileAgencies } from './agency-match';
+import { compileProfileAgencies, profileAgencyIdentity } from './agency-match';
 
 export interface BoundaryProfile { user_email: string; agencies: string[] | null; agencies_source: string | null }
-export interface DeliveryRow { user_email: string; date: string; surface: string; items: unknown }
+/** `at` = when it was actually sent (a retry keeps its original alert_date). `count` = items the row says it had. */
+export interface DeliveryRow { user_email: string; at: string; surface: string; items: unknown; count?: number | null }
 export type BuyerById = Map<string, { department: string | null; sub_tier: string | null }>;
 
 export interface BoundaryCount { customers: number; deliveries: number; judged: number; outside: number; unjudged: number; customersOutside: number }
 
-/** The SAM notice id of a logged item. Briefing items keep the real one in samNoticeId. */
+/** The automatic seeder writes at most 10 agencies, so a longer list of unknown origin was not seeded by it. */
+export const AUTO_SEED_MAX = 10;
+
+/** Who has an agency list, by how it came to be set. Only `confirmed` is enforced. */
+export function agencyListPopulations(profiles: BoundaryProfile[]) {
+  const withList = profiles.filter((p) => (p.agencies ?? []).some((a) => String(a || '').trim()));
+  const unknown = withList.filter((p) => p.agencies_source !== 'user_confirmed' && p.agencies_source !== 'auto_seeded');
+  const unknownLong = unknown.filter((p) => (p.agencies ?? []).length > AUTO_SEED_MAX);
+  return {
+    confirmed: withList.filter((p) => p.agencies_source === 'user_confirmed'),
+    autoSeeded: withList.filter((p) => p.agencies_source === 'auto_seeded'),
+    unknownLong,
+    unknownShort: unknown.filter((p) => !unknownLong.includes(p)),
+  };
+}
+
+/** The source id of a logged item: a briefing's real SAM id, an alert's notice id, or a weekly item's source id. */
 export function deliveredNoticeId(item: unknown): string | null {
-  const o = item as { samNoticeId?: unknown; noticeId?: unknown } | null;
-  const id = o?.samNoticeId || o?.noticeId;
+  const o = item as { samNoticeId?: unknown; noticeId?: unknown; sourceId?: unknown } | null;
+  const id = o?.samNoticeId || o?.noticeId || o?.sourceId;
   return typeof id === 'string' && id ? id : null;
 }
+
+const ITEM_KEYS = ['noticeId', 'samNoticeId', 'sourceId', 'title', 'contractName'];
 
 /** A skipped/failed row logs one context object, which is not an item. */
 export function deliveredItems(items: unknown): unknown[] {
   return Array.isArray(items)
-    ? items.filter((i) => !!i && typeof i === 'object' && ('noticeId' in i || 'samNoticeId' in i || 'title' in i))
+    ? items.filter((i) => !!i && typeof i === 'object' && ITEM_KEYS.some((k) => k in i))
     : [];
 }
 
-/** Per surface, before and from `fixedOn` (YYYY-MM-DD, inclusive in `after`). Only enforceable profiles count. */
+/** Per surface, before and from `fixedOn` (ISO date or time, inclusive in `after`). Only enforceable profiles count. */
 export function auditAgencyBoundary(
   profiles: BoundaryProfile[], deliveries: DeliveryRow[], buyers: BuyerById, fixedOn: string,
 ): Record<string, { before: BoundaryCount; after: BoundaryCount }> {
@@ -42,14 +62,25 @@ export function auditAgencyBoundary(
   for (const d of deliveries) {
     const boundary = compiled.get(d.user_email);
     if (!boundary) continue;
-    const c = (acc[d.surface] ??= { before: empty(), after: empty() })[d.date >= fixedOn ? 'after' : 'before'];
+    const c = (acc[d.surface] ??= { before: empty(), after: empty() })[d.at >= fixedOn ? 'after' : 'before'];
     c.customers.add(d.user_email);
     c.deliveries++;
-    for (const item of deliveredItems(d.items)) {
+    const items = deliveredItems(d.items);
+    if (!items.length && (d.count ?? 1) > 0) c.unjudged++; // sent, but what was sent is not recorded
+    for (const item of items) {
       const buyer = buyers.get(deliveredNoticeId(item) ?? '');
-      if (!buyer || (!buyer.department && !buyer.sub_tier)) { c.unjudged++; continue; }
+      let inside: boolean;
+      if (buyer && (buyer.department || buyer.sub_tier)) inside = boundary.matches(buyer.department, buyer.sub_tier);
+      else {
+        const agency = String((item as { agency?: unknown }).agency ?? '').trim();
+        const sub = String((item as { subAgency?: unknown }).subAgency ?? '').trim();
+        inside = !!agency && boundary.matches(agency, sub);
+        // A bare department cannot rule out a chosen sub-agency, so it is only outside when none was chosen there.
+        const top = agency ? profileAgencyIdentity(agency).parentToptier : null;
+        if (!inside && (!top || (!sub && boundary.resolved.some((r) => r.parentToptier === top)))) { c.unjudged++; continue; }
+      }
       c.judged++;
-      if (!boundary.matches(buyer.department, buyer.sub_tier)) { c.outside++; c.outsideBy.add(d.user_email); }
+      if (!inside) { c.outside++; c.outsideBy.add(d.user_email); }
     }
   }
   const out = (c: ReturnType<typeof empty>): BoundaryCount => ({
