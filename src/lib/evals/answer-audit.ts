@@ -353,7 +353,7 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
             mode = 'negated';
           } else if (pendingHere || unrelatedNegation) {
             mode ??= 'pending';
-            if (epistemic || unrelatedNegation) turnUnsure.add(k);
+            if (epistemic || pendingHere || unrelatedNegation) turnUnsure.add(k);
           } else {
             turnHeld.add(k);
           }
@@ -366,7 +366,7 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
             mode = 'negated';
           } else if (epistemic || inherited === 'pending' || PENDING(SMALL_BUSINESS_RE).test(clause)) {
             mode ??= 'pending';
-            if (epistemic) turnUnsure.add('small');
+            turnUnsure.add('small');
           } else if (NEG_CUE_RE.test(clause)) {
             mode ??= 'pending';
             turnUnsure.add('small');
@@ -518,10 +518,20 @@ const words = (s: string) =>
     .replace(/[^a-z0-9$%.<>=]+/g, ' ')
     .trim();
 
-/** Explicit attribution verb directly introducing a quote (never overridden by earlier outreach words in the sentence). */
-const QUOTE_ATTRIBUTION_VERB = /\b(?:states?|says?|said|requires?|specifies?|mandates?|lists?|reads?|notes?|stipulates?|calls?\s+for)\s*:?\s*$/i;
-/** Attribution cues indicating a quoted span claims to quote a record, notice, solicitation, or requirement. Never crosses markdown table pipes (`|`) or treats "Contract Specialist" as a source noun. */
-const QUOTE_ATTRIBUTION = /\b(?:notices?|solicitations?|rfps?|rfqs?|rfis?|sows?|pws|statement of work|contracts?(?!\s+(?:specialist|officer|representative|administrator|manager|director)\b)|awards?|amendments?|clauses?|far|dfars|records?|forecasts?|(?:district|agency|office|buyer)(?:['’]s)?\s+wording)\b[^"\n|]{0,80}$/i;
+/** Verbs that introduce a quote ("states:", "says"). Bare, they are also coaching verbs ("say: ...", "list ..."). */
+const QUOTE_VERB = String.raw`(?:states?|says?|said|requires?|specifies?|mandates?|lists?|reads?|notes?|stipulates?|calls?\s+for)`;
+const QUOTE_ATTRIBUTION_VERB = new RegExp(String.raw`\b${QUOTE_VERB}\s*:?\s*$`, 'i');
+/** Nouns that name a record, notice, solicitation, or requirement as the source of a quote. Never "Contract Specialist" and friends. */
+const SOURCE_NOUNS = String.raw`notices?|solicitations?|rfps?|rfqs?|rfis?|sows?|pws|statement of work|contracts?(?!\s+(?:specialist|officer|representative|administrator|manager|director)\b)|awards?|amendments?|clauses?|far|dfars|records?|forecasts?|(?:district|agency|office|buyer)(?:['’]s)?\s+wording`;
+/**
+ * Attribution cues indicating a quoted span claims to quote a record, notice, solicitation, or requirement. Stops at a sentence
+ * boundary (`.!?;`) and never crosses markdown table pipes (`|`), so a record named in an earlier sentence does not attribute a later quote.
+ */
+const QUOTE_ATTRIBUTION = new RegExp(String.raw`\b(?:${SOURCE_NOUNS})\b[^"\n|.!?;]{0,80}$`, 'i');
+/** A source document as the grammatical subject of the verb directly before the quote ("the solicitation states:", "Section L of the RFP requires:"). */
+const SOURCE_SUBJECT_VERB = new RegExp(String.raw`\b(?:${SOURCE_NOUNS})(?:['’]s)?\b(?:\s+(?!(?:and|then|to|you|we|i)\b)[\w()§-]+){0,3}?\s+${QUOTE_VERB}\s*:?\s*$`, 'i');
+/** Customer-facing coaching words in the current sentence: a bare "say:" / "list" there introduces a script, not a record quote. */
+const COACHING_CONTEXT = /\b(?:e-?mail(?:ing)?|call(?:ing)?|phone|outreach|pitch|capability\s+statement|reach\s+out|ask(?:ing)?|tell|draft|script|template|voicemail)\b/i;
 const DRAFT_OUTREACH = String.raw`draft\s+(?:email|message|outreach|note|script|pitch|letter|question)\b`;
 const OUTREACH_END_LEAD = new RegExp(
   String.raw`\b(?:subject|open with|start with|opening|pitch|${DRAFT_OUTREACH}|template|script|search(?:\s+sam(?:\.gov)?)?\s+for|query|ask(?:ing)?(?:\s+(?:two|three|\d+)\s+things)?|question|outreach|email|message)\s*:?\s*$`,
@@ -558,10 +568,15 @@ function quotesIn(text: string): Array<{ quote: string; line: string; attributed
         const endOutreach = OUTREACH_END_LEAD.test(before);
         const clauseOutreachMatch = OUTREACH_CLAUSE_LEAD.exec(before);
         const attrMatch = QUOTE_ATTRIBUTION.exec(before);
-        // If an attribution cue ("solicitation", "award records") appears AFTER a wide outreach cue (and the quote is not a question), attribution wins.
-        const clauseOutreachWins = Boolean(clauseOutreachMatch) && (isQuestion || !attrMatch || (attrMatch.index ?? 0) < (clauseOutreachMatch?.index ?? 0));
-        const directOutreach = endOutreach || clauseOutreachWins;
-        const directAttr = QUOTE_ATTRIBUTION_VERB.test(before) || (Boolean(attrMatch) && !directOutreach);
+        const sourceVerb = SOURCE_SUBJECT_VERB.test(before);
+        const bareVerb = !sourceVerb && QUOTE_ATTRIBUTION_VERB.test(before);
+        const coachingScript = bareVerb && (isQuestion || COACHING_CONTEXT.test(before.split(/[.!?;|]/).pop() ?? ''));
+        // An explicit outreach lead ("draft email ...:", "email the CO ...:", "ask ...:") beats an incidental record reference
+        // ("on the solicitation:") unless a source-subject verb or "wording" introduces the quote.
+        const explicitRecordIntro = sourceVerb || (Boolean(attrMatch) && /\bwording\s*:?\s*$/i.test(before));
+        const clauseOutreachWins = Boolean(clauseOutreachMatch) && (isQuestion || !attrMatch || !explicitRecordIntro || (attrMatch.index ?? 0) < (clauseOutreachMatch?.index ?? 0));
+        const directOutreach = endOutreach || clauseOutreachWins || coachingScript;
+        const directAttr = sourceVerb || (bareVerb && !coachingScript) || (Boolean(attrMatch) && !directOutreach);
         const between = prevEnd >= 0 ? cell.slice(prevEnd, start) : '';
         const prevEndedWithComma = /[,;]\s*$/.test(prevQuote);
         const listSep = prevEnd >= 0 && (QUOTE_LIST_SEP.test(between) || (prevEndedWithComma && /^\s*(?:(?:and|or)\s+)?$/i.test(between)));
@@ -629,7 +644,7 @@ function citedOfficeCodes(answer: string): Array<{ code: string; line: string }>
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isJsonLooking = (s: string) => { const t = s.trimStart(); return t.startsWith('{') || t.startsWith('['); };
 /** Keys that echo request inputs/filters (never evidence for values, contacts, quotes, offices, or record IDs). */
-const ECHOED_REQUEST_KEY = /^(?:query|queries|filters?|queried.*|requested.*|search_?(?:params|args|filters)|params|args|input|request|ignored_args)$/i;
+const ECHOED_REQUEST_KEY = /^(?:query|queries|filters?|queried.*|requested.*|search_?(?:params|args|filters)|params|args|arguments|input|request|ignored_args|applied_filters|refused_filters|query_summary|_ai_hint|disambiguation|scope|parent_ids|map|reason)$/i;
 /** Keys skipped when walking returned purchasing rows for office codes. */
 const FILTER_OR_META_KEY = new RegExp(`(?:^_meta$|queried|filter|requested|params|args|^query$|^queries$|^candidates$|^parent_award$)|${ECHOED_REQUEST_KEY.source}`, 'i');
 const OFFICE_VALUE_KEY = /(?:dodaac|office_?code|contracting_?office|awarding_?office|funding_?office|piid_?prefix|^office$)/i;

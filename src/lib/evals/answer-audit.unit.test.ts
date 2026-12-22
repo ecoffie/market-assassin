@@ -1302,3 +1302,89 @@ describe('PR #3569 Step 44 Opus unseen-12 regressions (comment 7950554688)', () 
     }
   });
 });
+
+describe('Independent Review B (Gemini 4 Neon) on PR #3569 @dd9c6645 regressions', () => {
+  const res = (extra: Record<string, unknown>) => JSON.stringify({ _meta: { result_state: 'results' }, ...extra });
+
+  it('P1 #2 (scorecard): symmetric parentIdvPiid relations are never returned records for the candidate or the reference', async () => {
+    const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const orders = res({ awards: [{ piid: 'W911QY22F0010', parentIdvPiid: 'W911QY22D0001' }] });
+    const call = [{ tool: 'search_idv_contracts', result_excerpt: orders }];
+    const refCitesParent = scorecard('q', { answer: 'Bid W911QY22F0010.', tool_calls: call }, { answer: 'Bid W911QY22F0010 under W911QY22D0001.', tool_calls: call }, 'Q1', 1);
+    expect(refCitesParent.missed).toEqual([]);
+    expect(refCitesParent.refUnsupported).toEqual(['W911QY22D0001']);
+    const candCitesParent = scorecard('q', { answer: 'Bid W911QY22F0010 under W911QY22D0001.', tool_calls: call }, { answer: 'Bid W911QY22F0010.', tool_calls: call }, 'Q1', 1);
+    expect(candCitesParent.candidate.ownFinds).toEqual([]);
+  });
+
+  it('P1 #2 (scorecard): not-found _ai_hint and applied_filters echoes are neither a find nor a miss', async () => {
+    const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const notFound = (piid: string) => res({
+      awards: [],
+      _ai_hint: { summary: `No USASpending award matched ${piid}.` },
+      applied_filters: [{ filter: 'parent_id', value: `${piid}_9700` }],
+      query_summary: { piid },
+    });
+    const s = scorecard(
+      'q',
+      { answer: 'Bid W1AB1226F0999.', tool_calls: [{ tool: 'get_award_detail', result_excerpt: notFound('W1AB1226F0999') }] },
+      { answer: 'Bid W1AB1226F0888.', tool_calls: [{ tool: 'get_award_detail', result_excerpt: notFound('W1AB1226F0888') }] },
+      'Q2',
+      1,
+    );
+    expect(s.candidate.ownFinds).toEqual([]);
+    expect(s.missed).toEqual([]);
+    expect(s.refUnsupported).toEqual(['W1AB1226F0888']);
+  });
+
+  it('P1 #2 (scorecard): a complete call keeps its last token (no trailing-token strip on a non-truncated call)', async () => {
+    const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const s = scorecard('q', { answer: 'Bid W1AB1226F0101.', tool_calls: [{ tool: 'search_past_contracts', result_excerpt: 'Found award W1AB1226F0101' }] }, null, 'Q3', 1);
+    expect(s.candidate.ownFinds).toEqual(['W1AB1226F0101']);
+  });
+
+  it('P1 #2 (scorecard): a UEI (candidate-, reference-only or labelled) and a fiscal quarter are never discovered records or misses', async () => {
+    const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const uei = 'ZCCVJNG4D9R3';
+    const candCall = [{ tool: 'search_past_contracts', result_excerpt: res({ awards: [{ piid: 'W1AB1226F0101', recipient_uei: uei, period: 'FY2026-Q3' }] }) }];
+    const refCall = [{ tool: 'search_past_contracts', result_excerpt: res({ awards: [{ piid: 'W1AB1226F0101', recipient_uei: uei }] }) }];
+    const own = scorecard('q', { answer: `Bid W1AB1226F0101 (UEI ${uei}) in FY2026-Q3.`, tool_calls: candCall }, { answer: 'Bid W1AB1226F0101.', tool_calls: refCall }, 'Q4', 1);
+    expect(own.candidate.ownFinds).toEqual([]);
+    // Reference-only UEI: the candidate's evidence carries it as bare text, only the reference's evidence labels it.
+    const bare = [{ tool: 'search_past_contracts', result_excerpt: res({ awards: [{ piid: 'W1AB1226F0101', teaming_note: `prime ${uei}` }] }) }];
+    const refOnlyUei = scorecard('q', { answer: `Team with ${uei}.`, tool_calls: bare }, { answer: 'Bid W1AB1226F0101.', tool_calls: refCall }, 'Q4', 1);
+    expect(refOnlyUei.candidate.ownFinds).toEqual([]);
+    const refCitesUei = scorecard('q', { answer: 'Bid W1AB1226F0101.', tool_calls: candCall }, { answer: `Bid W1AB1226F0101 with ${uei} in FY2026-Q3.`, tool_calls: refCall }, 'Q4', 1);
+    expect(refCitesUei.missed).toEqual([]);
+    expect(refCitesUei.refUnsupported).toEqual([]);
+  });
+
+  it('P2 #3: quotesIn stops attribution at a sentence boundary, scopes bare coaching verbs, and lets an outreach lead beat an incidental record', () => {
+    const none: AuditCall[] = [];
+    // Two-sentence line: a record named in an earlier sentence does not attribute the later outreach question.
+    expect(rows(audit('Check the forecast for Q3. "Does your office plan to use an IDIQ?"', none)).quote).toBe('pass');
+    // A bare coaching verb ("say:") never overrides a question or a call/outreach lead.
+    expect(rows(audit('Call the specialist and say: "Do you plan to recompete this contract?"', none)).quote).toBe('pass');
+    expect(rows(audit('Call the specialist and say: "We specialize in paving and want to introduce our firm."', none)).quote).toBe('pass');
+    // An explicit outreach lead beats an incidental record reference.
+    expect(rows(audit('Email the CO on the solicitation: "We specialize in paving and want to introduce our firm."', none)).quote).toBe('pass');
+    expect(rows(audit('Draft email referencing award W1AB1226F0101: "We specialize in paving and want to introduce our firm."', none)).quote).toBe('pass');
+    // A source document as the subject of the verb, or an explicit wording intro, still attributes (and fails when unsupported).
+    expect(rows(audit('The solicitation states: "All key personnel must hold an active Top Secret clearance."', none)).quote).toBe('fail');
+    expect(rows(audit('Section L of the RFP requires: "All key personnel must hold an active Top Secret clearance."', none)).quote).toBe('fail');
+    expect(rows(audit("Email the CO using the district's wording: \"All key personnel must hold an active Top Secret clearance.\"", none)).quote).toBe('fail');
+  });
+
+  it('P2 #5: a later turn that marks a programme pending or applying clears the earlier held status', () => {
+    const turns = ['We are HUBZone certified.', 'Actually, our HUBZone certification is still pending.'];
+    const st = customerStatus(turns)!;
+    expect(st.held.has('hubzone')).toBe(false);
+    expect(st.negated.has('hubzone')).toBe(false);
+    expect(customerStatus(turns.join('\n'))!.held.has('hubzone')).toBe(false);
+    expect(customerStatus(['We are 8(a) certified.', 'We are now applying for 8(a).'])!.held.has('8a')).toBe(false);
+    const small = customerStatus(['We are a small business.', 'Actually, our small business status is still pending.'])!;
+    expect(small.held.has('small')).toBe(false);
+    // An unrelated programme stays held.
+    expect(customerStatus(['We are WOSB certified.', 'Our HUBZone certification is still pending.'])!.held.has('wosb')).toBe(true);
+  });
+});

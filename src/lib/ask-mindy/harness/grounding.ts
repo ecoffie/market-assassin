@@ -144,13 +144,13 @@ const GENERIC_OFFICE = /\b(small[\s-]+business\s+(?:office|programs?\s+office)|o
 // Numbers are part of a place ("Air Force Plant 42"), so another numbered installation never grounds it.
 const TIED = /([A-Z][\w.'’-]*(?:[ \t\u202f]+(?:[A-Z][\w.'’-]*|\d+[A-Z]?)){0,3})[ \t\u202f]*:?[ \t\u202f]*$/; // "Fort Bragg: Small Business Office" too
 /** A place or agency word that, alone, names a whole department, not one office ("Army small business office"). */
-const AGENCY_ONLY = /^(?:us )?(army|navy|air force|marine corps|coast guard|space force|army corps(?: of engineers)?|usace|va|dod|doe|gsa|dla|nasa|dhs|usda|sba|hhs|hud|dos|doj|doi|dol|dot|epa|federal|agency|mindy|i|veterans affairs|defense|homeland security|energy|state|interior|agriculture|commerce|labor|transportation|treasury|justice|education|health and human services|housing and urban development)(?:['’]s)?(?:[ -]wide)?$/i;
+const AGENCY_ONLY = /^(?:us )?(army|navy|air force|marine corps|coast guard|space force|army corps(?: of engineers)?|usace|va|dod|doe|gsa|dla|nasa|dhs|usda|sba|federal|agency|mindy|i|veterans affairs|defense|homeland security|energy|state|interior|agriculture|commerce|labor|transportation|treasury|justice|education|health and human services|housing and urban development)(?:['’]s)?(?:[ -]wide)?$/i;
 /** A place with its abbreviation dots dropped ("U.S. Army" -> "US Army"), for the AGENCY_ONLY test. */
 const undot = (p: string) => p.trim().replace(/(?<![A-Za-z]{2})\./g, '');
 /** A Title-Case word after an office that is a term, a code or an instruction, never a place ("for NAICS 561720", "- Request"). */
 const NOT_PLACE_START = /^(request|schedule|submit|share|send|prepare|introduce|follow|set|book|bring|ask|offer|provide|register|attend|review|confirm|explain|mention|include|reference|highlight|phase|tier|part|section|step|option|fy\d*|q[1-4])$/i;
 /** A label before a colon is a place only when it looks like one ("Fort Bragg:", not "Primary Target:"). */
-const PLACE_LIKE = /^(?:fort|ft\.?|camp|naval|joint|marine corps base|nas|mcb|jbsa)\b|\b(?:base|afb|sfb|nas|mcb|district|garrison|station|yard|depot|arsenal|installation|center|command)$/i;
+const PLACE_LIKE = /^(?:fort|ft\.?|camp|naval|joint|marine corps base)\b|\b(?:base|afb|district|garrison|station|yard|depot|arsenal|installation|center|command)$/i;
 
 /** A service word that can start a full installation name ("Marine Corps Base Camp Lejeune", "Air Force Plant 42"). */
 const SERVICE_START = /^(fort|ft|camp|army|navy|air|marine)\b/i;
@@ -210,15 +210,8 @@ export function ungroundedOffices(answer: string, evidence: string): string[] {
       // A term, code or instruction is not a place ("for NAICS 561720", "for SDVOSB set-asides", "in Q4", "- Request").
       // Only a capitals term counts: a Title-Case place prefix ("Ft. Bragg", "New York") stays a place.
       if (/\d/.test(first) || (/^[A-Z&]+$/.test(first) && (ACRONYM_VOCAB.has(norm(first)) || SHOUTED.test(norm(first)))) || NOT_PLACE_START.test(first)) afterPlace = undefined;
-      // After a comma or dash, one lone word is too weak to be a place, and a person's name (e.g. "DHS small business office, Dina Thompson, Director") is never a place.
+      // After a comma or dash, one lone word is too weak to be a place.
       else if (am?.[2] && !/\s/.test(afterPlace) && !/^(fort|ft|camp)/i.test(afterPlace)) afterPlace = undefined;
-      else if (am?.[2] && !PLACE_LIKE.test(afterPlace)) {
-        const afterMatchTail = after.slice((am.index ?? 0) + am[0].length);
-        const roleFollows = /^[ \t\u202f]*(?:,|[-–]|\()[ \t\u202f]*(?:director|deputy|chief|acting|specialist|officer|liaison|manager|coordinator|president|advisor|adviser|poc|representative|lead)\b(?!\s*:)/i.test(afterMatchTail);
-        const second = afterPlace.split(/\s+/)[1] ?? '';
-        const geoSecond = /^[A-Z]{2,3}$/.test(second) || /^(?:beach|city|county|arbor|reed|park|springs|valley|harbor|island|falls|heights|hills|point|bay|creek|ridge|view|plains|haven|town|burg|ville|port)$/i.test(second);
-        if (roleFollows || (FIRST_NAMES.has(first.toLowerCase()) && !geoSecond)) afterPlace = undefined;
-      }
     }
     const place = tiedBefore || afterPlace;
     // An office named only by its type ("the Office of Small Business Programs") makes no claim about which one; tied to a

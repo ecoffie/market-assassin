@@ -36,8 +36,8 @@ import {
   type FailureCause,
 } from '../../../src/lib/evals/answer-audit';
 import { caseTurns, type TurnCase } from '../../../src/lib/evals/multi-turn';
-import { idFates, load, recordIds, type IdFate } from './coverage-diff.mjs';
-import { idTokens, stripQueryEchoes } from '../../../src/lib/evals/miss-forensics';
+import { idFates, load, loadEvidenceRun, recordIds, type IdFate } from './coverage-diff.mjs';
+import { acrossQuestions, DATE_LIKE, entityIds, idTokens, returnedIdTokens, stripQueryEchoes, type ForensicRun } from '../../../src/lib/evals/miss-forensics';
 
 export type SavedCall = { tool: string; args?: Record<string, unknown>; is_error?: boolean; tool_error?: boolean; truncated?: boolean; result_excerpt?: string };
 export type Trace = { answer?: string; tool_calls?: SavedCall[]; turns?: string[] };
@@ -63,22 +63,24 @@ const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../tes
 const isCallError = (c: SavedCall) => Boolean(c.tool_error || c.is_error);
 
 /** Extract sanitized tool evidence and truncation/unrecorded flags (unparseable JSON-looking excerpts count as truncated). */
-function traceEvidence(t: Trace): { text: string; cut: boolean; unrecorded: boolean } {
+function traceEvidence(t: Trace): { text: string; cut: boolean; unrecorded: boolean; calls: { text: string; truncated: boolean }[] } {
   const parts: string[] = [];
+  const calls: { text: string; truncated: boolean }[] = [];
   let cut = false;
   let unrecorded = false;
   for (const c of t.tool_calls ?? []) {
     if (isCallError(c)) continue;
     if (c.truncated === true) cut = true;
+    let callCut = c.truncated === true;
     if (c.result_excerpt === undefined) {
       if (!c.truncated) unrecorded = true;
       continue;
     }
     const san = sanitizeExcerpt(c.result_excerpt);
-    if (san.truncatedJson) cut = true;
-    if (san.text) parts.push(san.text);
+    if (san.truncatedJson) { cut = true; callCut = true; }
+    if (san.text) { parts.push(san.text); calls.push({ text: san.text, truncated: callCut }); }
   }
-  return { text: parts.join('\n'), cut, unrecorded };
+  return { text: parts.join('\n'), cut, unrecorded, calls };
 }
 
 /** Review findings sitting in a row whose status is not needs_review (a cut or unrecorded call, or a hard fail, sets the row status; the review items still need an expert). */
@@ -99,12 +101,14 @@ const auditOf = (q: string, attachments: string, t: Trace) =>
   auditAnswer({ question: q, attachments: attachments || undefined, answer: t.answer ?? '', calls: (t.tool_calls ?? []).map((c) => ({ ...c })) });
 
 /** Parent IDV tokens embedded inside sanitized non-echo USAspending `CONT_AWD_<order>_<ag>_<parent>_<ag>` keys (support check only, never miss accounting). */
-function parentIdvTokens(text: string): Set<string> {
+function parentIdvTokens(calls: readonly { text: string; truncated: boolean }[]): Set<string> {
   const out = new Set<string>();
-  const clean = stripQueryEchoes(text);
-  for (const m of clean.toUpperCase().matchAll(/(?<![A-Z0-9_-])CONT_AWD_[A-Z0-9-]+?_(?:[0-9A-Z]{4}|-NONE-)_([A-Z0-9-]+?)_(?:[0-9A-Z]{4}|-NONE-)(?![A-Z0-9_-])/g)) {
-    const parent = m[1];
-    if (parent && !/^-?NONE-?$/i.test(parent)) out.add(parent.replace(/[-_\s]/g, ''));
+  for (const c of calls) {
+    const clean = stripQueryEchoes(c.text, c.truncated);
+    for (const m of clean.toUpperCase().matchAll(/(?<![A-Z0-9_-])CONT_AWD_[A-Z0-9-]+?_(?:[0-9A-Z]{4}|-NONE-)_([A-Z0-9-]+?)_(?:[0-9A-Z]{4}|-NONE-)(?![A-Z0-9_-])/g)) {
+      const parent = m[1];
+      if (parent && !/^-?NONE-?$/i.test(parent)) out.add(parent.replace(/[-_\s]/g, ''));
+    }
   }
   return out;
 }
@@ -113,15 +117,21 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
   const candCalls = cand.tool_calls ?? [];
   const refCalls = ref?.tool_calls ?? [];
   const candInfo = traceEvidence(cand);
-  const refInfo = ref ? traceEvidence(ref) : { text: '', cut: false, unrecorded: false };
-  const evIds = idTokens(candInfo.text);
-  const candParents = parentIdvTokens(candInfo.text);
+  const refInfo = ref ? traceEvidence(ref) : { text: '', cut: false, unrecorded: false, calls: [] };
+  const returnedIn = (calls: readonly { text: string; truncated: boolean }[]) => new Set(calls.flatMap((c) => [...returnedIdTokens(c.text, c.truncated)]));
+  const evIds = returnedIn(candInfo.calls);
+  const candParents = parentIdvTokens(candInfo.calls);
   const refCited = new Set(ref ? recordIds(ref.answer ?? '') : []);
-  const ownFinds = recordIds(cand.answer ?? '').filter((x) => (evIds.has(x) || candParents.has(x)) && !refCited.has(x));
+  // Companies (UEI/DUNS/CAGE) and fiscal periods are not records, here as in idFates and missForensics.
+  const notRecords = entityIds(`${cand.answer ?? ''}\n${candInfo.text}\n${ref?.answer ?? ''}\n${refInfo.text}`);
+  const ownFinds = recordIds(cand.answer ?? '').filter((x) => (evIds.has(x) || candParents.has(x)) && !refCited.has(x) && !notRecords.has(x) && !DATE_LIKE.test(x));
 
-  const refEv = ref ? idTokens(`${question}\n${attachments}\n${refInfo.text}`) : new Set<string>();
-  const refParents = ref ? parentIdvTokens(refInfo.text) : new Set<string>();
-  const fates = ref ? idFates(ref.answer ?? '', cand.answer ?? '', `${question}\n${attachments}\n${candInfo.text}`, candInfo.cut) : [];
+  const customerIds = idTokens(`${question}\n${attachments}`);
+  const refEv = ref ? new Set([...customerIds, ...returnedIn(refInfo.calls)]) : new Set<string>();
+  const refParents = ref ? parentIdvTokens(refInfo.calls) : new Set<string>();
+  const fates = ref
+    ? idFates(ref.answer ?? '', cand.answer ?? '', [{ text: `${question}\n${attachments}`, truncated: false }, ...candInfo.calls], candInfo.cut, refInfo.text)
+    : [];
   const missed: MissedId[] = [];
   const refTruncated: string[] = [];
   const refUnknownIds: string[] = [];
@@ -235,17 +245,30 @@ function main(argv: string[]): number {
   const prompts = rawPrompts.filter((p) => !only.size || only.has(p.id));
   const cards: Scorecard[] = [];
   const skipped: string[] = [];
+  const globalParts: Parameters<typeof acrossQuestions>[0] = [];
   for (const p of prompts) {
     const { question, attachments } = loadPromptInput(p, byId);
+    const qRuns: ForensicRun[] = [];
+    let qReference = '';
+    let qRefEvidence = '';
     for (const run of runs) {
       const c = load(runDir, candidate, p.id, run), r = load(runDir, reference, p.id, run);
+      qRuns.push(loadEvidenceRun(runDir, candidate, p.id, run));
+      if (typeof r !== 'string') {
+        qReference += `\n${r.answer ?? ''}`;
+        qRefEvidence += `\n${(r.tool_calls ?? []).filter((x) => !x.tool_error).map((x) => x.result_excerpt ?? '').join('\n')}`;
+      }
       if (typeof c === 'string') { skipped.push(`${p.id}.r${run}: ${c}`); continue; }
       if (typeof r === 'string') skipped.push(`${p.id}.r${run}: reference ${r} (candidate audited alone)`);
       cards.push(scorecard(question, c as Trace, typeof r === 'string' ? null : (r as Trace), p.id, run, attachments));
     }
+    if (qRuns.length) globalParts.push({ id: p.id, referenceAnswer: qReference, referenceEvidence: qRefEvidence, runs: qRuns });
   }
+  const distinctOwnFinds = new Set(cards.flatMap((s) => s.candidate.ownFinds));
+  const distinctMisses = runs.length > 1 && globalParts.length ? acrossQuestions(globalParts) : null;
   if (json) {
-    console.log(JSON.stringify({ candidate, reference, skipped, cards }, null, 1));
+    const distinct = runs.length > 1 ? { ownFinds: [...distinctOwnFinds], referenceRecords: distinctMisses?.records ?? [] } : undefined;
+    console.log(JSON.stringify({ candidate, reference, skipped, ...(distinct ? { distinct } : {}), cards }, null, 1));
     return cards.length ? 0 : 1;
   }
   const totals: Partial<Record<FailureCause, number>> = {};
@@ -281,9 +304,15 @@ function main(argv: string[]): number {
   }
   const sum = (f: (s: Scorecard) => number) => cards.reduce((n, s) => n + f(s), 0);
   console.log(`\n${cards.length} of ${prompts.length * runs.length} questions read${skipped.length ? ` (skipped: ${skipped.join('; ')})` : ''}.`);
-  console.log(`Candidate: ${sum((s) => s.candidate.ownFinds.length)} records found on its own; ${sum((s) => failingClaimCount(s.candidate.audit))} failing claims; ${sum((s) => byStatus(s.candidate.audit, 'needs_review').length)} review rows; ${sum((s) => byStatus(s.candidate.audit, 'truncated').length)} truncated rows; ${sum((s) => byStatus(s.candidate.audit, 'unknown').length)} unknown rows; ${sum((s) => reviewFindingsBehindOtherStatus(s.candidate.audit))} more review findings inside fail / truncated / unknown rows.`);
-  console.log(`Reference: ${sum((s) => (s.reference ? failingClaimCount(s.reference.audit) : 0))} failing claims under the same audit.`);
-  console.log(`Causes (code-assigned, candidate): ${Object.entries(totals).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}.`);
+  const multi = runs.length > 1;
+  if (multi) console.log(`Totals below are summed over ${cards.length} question-runs (${runs.length} runs per question): one record can count once per run, so they are per-run-pair totals, not distinct-record counts.`);
+  console.log(`Candidate${multi ? ` (summed over ${cards.length} question-runs)` : ''}: ${sum((s) => s.candidate.ownFinds.length)} records found on its own; ${sum((s) => failingClaimCount(s.candidate.audit))} failing claims; ${sum((s) => byStatus(s.candidate.audit, 'needs_review').length)} review rows; ${sum((s) => byStatus(s.candidate.audit, 'truncated').length)} truncated rows; ${sum((s) => byStatus(s.candidate.audit, 'unknown').length)} unknown rows; ${sum((s) => reviewFindingsBehindOtherStatus(s.candidate.audit))} more review findings inside fail / truncated / unknown rows.`);
+  console.log(`Reference${multi ? ` (summed over ${cards.length} question-runs)` : ''}: ${sum((s) => (s.reference ? failingClaimCount(s.reference.audit) : 0))} failing claims under the same audit.`);
+  if (multi) {
+    const d = distinctMisses?.counts;
+    console.log(`Distinct records across all questions and runs: ${distinctOwnFinds.size} found on its own by the candidate (unique ids)${d ? `; reference records: used ${d.used}, retrieved but never used ${d.retrieved_not_used}, never retrieved in ANY run ${d.never_retrieved}, unknown (cut) ${d.unknown_truncated}` : ''}.`);
+  }
+  console.log(`Causes (code-assigned, candidate${multi ? `, summed over ${cards.length} question-runs` : ''}): ${Object.entries(totals).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}.`);
   console.log('Exploratory offline audit only. Not decided by code: heuristic checks, ambiguous language, eligibility interpretation, weak advice, poor presentation, and whether advice helps the customer (expert review).');
   return cards.length ? 0 : 1;
 }
