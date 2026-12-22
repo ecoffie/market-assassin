@@ -109,3 +109,7 @@ acceptance-out/
 # Proof gate inputs (scripts/proof-gate.sh): local only
 /proof/
 /finding.md
+
+# Operator-only manifests from scripts/promote-legacy-agencies-source.ts (hold customer emails)
+tmp/agencies-source-promotion-*.json
+tmp/agencies-source-promotion-*.jsonl
