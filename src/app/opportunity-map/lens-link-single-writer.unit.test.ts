@@ -285,7 +285,7 @@ describe('source guards on the real restorer', () => {
 const lensLink = (agencies: string[]) => {
   const path = todaysLensMapPath(
     { lensStrategy: 'repeat_buyer,sb_friendly,sources_sought', lensNaics: ['493110'], lensAgencies: agencies, lensCount: 3 },
-    { src: 'alert', sentOn: '2026-12-21' },
+    { src: 'alert', sentOn: '2026-01-21' },
   );
   return path.slice(path.indexOf('?'));
 };
@@ -355,7 +355,7 @@ describe('the pill withdraws "N match now" when the Agency filter no longer matc
   const link = lensLink(AG);
   const totals = { settled: true, total: 3, unmapped: 0, totalKnown: true };
   const lf = (agency: string) => ({ strategy: 'repeat_buyer,sb_friendly,sources_sought', naics: '493110', agency, horizons: 'open' });
-  const THEN = '3 recommended when your alert was sent (Dec 21)';
+  const THEN = '3 recommended when your alert was sent (Jan 21)';
 
   // FILT.agency holds the RESOLVED needles: the exact preset name "General Services Administration" is the
   // needle GENERAL SERVICES; the sub-agency DLA is itself.
