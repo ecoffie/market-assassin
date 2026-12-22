@@ -21,7 +21,7 @@
  * Fenced code is not read. A claim the author picks a weak symbol for is still a weak claim; the gate checks that what
  * was asserted is true of the file, not that the assertion was the right one.
  */
-import { proseLines, stripHtmlComments } from './pr-body';
+import { proseLines, stripHtmlComments, withoutSections } from './pr-body';
 
 export interface ClaimDeps {
   /** The file's text at the PR head, or null when it does not exist there. A read failure rejects (the gate reports it, never passes). */
@@ -193,7 +193,8 @@ export async function bodyClaimProblems(input: ClaimInput, deps: ClaimDeps): Pro
   // 3. Prose absence claims need a true structured claim about the same file.
   const backedPaths = [...backed.keys()];
   const seen = new Set<string>();
-  for (const prose of proseAbsenceClaims(input.body)) {
+  // The Self-review block is scripts/self-check.mjs output (code samples cut mid-line), not the author's claims about a file.
+  for (const prose of proseAbsenceClaims(withoutSections(input.body, 'Self-review'))) {
     const hasBacking = prose.path.includes('/') ? backed.has(prose.path) : backedPaths.some((p) => baseName(p) === prose.path);
     const key = `${prose.path}|${prose.clause}`;
     if (hasBacking || seen.has(key)) continue;
