@@ -435,6 +435,9 @@ export function mergeParentVehicleFacts(own: CompetitionFacts, parent: Competiti
       source: 'usaspending_parent_idv',
       offers_source: parent.offers_received != null ? 'usaspending_parent_idv' : null,
       set_aside_source: parent.set_aside_reported ? 'usaspending_parent_idv' : null,
+      // The order's own reported set-aside wins over the vehicle's: a WOSB order on a no-set-aside vehicle is still a
+      // WOSB order, and eligibility pruning reads this value (Codex P2 on #3618).
+      ...(own.set_aside_reported ? { set_aside_reported: own.set_aside_reported, set_aside: own.set_aside, set_aside_source: own.set_aside_source ?? 'usaspending_award' } : {}),
       award_record: own.award_record ?? null,
       order_fair_opportunity: own.order_fair_opportunity ?? null,
       order_competed_among_holders: own.order_competed_among_holders ?? null,
