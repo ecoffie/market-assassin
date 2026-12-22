@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const state = vi.hoisted(() => ({ pairsFail: true, tables: [] as string[] }));
+const state = vi.hoisted(() => ({ pairsFail: true, profileFail: false, tables: [] as string[] }));
 
 function makeBuilder(table: string) {
   const resolve = async () => {
@@ -20,9 +20,9 @@ function makeBuilder(table: string) {
     get(_t, prop) {
       if (prop === 'then') return (onF: (v: unknown) => unknown, onR: (e: unknown) => unknown) => resolve().then(onF, onR);
       if (prop === 'maybeSingle') {
-        return async () => (table === 'user_notification_settings'
-          ? { data: { naics_codes: ['541512'], location_states: [], agencies: ['NIST'], agencies_source: 'user_confirmed' }, error: null }
-          : { data: null, error: null });
+        return async () => (table !== 'user_notification_settings' ? { data: null, error: null }
+          : state.profileFail ? { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }
+          : { data: { naics_codes: ['541512'], location_states: [], agencies: ['NIST'], agencies_source: 'user_confirmed' }, error: null });
       }
       return () => proxy;
     },
@@ -56,6 +56,7 @@ async function call(extra: string) {
 
 beforeEach(async () => {
   state.pairsFail = true;
+  state.profileFail = false;
   state.tables = [];
   (await import('@/lib/opportunities/profile-agency-boundary')).resetAgencyPairsCache();
 });
@@ -80,5 +81,21 @@ describe('a confirmed-agency boundary that cannot be built is "unavailable", nev
     const { status, body } = await call('');
     expect(status).toBe(200);
     expect(body.profileAgencyBoundary).toMatchObject({ state: 'applied' });
+  });
+});
+
+describe('a failed profile read under "my profile" is unavailable, never the unscoped market (Max on #3642)', () => {
+  it('the profile read fails → 503 profileUnavailable, and no opportunities are read', async () => {
+    state.profileFail = true;
+    const { status, body } = await call('');
+    expect(status).toBe(503);
+    expect(body).toMatchObject({ success: false, profileUnavailable: true });
+    expect(state.tables).not.toContain('sam_opportunities');
+  });
+
+  it('the same failure fails closed even with an agency pick: the profile NAICS cannot be honoured either', async () => {
+    state.profileFail = true;
+    const { status } = await call('&agency=NASA');
+    expect(status).toBe(503);
   });
 });

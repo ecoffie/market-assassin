@@ -146,10 +146,11 @@ function estComparableCount(vr: unknown): number {
 
 // Profile NAICS/states for scope=profile — same table/columns as mi-dashboard — plus the customer's CONFIRMED-agency
 // boundary (issue #3564): the alert boundary's own decision, sent as exact values (profile-agency-boundary.ts).
-async function loadProfile(email: string): Promise<{ naics: string[]; states: string[]; boundary: LoadedBoundary | null }> {
+async function loadProfile(email: string): Promise<{ naics: string[]; states: string[]; boundary: LoadedBoundary | null; failed?: boolean }> {
   try {
     const { data, error } = await readProfileScopeRow(sb(), email);
-    if (error) { console.error('[opportunity-map] profile load error:', error.message); return { naics: [], states: [], boundary: null }; }
+    // A failed read is not an empty profile: the caller answers "unavailable", never the unscoped market.
+    if (error) { console.error('[opportunity-map] profile load error:', error.message); return { naics: [], states: [], boundary: null, failed: true }; }
     let boundary: LoadedBoundary;
     try { boundary = await loadProfileBoundary(sb(), data); } catch (e) { boundary = { state: 'unavailable', predicate: null, reason: (e as Error)?.message || 'threw' }; }
     if (boundary.state === 'unavailable') console.error('[opportunity-map] confirmed-agency boundary unavailable:', boundary.reason);
@@ -157,7 +158,7 @@ async function loadProfile(email: string): Promise<{ naics: string[]; states: st
       console.warn(`[agency-filter] [opportunity-map] All ${boundary.unresolved.length} profile agency entries matched no known agency — no agency boundary applied`);
     }
     return { naics: data?.naics_codes || [], states: data?.location_states || [], boundary };
-  } catch { return { naics: [], states: [], boundary: null }; }
+  } catch (e) { console.error('[opportunity-map] profile load threw:', (e as Error)?.message); return { naics: [], states: [], boundary: null, failed: true }; }
 }
 
 export async function GET(request: NextRequest) {
@@ -216,7 +217,16 @@ export async function GET(request: NextRequest) {
         { status: 401 },
       );
     }
-    const prof = await loadProfile(email); profileNaics = prof.naics; profileStates = prof.states; profileBoundary = prof.boundary;
+    const prof = await loadProfile(email);
+    // "My profile" whose profile could not be read is unavailable: answering with no NAICS, states or agencies would
+    // show the whole market as the customer's (Max on #3642). The page reads it as "couldn't load", never 0.
+    if (prof.failed) {
+      return NextResponse.json(
+        { success: false, profileUnavailable: true, error: 'Your profile could not be loaded right now. Try again shortly.' },
+        { status: 503 },
+      );
+    }
+    profileNaics = prof.naics; profileStates = prof.states; profileBoundary = prof.boundary;
   }
 
   // ONE canonical plan for this request; the headline count, unmapped count and viewport pins
