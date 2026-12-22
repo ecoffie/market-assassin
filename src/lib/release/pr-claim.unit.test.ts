@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { handlePendingClaims, type ClaimComment, type ClaimDeps } from '../../../scripts/release/pr-claim';
 import { CLAIM_BOT, answeredIds, decideClaim, liveClaim, parseClaimCommand, recordFromComment, renderRecord, type ClaimRecord } from './pr-claim';
@@ -189,5 +191,14 @@ describe('the workflow script answers every unanswered command', () => {
     h.d.comments = async () => { throw new Error('GitHub 502'); };
     await expect(handlePendingClaims(PR, h.d)).rejects.toThrow('502');
     expect(h.bot()).toHaveLength(0);
+  });
+});
+
+describe('the workflow can answer on a pull request', () => {
+  it('has pull-requests: write: without it GitHub refuses the reply with 403 (first live /claim, #3602)', () => {
+    const yml = readFileSync(join(__dirname, '../../../.github/workflows/pr-claim.yml'), 'utf8');
+    const permissions = /^permissions:\n((?:[ \t]+.*\n)+)/m.exec(yml)?.[1] ?? '';
+    expect(permissions).toMatch(/^\s+pull-requests: write$/m);
+    expect(permissions).toMatch(/^\s+contents: read$/m);
   });
 });
