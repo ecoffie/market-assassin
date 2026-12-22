@@ -84,12 +84,13 @@ export async function writeAutomaticAgencies(
     // Proved by a read: the column does not exist, so no list can be confirmed yet.
     const { agencies_source: _drop, ...withoutSource } = patch;
     void _drop;
-    const { error } = await sb.from(TABLE).update(withoutSource).eq('user_email', email);
+    const { error, count } = await sb.from(TABLE).update(withoutSource, { count: 'exact' }).eq('user_email', email);
     if (error) {
       console.error('[agencies-write-guard] agencies write error:', error.message);
       return 'failed';
     }
-    return 'written';
+    // 0 rows: the row went away after the probe read; never report a write that did not happen (#3596 Neon P3).
+    return count === 0 ? 'no_row' : 'written';
   }
 
   const { error, count } = await sb

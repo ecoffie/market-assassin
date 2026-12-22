@@ -126,6 +126,12 @@ describe('writeAutomaticAgencies — an automatic list never replaces a confirme
     expect(state.writes[0].filtered).toBe(false);
   });
 
+  it('before the migration, a row gone by the write is reported as no_row, not written (#3596 Neon P3)', async () => {
+    const { sb, state } = fakeDb({ agencies: [] }, { columnMissing: true, beforeWrite: () => { state.row = null; } });
+    expect(await writeAutomaticAgencies(sb, 'm@example.com', AUTO)).toBe('no_row');
+    expect(state.writes).toEqual([]);
+  });
+
   it('no row: nothing written', async () => {
     const { sb, state } = fakeDb(null);
     expect(await writeAutomaticAgencies(sb, 'm@example.com', AUTO)).toBe('no_row');

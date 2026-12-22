@@ -9,7 +9,7 @@
  */
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { agenciesSourceForUserWrite } from '@/lib/profile/agencies-provenance';
+import { agenciesSourceForUserWrite, shouldEnforceAgencyFilter } from '@/lib/profile/agencies-provenance';
 import {
   SmartUserProfile,
   BriefingUserProfile,
@@ -250,7 +250,10 @@ export async function getBriefingProfile(email: string): Promise<BriefingUserPro
 
   // Get top items by weight
   const topNaics = getTopByWeight(profile.naicsWeights, profile.naicsCodes, 5);
-  const topAgencies = getTopByWeight(profile.agencyWeights, profile.targetAgencies, 5);
+  // A confirmed list is the customer's own choice: click-learned agencies never join it (#3596 Neon P3).
+  const topAgencies = shouldEnforceAgencyFilter(profile.agenciesSource ?? null)
+    ? profile.targetAgencies.slice(0, 5)
+    : getTopByWeight(profile.agencyWeights, profile.targetAgencies, 5);
   const topCompanies = getTopByWeight(profile.companyWeights, profile.watchedCompanies, 5);
 
   return {
@@ -551,6 +554,7 @@ function mapDbToProfile(data: Record<string, unknown>): SmartUserProfile {
     email: data.user_email as string,
     naicsCodes: (data.naics_codes as string[]) || [],
     targetAgencies: (data.agencies as string[]) || [],
+    agenciesSource: typeof data.agencies_source === 'string' ? data.agencies_source : null,
     watchedCompanies: (data.watched_companies as string[]) || [],
     keywords: (data.keywords as string[]) || [],
 

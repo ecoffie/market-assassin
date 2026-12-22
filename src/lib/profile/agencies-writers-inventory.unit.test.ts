@@ -29,6 +29,7 @@
  *     in scripts/ as well as src/.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -85,7 +86,7 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.next', '.worktrees', '.verc
 // (computed keys such as `{ [column]: ... }` with column = 'agencies'), or provenance.
 const AGENCIES_KEY = /(^|[\s{,(])agencies\s*[:,}]|['"]agencies['"]|\.agencies\s*=[^=]|agencies_source/;
 const TYPE_DECL = /agencies\??\s*:\s*(string|unknown|Array|number|boolean|readonly|\{|Set|Record)/;
-const SQL_WRITE = /(UPDATE\s+(public\.)?user_notification_settings\b|INSERT\s+INTO\s+(public\.)?user_notification_settings\b)[\s\S]*?;/gi;
+const SQL_WRITE = /(UPDATE\s+(public\.)?user_notification_settings\b|INSERT\s+INTO\s+(public\.)?user_notification_settings\b)[\s\S]*?(;|`)/gi;
 
 function walk(dir: string, out: string[]): void {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -262,16 +263,18 @@ function importsOf(f: string, raw: string): string[] {
 const GUARD_FILE = 'src/lib/profile/agencies-write-guard.ts';
 const AUTOMATIC_WRITER_CALL = /\bwriteAutomaticAgencies\s*\(/;
 
-function scan(): { writers: string[]; builders: string[] } {
+/** Writers and builders under `root` (the repo; a temp fixture tree in the detector tests). */
+function scan(root: string = ROOT): { writers: string[]; builders: string[] } {
+  const rel = (f: string) => path.relative(root, f).split(path.sep).join('/');
   const files: string[] = [];
-  walk(ROOT, files);
+  walk(root, files);
   const contents = new Map(files.map((f) => [f, readSrc(f)]));
   const aliases = tableAliasNames([...contents.values()]);
   const namesAgenciesViaImport = (f: string, raw: string) =>
     importsOf(f, raw).some((t) => contents.has(t) && namesAgenciesKey(contents.get(t)!));
   const writers = files.filter((f) => {
     const raw = contents.get(f)!;
-    if (f.endsWith('.sql')) return sqlWritesAgencies(raw);
+    if (f.endsWith('.sql') || sqlWritesAgencies(raw)) return sqlWritesAgencies(raw); // SQL in a .sql file or a code string
     if (rel(f) !== GUARD_FILE && AUTOMATIC_WRITER_CALL.test(raw)) return true;
     return writesSettingsTable(raw, aliases) && (namesAgenciesKey(raw) || (hasBuiltPayload(raw) && namesAgenciesViaImport(f, raw)));
   });
@@ -450,12 +453,45 @@ const READERS: Record<string, 'confirmed_aware' | 'exempt'> = {
   'src/components/app/panels/MarketResearchPanel.tsx': 'exempt', // editable research prefill, never a filter or a send
 };
 
+/**
+ * Files that name aggregated_profile and mention agencies but are not precise readers above.
+ * A helper that takes the profile as a parameter (`pick(row.aggregated_profile)` then
+ * `profile.agencies`) hides the read from any pattern, so every such file is listed here with
+ * what it does with aggregated_profile (#3596 Reviewer B P2, helper-parameter shape).
+ */
+const OTHER_AGGREGATED_USERS: Record<string, string> = {
+  'scripts/repro-paid-surfaces.ts': 'alert mode only',
+  'src/app/api/admin/debug-profile/route.ts': 'admin diagnostic view',
+  'src/app/api/alerts/preferences/route.ts': 'priorities + alert mode',
+  'src/app/api/alerts/save-profile/route.ts': 'priorities + alert mode',
+  'src/app/api/app/profile/route.ts': 'priorities + alert mode',
+  'src/app/api/app/workspace/route.ts': 'returns the row to the settings UI / research prefill',
+  'src/app/api/cron/daily-alerts/route.ts': 'priorities + alert mode',
+  'src/app/api/search-capture/route.ts': 'agencies go through captureSearchedAgency',
+  'src/components/app/panels/UnifiedSettingsPanel.tsx': 'priorities + alert mode',
+  'src/lib/access-codes.ts': 'writes a default aggregated_profile',
+  'src/lib/briefings/chat/engine.ts': 'context.agencies = the stored list',
+  'src/lib/briefings/delivery/ai-briefing-generator.ts': 'resolves agencies through profileTargetAgencies',
+  'src/lib/briefings/delivery/weekly-briefing-generator.ts': 'resolves agencies through profileTargetAgencies',
+};
+
 describe('aggregated_profile.agencies readers are all classified', () => {
   // The whole repo, not just src/: a script that reads the signal is a reader too (#3596 Reviewer B P2).
   const readers = allFiles()
     .filter((f) => !f.endsWith('.sql') && readsAggregatedAgencies(readSrc(f)))
     .map(rel)
     .sort();
+
+  it('every other file naming aggregated_profile and agencies is listed, so a helper-parameter read cannot hide', () => {
+    const broad = allFiles()
+      .filter((f) => !f.endsWith('.sql'))
+      .filter((f) => { const t = stripComments(readSrc(f)); return /aggregated_profile|aggregatedProfile/.test(t) && /\bagencies\b/.test(t); })
+      .map(rel)
+      .filter((f) => !(f in READERS))
+      .sort();
+    expect(broad.filter((f) => !(f in OTHER_AGGREGATED_USERS))).toEqual([]);
+    expect(Object.keys(OTHER_AGGREGATED_USERS).filter((f) => !broad.includes(f))).toEqual([]);
+  });
 
   it('every reader is classified, and every classified reader still reads it', () => {
     expect(readers.filter((f) => !(f in READERS))).toEqual([]);
@@ -521,6 +557,20 @@ describe('inventory detectors see every bypass shape', () => {
     expect(hasBuiltPayload("await sb.from(T).update(patch).eq('user_email', e)")).toBe(true);
     expect(hasBuiltPayload("await sb.from(T).insert({ user_email: e, ...seed })")).toBe(true);
     expect(hasBuiltPayload("await sb.from(T).update({ keywords: next }).eq('user_email', e)")).toBe(false);
+  });
+
+  it('raw SQL in a code string is a writer, not only in a .sql file (#3596 Neon P2)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agencies-inventory-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'raw-sql.ts'), 'export const q = (x: string) => `UPDATE user_notification_settings SET agencies = ${x}`;\n');
+      fs.writeFileSync(path.join(dir, 'other-sql.ts'), 'export const q = `UPDATE user_notification_settings SET keywords = $1`;\n');
+      expect(scan(dir).writers).toEqual(['raw-sql.ts']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    expect(sqlWritesAgencies('const q = (x: string) => `UPDATE user_notification_settings SET agencies = \'${x}\'`;')).toBe(true);
+    expect(sqlWritesAgencies("await pg.query('INSERT INTO public.user_notification_settings (user_email, agencies) VALUES ($1, $2);', v)")).toBe(true);
+    expect(sqlWritesAgencies('const q = `UPDATE user_notification_settings SET keywords = $1`;')).toBe(false);
   });
 
   it('writeAutomaticAgencies callers are writers (scripts included)', () => {

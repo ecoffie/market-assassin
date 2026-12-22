@@ -11,6 +11,8 @@ export interface SmartUserProfile {
   // Core targeting (explicit)
   naicsCodes: string[];
   targetAgencies: string[];
+  /** 'user_confirmed' = the customer chose targetAgencies (the hard agency filter). */
+  agenciesSource?: string | null;
   watchedCompanies: string[];
   keywords: string[];
 

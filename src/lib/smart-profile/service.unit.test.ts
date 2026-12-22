@@ -141,3 +141,19 @@ describe('updateProfile — a stale schema cache is not a missing column', () =>
     expect(db.upserts[0].payload).toHaveProperty('agencies_source', 'user_confirmed');
   });
 });
+
+describe('getBriefingProfile — click-learned agencies never join a confirmed list (#3596 Neon P3)', () => {
+  it('confirmed: topAgencies is only the customer\'s own list', async () => {
+    const { getBriefingProfile } = await import('./service');
+    db.row = { ...CONFIRMED, agency_weights: { 'Department of Defense': 5 } };
+    const p = await getBriefingProfile(EMAIL);
+    expect(p?.topAgencies).toEqual(['Department of Health and Human Services (HHS)']);
+  });
+
+  it('not confirmed: clicked agencies still rank in (unchanged)', async () => {
+    const { getBriefingProfile } = await import('./service');
+    db.row = { ...CONFIRMED, agencies_source: 'auto_seeded', agency_weights: { 'Department of Defense': 5 } };
+    const p = await getBriefingProfile(EMAIL);
+    expect(p?.topAgencies).toEqual(['Department of Health and Human Services (HHS)', 'Department of Defense']);
+  });
+});
