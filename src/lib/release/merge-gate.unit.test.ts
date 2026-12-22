@@ -1369,7 +1369,8 @@ describe('a verdict the gate cannot read is named, never credited (#3590, 2026-1
   // Grok on #3599 at 539fdad29 (2026-12-22): a quoted line could break the Markdown summary, and builder status
   // comments read as verdicts.
   it('quotes a line safely: no backtick or double quote survives, and the cut keeps whole code points', () => {
-    const tick = `PASS WITH NITS — Independent review (Gemini 4 Neon) at exact head \`${H3590}\``;
+    // The sha is outside code (a sha only inside backticks is not read); the unclosed backtick is what used to break the summary.
+    const tick = `PASS WITH NITS @${H3590} — Independent review (Gemini 4 Neon) at exact head \`${H3590.slice(0, 20)}`;
     const quoted = `PASS "with nits" @${H3590}`;
     const { unread } = reviewerVerdictsOn([comment(tick), comment(quoted)], H3590);
     expect(unread).toHaveLength(2);
@@ -1391,6 +1392,8 @@ describe('a verdict the gate cannot read is named, never credited (#3590, 2026-1
     expect(unreadVerdictLine('Rebased to 539fdad29, all 383 tests pass now', h)).toBeNull();
     expect(unreadVerdictLine('Hint now says `PASS|FAIL` at 539fdad29', h)).toBeNull();
     expect(unreadVerdictLine('Addressed feedback, PASS', 'feedbac' + '0'.repeat(33))).toBeNull();
+    // Real first line of this PR's status comment 7932363016 at b825e5fd3: the head sha is only in backticks.
+    expect(unreadVerdictLine("Grok's FAIL at 539fdad29 is addressed in `b825e5fd3541c7ae17ede831f60a7a5ad847845f`:", 'b825e5fd3541c7ae17ede831f60a7a5ad847845f')).toBeNull();
     // #3589's other negative words are verdicts too.
     expect(unreadVerdictLine('NEEDS WORK @539fdad29', h)).toBe('NEEDS WORK @539fdad29');
     expect(unreadVerdictLine('CHANGES REQUESTED at 539fdad29', h)).toBe('CHANGES REQUESTED at 539fdad29');
