@@ -55,7 +55,7 @@ export default function McpPricingPage() {
       forecastsLabel={forecastsLabel}
       initialTools={ssrTools()}
       initialWorkupCost={ssrWorkupCost()}
-      faqs={mcpPricingFaqs({ signupCredits: SIGNUP_CREDITS, proCredits: PRO_MONTHLY_CREDITS, teamCredits: TEAM_MONTHLY_CREDITS })}
+      faqs={mcpPricingFaqs({ signupCredits: SIGNUP_CREDITS, proCredits: PRO_MONTHLY_CREDITS })}
     />
   );
 }
