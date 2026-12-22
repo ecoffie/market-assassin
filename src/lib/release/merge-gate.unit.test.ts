@@ -330,6 +330,42 @@ describe('Reviewer A/B verdict headers', () => {
     expect(performance.now() - started).toBeLessThan(500);
   });
 
+  it('parses the FAIL-blocking loose forms in linear time on long whitespace, and still reads a FAIL', () => {
+    const ws = ' '.repeat(20_000);
+    const lines = [
+      `Reviewer B${ws}x`, // LOOSE_FORMS[0]: wrapper, optional separator and wrapper side by side (cubic)
+      `#${ws}x`, // `(?:#{1,6}\s*)?` then a wrapper, in every loose form, the block heading and the alias (quadratic)
+      `#${ws}Reviewer B verdict${ws}x`, // LOOSE_FORMS[1]: and the wrapper/separator/wrapper after `verdict`
+      `#${ws}Reviewer B (gemini)${ws}review at ${HEAD}${ws}x`, // LOOSE_FORMS[2]
+      `#${ws}Independent${ws}x`, // INDEPENDENT_REVIEW_ALIAS
+      `## Reviewer A (Max)\n\n**Verdict:** PASS${ws}x\n**Reviewed SHA:** \`${HEAD}\``, // BLOCK_PASS_TAIL (cubic)
+      `Reviewer B ${'-'.repeat(20_000)}\u2028x`, // blockVerdict heading: `[:—–-]+.*` then `$` re-split the dashes (quadratic)
+    ];
+    // Before the fix, `Reviewer B` + 2,000 spaces + `x` took seconds (cubic) and the `#`-led lines grew quadratically;
+    // 20,000 would take hours.
+    const started = performance.now();
+    for (const line of lines) expect(v(line)).toBeNull();
+    // A FAIL is still read through the same whitespace, and the model description after `model:` (cubic before).
+    expect(v(`#${ws}Reviewer B${ws}(Gemini)${ws}—${ws}verdict${ws}:${ws}NEEDS CHANGES @${HEAD}`)).toMatchObject({ role: 'B', description: 'Gemini', verdict: 'FAIL' });
+    expect(v(`#${ws}Independent Review${ws}—${ws}FAIL @${HEAD}`)).toMatchObject({ role: 'A', verdict: 'FAIL' });
+    expect(v(`Reviewer A verdict: FAIL ${HEAD} model: a${ws}x`)).toMatchObject({ role: 'A', description: `a${ws}x`, verdict: 'FAIL' });
+    expect(v(`## Reviewer A (Max)\n\n**Verdict:** NEEDS WORK${ws}x\n**Reviewed SHA:** \`${HEAD}\``)).toMatchObject({ role: 'A', verdict: 'FAIL', blockForm: true });
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('names a loose FAIL by its `model:` text exactly as the old pattern did, in each of its three outcomes', () => {
+    const fail = `Reviewer A verdict: FAIL ${HEAD} `;
+    // Values read from the old `/model:\s*([^,—–]+?)\s*(?:,|\s+[—–-]+\s|$)/i`, odd ones included.
+    const table: Array<[string, string]> = [
+      ['model: gemini, x', 'gemini'], // 1: text up to a comma
+      ['model: gemini 4 neon — head', 'gemini 4 neon'], // 1: text up to ` — `
+      ['model: ,', ' '], // 2: the last space before a comma
+      ['model:\t\t— x', '\t'], // 3: the second-to-last space before dashes and a space
+      ['model:', ''], // no match: empty description
+    ];
+    for (const [tail, description] of table) expect(v(fail + tail)).toMatchObject({ role: 'A', verdict: 'FAIL', description });
+  });
+
   it('reads the live model/head/verdict form, using the real #3468 Reviewer B comment as the fixture', () => {
     const real = `${REAL_3468_REVIEWER_B}\n\n### Findings\n\n- **P1 — \`src/lib/release/merge-gate.ts:261-274\`: \`codexStatus()\` fails open.**`;
     const fail = reviewerHeaderVerdict(real, REAL_3468_HEAD);
