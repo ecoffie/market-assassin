@@ -37,6 +37,10 @@ describe('customer-visible files need a signed-in screen of this commit', () => 
     proof(head);
     expect(gate().code).toBe(0);
   });
+  it('a diff that cannot be read fails, it is not "nothing changed"', () => {
+    commit('src/components/x.tsx'); git('update-ref', '-d', 'refs/remotes/origin/main');
+    expect(gate()).toEqual({ code: 1, last: 'cannot read what changed' });
+  });
   it('other files need none', () => { commit('docs/x.md'); expect(gate().code).toBe(0); });
 });
 
