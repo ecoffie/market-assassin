@@ -5,6 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { agencyConfirmOffer, keepsOtherAgencies, mergeKeepOtherAgencies } from '@/lib/profile/agency-confirmation';
 
 type Row = Record<string, unknown>;
 
@@ -295,5 +296,42 @@ describe('GET /api/cron/aggregate-profiles — preserves user_confirmed agencies
     expect(res.status).toBe(200);
     expect(state.settingsByEmail.get(email)!.agencies).toEqual(['Old']);
     expect(state.updates.some((u) => 'agencies' in u.payload)).toBe(false);
+  });
+});
+
+describe('GET /api/cron/aggregate-profiles — preserves customer decisions in aggregated_profile', () => {
+  const searchFor = (email: string) => [
+    { user_email: email, search_type: 'agency', search_value: 'Department of Defense', tool: 'oh', created_at: new Date().toISOString() },
+    { user_email: email, search_type: 'keyword', search_value: 'cybersecurity', tool: 'oh', created_at: new Date().toISOString() },
+  ];
+
+  it('"Keep showing others too" survives nightly aggregation and the customer is not re-asked', async () => {
+    const email = 'others@example.com';
+    const decided = mergeKeepOtherAgencies({ alert_mode: 'focused', naics_priorities: { '541512': 'primary' } }, '2026-12-22T00:00:00.000Z');
+    state.searchHistory = searchFor(email);
+    state.settingsByEmail.set(email, {
+      id: 'row-others', user_email: email, agencies: ['Department of Defense'], agencies_source: null,
+      aggregated_profile: { ...decided, typed_code_decisions: { rejected: ['484121'] }, agencies: ['Old signal'] },
+    });
+    const control = 'control@example.com';
+    state.searchHistory.push(...searchFor(control));
+    state.settingsByEmail.set(control, { id: 'row-control', user_email: control, agencies: ['Department of Defense'], agencies_source: null, aggregated_profile: {} });
+
+    const res = await runAggregateProfiles();
+    expect(res.status).toBe(200);
+
+    const stored = state.settingsByEmail.get(email)!;
+    const profile = stored.aggregated_profile as Record<string, unknown>;
+    expect(keepsOtherAgencies(profile)).toBe(true);
+    expect(profile.agency_list_decision).toEqual({ keep_others: true, updated_at: '2026-12-22T00:00:00.000Z' });
+    expect(profile.typed_code_decisions).toEqual({ rejected: ['484121'] });
+    expect(profile.alert_mode).toBe('focused');
+    expect(profile.naics_priorities).toEqual({ '541512': 'primary' });
+    expect(profile.keywords).toEqual(['cybersecurity']);
+    expect(profile.agencies).toEqual(['Department of Defense']);
+    expect(agencyConfirmOffer(stored)).toBeNull();
+
+    // Control: without the decision the same row IS asked, so the null above is the decision, not the data.
+    expect(agencyConfirmOffer(state.settingsByEmail.get(control)!)).not.toBeNull();
   });
 });

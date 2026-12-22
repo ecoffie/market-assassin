@@ -14,6 +14,7 @@ import { createClient } from '@supabase/supabase-js';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { reportCronOutcome } from '@/lib/cron-self-report';
 import { shouldEnforceAgencyFilter } from '@/lib/profile/agencies-provenance';
+import { mergeSearchDerivedProfile } from '@/lib/profile/aggregated-profile-merge';
 import {
   isMissingAgenciesSourceColumn,
   writeAutomaticAgencies,
@@ -122,7 +123,7 @@ export async function GET(request: NextRequest) {
         // customer-confirmed target agencies with search-derived values).
         let { data: existing, error: existingErr } = await supabase
           .from('user_notification_settings')
-          .select('id, agencies, agencies_source')
+          .select('id, agencies, agencies_source, aggregated_profile')
           .eq('user_email', email)
           .maybeSingle();
 
@@ -132,7 +133,7 @@ export async function GET(request: NextRequest) {
           provenanceColumn = 'missing';
           const retry = await supabase
             .from('user_notification_settings')
-            .select('id, agencies')
+            .select('id, agencies, aggregated_profile')
             .eq('user_email', email)
             .maybeSingle();
           existing = retry.data ? { ...retry.data, agencies_source: null } : null;
@@ -157,7 +158,8 @@ export async function GET(request: NextRequest) {
             zip_codes: aggregated.zip_codes,
             watched_companies: aggregated.watched_companies,
             watched_contracts: aggregated.watched_contracts,
-            aggregated_profile: aggregated,
+            // Keep the customer's own decisions; only the search-derived keys are replaced.
+            aggregated_profile: mergeSearchDerivedProfile(existing.aggregated_profile, aggregated),
             last_search_sync: new Date().toISOString(),
             updated_at: new Date().toISOString(),
           };
