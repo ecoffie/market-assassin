@@ -45,7 +45,7 @@ jobs:
           check="$RUNNER_TEMP/proof-check"; mkdir -p "$check"
           from=HEAD
           if git cat-file -e origin/main:scripts/pre-push-proof.sh 2>/dev/null; then from=origin/main; fi
-          for f in pre-push-proof.sh prepush-screen-proof.mjs; do git show "$from:scripts/$f" > "$check/$f"; done
+          for f in pre-push-proof.sh finding-rules.sh prepush-screen-proof.mjs; do git show "$from:scripts/$f" > "$check/$f"; done
           rm -rf proof finding.md
           node "$check/prepush-screen-proof.mjs" --from-pr "$PR"
           bash "$check/pre-push-proof.sh" --pr "$PR"

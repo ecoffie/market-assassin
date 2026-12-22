@@ -48,7 +48,7 @@ The first check, and the same script as the GitHub check `pre-push-proof`. No wa
 4. `node scripts/prepush-screen-proof.mjs --from-pr <PR number>` copies it into `proof/screen.txt` and `proof/screen.png` (git-ignored). Push.
 
 GitHub runs `main`'s copy of the script, so a branch cannot loosen it, and re-runs when the PR body is edited. A new commit needs new proof.
-A `finding.md` in the checkout is checked too: a cause needs `file:`, a date needs `query:`, an absence needs `search:`.
+Findings go to issue #3637, where `finding-check` runs `scripts/finding-rules.sh` on every comment: a cause needs `file:`, a date needs `query:`, an absence needs `search:`, on the same line. A `finding.md` in the checkout is checked by the push too.
 
 ### Changed-scope tests (`scripts/prepush-scope.mjs`)
 

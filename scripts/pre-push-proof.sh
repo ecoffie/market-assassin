@@ -20,11 +20,7 @@ if printf '%s\n' "$changed" | grep -Eq 'route\.ts|dashboard|alert|insight-'; the
 fi
 
 # a finding cannot go out with a naked cause, a typed date, or an unsearched absence
-if test -f finding.md; then
-  grep -Ei 'probably|chose|because' finding.md | grep -v 'file:' && { echo "cause has no file"; exit 1; }
-  grep -E 'December|20[0-9]{2}-' finding.md | grep -v 'query:' && { echo "date has no query"; exit 1; }
-  grep -Ei 'nobody|no one|unclaimed' finding.md | grep -v 'search:' && { echo "absence has no search"; exit 1; }
-fi
+if test -f finding.md; then bash "$(dirname "$0")/finding-rules.sh" finding.md || exit 1; fi
 
 # the same proof in the PR body, where reviewers see it; the preview must run this commit and the picture be newer
 # than it. Also covers pages, components and libraries behind them, whose names the pattern above does not match.

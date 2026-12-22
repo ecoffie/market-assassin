@@ -235,3 +235,46 @@ describe('scripts/pre-push-proof.sh', () => {
     expect(existsSync(path.join(out, 'screen.png'))).toBe(true);
   });
 });
+
+describe('the findings issue', () => {
+  const COMMENT = fileURLToPath(new URL('../../scripts/finding-check-comment.sh', import.meta.url));
+  const WORKFLOW = readFileSync(fileURLToPath(new URL('../../.github/workflows/finding-check.yml', import.meta.url)), 'utf8');
+  // A stand-in gh: serves the comment and one earlier mark by the check, and records every write.
+  const judge = (body: string, earlier: string) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'finding-'));
+    writeFileSync(path.join(dir, 'body'), body);
+    writeFileSync(path.join(dir, 'gh'), `#!/bin/bash
+all="$*"
+case "$*" in
+  *"-X DELETE"*) echo "delete $4" >> "${dir}/log" ;;
+  *"content="*) echo "react \${all##*content=}" >> "${dir}/log" ;;
+  *"/reactions?"*) [[ "$*" == *'.content == "${earlier}"'* ]] && echo 55 ;;
+  *"body=@"*) echo reply >> "${dir}/log"; cat "\${4#body=@}" >> "${dir}/log" ;;
+  *) cat "${dir}/body" ;;
+esac
+exit 0
+`); chmodSync(path.join(dir, 'gh'), 0o755);
+    const r = spawnSync('bash', [COMMENT], { encoding: 'utf8', env: { ...process.env, REPO: 'o/r', ISSUE: '9', COMMENT_ID: '7', PATH: `${dir}${path.delimiter}${process.env.PATH}` } });
+    const log = existsSync(path.join(dir, 'log')) ? readFileSync(path.join(dir, 'log'), 'utf8') : '';
+    rmSync(dir, { recursive: true, force: true });
+    return { status: r.status, log };
+  };
+
+  it('rejects a bare finding with every reason, and removes an earlier pass', () => {
+    const { status, log } = judge('It broke because of a flag.\nSince 2026-12-01.\nNobody saw it.', '+1');
+    expect(status).toBe(0);
+    expect(log).toMatch(/delete .*\/7\/reactions\/55\nreact -1\nreply/);
+    for (const why of ['cause has no file', 'date has no query', 'absence has no search', '#issuecomment-7']) expect(log).toContain(why);
+  });
+
+  it('passes a finding with its evidence, removes an earlier rejection, and does not reply', () => {
+    const { log } = judge('It broke because of a flag. file: src/a.ts\n', '-1');
+    expect(log).toMatch(/delete .*\/7\/reactions\/55\nreact \+1\n$/);
+  });
+
+  it('runs only on the labelled issue, from the default branch, and never puts comment text in a command', () => {
+    expect(WORKFLOW).toContain("contains(github.event.issue.labels.*.name, 'findings')");
+    expect(WORKFLOW).toContain('ref: ${{ github.event.repository.default_branch }}');
+    expect(WORKFLOW).not.toContain('comment.body');
+  });
+});
