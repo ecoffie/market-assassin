@@ -23,7 +23,7 @@ import {
 import { creditsFor, isMcpTool, listMcpTools, TOOL_CREDITS } from '@/lib/mcp/tool-registry';
 import { P2_FIRST_TURN_INSTRUCTIONS } from '@/lib/mcp/potato-journey';
 import { MCP_CONNECTOR_INSTRUCTIONS } from '@/lib/mcp/schedule-discovery';
-import type { SolicitationVersionRow } from '@/lib/sam/resolve-solicitation';
+import { deriveSolicitationStatus, type SolicitationVersionRow } from '@/lib/sam/resolve-solicitation';
 
 const NOW = new Date('2026-09-18T18:00:00.000Z');
 
@@ -716,6 +716,33 @@ describe('lookup tool contract', () => {
     expect(prompt).toMatch(/award isn't in Mindy yet/i);
     expect(prompt).not.toMatch(/debrief/i);
   });
+
+  // Reviewer B on #3607: an unconfirmed active notice is not "awaiting an award".
+  describe('handoff for a not-biddable item that has not ended', () => {
+    const closedItem = (extra: Partial<LookupItem>): LookupItem => ({
+      kind: 'RESOLVED_SOLICITATION', title: MASA_TITLE, identifiers: [MASA_SOL], status: 'closed', award_status: 'AWARD_NOT_ESTABLISHED',
+      latest_amendment: null, response_deadline: null, posted_date: null, archive_date: null, buyer: null, office_dodaac: null,
+      naics: null, psc: null, contact: null, notice_id: AMD3_ID, why_matched: ['exact_identifier'], provenance: 'sam_opportunities',
+      not_biddable: true, version_count: 1, deadline_conflict: false, deadline_conflict_reasons: [], lot_deadlines: [], ...extra,
+    });
+    it('unknown status (text unreadable) asks to confirm, never says an award is pending', () => {
+      const prompt = pickHandoff([closedItem({ status: 'unknown', notice_text_unavailable: true })], false)!;
+      expect(prompt).toMatch(/couldn't confirm this notice is still open/i);
+      expect(prompt).not.toMatch(/award/i);
+    });
+    it('a notice its own text withdrew has no award coming', () => {
+      const prompt = pickHandoff([closedItem({ notice_text: { withdrawn: true, restricted: false, findings: [], note: 'n' } })], false);
+      expect(prompt ?? '').not.toMatch(/award/i);
+    });
+    it('a closed or archived notice still asks about the award', () => {
+      expect(pickHandoff([closedItem({ status: 'closed' })], false)).toMatch(/award isn't in Mindy yet/i);
+      expect(pickHandoff([closedItem({ status: 'archived' })], false)).toMatch(/award isn't in Mindy yet/i);
+    });
+    it('the host rules say unknown + not_biddable is unconfirmed, not closed', async () => {
+      const result = await lookupSolicitation({ query: '70RTAC26R00000007', client: makeDb() as never, now: NOW });
+      expect(result.host_rules.join('\n')).toMatch(/unconfirmed, not closed/);
+    });
+  });
 });
 
 // Regression case notice-body-overrides-status (2026-12-22). Real notice text, frozen in the fixture.
@@ -785,6 +812,41 @@ describe('lookup_solicitation: the latest notice text overrides its dates', () =
     expect(item.status).toBe('unknown');
     expect(item.not_biddable).toBe(true);
     expect(item.notice_text_unavailable).toBe(true);
+  });
+
+  // Reviewer B on #3607 (c060ff46): the newest version's text replaces the older record's reading, in BOTH directions.
+  it('an OLDER readable open version is unknown, not biddable, when the newer version has no readable text', async () => {
+    const c = noticeTextCases.find((x) => x.case === 'FA251827RCNECTS')!;
+    for (const description of [null, 'https://api.sam.gov/prod/opportunities/v1/noticedesc?noticeid=abc']) {
+      const oldId = 'abcdefabcdefabcdefabcdefabcdef56';
+      const older = rowFor(c, { notice_id: oldId, posted_date: '2026-10-01T00:00:00+00:00', description: 'Request for proposals for CNECTS.' });
+      const newer = rowFor(c, { description });
+      const result = await lookupSolicitation({ query: oldId, client: makeDb({ sam: [older, newer] as never }) as never, now: NOW_DEC });
+      const item = result.items[0];
+      expect(item.notice_id).toBe(oldId);
+      expect(item.newer_version?.notice_id).toBe(c.notice_id);
+      expect(item.status).toBe('unknown');
+      expect(item.not_biddable).toBe(true);
+      expect(item.notice_text_unavailable).toBe(true);
+      expect(item.notice_text).toBeUndefined();
+    }
+  });
+
+  it('an OLDER unreadable version is open and biddable when the newer version is readable and ordinary', async () => {
+    const c = noticeTextCases.find((x) => x.case === '1240BG27Q0004')!;
+    const oldId = 'abcdefabcdefabcdefabcdefabcdef78';
+    const older = rowFor(c, { notice_id: oldId, posted_date: '2026-10-01T00:00:00+00:00', description: null });
+    const newer = rowFor(c, { description: 'Request for quotes for weed thinning. Full and open competition.' });
+    const result = await lookupSolicitation({ query: oldId, client: makeDb({ sam: [older, newer] as never }) as never, now: NOW_DEC });
+    const item = result.items[0];
+    expect(item.notice_id).toBe(oldId);
+    expect(item.newer_version?.notice_id).toBe(c.notice_id);
+    const dateStatus = deriveSolicitationStatus(older as never, NOW_DEC);
+    expect(dateStatus).toBe('open');
+    expect(item.status).toBe('open');
+    expect(item.not_biddable).toBe(false);
+    expect(item.notice_text_unavailable).toBeUndefined();
+    expect(item.notice_text).toBeUndefined();
   });
 
   it('the open control with ordinary text stays open', async () => {

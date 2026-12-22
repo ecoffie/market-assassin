@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import noticeTextCases from '@/lib/sam/__fixtures__/notice-text/regression-cases.json';
-import { makeTier1Tools, TIER1_TOOL_DEFS, TIER1_TOOL_NAMES, pickNarrowerTokenHits, type Tier1Db } from './tier1-tools';
+import { collapseSamVersions, makeTier1Tools, TIER1_TOOL_DEFS, TIER1_TOOL_NAMES, pickNarrowerTokenHits, type Tier1Db } from './tier1-tools';
 
 // Mock the vocabulary lib.
 const vocabCalls: string[][] = [];
@@ -443,5 +443,17 @@ describe('search_sam_opportunities — the newest version decides, even when it 
     const out = await run([older('Quotes are due 1 February 2027.')], [newer('This posting is no longer valid.')]) as unknown as { items: unknown[]; withdrawn_excluded: unknown[] };
     expect(out.items).toEqual([]);
     expect(out.withdrawn_excluded).toHaveLength(1);
+  });
+});
+
+describe('collapseSamVersions: versions without a posted_date', () => {
+  const v = (notice_id: string, posted_date: string | null) => ({ notice_id, solicitation_number: 'W912EP27RA009', title: 'T', posted_date, response_deadline: '2027-01-15T00:00:00Z' });
+  it('two undated versions fall back to the greater notice_id (never NaN, never first-seen)', () => {
+    expect(collapseSamVersions([v('bbb', null), v('aaa', null)])[0].notice_id).toBe('bbb');
+    expect(collapseSamVersions([v('aaa', null), v('bbb', null)])[0].notice_id).toBe('bbb');
+  });
+  it('a dated version beats an undated one, and the latest dated one wins', () => {
+    expect(collapseSamVersions([v('zzz', null), v('aaa', '2026-12-01T00:00:00Z')])[0].notice_id).toBe('aaa');
+    expect(collapseSamVersions([v('aaa', '2026-12-01T00:00:00Z'), v('bbb', '2026-12-11T00:00:00Z')])[0].notice_id).toBe('bbb');
   });
 });

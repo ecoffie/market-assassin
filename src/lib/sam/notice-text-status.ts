@@ -76,17 +76,17 @@ const REPLACED_BY = new RegExp(
 /** "superseded by a new notice": another notice or solicitation, with no number named. An amendment is the same notice. */
 const REPLACED_BY_UNNAMED = /\b(?:replaced?|superseded)\s+(?:with|by)\s+(?:a|an|another)\s+(?:(?:new|different|replacement|revised|re-?issued|follow-?on)\s+)?(?:notice|solicitation|rfp|rfq|posting)\b/i;
 const REPLACED_THIS = new RegExp(`\\b(?:this|the)\\s+${SELF}\\s+${NOW_VERB}\\s+(?:replaced|superseded)\\b`, 'i');
+/** Inside one sentence, allowing the period of "Inc." / "Co." / "LLC." / "Corp.". */
+const SENT = '(?:[^.;\\n]|\\.(?=\\S)|(?<=\\b(?:Inc|Co|Corp|Ltd|LLC|L\\.L\\.C|U\\.S|No))\\.)';
 const VEHICLE = '(?:BPAs?|blanket\\s+purchase\\s+agreements?|IDIQs?|MATOCs?|MACCs?|SATOCs?|GWACs?|multiple[\\s-]award|contract\\s+holders|GSA\\s+schedule|federal\\s+supply\\s+schedule|MAS\\b|SeaPort|OASIS|Alliant|CIO-SP|STARS|VETS|SEWP|ITES)';
 /** "restricted to ... holders/awardees/approved companies/eligible for call orders" + a vehicle word in the same sentence. */
 const RESTRICTED = new RegExp(
-  '\\b(?:restricted|limited)\\s+to\\b[^.;]{0,160}?\\b(?:holders|awardees|approved\\s+(?:companies|contractors|vendors|sources)|'
+  `\\b(?:restricted|limited)\\s+to\\b${SENT}{0,160}?\\b(?:holders|awardees|approved\\s+(?:companies|contractors|vendors|sources)|`
   + '(?:current|existing)\\s+(?:\\w+\\s+){0,2}(?:contractors|vendors|companies|holders)|eligible\\s+for\\s+(?:call|task|delivery)\\s+orders|listed\\s+on\\s+the)\\b',
   'i',
 );
 /** "Only contractors holding a current MATOC contract are eligible". */
 const ONLY_HOLDERS = /\bonly\s+(?:those\s+)?(?:contractors|vendors|firms|companies|offerors|sources)\s+(?:holding|that\s+hold|who\s+hold|on)\b/i;
-/** Inside one sentence, allowing the period of "Inc." / "Co." / "LLC." / "Corp.". */
-const SENT = '(?:[^.;\\n]|\\.(?=\\S)|(?<=\\b(?:Inc|Co|Corp|Ltd|LLC|L\\.L\\.C|U\\.S|No))\\.)';
 /** Current intent: "intends to negotiate a sole-source contract with X", "intent to sole source". */
 const SOLE_SOURCE_INTENT = new RegExp(
   `\\b(?:intends?|intent|intention|proposes?)\\s+to\\s+(?:award|issue|negotiate|enter\\s+into|procure|solicit|sole[\\s-]source)\\b${SENT}{0,160}?\\bsole[\\s-]source\\b`
@@ -99,7 +99,7 @@ const SOLE_SOURCE_TO = new RegExp(`\\bsole[\\s-]source\\b${SENT}{0,60}?\\b(?:awa
 const HISTORY = /\b(?:awarded|was|were|had|currently|performed|incumbent|previous(?:ly)?|existing|predecessor|background|history|in\s+(?:19|20)\d\d)\b/i;
 const NOT_A_SOLICITATION = /\bthis\s+is\s+not\s+a\s+(?:solicitation|request\s+for\s+(?:proposals?|quot(?:e|ations?)))\b/i;
 /** A sentence that only imagines or negates the event ("If this solicitation is canceled", "is not an intent to award"). */
-const HEDGED = /\b(?:if|unless|should|in\s+the\s+event|may\s+be|could\s+be|would\s+be|previously|prior\s+to|not\s+an?\s+(?:intent|notice)|does\s+not|is\s+not\s+(?:restricted|limited)|reserves\s+the\s+right)\b/i;
+const HEDGED = /\b(?:if|unless|should|in\s+the\s+event|may\s+be|could\s+be|would\s+be|previously|prior\s+to|not\s+(?:an?\s+)?(?:intent(?:ion)?s?|notice)|no\s+(?:current\s+)?(?:intent(?:ion)?s?|plans?)|(?:do|does|did|will|shall)\s+not\s+(?:currently\s+|presently\s+)?(?:intend|plan|propose|anticipate)|does\s+not|is\s+not\s+(?:restricted|limited)|reserves\s+the\s+right)\b/i;
 /**
  * A condition right AFTER the disposition ("is cancelled if no offers are received"). Words later in the sentence that
  * explain or follow from it ("... and should be disregarded", "... because the Government does not have funding")
@@ -108,12 +108,48 @@ const HEDGED = /\b(?:if|unless|should|in\s+the\s+event|may\s+be|could\s+be|would
 const TAIL_HEDGED = /^\s*,?\s*(?:if|unless|in\s+the\s+event|pending|subject\s+to|until)\b/i;
 const VEHICLE_RE = new RegExp(`\\b${VEHICLE}`, 'i');
 
+/** Words whose trailing period does not end a sentence ("Corp.", "Inc.", "FAR 15.206" is handled as a decimal). */
+const ABBREVIATIONS = new Set([
+  'inc', 'corp', 'co', 'ltd', 'llc', 'llp', 'lp', 'plc', 'mr', 'mrs', 'ms', 'dr', 'st', 'jr', 'sr', 'vs', 'sec', 'secs',
+  'para', 'paras', 'ref', 'dept', 'dist', 'gov', 'fed', 'ave', 'blvd', 'approx', 'est', 'fig', 'vol', 'ext', 'tel', 'attn',
+  'mfg', 'assn', 'bros', 'amdt', 'mod', 'no', 'nos',
+]);
+
+/**
+ * Whether text[i] ends a sentence. A period inside a decimal or section number ("FAR 15.206"), after an abbreviation
+ * ("Acme Corp.", "Solicitation No. W912...") or inside an initialism ("U.S.", "e.g.") does not.
+ */
+function endsSentence(text: string, i: number): boolean {
+  const c = text[i];
+  if (c === '\n' || c === '!' || c === '?') return true;
+  if (c !== '.') return false;
+  if (/\d/.test(text[i - 1] ?? '') && /\d/.test(text[i + 1] ?? '')) return false;
+  const before = text.slice(Math.max(0, i - 24), i);
+  const token = /([A-Za-z][A-Za-z.]*)$/.exec(before)?.[1];
+  if (!token) return true;
+  const lower = token.toLowerCase();
+  const word = /[A-Za-z]+$/.exec(token)![0];
+  if (word.length === 1) return false;
+  if (lower.includes('.') && lower.split('.').every((p) => p.length <= 1)) return false;
+  if (ABBREVIATIONS.has(lower)) {
+    // "No." is a number marker only before a solicitation-style token; "No." alone can answer a question.
+    if (lower === 'no' || lower === 'nos') return !/^\s*[A-Z0-9#-]*\d/.test(text.slice(i + 1, i + 40));
+    return false;
+  }
+  return true;
+}
+
+function sentenceStart(text: string, from: number): number {
+  let s = from;
+  while (s > 0 && !endsSentence(text, s - 1)) s -= 1;
+  return s;
+}
+
 /** The sentence around [start, end), as an exact substring of `text`, at most `max` chars. */
 function sentenceAround(text: string, start: number, end: number, max = 280): string {
-  let s = start;
-  while (s > 0 && !/[.!?\n]/.test(text[s - 1])) s -= 1;
+  const s = sentenceStart(text, start);
   let e = end;
-  while (e < text.length && !/[.!?\n]/.test(text[e])) e += 1;
+  while (e < text.length && !endsSentence(text, e)) e += 1;
   if (e < text.length && text[e] !== '\n') e += 1;
   let quote = text.slice(s, e).trim();
   if (quote.length > max) {
@@ -149,8 +185,7 @@ function firstUnhedged(
     const sentence = sentenceAround(text, m.index, end, 10_000);
     // The hedge must govern the disposition itself: the sentence up to and including the match, or a condition
     // directly after it. Not anything later in the sentence.
-    let start = m.index;
-    while (start > 0 && !/[.!?\n]/.test(text[start - 1])) start -= 1;
+    const start = sentenceStart(text, m.index);
     const governing = text.slice(start, end);
     const tail = text.slice(end, end + 40);
     if (!HEDGED.test(governing) && !TAIL_HEDGED.test(tail) && ok(m, sentence)) return { m, sentence };
@@ -173,13 +208,21 @@ export function readNoticeText(
   const own = normSol(solicitationNumber);
   const findings: NoticeTextFinding[] = [];
   const quoteOf = (m: RegExpExecArray) => sentenceAround(text, m.index, m.index + m[0].length);
-  /** A replacement number named in `sentence` that is not this notice's own. */
-  const replacementIn = (sentence: string): string | null => {
+  /**
+   * The replacement `sentence` names. `number` is a solicitation number that is not this notice's own; `hedged` means
+   * a condition follows the replacement phrase ("... by a new notice if funds are approved"), so it does not count.
+   * The numbered form is checked before the unnamed one: "by a new solicitation W912... if funds" is the same phrase.
+   */
+  const replacementIn = (sentence: string): { number: string | null; unnamed: boolean; hedged: boolean } => {
     const re = new RegExp(REPLACED_BY.source, 'gi');
     for (let m = re.exec(sentence); m; m = re.exec(sentence)) {
-      if (normSol(m[1]) && normSol(m[1]) !== own) return m[1].toUpperCase();
+      if (normSol(m[1]) && normSol(m[1]) !== own) {
+        return { number: m[1].toUpperCase(), unnamed: false, hedged: TAIL_HEDGED.test(sentence.slice(m.index + m[0].length)) };
+      }
     }
-    return null;
+    const u = REPLACED_BY_UNNAMED.exec(sentence);
+    if (u) return { number: null, unnamed: true, hedged: TAIL_HEDGED.test(sentence.slice(u.index + u[0].length)) };
+    return { number: null, unnamed: false, hedged: false };
   };
 
   const invalid = firstUnhedged(text, NO_LONGER_VALID) ?? firstUnhedged(text, WITHDRAWN_SELF);
@@ -194,20 +237,19 @@ export function readNoticeText(
     // "Solicitation X has to be canceled and it will be replace with solicitation Y": the replacement is stated in
     // this notice's own cancel sentence.
     const by = replacementIn(cancel.sentence);
-    if (by) findings.push({ reason: 'replaced', quote: quoteOf(cancel.m), replaced_by: by });
+    if (by.number && !by.hedged) findings.push({ reason: 'replaced', quote: quoteOf(cancel.m), replaced_by: by.number });
   }
   if (!findings.some((f) => f.reason === 'replaced')) {
     // "This solicitation has been superseded by W912..." or "...by a new notice": counts when another notice replaces
     // it, with or without a number named; never "superseded by Amendment 0001" (an amendment is the same notice).
+    // A condition after the replacement phrase ("...superseded by a new notice if funds are approved") hedges it.
     const self = firstUnhedged(text, REPLACED_THIS, (_m, sentence) => {
-      if (!replacementIn(sentence) && !REPLACED_BY_UNNAMED.test(sentence)) return false;
-      // "...superseded by a new notice if funds are approved": the condition after the replacement phrase hedges it.
-      const by = REPLACED_BY_UNNAMED.exec(sentence) ?? REPLACED_BY.exec(sentence);
-      return !(by && TAIL_HEDGED.test(sentence.slice(by.index + by[0].length)));
+      const by = replacementIn(sentence);
+      return (!!by.number || by.unnamed) && !by.hedged;
     });
     if (self) {
       const by = replacementIn(self.sentence);
-      findings.push({ reason: 'replaced', quote: quoteOf(self.m), ...(by ? { replaced_by: by } : {}) });
+      findings.push({ reason: 'replaced', quote: quoteOf(self.m), ...(by.number ? { replaced_by: by.number } : {}) });
     }
   }
 

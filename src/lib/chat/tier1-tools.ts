@@ -162,8 +162,10 @@ export function collapseSamVersions(rows: SamRow[]): SamVersioned[] {
     }
     if (id) g.ids.add(id);
     if (day) g.days.add(day);
-    const newer = postedMs(r.posted_date) - postedMs(g.row.posted_date);
-    if (newer > 0 || (newer === 0 && String(r.notice_id ?? '').localeCompare(String(g.row.notice_id ?? '')) > 0)) g.row = r;
+    // Compare, never subtract: two undated rows are -Infinity - -Infinity = NaN, which would skip the notice_id tie-break.
+    const a = postedMs(r.posted_date);
+    const b = postedMs(g.row.posted_date);
+    if (a > b || (a === b && String(r.notice_id ?? '').localeCompare(String(g.row.notice_id ?? '')) > 0)) g.row = r;
   }
   return [...byKey.values()].map((g) => (g.ids.size > 1
     ? { ...g.row, _version_count: g.ids.size, _deadline_conflict: g.days.size > 1 }

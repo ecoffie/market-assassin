@@ -290,6 +290,40 @@ describe('bid / no-bid package', () => {
   });
 });
 
+describe('bid / no-bid package: status wording for a not-biddable notice (Reviewer B on #3607)', () => {
+  const base = { kind: 'RESOLVED_SOLICITATION', notice_id: 'abc123', title: 'HVAC maintenance', identifiers: ['W912-26-R-0001'], buyer: 'Army', response_deadline: '2029-07-10', naics: '238220' };
+  const statusLine = async (extra: Record<string, unknown>) => {
+    const { fn } = caller({
+      lookup_solicitation: ok({ items: [{ ...base, ...extra }] }),
+      get_solicitation_incumbent: ok({ notice: {}, incumbent: null, _meta: { incumbent_finding: 'not_found' } }),
+      extract_compliance_matrix: ok({ requirements: [], interpretations: [], _meta: { extraction_completeness: 'partial' } }),
+      evaluate_bid_decision: ok({ framework: { gates: [], factors: [], thresholds: {} }, decision: null }),
+    });
+    const { model } = await assembleBidPackage({ solicitation: 'W912-26-R-0001' }, fn);
+    return docToText(model).split('\n').find((l) => l.includes('Status:')) ?? '';
+  };
+  it('an unconfirmed (unknown) active notice is not called closed or "not open for bids"', async () => {
+    const line = await statusLine({ status: 'unknown', not_biddable: true, notice_text_unavailable: true });
+    expect(line).toMatch(/not confirmed/i);
+    expect(line).toMatch(/verify on SAM\.gov/i);
+    expect(line).not.toMatch(/not open for bids|closed|award/i);
+  });
+  it('a notice that has ended still says not open for bids', async () => {
+    expect(await statusLine({ status: 'closed', not_biddable: true })).toMatch(/not open for bids/);
+    expect(await statusLine({ status: 'archived', not_biddable: true })).toMatch(/not open for bids/);
+  });
+  it('a withdrawn notice says its own text withdrew it; a vehicle-restricted one says who can respond', async () => {
+    const withdrawn = await statusLine({ status: 'closed', not_biddable: true, notice_text: { withdrawn: true, restricted: false, findings: [], note: 'n' } });
+    expect(withdrawn).toMatch(/no longer stands/);
+    const restricted = await statusLine({ status: 'open', not_biddable: true, notice_text: { withdrawn: false, restricted: true, findings: [], note: 'n' } });
+    expect(restricted).toMatch(/existing vehicle holders or one source only/);
+    expect(restricted).not.toMatch(/not open for bids/);
+  });
+  it('a biddable notice carries no caveat', async () => {
+    expect(await statusLine({ status: 'open', not_biddable: false })).not.toMatch(/\(/);
+  });
+});
+
 describe('capability statement', () => {
   const rebuilt = { schema: 'mindy.doc/1', kind: 'capability_statement', title: 'Acme Capability Statement', date: '2029-06-01', sources: [], sections: [] } as unknown as DocModel;
   it('resolves a name through the SAM cache and passes the UEI and agency to the rebuild', async () => {

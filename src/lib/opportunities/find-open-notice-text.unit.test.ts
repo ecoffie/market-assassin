@@ -117,6 +117,24 @@ describe('Open now: the latest notice text overrides its dates', () => {
     expect(open.withdrawn_excluded?.notices.map((n) => n.notice_id)).toEqual([fx.FA251827RCNECTS.notice_id]);
     expect(open.semantics_note).toMatch(/1 notice on this page left out/);
   });
+  // Reviewer B on #3607: a complete window's totals must not count a notice that a newer version withdrew on the page.
+  it('a complete window does not count a page notice that a newer version withdrew', async () => {
+    const older = row(fx.FA251827RCNECTS, 'Maintenance dredging network services', {
+      notice_id: 'older-cnects', posted_date: '2026-11-01T00:00:00+00:00', description: 'Request for proposals for maintenance dredging network services.',
+    });
+    const latest = row(fx.FA251827RCNECTS, 'Maintenance dredging network services', { posted_date: '2026-12-11T00:00:00+00:00' });
+    const ask = (searched: Row[], all: Row[]) => findOpportunities({ query: 'maintenance dredging', limit_per_horizon: 10, horizons: OPEN_ONLY }, { client: splitClient(searched, all) });
+    const control = (await ask([PLAIN], [PLAIN])).horizons.open_now;
+    const open = (await ask([older, PLAIN], [older, latest, PLAIN])).horizons.open_now;
+    expect(open.items.map((i) => i.notice_id)).toEqual(['plain-dredge']);
+    // 2 rows were read, 1 stands: the total, the evidence split and the unmapped count describe the 1.
+    expect(open.matched_count).toBe(1);
+    expect(open.matched_count).toBe(control.matched_count);
+    expect(open.evidence_counts).toEqual(control.evidence_counts);
+    expect(open.unmapped_count).toBe(control.unmapped_count);
+    expect(open.window_size).toBe(2); // paging still advances over every ranked position it examined
+  });
+
   // Codex on #3607: the newest version's text replaces the shown one's in full, not only when it is adverse.
   it('a newer unrestricted version lifts an older restriction, and a newer unreadable one makes it unknown', async () => {
     const older = row(fx['1240BG27Q0004'], 'Weed thinning for Medford Forest Nursery', {

@@ -266,3 +266,68 @@ describe('readNoticeText: replaced by another notice, with or without a number n
     expect(readNoticeText('This solicitation is superseded by a new notice if funds are approved.', 'W912EP27RA009').withdrawn).toBe(false);
   });
 });
+
+// Reviewer B on #3607 (head c060ff46): a period after an abbreviation or inside a decimal is not a sentence end.
+describe('readNoticeText: abbreviation- and decimal-aware sentences', () => {
+  const OWN = 'W912EP27RA009';
+  it('"superseded by Solicitation No. W912..." names the replacement', () => {
+    const d = 'This solicitation is superseded by Solicitation No. W912EP27RA012.';
+    const t = readNoticeText(d, OWN);
+    expect(t.withdrawn).toBe(true);
+    expect(t.findings).toEqual([{ reason: 'replaced', quote: d, replaced_by: 'W912EP27RA012' }]);
+  });
+  it('"canceled and replaced by Solicitation No. W912..." carries the replacement and the full sentence', () => {
+    const d = 'Solicitation W912EP27RA009 is canceled and replaced by Solicitation No. W912EP27RA012.';
+    const t = readNoticeText(d, OWN);
+    expect(t.withdrawn).toBe(true);
+    expect(t.findings.find((f) => f.reason === 'replaced')).toEqual({ reason: 'replaced', quote: d, replaced_by: 'W912EP27RA012' });
+    expect(t.findings.find((f) => f.reason === 'canceled')?.quote).toBe(d);
+  });
+  it('a hedge before "FAR 15.206" still governs the cancel clause', () => {
+    const t = readNoticeText('If FAR 15.206 applies, this solicitation is canceled.', OWN);
+    expect(t.withdrawn).toBe(false);
+    expect(t.findings).toEqual([]);
+  });
+  it('a past sole-source award to "Acme Corp." is history, not an intent', () => {
+    const t = readNoticeText('A sole-source contract to Acme Corp. was awarded in 2021.', OWN);
+    expect(t.restricted).toBe(false);
+    expect(t.findings).toEqual([]);
+  });
+  it('"U.S." inside a sentence does not split it, and a real sentence end still does', () => {
+    const t = readNoticeText('The U.S. Army says this solicitation is canceled. Offerors may ask questions.', OWN);
+    expect(t.withdrawn).toBe(true);
+    expect(t.findings[0].quote).toBe('The U.S. Army says this solicitation is canceled.');
+    expect(readNoticeText('Is it open? No. This solicitation is canceled.', OWN).findings[0].quote).toBe('This solicitation is canceled.');
+  });
+  it('a restriction sentence containing "U.S." is still read', () => {
+    const t = readNoticeText('This procurement is restricted to the U.S. Navy BPA holders.', OWN);
+    expect(t.restricted).toBe(true);
+  });
+  it('a replacement named in the unnamed/named form is hedged by a condition after it', () => {
+    const t = readNoticeText('This solicitation has been superseded by a new solicitation W912EP27RA012 if funds are approved.', OWN);
+    expect(t.withdrawn).toBe(false);
+    expect(t.findings).toEqual([]);
+    const c = readNoticeText('This solicitation is canceled and replaced by solicitation W912EP27RA012 if funds are approved.', OWN);
+    expect(c.withdrawn).toBe(true);
+    expect(c.findings.map((f) => f.reason)).toEqual(['canceled']);
+  });
+});
+
+describe('readNoticeText: negated intent is not a sole-source restriction', () => {
+  for (const d of [
+    'We do not intend to sole-source this requirement to Acme Corporation.',
+    'The Government has no intent to sole-source this requirement.',
+    'This notice is not an intention to sole-source this requirement to Acme Corporation.',
+    'The Government has no intentions to sole source this requirement.',
+    'The Government does not plan to sole-source this requirement.',
+  ]) {
+    it(`not restricted: ${d}`, () => {
+      const t = readNoticeText(d, 'X123456');
+      expect(t.restricted).toBe(false);
+      expect(t.findings).toEqual([]);
+    });
+  }
+  it('a plain current intent is still restricted', () => {
+    expect(readNoticeText('The Government intends to sole-source this requirement to Acme Corporation.', 'X123456').restricted).toBe(true);
+  });
+});

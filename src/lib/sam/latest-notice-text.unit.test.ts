@@ -67,4 +67,28 @@ describe('newerVersionTexts', () => {
     expect((await newerVersionTexts(client([], { error: true }).db, [shown])).checked).toBe(false);
     expect((await newerVersionTexts(client([], { throws: true }).db, [shown])).checked).toBe(false);
   });
+
+  // Same order as selectCanonicalVersion (resolve-solicitation.ts): posted_date, then notice_id, descending.
+  it('equal posted_date: the greater notice_id is the later version, as in the canonical resolver', async () => {
+    const at = '2026-12-11T00:00:00Z';
+    const { db } = client([
+      { notice_id: 'aaa', solicitation_number: SOL, posted_date: at, description: 'Request for proposals.' },
+      { notice_id: 'bbb', solicitation_number: SOL, posted_date: at, description: 'This posting is no long valid.' },
+      { notice_id: 'ccc', solicitation_number: SOL, posted_date: at, description: 'Amendment 0002.' },
+    ]);
+    const lower = await newerVersionTexts(db, [{ notice_id: 'aaa', solicitation_number: SOL, posted_date: at }]);
+    expect(lower.byNotice.get('aaa')?.notice_id).toBe('ccc');
+    const top = await newerVersionTexts(db, [{ notice_id: 'ccc', solicitation_number: SOL, posted_date: at }]);
+    expect(top.byNotice.size).toBe(0);
+  });
+
+  it('a batch that returns the row cap is unchecked, never a silent truncation', async () => {
+    const rows: Row[] = Array.from({ length: 1000 }, (_, i) => ({
+      notice_id: `n${String(i).padStart(4, '0')}`, solicitation_number: SOL, posted_date: '2026-12-11T00:00:00Z', description: 'Amendment.',
+    }));
+    const r = await newerVersionTexts(client(rows).db, [shown]);
+    expect(r.checked).toBe(false);
+    expect(r.byNotice.get('old')).toBeDefined();
+    expect((await newerVersionTexts(client(rows.slice(0, 999)).db, [shown])).checked).toBe(true);
+  });
 });

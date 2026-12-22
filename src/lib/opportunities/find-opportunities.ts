@@ -1193,8 +1193,12 @@ async function queryOpenNow(
         || (b.s?.score ?? 0) - (a.s?.score ?? 0)
         || deadlineKey(a.row).localeCompare(deadlineKey(b.row))
         || a.i - b.i);
-    const evidence_counts: EvidenceCounts = openEvidenceCounts(ranked);
-    if (p.company) evidence_counts.COMPANY_REGISTERED_CODE = ranked.filter((x) => x.label.tier === OPEN_TIER.COMPANY_CODE).length;
+    const evidenceCountsOf = (list: typeof ranked): EvidenceCounts => {
+      const counts: EvidenceCounts = openEvidenceCounts(list);
+      if (p.company) counts.COMPANY_REGISTERED_CODE = list.filter((x) => x.label.tier === OPEN_TIER.COMPANY_CODE).length;
+      return counts;
+    };
+    let evidence_counts: EvidenceCounts = evidenceCountsOf(ranked);
     // C2: full-result groups ONLY when the classified window is the whole result (no extra query, never 0 for unknown).
     // Under a company anchor the rows are a UNION (anchored + base). The anchored count is normally a superset, but a
     // statement-timeout retry narrows only the anchored query's text columns while the base query still searches every
@@ -1206,7 +1210,7 @@ async function queryOpenNow(
     const unionExceedsAnchored = !!p.basePlan && rows.some((r) => !anchoredIds.has(String(r.notice_id)));
     const fullAnchoredWindow = count != null && primaryRows.length >= count;
     const fullWindowComplete = fullAnchoredWindow && (!p.basePlan || (!unionExceedsAnchored && !baseCapped));
-    const openMatched = count == null
+    let openMatched = count == null
       ? null
       : fullWindowComplete
         ? rows.length
@@ -1216,7 +1220,7 @@ async function queryOpenNow(
     if (fullWindowComplete) {
       unmapped = rows.filter((r) => r.map_lat == null).length;
     }
-    const evidence = openEvidenceSummary({ classes: ranked.map((x) => x.cls), matchedCount: openMatched, windowLimit: fetchCap, companyUnion: !!p.basePlan });
+    let evidence = openEvidenceSummary({ classes: ranked.map((x) => x.cls), matchedCount: openMatched, windowLimit: fetchCap, companyUnion: !!p.basePlan });
     // The latest version decides even when it missed this search's words or filters: a newer version that withdraws
     // or restricts a shown notice is read here (latest-notice-text.ts). Withdrawn ones leave the page and are named.
     const pageRows = ranked.slice(offset, offset + limit);
@@ -1238,6 +1242,17 @@ async function queryOpenNow(
       return false;
     });
     const withdrawnOnPage = pageRows.length - sliced.length;
+    // A complete window is counted from the rows themselves, so a page notice a newer version withdrew must leave the
+    // total, the evidence split and the unmapped count too (the window itself keeps its ranked positions for paging).
+    // An incomplete window's total comes from the database count, which cannot be adjusted for a row-level finding.
+    if (withdrawnOnPage > 0 && fullWindowComplete) {
+      const kept = new Set(sliced);
+      const standing = ranked.filter((x) => !pageRows.includes(x) || kept.has(x));
+      evidence_counts = evidenceCountsOf(standing);
+      openMatched = standing.length;
+      unmapped = standing.filter((x) => x.row.map_lat == null).length;
+      evidence = openEvidenceSummary({ classes: standing.map((x) => x.cls), matchedCount: openMatched, windowLimit: fetchCap, companyUnion: !!p.basePlan });
+    }
     const pageWithdrawn = withdrawn.length ? { withdrawn_excluded: { count: withdrawn.length, notices: withdrawn } } : {};
     const phrase = p.searchText || 'this work';
 

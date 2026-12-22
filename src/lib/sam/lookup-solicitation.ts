@@ -184,7 +184,7 @@ export interface LookupNeedles {
   tokens: string[];
 }
 
-export function parseLookupQuery(raw: string, _now: Date = new Date()): LookupNeedles {
+export function parseLookupQuery(raw: string): LookupNeedles {
   const q = String(raw || '').trim();
   const identifiers = extractIdentifierTokens(q);
   const acronyms = namedProgramTokens(q);
@@ -469,8 +469,14 @@ export function pickHandoff(items: LookupItem[], historyOlder: boolean): string 
   if (historyOlder) {
     return 'You worked from an earlier stored version. Want me to show what changed?';
   }
-  if (resolved.award_status === 'AWARD_NOT_ESTABLISHED' && resolved.not_biddable) {
+  // Only a notice that has actually closed can be "awaiting an award". An unconfirmed (unknown) notice may still be
+  // open, and one its own text withdrew has no award coming.
+  const ended = resolved.status === 'closed' || resolved.status === 'archived';
+  if (resolved.award_status === 'AWARD_NOT_ESTABLISHED' && resolved.not_biddable && ended && !resolved.notice_text?.withdrawn) {
     return "An award isn't in Mindy yet. Want me to check whether one has appeared?";
+  }
+  if (resolved.status === 'unknown') {
+    return "I couldn't confirm this notice is still open. Want me to check its latest version on SAM.gov?";
   }
   if (resolved.contact?.name || resolved.contact?.email) {
     return 'I have the contracting contact. Want that?';
@@ -484,7 +490,7 @@ const HOST_RULES = [
   'Same solicitation_number may collapse amendments; different numbers stay separate candidates.',
   'Closed/archived means not_biddable=true. Closed is not awarded. award_status is independent.',
   'If an item has notice_text, the notice\'s own latest words override its dates: say notice_text.note in plain words with its quote. A withdrawn notice (no longer valid, canceled, replaced) is not open; name the replacement if one is given. A restricted notice (existing vehicle holders only, or sole source) is not open to the customer unless they hold that vehicle.',
-  'If an item has notice_text_unavailable, the notice text could not be read: say whether it is still valid is not confirmed. Never call it confirmed open.',
+  'If an item has notice_text_unavailable, the notice text could not be read: say whether it is still valid is not confirmed. Never call it confirmed open. status unknown with not_biddable=true means unconfirmed, not closed: never call it closed, awarded or awaiting an award.',
   'After the user confirms ("yes, that\'s the one"), call lookup_solicitation with confirm_notice_id.',
   'Offer at most ONE next_prompt. Wait. Do not invent awards, debrief timing, or a post-award checklist. Do not auto-call paid tools.',
   'No web search for facts already returned.',
@@ -776,8 +782,11 @@ export async function lookupSolicitation(
         // restriction, and a newer unreadable one leaves it unknown.
         if (newer.notice_text) {
           const t = newer.notice_text;
-          if (t.withdrawn && item.status === 'open') item.status = 'closed';
-          item.not_biddable = item.status !== 'open' || t.restricted;
+          // Re-derived from this record's own DATE status: its own text no longer counts, so a newer unreadable
+          // version leaves it unknown and a newer readable one lifts an older record's unreadable text.
+          const decided = statusWithNoticeText(deriveSolicitationStatus(row, now), t);
+          item.status = decided.status;
+          item.not_biddable = decided.not_biddable;
           delete item.notice_text;
           delete item.notice_text_unavailable;
           const fields = noticeTextFields(t);
@@ -807,7 +816,7 @@ export async function lookupSolicitation(
     };
   }
 
-  const needles = parseLookupQuery(query, now);
+  const needles = parseLookupQuery(query);
   const email = String(input.userEmail || '').trim().toLowerCase() || null;
 
   const historyIds: string[] = [];

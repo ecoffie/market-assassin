@@ -14,6 +14,21 @@ function unavailableSection(id: string, heading: string, cite: string, what: str
   return { id, heading, blocks: [{ type: 'callout', id: `${id}-u`, tone: 'warning', claim: 'fact', cites: [cite], text: `${NOT_AVAILABLE}: ${what}` }] };
 }
 
+/**
+ * What a not-biddable lookup item means, in the customer's words. An unconfirmed notice (unknown status: its text could
+ * not be read) may still be open, so it is never called closed or "not open for bids"; a withdrawn or vehicle-restricted
+ * one says why; only a notice that has ended is "not open for bids".
+ */
+export function statusCaveat(item: Record<string, unknown>): string {
+  if (item.not_biddable !== true) return '';
+  const status = str(item.status);
+  const text = obj(item.notice_text);
+  if (status === 'unknown') return ' (not confirmed: the notice text could not be read, so Mindy cannot say whether it is still open; verify on SAM.gov before bidding)';
+  if (text.withdrawn === true) return " (the notice's own latest text says it no longer stands: not open for bids)";
+  if (text.restricted === true && status === 'open') return ' (open to existing vehicle holders or one source only: not open for a new bidder)';
+  return ' (not open for bids)';
+}
+
 export async function assembleBidPackage(input: BidPackageInput, call: ToolCaller): Promise<DfyResult> {
   const q = input.solicitation.trim();
   const warnings: string[] = [];
@@ -74,7 +89,7 @@ export async function assembleBidPackage(input: BidPackageInput, call: ToolCalle
     { claim: 'fact' as const, cites: sc, text: `Buyer: ${plain(str(item.buyer) ?? str(notice.agency) ?? NOT_AVAILABLE)}` },
     { claim: 'fact' as const, cites: sc, text: `Responses due: ${dueDateText}${deadlineConflict ? ' (conflicting deadlines reported — verify every amendment/lot before bidding)' : ''}` },
     { claim: 'fact' as const, cites: inc.ok ? [...sc, 'inc'] : sc, text: `Set-aside: ${plain(str(notice.set_aside) ?? (inc.ok ? 'None listed on the notice' : NOT_AVAILABLE))}` },
-    { claim: 'fact' as const, cites: sc, text: `Status: ${plain(str(item.status) ?? NOT_AVAILABLE)}${item.not_biddable === true ? ' (not open for bids)' : ''}${str(item.latest_amendment) ? `, latest amendment ${str(item.latest_amendment)}` : ''}` },
+    { claim: 'fact' as const, cites: sc, text: `Status: ${plain(str(item.status) ?? NOT_AVAILABLE)}${statusCaveat(item)}${str(item.latest_amendment) ? `, latest amendment ${str(item.latest_amendment)}` : ''}` },
     { claim: 'fact' as const, cites: sc, text: `Industry code (NAICS): ${str(item.naics) ?? NOT_AVAILABLE}` },
     { claim: 'fact' as const, cites: sc, text: `Estimated value: ${NOT_AVAILABLE} in Mindy's notice record. Check the notice and its attachments.` },
     { claim: 'fact' as const, cites: sc, text: `SAM link: ${samUrl}` },

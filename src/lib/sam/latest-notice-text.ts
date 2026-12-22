@@ -36,6 +36,12 @@ function ms(v: string | null | undefined): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
+/** Whether (aMs, aId) is a LATER version than (bMs, bId): newer posting, or the same posting with the greater notice_id. */
+function isLater(aMs: number, aId: string | null | undefined, bMs: number, bId: string | null | undefined): boolean {
+  if (aMs !== bMs) return aMs > bMs;
+  return String(aId ?? '').localeCompare(String(bId ?? '')) > 0;
+}
+
 /**
  * For each shown row that has a NEWER version of the same solicitation number, that newer version's text (keyed by
  * the shown row's notice_id). Rows with no newer version are absent: their own text already decides.
@@ -51,6 +57,8 @@ export async function newerVersionTexts(
   const postedMs = shown.map((r) => ms(r.posted_date)).filter((t): t is number => t != null);
   const since = postedMs.length ? new Date(Math.min(...postedMs)).toISOString() : null;
   const versions: Array<{ notice_id: string; solicitation_number: string | null; posted_date: string | null; description: string | null }> = [];
+  // A batch that returns exactly the row cap may have lost rows: what is found is real, what is missing is unknown.
+  let truncated = false;
   try {
     for (let i = 0; i < sols.length; i += BATCH) {
       let q = client.from('sam_opportunities')
@@ -59,7 +67,9 @@ export async function newerVersionTexts(
       if (since) q = q.gte('posted_date', since);
       const { data, error } = await q.order('posted_date', { ascending: false }).limit(MAX_ROWS);
       if (error) return { checked: false, byNotice };
-      versions.push(...((data || []) as typeof versions));
+      const got = (data || []) as typeof versions;
+      if (got.length >= MAX_ROWS) truncated = true;
+      versions.push(...got);
     }
   } catch {
     return { checked: false, byNotice };
@@ -72,8 +82,10 @@ export async function newerVersionTexts(
     for (const v of versions) {
       if (normSol(v.solicitation_number) !== key || v.notice_id === row.notice_id) continue;
       const vMs = ms(v.posted_date);
-      if (vMs == null || (rowMs != null && vMs <= rowMs)) continue;
-      if (!latest || vMs > (ms(latest.posted_date) ?? -Infinity)) latest = v;
+      if (vMs == null) continue;
+      // Same order as selectCanonicalVersion: posted_date, then notice_id, descending.
+      if (rowMs != null && !isLater(vMs, v.notice_id, rowMs, row.notice_id)) continue;
+      if (!latest || isLater(vMs, v.notice_id, ms(latest.posted_date) ?? -Infinity, latest.notice_id)) latest = v;
     }
     if (latest && row.notice_id) {
       byNotice.set(String(row.notice_id), {
@@ -83,5 +95,5 @@ export async function newerVersionTexts(
       });
     }
   }
-  return { checked: true, byNotice };
+  return { checked: !truncated, byNotice };
 }
