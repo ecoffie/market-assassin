@@ -35,6 +35,12 @@ describe('agents inherit the Mindy principles', () => {
     ]) expect(p).toContain(s);
   });
 
+  it('the no-invention rule covers every claim, not only notices (Eric, 2026-12-22)', () => {
+    const proof = read(PRINCIPLES).split('\n## Proof\n')[1].split('\n## ')[0];
+    expect(proof).toContain('**Every claim traces to its source, whatever the work.** Never invent a fact, number, quote or result.');
+    expect(proof).toMatch(/Say when something is missing or was not found/);
+  });
+
   it.each(['.cursor/skills/mindy-verification/SKILL.md', 'docs/benchmarks/notice-verify/README.md'])(
     'the canonical verification procedure it names exists (%s)',
     (p) => {
