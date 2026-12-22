@@ -312,6 +312,30 @@ describe('search_sam_opportunities — notice text overrides dates', () => {
     expect(seen).toEqual(['B', 'C']);
   });
 
+  // Neon review on #3607: a failed widening read was taken as the end of the matches (has_more false, no note).
+  it('a failed widening read keeps has_more true and says the read was cut short', async () => {
+    const amendments = Array.from({ length: 11 }, (_, i) => plainRow(`A${i}`, 'FA000027RA001', `2026-12-${String(i + 1).padStart(2, '0')}`));
+    const make = () => {
+      let newerRead = false;
+      const chain: Record<string, unknown> = {};
+      for (const m of ['select', 'eq', 'gte', 'ilike', 'textSearch', 'order', 'or', 'like']) chain[m] = () => chain;
+      chain.in = (c: string) => { if (c === 'solicitation_number') newerRead = true; return chain; };
+      chain.limit = async (n: number) => {
+        if (newerRead) return { data: [], error: null };
+        return n > 11 ? { data: null, error: { message: 'timeout' } } : { data: amendments.slice(0, n), error: null };
+      };
+      return chain;
+    };
+    const db: Tier1Db = { from: () => make() as unknown as ReturnType<Tier1Db['from']> };
+    const out = await makeTier1Tools(db).execute('search_sam_opportunities', { keyword: 'network', limit: 10, offset: 0 }) as {
+      items: unknown[]; has_more: boolean; window_partial?: boolean; window_note?: string;
+    };
+    expect(out.items).toHaveLength(1);
+    expect(out.has_more).toBe(true);
+    expect(out.window_partial).toBe(true);
+    expect(out.window_note).toMatch(/more matches may exist/);
+  });
+
   // Codex round 5 on #3607: offsets past a capped raw window re-sliced the same prefix with has_more true forever.
   it('a raw window filled by withdrawn matches stops paging and says more may exist', async () => {
     const dead = Array.from({ length: 1000 }, (_, i) => ({ ...plainRow(`W${i}`, `FA000027RW${String(i).padStart(3, '0')}`, '2026-12-01'), description: 'This solicitation is cancelled.' }));
@@ -385,7 +409,9 @@ describe('search_sam_opportunities — notice text overrides dates', () => {
     it('a newer version that is also withdrawn keeps it out', async () => {
       const out = await run([{ notice_id: 'newer-c', solicitation_number: 'FA000027RC009', posted_date: '2026-12-10T00:00:00+00:00', description: 'This posting is no longer valid.' }]);
       expect(out.items).toEqual([]);
-      expect(out.withdrawn_excluded?.map((w) => w.notice_id)).toEqual(['older-c']);
+      // The quote is the newer version's words, so it is attributed to that version (Neon review on #3607).
+      expect(out.withdrawn_excluded?.map((w) => w.notice_id)).toEqual(['newer-c']);
+      expect((out.withdrawn_excluded as Array<{ quote?: string }>)[0].quote).toBe('This posting is no longer valid.');
     });
     it('no newer version at all: still withdrawn, and checked', async () => {
       const out = await run([]);

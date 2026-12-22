@@ -93,8 +93,13 @@ const SOLE_SOURCE_INTENT = new RegExp(
   + `|\\b(?:intends?|intent|intention|proposes?|plans?)\\s+to\\s+sole[\\s-]source\\b`,
   'i',
 );
-/** "... on a sole source basis to Acme": counts only when the sentence is about THIS action, not a past award. */
-const SOLE_SOURCE_TO = new RegExp(`\\bsole[\\s-]source\\b${SENT}{0,60}?\\b(?:award|contract|purchase\\s+order|basis)\\b${SENT}{0,80}?\\bto\\s+[A-Z]`, 'i');
+/**
+ * "... on a sole source basis to Acme": counts only when the sentence is about THIS action, not a past award, and a
+ * capitalised recipient follows (RECIPIENT, case-sensitive: "a sole-source award to support these systems" names none).
+ */
+const SOLE_SOURCE_TO = new RegExp(`\\bsole[\\s-]source\\b${SENT}{0,60}?\\b(?:award|contract|purchase\\s+order|basis)\\b`, 'i');
+/** A named recipient after the award phrase: "to" + a capitalised word, in the same sentence. Deliberately not /i. */
+const RECIPIENT = new RegExp(`^${SENT}{0,80}?\\bto\\s+[A-Z]`);
 /**
  * A definitive statement that THIS action is sole-sourced, with no recipient named: "This requirement will be procured
  * on a sole-source basis", "This procurement is a sole-source acquisition". A negation ("is not a sole-source ...")
@@ -105,6 +110,14 @@ const SOLE_SOURCE_DEFINITIVE = new RegExp(
   + '(?:will\\s+be|is\\s+being|is|are)\\s+(?:(?!not\\b|never\\b|no\\b)[\\w-]+\\s+){0,4}?sole[\\s-]sourc(?:e|ed)\\b(?:\\s+(?:basis|procurement|acquisition|award|contract))?',
   'i',
 );
+/**
+ * A qualifier that names ANOTHER notice ("the prior solicitation", "the draft RFP", "the original notice"): its withdrawal
+ * is not this notice's (Neon review on #3607). "current" and "existing" are left out: "the current solicitation is
+ * cancelled" is this one.
+ */
+const OTHER_NOTICE = /\b(?:prior|previous|earlier|former|original|draft|old|older|predecessor|preceding|initial)\b/i;
+/** A qualifier that names the incumbent or another contract ("the incumbent contract is a sole-source contract"). */
+const OTHER_ACTION = /\b(?:prior|previous|earlier|former|original|old|predecessor|preceding|incumbent|existing|current|expiring|legacy|follow-?on)\b/i;
 /** A sentence that describes the incumbent or a past award, not the action this notice proposes. */
 const HISTORY = /\b(?:awarded|was|were|had|currently|performed|incumbent|previous(?:ly)?|existing|predecessor|background|history|in\s+(?:19|20)\d\d)\b/i;
 const NOT_A_SOLICITATION = /\bthis\s+is\s+not\s+a\s+(?:solicitation|request\s+for\s+(?:proposals?|quot(?:e|ations?)))\b/i;
@@ -150,12 +163,16 @@ function endsSentence(text: string, i: number): boolean {
   const c = text[i];
   if (c === '\n' || c === '!' || c === '?') return true;
   if (c !== '.') return false;
+  // A period after a period ("Note...", "Acme Inc..") ends the sentence; the token below would end in "." and has no
+  // last word to test (Neon review on #3607: this threw on any ellipsis).
+  if (text[i - 1] === '.') return true;
   if (/\d/.test(text[i - 1] ?? '') && /\d/.test(text[i + 1] ?? '')) return false;
   const before = text.slice(Math.max(0, i - 24), i);
   const token = /([A-Za-z][A-Za-z.]*)$/.exec(before)?.[1];
   if (!token) return true;
   const lower = token.toLowerCase();
-  const word = /[A-Za-z]+$/.exec(token)![0];
+  const word = /[A-Za-z]+$/.exec(token)?.[0];
+  if (!word) return true;
   if (word.length === 1) return false;
   if (lower.includes('.') && lower.split('.').every((p) => p.length <= 1)) return false;
   if (ABBREVIATIONS.has(lower)) {
@@ -252,11 +269,13 @@ export function readNoticeText(
     return { number: null, unnamed: false, hedged: false };
   };
 
-  const invalid = firstUnhedged(text, NO_LONGER_VALID) ?? firstUnhedged(text, WITHDRAWN_SELF);
+  // The subject must be THIS notice: "the prior solicitation was posted in error" is about another one.
+  const thisNotice = (m: RegExpExecArray) => !OTHER_NOTICE.test(m[0]);
+  const invalid = firstUnhedged(text, NO_LONGER_VALID, thisNotice) ?? firstUnhedged(text, WITHDRAWN_SELF, thisNotice);
   if (invalid) findings.push({ reason: 'no_longer_valid', quote: quoteOf(invalid.m) });
 
-  const cancel = firstUnhedged(text, CANCEL_THIS)
-    ?? firstUnhedged(text, CANCEL_PURPOSE)
+  const cancel = firstUnhedged(text, CANCEL_THIS, thisNotice)
+    ?? firstUnhedged(text, CANCEL_PURPOSE, thisNotice)
     ?? (own ? firstUnhedged(text, CANCEL_NUMBERED, (m) => normSol(m[1]) === own) : null)
     ?? firstUnhedged(text, CANCEL_HEADLINE);
   if (cancel) {
@@ -270,7 +289,8 @@ export function readNoticeText(
     // "This solicitation has been superseded by W912..." or "...by a new notice": counts when another notice replaces
     // it, with or without a number named; never "superseded by Amendment 0001" (an amendment is the same notice).
     // A condition after the replacement phrase ("...superseded by a new notice if funds are approved") hedges it.
-    const self = firstUnhedged(text, REPLACED_THIS, (_m, sentence) => {
+    const self = firstUnhedged(text, REPLACED_THIS, (m, sentence) => {
+      if (!thisNotice(m)) return false;
       const by = replacementIn(sentence);
       return (!!by.number || by.unnamed) && !by.hedged;
     });
@@ -283,15 +303,18 @@ export function readNoticeText(
   // A restriction recalled from an earlier procurement ("Under the previous solicitation, participation was restricted
   // to existing BPA holders") is not one on this notice (Codex round 8 on #3607).
   const restricted = firstUnhedged(text, RESTRICTED, (m, sentence) => VEHICLE_RE.test(sentence) && !PAST_RESTRICTION.test(text.slice(sentenceStart(text, m.index), m.index)))
+    // "Not only existing BPA holders may bid" invites everyone (Neon review on #3607).
     ?? firstUnhedged(text, ONLY_HOLDERS, (m, sentence) => VEHICLE_RE.test(sentence)
+      && !/\bnot\s*$/i.test(text.slice(Math.max(0, m.index - 8), m.index))
       && !PAST_PARTICIPATION.test(text.slice(m.index + m[0].length, m.index + m[0].length + 120))
       && !NEGATED_RESPONSE.test(clauseAfter(text, m.index + m[0].length)));
   if (restricted) findings.push({ reason: 'restricted_to_holders', quote: quoteOf(restricted.m) });
   // An intent recalled from an earlier notice ("In 2021, the Government issued a notice of intent to sole source ...")
   // is not this notice's intent (Codex round 9 on #3607).
   const sole = firstUnhedged(text, SOLE_SOURCE_INTENT, (m) => !PAST_INTENT.test(text.slice(sentenceStart(text, m.index), m.index)))
-    ?? firstUnhedged(text, SOLE_SOURCE_TO, (_m, sentence) => !HISTORY.test(sentence))
-    ?? firstUnhedged(text, SOLE_SOURCE_DEFINITIVE);
+    ?? firstUnhedged(text, SOLE_SOURCE_TO, (m, sentence) => !HISTORY.test(sentence) && RECIPIENT.test(text.slice(m.index + m[0].length)))
+    // "The incumbent contract is a sole-source contract" describes another contract, not this action (Neon review).
+    ?? firstUnhedged(text, SOLE_SOURCE_DEFINITIVE, (m) => !OTHER_ACTION.test(m[0].split(/\s(?:will|is|are)\s/i, 1)[0]));
   if (sole) findings.push({ reason: 'sole_source', quote: quoteOf(sole.m) });
   const notSol = NOT_A_SOLICITATION.exec(text);
   if (notSol) findings.push({ reason: 'not_a_solicitation', quote: quoteOf(notSol) });

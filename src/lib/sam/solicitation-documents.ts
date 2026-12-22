@@ -27,7 +27,7 @@ import { getCached, setCached } from '@/lib/mcp/external-cache';
 import { fetchAndExtractNoticeFiles, normalizeNoticeId, MAX_EXTRACTED_TEXT_CHARS } from '@/lib/sam/fetch-pursuit-docs';
 import { classifyExtraction, readableRatio, type ExtractionQuality } from '@/lib/sam/extraction-quality';
 import { isNoticeUuid, resolveSolicitation } from '@/lib/sam/resolve-solicitation';
-import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
+import { findNewerVersionChecked, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
 import { noticeTextNote, readNoticeText } from '@/lib/sam/notice-text-status';
 import type { LookupItem } from '@/lib/sam/lookup-solicitation';
 import {
@@ -191,6 +191,11 @@ export interface SolicitationDocumentsResult {
    * or restrict it (existing vehicle holders / sole source). Same shape as lookup_solicitation's notice_text.
    */
   notice_text?: LookupItem['notice_text'];
+  /** The latest version's text could not be read: whether it withdrew or restricted the notice is unknown. */
+  notice_text_unavailable?: true;
+  /** The read for newer versions failed: the pinned record's own text is not the latest version's (#3607). */
+  latest_version_unchecked?: true;
+  latest_version_note?: string;
 }
 
 export interface MentionedNotice {
@@ -690,7 +695,7 @@ export async function getSolicitationDocuments(
     // #3279 parity: when the caller passed an exact notice UUID that belongs to a solicitation family,
     // keep the pinned record intact (#1557) but disclose if a newer amendment already exists in Mindy.
     if (isNoticeUuid(noticeId) && opp.solicitation_number) {
-      const newer = await findNewerVersion(
+      const { newer, checked } = await findNewerVersionChecked(
         {
           notice_id: opp.notice_id,
           solicitation_number: opp.solicitation_number,
@@ -710,8 +715,18 @@ export async function getSolicitationDocuments(
             base.notice_text = { withdrawn: nt.withdrawn, restricted: nt.restricted, findings: nt.findings, note: `A newer version of this solicitation (${newer.notice_id}) says: ${note}` };
           } else {
             delete base.notice_text;
+            // An unreadable newer version neither confirms nor lifts the older reading: it is unknown, said so
+            // (Neon review on #3607), never a silent clean record.
+            if (nt.state === 'unavailable') base.notice_text_unavailable = true;
           }
         }
+      } else if (!checked && !base.notice_text?.withdrawn) {
+        // The family read failed: the pinned record's restriction is not the latest version's, and whether a newer
+        // version withdrew it is unknown. Same as lookup_solicitation (Neon review on #3607). Its own withdrawal stands.
+        delete base.notice_text;
+        base.notice_text_unavailable = true;
+        base.latest_version_unchecked = true;
+        base.latest_version_note = 'Newer versions of this solicitation could not be checked: whether one withdrew or restricted it is unknown.';
       }
     }
   }

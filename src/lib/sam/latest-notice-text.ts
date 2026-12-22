@@ -54,11 +54,18 @@ export async function newerVersionTexts(
   const byNotice = new Map<string, LatestText>();
   const sols = Array.from(new Set(shown.map((r) => String(r.solicitation_number ?? '').trim()).filter((s) => normSol(s).length >= 6)));
   if (!sols.length) return { checked: true, byNotice };
-  const postedMs = shown.map((r) => ms(r.posted_date)).filter((t): t is number => t != null);
-  const since = postedMs.length ? new Date(Math.min(...postedMs)).toISOString() : null;
+  // Any dated version is later than an undated row, so the posted_date floor applies only when every row is dated
+  // (Neon review on #3607: a mixed batch dropped a dated newer version of an undated row).
+  const queried = shown.filter((r) => normSol(r.solicitation_number).length >= 6);
+  const postedMs = queried.map((r) => ms(r.posted_date));
+  const since = postedMs.length && postedMs.every((t) => t != null)
+    ? new Date(Math.min(...(postedMs as number[]))).toISOString()
+    : null;
   const versions: Array<{ notice_id: string; solicitation_number: string | null; posted_date: string | null; description: string | null }> = [];
   // A batch that returns exactly the row cap may have lost rows: what is found is real, what is missing is unknown.
   let truncated = false;
+  // A failed batch makes the read unchecked, but what earlier batches found still counts (Neon review on #3607).
+  let failed = false;
   try {
     for (let i = 0; i < sols.length; i += BATCH) {
       let q = client.from('sam_opportunities')
@@ -67,7 +74,10 @@ export async function newerVersionTexts(
       if (since) q = q.gte('posted_date', since);
       // Same order as isLater / selectCanonicalVersion, so a cut at the row cap never keeps an older tie (Codex round 9).
       const { data, error } = await q.order('posted_date', { ascending: false }).order('notice_id', { ascending: false }).limit(MAX_ROWS);
-      if (error) return { checked: false, byNotice };
+      if (error) {
+        failed = true;
+        break;
+      }
       // A full window may have cut off another solicitation's newer versions: what was read still counts (newest
       // first, so each solicitation that appears has its newest row), but the rest is unknown (Max review on #3607).
       const got = (data || []) as typeof versions;
@@ -75,7 +85,7 @@ export async function newerVersionTexts(
       versions.push(...got);
     }
   } catch {
-    return { checked: false, byNotice };
+    failed = true;
   }
   for (const row of shown) {
     const key = normSol(row.solicitation_number);
@@ -98,5 +108,5 @@ export async function newerVersionTexts(
       });
     }
   }
-  return { checked: !truncated, byNotice };
+  return { checked: !truncated && !failed, byNotice };
 }

@@ -24,7 +24,7 @@
 
 import { getVocabularyForCodes } from '@/lib/market/vocabulary';
 import { noticeTextNote, readNoticeText, type NoticeTextStatus } from '@/lib/sam/notice-text-status';
-import { newerVersionTexts } from '@/lib/sam/latest-notice-text';
+import { newerVersionTexts, type LatestText } from '@/lib/sam/latest-notice-text';
 import { canonicalListingKey } from '@/lib/opportunities/canonical-listing';
 import { deadlineDay } from '@/lib/sam/notice-identity';
 import { normalizeStateCode } from '@/lib/utils/us-states';
@@ -182,15 +182,22 @@ export interface SamWithdrawn { notice_id: string | null; solicitation: string |
  */
 export function applySamNoticeText<R extends SamRow>(
   rows: R[],
-  /** A newer version's text per shown notice_id: it replaces that row's own reading (a newer version may reopen it). */
-  overrides: ReadonlyMap<string, NoticeTextStatus> = new Map(),
+  /**
+   * A newer version's text per shown notice_id: it replaces that row's own reading (a newer version may reopen it).
+   * `notice_id` is the version the text came from, so a quote is never attributed to a notice that does not contain it.
+   */
+  overrides: ReadonlyMap<string, { text: NoticeTextStatus; notice_id?: string | null }> = new Map(),
 ): { rows: Array<R & { _text: NoticeTextStatus }>; withdrawn: SamWithdrawn[] } {
-  const withText = rows.map((r) => ({ ...r, _text: overrides.get(String(r.notice_id ?? '')) ?? readNoticeText(r.description, r.solicitation_number) }));
+  const withText = rows.map((r) => {
+    const o = overrides.get(String(r.notice_id ?? ''));
+    return { ...r, _text: o?.text ?? readNoticeText(r.description, r.solicitation_number), _text_from: o?.notice_id ?? r.notice_id ?? null };
+  });
   const sol = (v: string | null | undefined) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const ms = (v: string | null | undefined) => { const t = Date.parse(String(v ?? '')); return Number.isFinite(t) ? t : null; };
   const withdrawnRows = withText.filter((r) => r._text.withdrawn);
+  // The notice the quote comes from: the newer version that withdrew it, as in find_opportunities (Neon review on #3607).
   const withdrawn: SamWithdrawn[] = withdrawnRows.map((r) => ({
-    notice_id: r.notice_id ?? null,
+    notice_id: r._text_from,
     solicitation: r.solicitation_number ?? null,
     quote: r._text.findings.find((f) => f.reason !== 'not_a_solicitation')!.quote,
     replaced_by: r._text.findings.find((f) => f.replaced_by)?.replaced_by ?? null,
@@ -482,29 +489,38 @@ export function makeTier1Tools(db: Tier1Db) {
     let reopenChecked = true;
     const assess = async (raw: SamRow[]) => {
       const collapsed = collapseSamVersions(raw);
-      const latest = collapsed.length ? await newerVersionTexts(db, collapsed) : { checked: true, byNotice: new Map<string, { text: NoticeTextStatus }>() };
+      const latest = collapsed.length ? await newerVersionTexts(db, collapsed) : { checked: true, byNotice: new Map<string, LatestText>() };
       reopenChecked = latest.checked;
-      const overrides = new Map<string, NoticeTextStatus>([...latest.byNotice].map(([id, n]) => [id, n.text]));
+      const overrides = new Map<string, { text: NoticeTextStatus; notice_id?: string | null }>(
+        [...latest.byNotice].map(([id, n]) => [id, { text: n.text, notice_id: n.notice_id }]),
+      );
       // A failed or cut-off newer-version read leaves each row without one unconfirmed, never decided by its older text
       // (Codex round 8 on #3607). Its own withdrawal still removes it.
       if (!latest.checked) {
         for (const r of collapsed) {
           const id = String(r.notice_id ?? '');
           if (!id || overrides.has(id) || readNoticeText(r.description, r.solicitation_number).withdrawn) continue;
-          overrides.set(id, readNoticeText(null, r.solicitation_number));
+          overrides.set(id, { text: readNoticeText(null, r.solicitation_number) });
         }
       }
       return applySamNoticeText(collapsed, overrides);
     };
     let listings = await assess(fetched.rows);
+    let widenFailed = false;
     while (
       listings.rows.length <= offset + limit
       && fetched.rows.length >= rawN
       && rawN < SAM_RAW_WINDOW_MAX
     ) {
-      rawN = Math.min(SAM_RAW_WINDOW_MAX, rawN * 4);
-      const wider = await fetchRaw(rawN);
-      if (wider.failed) break;
+      const nextN = Math.min(SAM_RAW_WINDOW_MAX, rawN * 4);
+      const wider = await fetchRaw(nextN);
+      // A failed widening read is not the end of the matches (Neon review on #3607): keep the window actually read,
+      // so more listings may exist, and say the read was cut short.
+      if (wider.failed) {
+        widenFailed = true;
+        break;
+      }
+      rawN = nextN;
       fetched = wider;
       listings = await assess(fetched.rows);
     }
@@ -532,7 +548,9 @@ export function makeTier1Tools(db: Tier1Db) {
     const hasMore = shown.length > offset + limit || (!rawExhausted && !rawCapped);
     const cappedOut = rawCapped && shown.length <= offset + limit
       ? { window_capped: true, window_note: `Only the first ${SAM_RAW_WINDOW_MAX} matching notices could be read and every listing in them has been shown; more matches may exist past them. Narrow the search (NAICS, state, set-aside or a more specific keyword) to see them.` }
-      : {};
+      : widenFailed && shown.length <= offset + limit
+        ? { window_partial: true, window_note: 'Reading more matching notices failed: the listings shown are the ones read so far, and more matches may exist. Retry to see them.' }
+        : {};
     if (rows.length === 0) {
       // Name EVERY filter that was applied. The old note omitted set_aside, so a
       // zero caused by the set-aside filter read as "nothing exists" — which is

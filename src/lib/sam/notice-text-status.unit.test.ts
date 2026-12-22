@@ -427,3 +427,52 @@ describe('readNoticeText: a lifted or negated vehicle restriction is not a restr
     expect(readNoticeText('This procurement is restricted to existing BPA holders.', 'X123456').restricted).toBe(true);
   });
 });
+
+// Neon (Gemini) review of #3607 at 3f40493: each case below was run against that head and gave the wrong answer.
+describe('readNoticeText: Neon review cases (#3607)', () => {
+  const read = (t: string) => readNoticeText(t, 'W912EP27RA009');
+
+  it('an ellipsis or double period never throws, and the sentence after it is still read', () => {
+    expect(read('Note... This solicitation is cancelled.').withdrawn).toBe(true);
+    expect(read('Update.. This posting is no longer valid.').withdrawn).toBe(true);
+    expect(read('The Government intends to award a sole-source contract to Acme Inc... for IT support.').restricted).toBe(true);
+    expect(read('See background... This is not a solicitation.').findings.map((f) => f.reason)).toEqual(['not_a_solicitation']);
+    expect(read('Contract with Acme Inc.. This is not a solicitation.').findings.map((f) => f.reason)).toEqual(['not_a_solicitation']);
+    expect(read('U.S.. Notice.').state).toBe('read');
+  });
+
+  it('"a sole-source award to <lowercase verb>" names no recipient: not restricted', () => {
+    for (const t of [
+      'Responses to this Sources Sought will determine whether a sole-source award to support these systems is warranted.',
+      'This RFI seeks capable vendors to avoid a sole-source contract to meet mission needs.',
+      'The agency seeks competition rather than a sole-source award to procure janitorial services.',
+    ]) expect(read(t).restricted, t).toBe(false);
+    expect(read('The contract will be awarded on a sole source basis to Raytheon Company.').restricted).toBe(true);
+  });
+
+  it('a prior, previous, draft, original or earlier notice withdrawn is not this notice withdrawn', () => {
+    for (const t of [
+      'The prior solicitation was posted in error. Proposals for this new solicitation are due 15 Feb 2027.',
+      'The previous solicitation has been canceled and re-issued under this notice.',
+      'The draft RFP has been withdrawn and replaced by this final solicitation.',
+      'The original notice was invalid; please respond to this revised RFQ.',
+      'The earlier notice has been superseded by a new solicitation.',
+    ]) expect(read(t).withdrawn, t).toBe(false);
+    expect(read('The current solicitation is hereby cancelled.').withdrawn).toBe(true);
+    expect(read('This combined synopsis/solicitation is cancelled.').withdrawn).toBe(true);
+  });
+
+  it('the incumbent, existing or current contract being sole-source does not restrict this notice', () => {
+    for (const t of [
+      'The incumbent contract is a sole-source contract; this RFI seeks competitive proposals.',
+      'The existing contract is a sole-source acquisition, and this solicitation opens full and open competition.',
+      'The current contract is a sole-source effort expiring in FY27; the Government seeks small business sources.',
+    ]) expect(read(t).restricted, t).toBe(false);
+    expect(read('This procurement is a sole-source acquisition.').restricted).toBe(true);
+  });
+
+  it('"Not only existing BPA holders may bid" invites everyone', () => {
+    expect(read('Not only existing BPA holders may bid; all small businesses are invited.').restricted).toBe(false);
+    expect(read('Only current LMIR BPA holders may submit quotes.').restricted).toBe(true);
+  });
+});

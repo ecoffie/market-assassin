@@ -81,6 +81,10 @@ export interface SolicitationDocumentsToolResult {
   newer_version_note?: string;
   /** The notice's own words (or a newer version's) withdraw or restrict it — never present it as open or biddable. */
   notice_text?: LookupItem['notice_text'];
+  /** The latest version's text could not be read: whether it is still valid is not confirmed. */
+  notice_text_unavailable?: true;
+  latest_version_unchecked?: true;
+  latest_version_note?: string;
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean;
@@ -215,6 +219,8 @@ export async function solicitationDocuments(
     ...(res.newer_version ? { newer_version: res.newer_version } : {}),
     ...(res.newer_version_note ? { newer_version_note: res.newer_version_note } : {}),
     ...(res.notice_text ? { notice_text: res.notice_text } : {}),
+    ...(res.notice_text_unavailable ? { notice_text_unavailable: true as const } : {}),
+    ...(res.latest_version_unchecked ? { latest_version_unchecked: true as const, latest_version_note: res.latest_version_note } : {}),
     _meta: {
       grounded,
       degraded: res.degraded,
@@ -266,6 +272,10 @@ export async function solicitationDocuments(
         'Not every notice has attachments — an empty documents list can be legitimate (e.g. a Sources Sought with only body text).',
         ...(res.newer_version_note ? [res.newer_version_note] : []),
         ...(res.notice_text ? [res.notice_text.note] : []),
+        ...(res.latest_version_note ? [res.latest_version_note] : []),
+        ...(res.notice_text_unavailable && !res.latest_version_note
+          ? ['The latest version\'s notice text could not be read: whether this notice is still valid is not confirmed. Never call it confirmed open.']
+          : []),
         ...(res.retrieval_limitation ? [res.retrieval_limitation] : []),
       ],
     };

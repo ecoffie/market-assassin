@@ -4,8 +4,9 @@ import { newerVersionTexts } from '@/lib/sam/latest-notice-text';
 type Row = { notice_id: string; solicitation_number: string | null; posted_date: string | null; description: string | null };
 
 /** Records the filters and returns `rows` (or an error). */
-function client(rows: Row[], opts: { error?: boolean; throws?: boolean } = {}) {
+function client(rows: Row[], opts: { error?: boolean; throws?: boolean; failFromBatch?: number } = {}) {
   const calls: Array<[string, unknown]> = [];
+  let batch = 0;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const q: any = {
     select: (c: string) => { calls.push(['select', c]); return q; },
@@ -13,6 +14,8 @@ function client(rows: Row[], opts: { error?: boolean; throws?: boolean } = {}) {
     gte: (c: string, v: unknown) => { calls.push([`gte:${c}`, v]); return q; },
     order: (c: string, o: unknown) => { calls.push([`order:${c}`, o]); return q; },
     limit: async () => {
+      batch += 1;
+      if (opts.failFromBatch && batch >= opts.failFromBatch) return { data: null, error: { message: 'timeout' } };
       if (opts.throws) throw new Error('network');
       return opts.error ? { data: null, error: { message: 'timeout' } } : { data: rows, error: null };
     },
@@ -67,6 +70,27 @@ describe('newerVersionTexts', () => {
     const newer = { notice_id: 'new', solicitation_number: SOL, posted_date: '2026-12-11T00:00:00Z', description: 'This posting is no long valid.' };
     const filler = Array.from({ length: 999 }, (_, i) => ({ notice_id: `f${i}`, solicitation_number: 'OTHER27R0001', posted_date: '2026-12-01T00:00:00Z', description: 'x' }));
     const res = await newerVersionTexts(client([newer, ...filler]).db, [shown]);
+    expect(res.checked).toBe(false);
+    expect(res.byNotice.get('old')?.text.withdrawn).toBe(true);
+  });
+
+  it('a mixed batch of dated and undated rows has no date floor: a dated newer version of the undated row is kept', async () => {
+    const UNDATED = 'W912EP27RA009';
+    const { db, calls } = client([
+      { notice_id: 'b-new', solicitation_number: UNDATED, posted_date: '2026-12-10T00:00:00Z', description: 'This solicitation has been cancelled.' },
+    ]);
+    const r = await newerVersionTexts(db, [
+      { notice_id: 'a', solicitation_number: SOL, posted_date: '2026-12-18T00:00:00Z' },
+      { notice_id: 'b', solicitation_number: UNDATED, posted_date: null },
+    ]);
+    expect(calls.some(([n]) => n === 'gte:posted_date')).toBe(false);
+    expect(r.byNotice.get('b')?.text.withdrawn).toBe(true);
+  });
+
+  it('a later batch that fails leaves the read unchecked, but what earlier batches read still decides', async () => {
+    const newer = { notice_id: 'new', solicitation_number: SOL, posted_date: '2026-12-11T00:00:00Z', description: 'This posting is no long valid.' };
+    const others = Array.from({ length: 150 }, (_, i) => ({ notice_id: `o${i}`, solicitation_number: `OTHER27R${String(i).padStart(4, '0')}`, posted_date: '2026-11-01T00:00:00Z' }));
+    const res = await newerVersionTexts(client([newer], { failFromBatch: 2 }).db, [shown, ...others]);
     expect(res.checked).toBe(false);
     expect(res.byNotice.get('old')?.text.withdrawn).toBe(true);
   });

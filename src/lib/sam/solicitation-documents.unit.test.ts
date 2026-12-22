@@ -7,7 +7,9 @@ import { beforeEach, describe, expect, it, vi, afterAll, beforeAll } from 'vites
 
 const fetchFiles = vi.fn(async () => ({ found: true, degraded: false, trace: [], documents: [] }));
 const resolveSolicitation = vi.fn();
-const findNewerVersion = vi.fn();
+const findNewerVersionChecked = vi.fn();
+const BPA_ID = '7d1a0c2e9b6f4e1a8c3d5b7f9e2a4c6d';
+const BPA_DESC = 'Only current LMIR BPA holders may submit quotes for this requirement.';
 const LATEST_ID = '3186bcea31ad46b684256aa4865b6f5d';
 const OLDER_RFI_ID = '96cf7b8d4c794b6ab87aeba851561356';
 const NEWER_RFI_ID = '3e68158b511f453d9a1ae77874333399';
@@ -30,7 +32,9 @@ vi.mock('@supabase/supabase-js', () => ({
                 ? { notice_id: LATEST_ID, title: 'HQ Maintenance Services', solicitation_number: 'HQC01026QE022', posted_date: '2026-12-10T00:00:00Z', description: STORED_DESCRIPTION, sow_text: '', attachments: [], raw_data: {} }
                 : notice === OLDER_RFI_ID
                   ? { notice_id: OLDER_RFI_ID, title: 'RFP-797-FSS-00-0115-R4', solicitation_number: '797-FSS-00-0115-R5', posted_date: '2026-12-14T00:00:00Z', description: OLDER_RFI_DESC, sow_text: '', attachments: [], raw_data: {} }
-                  : null,
+                  : notice === BPA_ID
+                    ? { notice_id: BPA_ID, title: 'LMIR call', solicitation_number: '1240BG27Q0004', posted_date: '2026-12-14T00:00:00Z', description: BPA_DESC, sow_text: '', attachments: [], raw_data: {} }
+                    : null,
             });
           }
           if (prop === 'order') return async () => ({ data: [] });
@@ -54,7 +58,7 @@ vi.mock('@/lib/sam/resolve-solicitation', async (orig) => ({
 }));
 vi.mock('@/lib/sam/newer-version', async (orig) => ({
   ...(await orig<typeof import('@/lib/sam/newer-version')>()),
-  findNewerVersion,
+  findNewerVersionChecked,
 }));
 
 const { getSolicitationDocuments } = await import('./solicitation-documents');
@@ -70,7 +74,7 @@ describe('getSolicitationDocuments known-ID resolution branch', () => {
   afterAll(() => { vi.useRealTimers(); });
   beforeEach(() => {
     vi.clearAllMocks();
-    findNewerVersion.mockResolvedValue(null);
+    findNewerVersionChecked.mockResolvedValue({ newer: null, checked: true });
   });
 
   it('candidates without identity: no documents, mentioned_in lists them, matched_by is mapped', async () => {
@@ -103,7 +107,7 @@ describe('getSolicitationDocuments known-ID resolution branch', () => {
   // Reading an older amendment by UUID keeps the pinned UUID (#1557) while disclosing the newer amendment (#3279)
   // An RFI's own "does not constitute a solicitation" is NOT a withdrawal: it stays answerable (notice_text absent).
   it('exact-UUID read of an older amendment discloses newer_version without swapping notice_id', async () => {
-    findNewerVersion.mockResolvedValue({
+    findNewerVersionChecked.mockResolvedValue({ checked: true, newer: {
       notice_id: NEWER_RFI_ID,
       posted_date: '2026-12-16T00:00:00Z',
       response_deadline: '2027-01-15T23:00:00Z',
@@ -111,7 +115,7 @@ describe('getSolicitationDocuments known-ID resolution branch', () => {
       latest_amendment: null,
       family_version_count: 2,
       family_deadline_conflict: false,
-    });
+    } });
     const r = await getSolicitationDocuments({ noticeId: OLDER_RFI_ID, samCacheOnly: true });
     expect(r.notice_id).toBe(OLDER_RFI_ID);
     expect(r.newer_version).toMatchObject({ notice_id: NEWER_RFI_ID, posted_date: '2026-12-16T00:00:00Z' });
@@ -122,7 +126,7 @@ describe('getSolicitationDocuments known-ID resolution branch', () => {
 
   // Regression case notice-body-overrides-status: the newer version says the posting is no longer valid.
   it('an older amendment read by UUID carries the newer version\'s withdrawal, with its own words', async () => {
-    findNewerVersion.mockResolvedValue({
+    findNewerVersionChecked.mockResolvedValue({ checked: true, newer: {
       notice_id: NEWER_RFI_ID,
       posted_date: '2026-12-16T00:00:00Z',
       response_deadline: '2027-01-15T23:00:00Z',
@@ -134,11 +138,37 @@ describe('getSolicitationDocuments known-ID resolution branch', () => {
         state: 'read', withdrawn: true, restricted: false,
         findings: [{ reason: 'no_longer_valid', quote: 'This posting is no long valid.' }],
       },
-    });
+    } });
     const r = await getSolicitationDocuments({ noticeId: OLDER_RFI_ID, samCacheOnly: true });
     expect(r.notice_id).toBe(OLDER_RFI_ID);
     expect(r.notice_text?.withdrawn).toBe(true);
     expect(r.notice_text?.note).toContain(NEWER_RFI_ID);
     expect(r.notice_text?.note).toContain('"This posting is no long valid."');
+  });
+  // Neon review on #3607: a failed family read must not leave the pinned record's restriction reading as the latest.
+  it('a failed newer-version read drops the pinned restriction and says the latest version is unknown', async () => {
+    findNewerVersionChecked.mockResolvedValue({ newer: null, checked: false });
+    const r = await getSolicitationDocuments({ noticeId: BPA_ID, samCacheOnly: true });
+    expect(r.notice_text).toBeUndefined();
+    expect(r.notice_text_unavailable).toBe(true);
+    expect(r.latest_version_unchecked).toBe(true);
+    expect(r.latest_version_note).toContain('could not be checked');
+  });
+
+  it('the pinned restriction stands when the family read succeeds with no newer version', async () => {
+    const r = await getSolicitationDocuments({ noticeId: BPA_ID, samCacheOnly: true });
+    expect(r.notice_text?.restricted).toBe(true);
+    expect(r.notice_text_unavailable).toBeUndefined();
+  });
+
+  it('a newer version whose text is unreadable replaces the older reading with unknown, never a clean record', async () => {
+    findNewerVersionChecked.mockResolvedValue({ checked: true, newer: {
+      notice_id: NEWER_RFI_ID, posted_date: '2026-12-16T00:00:00Z', response_deadline: '2027-01-15T23:00:00Z', status: 'unknown',
+      latest_amendment: null, family_version_count: 2, family_deadline_conflict: false,
+      notice_text: { state: 'unavailable', withdrawn: false, restricted: false, findings: [] },
+    } });
+    const r = await getSolicitationDocuments({ noticeId: BPA_ID, samCacheOnly: true });
+    expect(r.notice_text).toBeUndefined();
+    expect(r.notice_text_unavailable).toBe(true);
   });
 });
