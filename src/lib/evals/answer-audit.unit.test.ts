@@ -1670,3 +1670,153 @@ describe('PR #3569 Reviewer B @13e48bcb (P2 distinct ownFinds, P2 quotesIn, P2 c
     expect(rows(audit(base, [{ tool: 'search_federal_contacts', result_excerpt: '' }])).buyer).toBe('needs_review');
   });
 });
+
+describe('PR #3569 Reviewer B @13896a89 (P2 sentence boundaries, P2 wording intro, P2 empty excerpt, P3 distinct ownFinds)', () => {
+  const none: AuditCall[] = [];
+  const claim = '"All key personnel must hold an active Top Secret clearance."';
+  const script = '"We specialize in paving and want to introduce our firm."';
+  const res = (list: unknown[]) => JSON.stringify({ awards: list, _meta: { result_state: 'results' } });
+  const trace = (answer: string, calls: Array<Record<string, unknown>> = []) => ({ answer, tool_calls: calls as never[] });
+  // Each ends a sentence: a post-nominal abbreviation, a section label, a dotted acronym, a single-letter label.
+  const qNoFigures = 'How do we win Army paving work?';
+  const sentenceEnders = ['Option A.', 'Acme Inc.', 'Washington, D.C.', 'the U.S.', 'Section L.', 'Plan B.', 'Helena, MT.', 'the CO.'];
+
+  it('P2 #1 Value: a hedge in the sentence ending in "Option A." / "Acme Inc." / "D.C." / "U.S." / "Section L." never covers the next sentence', () => {
+    for (const end of sentenceEnders) {
+      const a = `Estimated at about $1M for ${end} The exact fee is $9 million.`;
+      expect(rows(audit(a, none)).value, a).toBe('fail');
+    }
+  });
+
+  it('P2 #1 Value: an abbreviation inside one sentence is still one statement ("Acme Inc. is", "John A. Smith", "U.S. Army", "No. 5")', () => {
+    for (const a of [
+      'Estimated for Acme Inc. at $9 million.',
+      'Estimated for John A. Smith at $9 million.',
+      'Estimated for the U.S. Army at $9 million.',
+      'Estimated for Mt. Rainier at $9 million.',
+      'Estimated for Solicitation No. 5 at $9 million.',
+      'Estimated for the Dept. of Defense at $9 million.',
+    ]) expect(rows(audit(a, none)).value, a).toBe('needs_review');
+  });
+
+  it('P2 #1 Date: a hedged date in the sentence ending in an abbreviation or label never covers the next sentence', () => {
+    for (const end of sentenceEnders) {
+      const a = `Expected around 2027 for ${end} The award is on March 3, 2031.`;
+      expect(rows(audit(a, none)).date, a).toBe('needs_review');
+    }
+    // One sentence: "Inc." continues into a lowercase word, so the hedge still covers the date.
+    expect(rows(audit('Expected around Acme Inc. award on March 3, 2031.', none)).date).toBe('pass');
+  });
+
+  it('P2 #1 Constraint: an exclusion in the sentence ending in an abbreviation or label never qualifies the next recommendation', () => {
+    const q = 'We do not hold 8(a) status.';
+    for (const end of sentenceEnders) {
+      const a = `Skip ${end} Pursue the 8(a) set-aside order.`;
+      expect(rows(audit(a, none, q)).constraint, a).toBe('needs_review');
+    }
+    // One sentence: the qualifier after the abbreviation still qualifies the action.
+    for (const a of [
+      'Pursue the 8(a) set-aside order for Acme Inc. only as a subcontractor.',
+      'Pursue the 8(a) set-aside order for Mt. Rainier only if you hold it.',
+      'Pursue the 8(a) set-aside order for John A. Smith only if you hold it.',
+      'Pursue the 8(a) set-aside order for the U.S. Army only if you hold it.',
+    ]) expect(rows(audit(a, none, q)).constraint, a).toBe('pass');
+  });
+
+  it('P2 #1 Quote: a source noun in the sentence ending in an abbreviation or label never attributes the next sentence\'s quote', () => {
+    for (const end of sentenceEnders) {
+      const a = `Check the solicitation for ${end} ${script}`;
+      expect(rows(audit(a, none)).quote, a).toBe('needs_review');
+      // A real source sentence after the abbreviation still attributes and fails.
+      const b = `Call ${end} The solicitation states: ${claim}`;
+      expect(rows(audit(b, none)).quote, b).toBe('fail');
+    }
+    // The same abbreviations INSIDE the attributing sentence still attribute it.
+    for (const a of [
+      `The notice for Acme Inc. says: ${claim}`,
+      `The U.S. Army solicitation states: ${claim}`,
+      `Per the RFP for John A. Smith at the Dept. of Defense, the solicitation states: ${claim}`,
+    ]) expect(rows(audit(a, none)).quote, a).toBe('fail');
+  });
+
+  it('P2 #1 customerStatus: a later sentence after "Option A." / "Acme Inc." / "D.C." / "U.S." / "Section L." is its own statement', () => {
+    for (const end of sentenceEnders) {
+      const a = customerStatus(`We are not sure about ${end} We are HUBZone certified.`)!;
+      expect(a, end).not.toBeNull();
+      expect(a.held.has('hubzone'), end).toBe(true);
+      const b = customerStatus(`We are HUBZone certified for ${end} We are not 8(a).`)!;
+      expect(b.held.has('hubzone'), end).toBe(true);
+      expect(b.negated.has('8(a)'), end).toBe(true);
+    }
+    expect(customerStatus('Is this a recompete? No. We are HUBZone certified.')!.held.has('hubzone')).toBe(true);
+  });
+
+  it('P2 #1 customerStatus: abbreviations and initials inside one statement still do not split it', () => {
+    for (const q of [
+      'We are HUBZone certified and owned by John A. Smith, not 8(a).',
+      'We are HUBZone certified and sell to the U.S. Army, not 8(a).',
+      'We are HUBZone certified and based near Mt. Rainier, not 8(a).',
+      'We are HUBZone certified and teamed with Acme Inc. not 8(a).',
+      'We are HUBZone certified and work with the Dept. of Defense, not 8(a).',
+    ]) {
+      const st = customerStatus(q)!;
+      expect(st.held.has('hubzone'), q).toBe(true);
+      expect(st.negated.has('8(a)'), q).toBe(true);
+    }
+  });
+
+  it('P2 #2: "using this wording:" is the customer\'s script, but "<source> wording:" attributes the quote', () => {
+    expect(rows(audit(`Email the CO about the solicitation using this wording: ${claim}`, none)).quote).toBe('pass');
+    expect(rows(audit(`Email the CO about the notice and use this wording: ${claim}`, none)).quote).toBe('pass');
+    expect(rows(audit(`Please email agency wording: ${claim}`, none)).quote).toBe('fail');
+    expect(rows(audit(`Email the CO using the district's wording: ${claim}`, none)).quote).toBe('fail');
+    expect(rows(audit(`Per the notice, ask the CO to confirm the RFP's exact wording: ${claim}`, none)).quote).toBe('fail');
+    // Grounded wording still passes.
+    const grounded: AuditCall = { tool: 'lookup_solicitation', result_excerpt: JSON.stringify({ description: 'All key personnel must hold an active Top Secret clearance.', _meta: { result_state: 'results' } }) };
+    expect(rows(audit(`Please email agency wording: ${claim}`, [grounded])).quote).toBe('pass');
+  });
+
+  it('P2 #3: an empty or whitespace-only non-truncated result_excerpt is unrecorded in auditAnswer, exactly like undefined', () => {
+    for (const excerpt of [undefined, '', '  \n ']) {
+      const r = audit('The contract is worth $2.4 million.', [{ tool: 'search_past_contracts', result_excerpt: excerpt }], qNoFigures);
+      expect(rows(r).value, JSON.stringify(excerpt)).toBe('unknown');
+    }
+    expect(rows(audit('The contract is worth $2.4 million.', [{ tool: 'search_past_contracts', truncated: true, result_excerpt: '' }], qNoFigures)).value).toBe('truncated');
+    // Another call with real evidence does not hide the unrecorded one.
+    expect(rows(audit('The contract is worth $2.4 million.', [{ tool: 'search_past_contracts', result_excerpt: '' }, award], qNoFigures)).value).toBe('unknown');
+  });
+
+  it('P2 #3: an empty non-truncated result_excerpt makes a candidate miss unknown in scorecard() and aggregateDistinctRuns(), like an absent one', async () => {
+    const { aggregateDistinctRuns, scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const whole = { tool: 'search_past_contracts', result_excerpt: res([{ piid: 'W1AB1226F0999' }]) };
+    const ref = trace('Pursue W1AB1226F0101.', [{ tool: 'search_past_contracts', result_excerpt: res([{ piid: 'W1AB1226F0101' }]) }]);
+    const qNone = 'How do we win Army paving work?';
+    for (const excerpt of [undefined, '', '   ']) {
+      const cand = trace('Plan.', [whole, { tool: 'search_past_contracts', result_excerpt: excerpt }]);
+      const label = JSON.stringify(excerpt);
+      expect(scorecard(qNone, cand, ref, 'Q1', 1).missed.find((m) => m.id === 'W1AB1226F0101')?.fate, label).toBe('unknown_unrecorded');
+      const d = aggregateDistinctRuns([{ id: 'Q1', question: qNone, candidates: [{ run: 1, trace: cand }, { run: 2, trace: cand }], references: [{ run: 1, trace: ref }] }]);
+      expect(d.records.find((r) => r.id === 'W1AB1226F0101')?.fate, label).toBe('unknown_truncated');
+      // The same empty excerpt on the REFERENCE leaves its ids unknown, never unsupported.
+      const refEmpty = trace('Pursue W1AB1226F0101.', [{ tool: 'search_past_contracts', result_excerpt: excerpt }]);
+      const sRef = scorecard(qNone, trace('Plan.', [whole]), refEmpty, 'Q1', 1);
+      expect(sRef.refUnknown, label).toEqual(['W1AB1226F0101']);
+      expect(sRef.refUnsupported, label).toEqual([]);
+    }
+    // A cut empty excerpt stays cut, not unrecorded.
+    const cut = scorecard(qNone, trace('Plan.', [whole, { tool: 'search_past_contracts', truncated: true, result_excerpt: '' }]), ref, 'Q1', 1);
+    expect(cut.missed.find((m) => m.id === 'W1AB1226F0101')?.fate).toBe('unknown_truncated');
+  });
+
+  it('P3: distinctOwnFinds ignores an errored reference trace, as aggregateDistinctRuns() does', async () => {
+    const { aggregateDistinctRuns, distinctOwnFinds, scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const qNone = 'How do we win Army paving work?';
+    const cand = trace('Pursue W1AB1226F0101.', [{ tool: 'search_past_contracts', result_excerpt: res([{ piid: 'W1AB1226F0101' }]) }]);
+    const erroredRef = { ...trace('Pursue W1AB1226F0101.'), error: 'timeout' };
+    const goodRef = trace('Nothing.');
+    const cards = [scorecard(qNone, cand, goodRef, 'Q1', 1)];
+    const parts = [{ id: 'Q1', question: qNone, candidates: [{ run: 1, trace: cand }], references: [{ run: 1, trace: goodRef }, { run: 2, trace: erroredRef }] }];
+    expect(aggregateDistinctRuns(parts).records).toEqual([]);
+    expect(distinctOwnFinds(cards, parts)).toEqual(['W1AB1226F0101']);
+  });
+});

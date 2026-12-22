@@ -30,6 +30,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   auditAnswer,
   isSoftErrorExcerpt,
+  isUnrecordedExcerpt,
   mechanicalCause,
   sanitizeExcerpt,
   type AuditResult,
@@ -85,7 +86,7 @@ function traceEvidence(t: Trace): { text: string; cut: boolean; unrecorded: bool
     if (isCallError(c) || isSoftErrorExcerpt(c.result_excerpt)) continue;
     if (c.truncated === true) cut = true;
     let callCut = c.truncated === true;
-    if (c.result_excerpt === undefined) {
+    if (isUnrecordedExcerpt(c.result_excerpt)) {
       if (!c.truncated) unrecorded = true;
       continue;
     }
@@ -210,8 +211,8 @@ function candidateForensicRun(t: RawTrace | null, run: number, customerInput: st
   for (const c of t.tool_calls ?? []) {
     if (isCallError(c) || isSoftErrorExcerpt(c.result_excerpt)) continue;
     let truncated = c.truncated === true;
-    if (c.result_excerpt === undefined) {
-      // Unrecorded excerpt: what it returned is unknown, so records absent elsewhere are unknown, never never_retrieved.
+    if (isUnrecordedExcerpt(c.result_excerpt)) {
+      // Unrecorded (absent or empty) excerpt: what it returned is unknown, so records absent elsewhere are unknown, never never_retrieved.
       if (!truncated) incomplete = true;
       calls.push({ tool: c.tool, evidence: '', truncated });
       continue;
@@ -262,7 +263,7 @@ export function aggregateDistinctRuns(parts: readonly DistinctQuestionInput[]): 
  * compare against: its ids are unknown, never "found on its own" (T2).
  */
 export function distinctOwnFinds(cards: readonly Scorecard[], parts: readonly DistinctQuestionInput[]): string[] {
-  const referenceCited = new Set(parts.flatMap((q) => q.references.flatMap((r) => (r.trace ? recordIds(r.trace.answer ?? '') : []))));
+  const referenceCited = new Set(parts.flatMap((q) => q.references.flatMap((r) => (r.trace && !r.trace.error ? recordIds(r.trace.answer ?? '') : []))));
   return [...new Set(comparableCards(cards).flatMap((s) => s.candidate.ownFinds))].filter((id) => !referenceCited.has(id));
 }
 

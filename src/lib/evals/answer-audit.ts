@@ -437,26 +437,98 @@ export function customerPrograms(question: string | readonly string[]): Set<stri
 
 const stripMarkdown = (s: string) => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** Split a line into sentence/clause units without splitting decimals ($7.5M), abbreviations (approx., avg., c.), or dash ranges ($1M–$2M). */
-const ABBREVIATIONS = 'approx|est|avg|vs|dr|mr|mrs|ms|jr|sr|st|ft|mt|no|ext|prof|sgt|col|gen|lt|capt|maj|dept|inc|co|corp|ltd|univ|assn|bros';
+/** Abbreviations that are (almost) always followed by the rest of a name or number: their `.` never ends a sentence. */
+const TITLE_ABBREVIATIONS = new Set(['approx', 'est', 'avg', 'vs', 'dr', 'mr', 'mrs', 'ms', 'jr', 'sr', 'st', 'ft', 'ext', 'prof', 'sgt', 'col', 'gen', 'lt', 'capt', 'maj', 'e.g', 'i.e']);
+/** Company / state / office suffixes that CAN end a sentence ("Call Acme Inc. Then ...", "Helena, MT. The ..."): a `.` after them continues only into a lowercase word, a digit, or another suffix. */
+const POST_NOMINAL_ABBREVIATIONS = new Set(['inc', 'co', 'corp', 'ltd', 'assn', 'bros']);
+const CORPORATE_SUFFIX = /^(?:inc|co|corp|ltd|llc|llp|lp|bros)\b/i;
+/** Prefixes of a place or organisation name ("Mt. Rainier", "Dept. of Defense", "Univ. of Maryland"). */
+const NAME_PREFIX_ABBREVIATIONS = new Set(['mt', 'dept', 'univ']);
+/** A single letter that labels a section, option or plan ("Option A.", "Section L.", "Plan B.") rather than a person's initial. */
+const LABEL_NOUNS = new Set([
+  'option', 'section', 'plan', 'part', 'phase', 'step', 'tier', 'item', 'line', 'exhibit', 'attachment', 'appendix', 'annex', 'task', 'lot', 'volume',
+  'clause', 'paragraph', 'figure', 'table', 'schedule', 'tab', 'category', 'class', 'group', 'type', 'level', 'scenario', 'path', 'track',
+  'alternative', 'choice', 'approach', 'strategy', 'factor', 'subpart', 'article', 'chapter', 'page', 'block', 'zone', 'unit', 'region', 'vehicle', 'pathway',
+]);
+/** Words that open a new sentence: a capitalised one after an initial or a name prefix means the `.` ended the sentence. */
+const SENTENCE_STARTERS = new Set([
+  'the', 'this', 'that', 'these', 'those', 'it', 'its', 'we', 'our', 'you', 'your', 'i', 'he', 'she', 'they', 'there', 'here', 'a', 'an', 'in', 'on', 'at', 'for', 'if', 'then',
+  'also', 'but', 'and', 'so', 'as', 'by', 'to', 'of', 'or', 'please', 'next', 'note', 'first', 'second', 'third', 'finally', 'however', 'therefore', 'thus', 'when', 'while',
+  'after', 'before', 'since', 'because', 'with', 'without', 'from', 'per', 'see', 'each', 'every', 'all', 'any', 'not', 'do', 'does', 'is', 'are', 'was', 'were', 'be', 'will',
+  'would', 'can', 'could', 'should', 'may', 'might', 'must', 'contact', 'call', 'email', 'ask', 'recommend', 'pursue', 'target', 'apply', 'submit', 'review', 'check',
+  'consider', 'use', 'start', 'focus', 'prioritize', 'register', 'follow', 'send', 'verify', 'confirm', 'total', 'estimated', 'value', 'award', 'option', 'section', 'plan',
+]);
+/** Capitalised words that continue a dotted acronym ("U.S. Army", "D.C. Metro"): any other capitalised word after "U.S." / "D.C." starts a sentence. */
+const ACRONYM_CONTINUATIONS = new Set([
+  'army', 'navy', 'air', 'marine', 'marines', 'coast', 'space', 'department', 'dept', 'government', 'federal', 'general', 'census', 'small', 'postal', 'customs', 'congress',
+  'senate', 'house', 'treasury', 'court', 'courts', 'patent', 'forest', 'fish', 'geological', 'agency', 'citizenship', 'mint', 'secret', 'embassy', 'mission', 'bureau',
+  'office', 'special', 'cyber', 'strategic', 'southern', 'northern', 'central', 'pacific', 'atlantic', 'attorney', 'trade', 'immigration', 'national', 'nuclear', 'capitol',
+  'supreme', 'district', 'circuit', 'virgin', 'territory', 'territories', 'intelligence', 'armed', 'forces', 'eastern', 'mountain', 'citizen', 'citizens', 'military',
+]);
+const TOKEN_BEFORE_DOT = /(?<![A-Za-z0-9.])(?:[A-Za-z]\.)*[A-Za-z]+$/;
+const DOTTED_ACRONYM = /^(?:[A-Za-z]\.)+[A-Za-z]$/;
+const alphaPrefix = (w: string) => /^[^A-Za-z]*([A-Za-z]+)/.exec(w)?.[1]?.toLowerCase() ?? '';
+
 /**
- * Words after which a `.` is not a sentence end: the abbreviations above and any single letter, which covers initials
- * ("John A. Smith") and dotted acronyms ("U.S.", "D.C.", "e.g.": each dot follows a one-letter word).
+ * Does the `.` at `dot` (followed by whitespace or the end) sit inside an abbreviation, initial or acronym rather than end a
+ * sentence? Honorific-style abbreviations never end one; a company/state suffix, an initial, a section label ("Option A.") or a
+ * dotted acronym ("D.C.", "U.S.") stops being one only when the NEXT word is a continuation, so a new sentence after it still splits.
  */
-const NON_TERMINAL_WORD = String.raw`\b(?:${ABBREVIATIONS}|[a-z])`;
-const CLAUSE_BREAK_G = new RegExp(String.raw`[;!?]|(?<!${NON_TERMINAL_WORD})\.(?=\s|$)|[—–]`, 'gi');
-/** A sentence end for customer statements: `!`/`?`, or a `.` before whitespace/end that follows neither an abbreviation, an initial, nor sits inside a decimal ($2.5M) or domain. */
-const SENTENCE_END_G = new RegExp(String.raw`[!?]+|(?<!${NON_TERMINAL_WORD})\.+(?=\s|$)`, 'gi');
+function isNonTerminalDot(s: string, dot: number): boolean {
+  const lead = s.slice(Math.max(0, dot - 48), dot);
+  const tok = TOKEN_BEFORE_DOT.exec(lead)?.[0];
+  if (!tok || (dot > 48 && tok.length === lead.length)) return false;
+  const lower = tok.toLowerCase();
+  if (TITLE_ABBREVIATIONS.has(lower)) return true;
+  const next = /^\s+(\S+)/.exec(s.slice(dot + 1, dot + 120))?.[1] ?? '';
+  const continues = /^[a-z0-9]/.test(next);
+  const capitalised = /^[A-Z]/.test(next);
+  const nextWord = alphaPrefix(next);
+  if (lower === 'no') return /\d/.test(next) || next.startsWith('#');
+  const upper = tok === tok.toUpperCase();
+  if (POST_NOMINAL_ABBREVIATIONS.has(lower) || (NAME_PREFIX_ABBREVIATIONS.has(lower) && upper)) return continues || CORPORATE_SUFFIX.test(next);
+  if (NAME_PREFIX_ABBREVIATIONS.has(lower)) return continues || (capitalised && !SENTENCE_STARTERS.has(nextWord));
+  if (DOTTED_ACRONYM.test(tok)) return continues || (capitalised && ACRONYM_CONTINUATIONS.has(nextWord));
+  if (tok.length === 1) {
+    const label = /([A-Za-z]+)\s+$/.exec(lead.slice(0, -1))?.[1]?.toLowerCase();
+    if (label && LABEL_NOUNS.has(label)) return /^[a-z]/.test(next);
+    return continues || (capitalised && !SENTENCE_STARTERS.has(nextWord));
+  }
+  return false;
+}
+
+const MASKED_DOT = '\u2024';
+/**
+ * `s` with every non-terminal abbreviation `.` replaced by a same-width placeholder, so boundary regexes (and the quote-attribution
+ * patterns) see only real sentence ends and every index still points into the original text.
+ */
+function maskNonTerminalDots(s: string): string {
+  let out = '';
+  let last = 0;
+  for (const m of s.matchAll(/\.(?=\s|$)/g)) {
+    const i = m.index ?? 0;
+    if (!isNonTerminalDot(s, i)) continue;
+    out += s.slice(last, i) + MASKED_DOT;
+    last = i + 1;
+  }
+  return last ? out + s.slice(last) : s;
+}
+
+/** Split a line into sentence/clause units without splitting decimals ($7.5M), abbreviations (approx., avg., Inc. is), or dash ranges ($1M–$2M). */
+const CLAUSE_BREAK_G = /[;!?]|\.(?=\s|$)|[—–]/g;
+/** A sentence end for customer statements: `!`/`?`, or a `.` before whitespace/end that is neither inside an abbreviation or initial nor a decimal ($2.5M) or domain. */
+const SENTENCE_END_G = /[!?]+|\.+(?=\s|$)/g;
 function splitSentences(text: string): string[] {
   const out: string[] = [];
   let start = 0;
-  for (const m of text.matchAll(SENTENCE_END_G)) {
+  for (const m of maskNonTerminalDots(text).matchAll(SENTENCE_END_G)) {
     out.push(text.slice(start, m.index ?? 0));
     start = (m.index ?? 0) + m[0].length;
   }
   out.push(text.slice(start));
   return out;
 }
+
 const TRAILING_DOLLAR = /\$\s*\d[\d,.]*(?:\s*(?:thousand|million|billion|bn|mm|mn|k|m|b)\b)?[*_`]*\s*$/i;
 const LEADING_DOLLAR = /^\s*[*_`]*~?\$\s*\d|^\s*[*_`]*\d[\d,.]*\s*(?:thousand|million|billion|bn|mm|mn|k|m|b)\b/i;
 const LEADING_BARE_NUM = /^\d[\d,.]*(?:\b|%)/;
@@ -481,7 +553,7 @@ function isRangeDash(line: string, idx: number): boolean {
 function splitClauses(line: string): string[] {
   const out: string[] = [];
   let start = 0;
-  for (const m of line.matchAll(CLAUSE_BREAK_G)) {
+  for (const m of maskNonTerminalDots(line).matchAll(CLAUSE_BREAK_G)) {
     const idx = m.index!;
     if ((m[0] === '—' || m[0] === '–') && isRangeDash(line, idx)) continue;
     out.push(line.slice(start, idx));
@@ -549,26 +621,27 @@ const QUOTE_ATTRIBUTION_VERB = new RegExp(String.raw`\b${QUOTE_VERB}\s*:?\s*$`, 
 /** Nouns that name a record, notice, solicitation, or requirement as the source of a quote. Never "Contract Specialist" and friends. */
 const SOURCE_NOUNS = String.raw`notices?|solicitations?|rfps?|rfqs?|rfis?|sows?|pws|statement of work|contracts?(?!\s+(?:specialist|officer|representative|administrator|manager|director)\b)|awards?|amendments?|clauses?|far|dfars|records?|forecasts?|(?:district|agency|office|buyer)(?:['’]s)?\s+wording`;
 /**
- * Attribution cues indicating a quoted span claims to quote a record, notice, solicitation, or requirement. Stops at a sentence
- * boundary (`.!?;`) and never crosses markdown table pipes (`|`), so a record named in an earlier sentence does not attribute a later quote.
+ * A `.` that does not end a sentence: inside an email or domain ("jane.doe@army.mil", "sam.gov": followed by a non-space). Abbreviation
+ * dots ("Ms. Smith", "Acme Inc. is") are masked by `maskNonTerminalDots` before these patterns run, so a `.` before whitespace that is
+ * still present is a real sentence end. The two cases are disjoint, so a bounded repeat of `NO_BREAK` stays linear (T5).
  */
-/**
- * A `.` that does not end a sentence: inside an email or domain ("jane.doe@army.mil", "sam.gov": followed by a non-space), or after an
- * honorific/abbreviation ("Ms. Smith", "(ext. 4)"). The two branches are disjoint (second needs a following space), so a bounded
- * repeat of `NO_BREAK` stays linear (T5).
- */
-const INNER_DOT = String.raw`(?:\.(?!\s|$)|(?<=${NON_TERMINAL_WORD})\.(?=\s|$))`;
+const INNER_DOT = String.raw`\.(?!\s|$)`;
 /** One character inside a single sentence/clause: never a quote, line, table pipe, or real sentence boundary. */
 const NO_BREAK = String.raw`(?:[^"\n|.!?;]|${INNER_DOT})`;
-const SENTENCE_BREAK_G = new RegExp(String.raw`[!?;|]|(?<!${NON_TERMINAL_WORD})\.(?=\s|$)`, 'gi');
-/** The text after the last real sentence boundary (an email, domain, honorific, or "ext." dot is not one). */
+const SENTENCE_BREAK_G = /[!?;|]|\.(?=\s|$)/g;
+/** The text after the last real sentence boundary (an email, domain, honorific, "ext." or "Inc. is" dot is not one). `s` is already masked. */
 function lastSentence(s: string): string {
   let start = 0;
   for (const m of s.matchAll(SENTENCE_BREAK_G)) start = (m.index ?? 0) + m[0].length;
   return s.slice(start);
 }
-/** "the district's wording:" / "the solicitation wording:": up to three words naming the source, then "wording" as the quote's introduction. */
-const WORDING_INTRO = /(?:\S+\s+){0,3}\bwording\s*:?\s*$/i;
+/**
+ * "the district's wording:" / "the solicitation wording:" / "the RFP's exact wording:": a source noun, at most two descriptive
+ * adjectives, then "wording" as the quote's introduction. The match starts AT the source noun, so "using this wording:" (the
+ * customer's own script) and the outreach verbs before it can never be swallowed into it.
+ */
+const WORDING_SOURCE = String.raw`district|agency|office|buyer|solicitation|notice|rfps?|rfqs?|rfis?|sow|pws|contract|award|amendment|clause|record|forecast`;
+const WORDING_INTRO = new RegExp(String.raw`\b(?:${WORDING_SOURCE})(?:['’]s)?\s+(?:(?:exact|original|official|precise|actual|verbatim|stated|required)\s+){0,2}wording\s*:?\s*$`, 'i');
 const QUOTE_ATTRIBUTION = new RegExp(String.raw`\b(?:${SOURCE_NOUNS})\b${NO_BREAK}{0,80}$`, 'i');
 /** A source document as the grammatical subject of the verb directly before the quote ("the solicitation states:", "Section L of the RFP requires:"). */
 const SOURCE_SUBJECT_VERB = new RegExp(String.raw`\b(?:${SOURCE_NOUNS})(?:['’]s)?\b(?:\s+(?!(?:and|then|to|you|we|i)\b)[\w()§-]+(?:\.[\w()§-]+)*){0,3}?\s+${QUOTE_VERB}\s*:?\s*$`, 'i');
@@ -597,6 +670,7 @@ function quotesIn(text: string): Array<{ quote: string; line: string; attributed
   const out: Array<{ quote: string; line: string; attributed: boolean; elided: boolean }> = [];
   for (const line of text.split('\n')) {
     for (const cell of line.split('|')) {
+      const maskedCell = maskNonTerminalDots(cell);
       let prevEnd = -1;
       let prevQuote = '';
       let prevAttributed: boolean = false;
@@ -605,7 +679,7 @@ function quotesIn(text: string): Array<{ quote: string; line: string; attributed
         const start = m.index ?? 0;
         const end = start + m[0].length;
         const q = m[1].trim();
-        const before = cell.slice(0, start);
+        const before = maskedCell.slice(0, start);
         const isQuestion = /\?\s*$/.test(q);
         const endOutreach = OUTREACH_END_LEAD.test(before);
         const clauseOutreachMatch = OUTREACH_CLAUSE_LEAD.exec(before);
@@ -703,6 +777,9 @@ const OK_STATUSES = new Set(['ok', 'grounded', 'results', 'complete', 'success',
 export function isErrorPayload(parsed: unknown): boolean {
   return isObj(parsed) && (parsed.ok === false || (typeof parsed.error === 'string' && parsed.error.length > 0));
 }
+
+/** No usable excerpt was recorded: absent, or empty/whitespace-only. What the call returned is unknown, so it is never "no rows" or "no figures". */
+export const isUnrecordedExcerpt = (excerpt: string | undefined): excerpt is undefined | '' => excerpt === undefined || !excerpt.trim();
 
 /** A saved excerpt that parses as a soft error payload (`ok: false` / `error`): the call returned no evidence, so it is never "cut" either. */
 export function isSoftErrorExcerpt(excerpt: string | undefined): boolean {
@@ -808,9 +885,8 @@ function purchasingEvidence(calls: readonly AuditCall[]): { offices: Set<string>
   for (const c of calls) {
     if (c.is_error || c.tool_error || !PURCHASING_TOOLS.has(c.tool) || isSoftErrorExcerpt(c.result_excerpt)) continue;
     if (c.truncated) cut = true;
-    if (c.result_excerpt === undefined) { if (!c.truncated) unknown = true; continue; }
     // A recorded-but-empty excerpt shows no returned rows, exactly like an unrecorded one: what the call returned is unknown.
-    if (!c.result_excerpt.trim()) { if (!c.truncated) unknown = true; continue; }
+    if (isUnrecordedExcerpt(c.result_excerpt)) { if (!c.truncated) unknown = true; continue; }
 
     let parsed: unknown;
     try { parsed = JSON.parse(c.result_excerpt); } catch {
@@ -892,7 +968,7 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
   for (const c of nonError) {
     if (isSoftErrorExcerpt(c.result_excerpt)) continue;
     if (c.truncated) cut = true;
-    if (c.result_excerpt === undefined) { if (!c.truncated) unrecorded = true; continue; }
+    if (isUnrecordedExcerpt(c.result_excerpt)) { if (!c.truncated) unrecorded = true; continue; }
     const san = sanitizeExcerpt(c.result_excerpt);
     if (san.truncatedJson) cut = true;
     if (san.text === null || !san.text) continue;
