@@ -52,6 +52,15 @@ SAM.push(
   agencyOpp('a4', 'COMMERCE, DEPARTMENT OF', 'NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION'),
   agencyOpp('a5', 'COMMERCE, DEPARTMENT OF', 'NATIONAL INSTITUTE OF STANDARDS AND TECHNOLOGY'),
 );
+// Defense sub-tiers whose NAMES contain a civilian department's word, on their own NAICS.
+const sharedWord = (id: string, department: string, sub_tier: string) =>
+  opp({ notice_id: id, solicitation_number: `S-${id}`, naics_code: '488119', department, sub_tier });
+SAM.push(
+  sharedWord('t1', 'TRANSPORTATION, DEPARTMENT OF', 'FEDERAL AVIATION ADMINISTRATION'),
+  sharedWord('t2', 'DEPT OF DEFENSE', 'US TRANSPORTATION COMMAND'),
+  sharedWord('e1', 'EDUCATION, DEPARTMENT OF', 'FEDERAL STUDENT AID'),
+  sharedWord('e2', 'DEPT OF DEFENSE', 'DEPT OF DEFENSE EDUCATION ACTIVITY (DODEA)'),
+);
 const CIVILIAN = { naics_codes: ['493110'], agencies: ['GSA', 'NOAA', 'NASA'] };
 const PROFILES: Row[] = [
   { user_email: 'test-customer@example.com', naics_codes: ['541512', '238'] },
@@ -59,18 +68,22 @@ const PROFILES: Row[] = [
   { user_email: 'seeded@example.com', ...CIVILIAN, agencies_source: 'auto_seeded' },
   { user_email: 'unknown@example.com', ...CIVILIAN, agencies_source: null },
   { user_email: 'typos@example.com', naics_codes: ['493110'], agencies: ['IT services'], agencies_source: 'user_confirmed' },
+  { user_email: 'transportation@example.com', naics_codes: ['488119'], agencies: ['Department of Transportation'], agencies_source: 'user_confirmed' },
+  { user_email: 'education@example.com', naics_codes: ['488119'], agencies: ['Department of Education'], agencies_source: 'user_confirmed' },
   { user_email: 'none-open@example.com', naics_codes: ['493110'], agencies: ['NASA'], agencies_source: 'user_confirmed' },
 ];
 
 // ── a minimal PostgREST-shaped fake over the fixture. Unknown operators THROW, so a new filter the
 // route or lens starts using cannot silently pass through as "matches everything".
 function matchOr(row: Row, expr: string): boolean {
-  // Split on top-level commas only: and(...) groups and quoted regexes stay whole.
-  const clauses = expr.match(/(?:and\((?:"(?:[^"\\]|\\.)*"|[^"()])*\)|"(?:[^"\\]|\\.)*"|[^,"])+/g) ?? [];
+  // Split on top-level commas only: and(...) groups, in.(...) lists and quoted regexes stay whole.
+  const clauses = expr.match(/(?:(?:and|\.in\.)\((?:"(?:[^"\\]|\\.)*"|[^"()])*\)|"(?:[^"\\]|\\.)*"|[^,"])+/g) ?? [];
   return clauses.some((c) => {
     if (c.startsWith('and(')) return c.slice(4, -1).split(/,(?=[a-z_]+\.)/).every((x) => matchOr(row, x));
     const re = /^([a-z_]+)\.imatch\."?(.*?)"?$/.exec(c);
     if (re) return new RegExp(re[2].replace(/\\+[mM]/g, '\\b'), 'i').test(String(row[re[1]] ?? ''));
+    const list = /^([a-z_]+)\.in\.\((".*")\)$/.exec(c); // exact, case-sensitive, as in Postgres
+    if (list) return (JSON.parse(`[${list[2]}]`) as string[]).includes(String(row[list[1]] ?? ''));
     const m = /^([a-z_]+)\.(eq|like)\.(.*)$/.exec(c);
     if (!m) throw new Error(`fake: unsupported or() clause ${c}`);
     const v = String(row[m[1]] ?? '');
@@ -173,6 +186,19 @@ describe('a confirmed agency list bounds the lens, its link and the Map it opens
     expect(api.pins.map((p: { id?: string; nid?: string; sol?: string }) => p.sol).sort()).toEqual(['S-a3', 'S-a4']);
     expect(api.marketTotalForFilters).toBe(2);
     expect(lens.lensCount).toBe(2);
+  });
+
+  // The link carries SAM's department name. Before #3624 the Map reduced it to its one word, so a
+  // Transportation-only link also opened US Transportation Command, which is Defense.
+  it.each([
+    ['transportation@example.com', 'TRANSPORTATION, DEPARTMENT OF', 'S-t1'],
+    ['education@example.com', 'EDUCATION, DEPARTMENT OF', 'S-e1'],
+  ])('%s: the link opens only that department, never a Defense sub-tier sharing its word', async (email, dept, sol) => {
+    const lens = await computeTodaysLens(email);
+    expect(lens.lensAgencies).toEqual([dept]);
+    const api = await mapApi(todaysLensMapPath(lens, { src: 'alert' }));
+    expect(api.pins.map((x: { sol?: string }) => x.sol)).toEqual([sol]);
+    expect([lens.totalOpen, lens.lensCount, api.marketTotalForFilters]).toEqual([1, 1, 1]);
   });
 
   it('a chosen agency with nothing open is an honest quiet day, never the unfiltered market', async () => {
