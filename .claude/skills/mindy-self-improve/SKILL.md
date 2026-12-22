@@ -17,7 +17,7 @@ Goal: Mindy answers the way a customer expects, every time. The measure is `prob
 ## One cycle
 
 1. **Probe.** For every probe in `probes.json`, call its tool through the Mindy connector (`mcp__Mindy__<tool>`) with its args, exactly as a customer would.
-2. **Grade.** Apply each check literally to the output. Each check is PASS, FAIL (quote the exact offending field or value) or UNGRADED (tool error or timeout, which counts as not passed). No blended scores.
+2. **Grade.** Save each tool output as JSON and run `node .claude/skills/mindy-self-improve/grade.mjs <probe-id> <output.json>`. Each check has a jq predicate in `asserts` (same order as `checks`); the predicate is the check, the prose only describes it. Each check is PASS, FAIL (quote the exact offending field or value) or UNGRADED (tool error, timeout, or a predicate that cannot evaluate on the output), and UNGRADED counts as not passed. Never overrule a predicate by reading the prose; if a predicate is wrong, fix it by PR. No blended scores. Run probes one at a time and save each grade before the next call.
 3. **Score.** Pass rate = passed checks / all checks. Record the cycle (date, production SHA, per-probe results, pass rate) in the private ledger `govcon-proposals/ops-notes/mindy-scoreboard.md`. That keeps customer-shaped output out of this public repo.
 4. **File.** For each FAIL not already covered by an open `self-fix` issue, open one with **only** the labels `self-fix` and `lane:app-design`. The body must include:
    - the probe id, tool, args, the failing check and the actual output, trimmed to the relevant fields;
@@ -38,5 +38,6 @@ Eric isn't pinged for each failure. Report the cycle score and any `stuck` issue
 ## Rules
 
 - Public data only, in probes and in issues: this repo is public. Never paste customer emails or private account data.
-- A probe's checks change only by PR, with the reason given. Never loosen a check to get to green.
+- A probe's checks and their `asserts` change only by PR, with the reason given. Never loosen a check to get to green. A new check needs a predicate, and a predicate that misses a real failure gets a test in `src/lib/self-check/probe-asserts.unit.test.ts`.
+- A control that depends on a live notice must be date-relative (judged against `$now`), so it stays valid when the notice closes or is amended.
 - Unknown is never a pass and never zero.
