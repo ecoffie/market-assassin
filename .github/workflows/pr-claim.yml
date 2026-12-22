@@ -16,13 +16,18 @@ permissions:
   pull-requests: read
   issues: write
 
-concurrency:
-  group: pr-claim-${{ github.event.issue.number }}
-  cancel-in-progress: false
-
 jobs:
   claim:
-    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/') && github.event.comment.user.login != 'github-actions[bot]'
+    # Job level, so a comment the `if` below skips never takes the slot or replaces a queued /claim or /release run.
+    concurrency:
+      group: pr-claim-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    # The same actors scripts/release/pr-claim.ts honors, so an outsider's `/` comment on a public repo spawns no runner.
+    if: >-
+      github.event.issue.pull_request
+      && startsWith(github.event.comment.body, '/')
+      && (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      || (github.event.comment.user.login == 'cursor[bot]' && github.event.comment.user.type == 'Bot'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

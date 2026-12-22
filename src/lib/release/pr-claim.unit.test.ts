@@ -20,6 +20,13 @@ describe('parsing a claim comment (untrusted input)', () => {
     expect(parseClaimCommand('see `/claim` below')).toBeNull();
   });
 
+  it('a command must start at column 0, like the workflow trigger: indented examples are not commands', () => {
+    for (const body of [' /claim release-bay', '\t/claim release-bay', '  /release release-bay', '   /claim-status']) {
+      expect(parseClaimCommand(body), JSON.stringify(body)).toBeNull();
+    }
+    expect(parseClaimCommand('/claim release-bay   ')).toEqual({ kind: 'claim', holder: 'release-bay', minutes: 60 });
+  });
+
   it('clamps minutes and refuses malformed holders and extra arguments', () => {
     expect(parseClaimCommand('/claim x1 1')).toMatchObject({ minutes: 5 });
     expect(parseClaimCommand('/claim x1 9999')).toMatchObject({ minutes: 240 });
@@ -36,6 +43,21 @@ describe('records', () => {
     expect(recordFromComment({ login: 'ecoffie', userType: 'User', body })).toBeNull();
     expect(recordFromComment({ login: 'cursor[bot]', userType: 'Bot', body })).toBeNull();
     expect(recordFromComment({ login: CLAIM_BOT, userType: 'Bot', body: '<!-- pr-claim:v1 {broken -->' })).toBeNull();
+  });
+
+  it('a record with an unparseable date is not a record', () => {
+    const wrap = (r: object) => ({ login: CLAIM_BOT, userType: 'Bot', body: `<!-- pr-claim:v1 ${JSON.stringify(r)} -->` });
+    expect(recordFromComment(wrap(claim('release-bay')))).not.toBeNull();
+    expect(recordFromComment(wrap({ ...claim('release-bay'), expires_at: 'never' }))).toBeNull();
+    expect(recordFromComment(wrap({ ...claim('release-bay'), expires_at: '' }))).toBeNull();
+    expect(recordFromComment(wrap({ ...claim('release-bay'), at: 'yesterday' }))).toBeNull();
+    expect(recordFromComment(wrap({ ...release('release-bay', 1), at: 'yesterday' }))).toBeNull();
+  });
+
+  it('a malformed expiry never lives forever: liveClaim fails closed', () => {
+    const bad = { ...claim('release-bay'), expires_at: 'never' };
+    expect(liveClaim([bad], PR, HEAD, at(5))).toBeNull();
+    expect(decideClaim([bad], { kind: 'claim', holder: 'cursor-agent', minutes: 30 }, PR, HEAD, at(5)).outcome).toBe('granted');
   });
 });
 
@@ -71,6 +93,12 @@ describe('deciding a claim', () => {
   it("a release by someone who no longer holds it never frees the newer holder's claim", () => {
     const records = [claim('release-bay', 0, HEAD, 10), claim('cursor-agent', 15), release('release-bay', 16)];
     expect(liveClaim(records, PR, HEAD, at(20))?.holder).toBe('cursor-agent');
+  });
+
+  it("another PR's record never blocks this one", () => {
+    const other = { ...claim('release-bay'), pr: PR + 1 };
+    expect(liveClaim([other], PR, HEAD, at(5))).toBeNull();
+    expect(decideClaim([other], { kind: 'claim', holder: 'cursor-agent', minutes: 30 }, PR, HEAD, at(5)).outcome).toBe('granted');
   });
 
   it('status reads without writing', () => {
@@ -124,6 +152,36 @@ describe('the workflow script answers every unanswered command', () => {
     const h = harness([cmd('/claim $(rm -rf ~)')]);
     expect(await handlePendingClaims(PR, h.d)).toEqual(['error']);
     expect(recordFromComment(h.bot()[0]!)).toBeNull();
+  });
+
+  it('a non-Bot account named like an allowed bot cannot claim', async () => {
+    const h = harness([{ id: nextId++, login: 'cursor[bot]', userType: 'User', association: 'NONE', body: '/claim cursor-agent' }]);
+    expect(await handlePendingClaims(PR, h.d)).toEqual([]);
+    expect(h.bot()).toHaveLength(0);
+  });
+
+  it('github-actions[bot] is never a command author, even when it is a Bot', async () => {
+    const h = harness([{ id: nextId++, login: CLAIM_BOT, userType: 'Bot', association: 'MEMBER', body: '/claim sneaky' }]);
+    expect(await handlePendingClaims(PR, h.d)).toEqual([]);
+  });
+
+  it('a failed head read fails the run instead of granting (T6)', async () => {
+    const h = harness([cmd('/claim release-bay')]);
+    h.d.headSha = async () => { throw new Error('GitHub 502'); };
+    await expect(handlePendingClaims(PR, h.d)).rejects.toThrow('502');
+    expect(h.bot()).toHaveLength(0);
+  });
+
+  it('an indented example does not hijack a later real /claim', async () => {
+    const h = harness([cmd('  /claim cursor-agent'), cmd('/claim release-bay')]);
+    expect(await handlePendingClaims(PR, h.d)).toEqual(['granted']);
+    expect(recordFromComment(h.bot()[0]!)).toMatchObject({ holder: 'release-bay' });
+  });
+
+  it('a cross-PR record in the thread does not block a claim here', async () => {
+    const stray = { id: nextId++, login: CLAIM_BOT, userType: 'Bot', association: 'NONE', body: renderRecord({ ...claim('release-bay'), pr: PR + 1 }) };
+    const h = harness([stray, cmd('/claim cursor-agent')]);
+    expect(await handlePendingClaims(PR, h.d)).toEqual(['granted']);
   });
 
   it('a failed read of the thread fails the run instead of granting', async () => {

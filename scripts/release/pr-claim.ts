@@ -22,7 +22,7 @@ export interface ClaimDeps {
   now(): Date;
 }
 
-const allowed = (c: ClaimComment) => ALLOWED_ASSOCIATIONS.has(c.association) || ALLOWED_BOTS.has(c.login);
+const allowed = (c: ClaimComment) => ALLOWED_ASSOCIATIONS.has(c.association) || (ALLOWED_BOTS.has(c.login) && c.userType === 'Bot');
 
 /**
  * Answer EVERY unanswered claim command on the PR, oldest first, not just the comment that triggered this run.

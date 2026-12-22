@@ -47,7 +47,7 @@ const HOLDER = /^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$/;
 
 /** The command in a comment's first line, or null when the comment is not one. Untrusted input: validated strictly. */
 export function parseClaimCommand(body: string): ClaimCommand | null | { error: string } {
-  const first = (body ?? '').replace(/\r\n?/g, '\n').split('\n')[0]!.trim();
+  const first = (body ?? '').replace(/\r\n?/g, '\n').split('\n')[0]!.trimEnd();
   const m = /^\/(claim-status|claim|release)(?=\s|$)(.*)$/i.exec(first);
   if (!m) return null;
   const verb = m[1]!.toLowerCase();
@@ -73,8 +73,8 @@ export function recordFromComment(comment: { login: string; userType: string | n
   try {
     const r = JSON.parse(m[1]!) as Partial<ClaimRecord>;
     if ((r.kind !== 'claim' && r.kind !== 'release') || typeof r.pr !== 'number' || typeof r.holder !== 'string') return null;
-    if (typeof r.head_sha !== 'string' || !/^[0-9a-f]{40}$/i.test(r.head_sha) || typeof r.at !== 'string') return null;
-    if (r.kind === 'claim' && typeof r.expires_at !== 'string') return null;
+    if (typeof r.head_sha !== 'string' || !/^[0-9a-f]{40}$/i.test(r.head_sha) || typeof r.at !== 'string' || !Number.isFinite(Date.parse(r.at))) return null;
+    if (r.kind === 'claim' && (typeof r.expires_at !== 'string' || !Number.isFinite(Date.parse(r.expires_at)))) return null;
     return { kind: r.kind, pr: r.pr, head_sha: r.head_sha.toLowerCase(), holder: r.holder, at: r.at, expires_at: r.kind === 'claim' ? r.expires_at! : null };
   } catch { // trap-ok: a record that cannot be read is not a record; the claim it may have held simply does not count
     return null;
@@ -90,7 +90,7 @@ export function liveClaim(records: ClaimRecord[], pr: number, headSha: string, n
     if (r.kind === 'claim') live = r;
     else if (live && r.holder === live.holder) live = null;
   }
-  if (!live || Date.parse(live.expires_at!) <= now.getTime()) return null;
+  if (!live || !(Date.parse(live.expires_at!) > now.getTime())) return null;
   return live;
 }
 
