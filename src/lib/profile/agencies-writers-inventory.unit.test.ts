@@ -50,6 +50,7 @@ const WRITERS: Record<string, WriterClass> = {
   'src/lib/profile/search-capture-agencies.ts': 'records_provenance',
   'src/app/api/search-capture/route.ts': 'no_agencies_write', // agencies column → captureSearchedAgency
   'scripts/set-agencies-source.ts': 'records_provenance',
+  'scripts/promote-legacy-agencies-source.ts': 'records_provenance', // sets 'user_confirmed' only on provable customer-typed lists, compare-and-set
   'scripts/backfill-agencies-from-naics.ts': 'records_provenance', // writes only through writeAutomaticAgencies('auto_seeded')
   'src/lib/supabase/unified-notifications-schema.sql': 'records_provenance', // fills an empty, unconfirmed list only
   'scripts/reset-mindy-user-activity.ts': 'clears_only',
@@ -73,6 +74,7 @@ const WRITERS: Record<string, WriterClass> = {
 const BUILDERS: Record<string, 'records_provenance' | 'unrelated'> = {
   'src/lib/alerts/save-profile-patch.ts': 'records_provenance',
   'src/lib/profile/agencies-provenance.ts': 'records_provenance',
+  'src/lib/profile/agencies-legacy-provenance.ts': 'records_provenance', // decides which legacy NULL rows may become user_confirmed
   'src/lib/briefings/delivery/rollout.ts': 'unrelated', // briefings audience reader (isBriefingEntitled); never writes
   'src/lib/briefings/pipelines/sam-gov.ts': 'unrelated', // reads the profile's agencies for matching
   'src/lib/market/profile-from-text.ts': 'unrelated', // measured top buyers, never written to this table

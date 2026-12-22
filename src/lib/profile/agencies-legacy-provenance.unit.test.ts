@@ -1,0 +1,137 @@
+/**
+ * REGRESSION — legacy `agencies_source IS NULL` lists (production audit, 2026-12-22).
+ *
+ * The confirmed-agency boundary (#3506) is off for every list saved before migration
+ * 20261216, so customers who typed non-DoD agencies still received DoD notices
+ * (76 of 79 delivered customers). NULL cannot simply be enforced: the same NULL rows hold
+ * lists Mindy wrote (one identical top-10 list sits on 192 customers' rows), and enforcing
+ * those would narrow a feed to agencies nobody chose.
+ *
+ * Fixtures are the SHAPES measured in production (agency strings only, no customer data).
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  FEDCIV_CONFIRMED_PROFILE,
+  buildFedCivBoundarySamCorpus,
+} from '@/lib/alerts/__fixtures__/fedciv-confirmed-agency-boundary.fixture';
+import { filterByProfileAgencies } from '@/lib/alerts/agency-match';
+import {
+  ONBOARDING_AGENCY_CHIPS,
+  listIncludesDefense,
+  planLegacyAgenciesPromotion,
+} from './agencies-legacy-provenance';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const legacy = (agencies: string[]) => ({ agencies, agencies_source: null });
+
+/** Mindy's own top-10 (deriveAgenciesFromProfile): identical on 192 production rows. */
+const AUTO_DERIVED_TOP_10 = [
+  'U.S. International Development Finance Corporation',
+  'National Institutes of Health',
+  'Securities and Exchange Commission',
+  'Federal Aviation Administration',
+  'U.S. Secret Service',
+  'Export-Import Bank of the United States',
+  'Department of Veterans Affairs',
+  'Office of Procurement Operations',
+  'Offices, Boards and Divisions',
+  'Commodity Futures Trading Commission',
+];
+
+/** A customer's own typed list: abbreviations and quick-pick chips, no DoD. */
+const CUSTOMER_TYPED_NON_DOD = FEDCIV_CONFIRMED_PROFILE.agencies;
+
+describe('planLegacyAgenciesPromotion', () => {
+  it('promotes a list the customer typed (chips and acronyms) that names no DoD component', () => {
+    const plan = planLegacyAgenciesPromotion(legacy(CUSTOMER_TYPED_NON_DOD));
+    expect(plan).toMatchObject({ promote: true, reason: 'customer_authored' });
+    expect(plan.evidence).toEqual(expect.arrayContaining(['GSA', 'NASA', 'DHS']));
+  });
+
+  it("never promotes Mindy's own derived list (full official names are not authorship evidence)", () => {
+    const plan = planLegacyAgenciesPromotion(legacy(AUTO_DERIVED_TOP_10));
+    expect(plan).toEqual({ promote: false, reason: 'no_authorship_evidence', evidence: [] });
+  });
+
+  it('never promotes a row that already has provenance, and never an empty list', () => {
+    expect(planLegacyAgenciesPromotion({ agencies: ['DHS'], agencies_source: 'auto_seeded' }).reason).toBe('has_provenance');
+    expect(planLegacyAgenciesPromotion({ agencies: ['DHS'], agencies_source: 'user_confirmed' }).reason).toBe('has_provenance');
+    expect(planLegacyAgenciesPromotion(legacy([])).reason).toBe('empty_list');
+    expect(planLegacyAgenciesPromotion({ agencies: null, agencies_source: null }).reason).toBe('empty_list');
+  });
+
+  it('an agency the customer only SEARCHED is an inferred preference, not evidence', () => {
+    expect(planLegacyAgenciesPromotion(legacy(['VA']), ['va']).reason).toBe('no_authorship_evidence');
+    expect(planLegacyAgenciesPromotion(legacy(['VA']), []).promote).toBe(true);
+  });
+
+  it('a list that names DoD is left alone: that is a separate, wider decision', () => {
+    const plan = planLegacyAgenciesPromotion(legacy(['DHS', 'Army Corps']));
+    expect(plan).toMatchObject({ promote: false, reason: 'includes_defense' });
+    expect(listIncludesDefense(['NOAA', 'NAVFAC'])).toBe(true);
+    expect(listIncludesDefense(['DHS', 'VA', 'GSA'])).toBe(false);
+  });
+
+  it('never promotes when an entry is unresolved: the boundary would silently drop it and narrow the feed', () => {
+    const plan = planLegacyAgenciesPromotion(legacy(['DHS', 'GOV']));
+    expect(plan).toMatchObject({ promote: false, reason: 'unresolved_entries' });
+  });
+
+  it('the chip list matches the three UIs that offer the chips', () => {
+    for (const file of [
+      'src/app/app/onboarding/page.tsx',
+      'src/app/alerts/signup/page.tsx',
+      'src/components/briefings/OnboardingWizard.tsx',
+      'src/components/briefings/SettingsPanel.tsx',
+    ]) {
+      const src = fs.readFileSync(path.join(process.cwd(), file), 'utf8');
+      const m = src.match(/const QUICK_AGENCIES = \[([^\]]*)\]/);
+      expect(m, file).toBeTruthy();
+      const chips = [...m![1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+      for (const chip of chips) expect(ONBOARDING_AGENCY_CHIPS, `${file}: ${chip}`).toContain(chip);
+    }
+  });
+});
+
+describe('customer outcome: legacy lists through the delivery boundary', () => {
+  const corpus = buildFedCivBoundarySamCorpus().filter((r) => r.active);
+  const buyer = (r: { department: string; sub_tier: string }) => ({ department: r.department, subTier: r.sub_tier });
+  const defenseNotices = (rows: typeof corpus) => rows.filter((r) => /DEFENSE|NAVY|ARMY|AIR FORCE/i.test(`${r.department} ${r.sub_tier}`));
+
+  it('precondition: the corpus holds DoD notices a NULL-provenance list still receives today', () => {
+    const before = filterByProfileAgencies(corpus, CUSTOMER_TYPED_NON_DOD, buyer, { agenciesSource: null });
+    expect(before.applied).toBe(false);
+    expect(defenseNotices(before.rows).length).toBeGreaterThan(0);
+  });
+
+  it('a promoted customer-typed list receives zero DoD notices and keeps every in-boundary notice', () => {
+    const plan = planLegacyAgenciesPromotion(legacy(CUSTOMER_TYPED_NON_DOD));
+    expect(plan.promote).toBe(true);
+    const after = filterByProfileAgencies(corpus, CUSTOMER_TYPED_NON_DOD, buyer, { agenciesSource: 'user_confirmed' });
+    expect(after.applied).toBe(true);
+    expect(defenseNotices(after.rows)).toHaveLength(0);
+    expect(after.rows.length).toBeGreaterThan(0);
+  });
+
+  it("Mindy's derived list is left NULL, so that customer keeps receiving DoD notices (no regression)", () => {
+    const plan = planLegacyAgenciesPromotion(legacy(AUTO_DERIVED_TOP_10));
+    expect(plan.promote).toBe(false);
+    const res = filterByProfileAgencies(corpus, AUTO_DERIVED_TOP_10, buyer, { agenciesSource: null });
+    expect(res.applied).toBe(false);
+    expect(res.rows).toHaveLength(corpus.length);
+  });
+
+  it('a customer with no saved agencies is untouched', () => {
+    expect(planLegacyAgenciesPromotion(legacy([])).promote).toBe(false);
+    const res = filterByProfileAgencies(corpus, [], buyer, { agenciesSource: null });
+    expect(res.rows).toHaveLength(corpus.length);
+  });
+
+  it('a customer who wants DoD keeps it: a list naming DoD is never promoted', () => {
+    const wantsDefense = ['DoD', 'DHS', 'GSA'];
+    expect(planLegacyAgenciesPromotion(legacy(wantsDefense)).promote).toBe(false);
+    const res = filterByProfileAgencies(corpus, wantsDefense, buyer, { agenciesSource: null });
+    expect(defenseNotices(res.rows).length).toBeGreaterThan(0);
+  });
+});
