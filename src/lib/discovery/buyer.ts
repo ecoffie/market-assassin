@@ -41,6 +41,8 @@ export interface ResolvedBuyer {
    * department and nothing else; see DEPARTMENT BOUNDARY below.
    */
   anchored?: string[];
+  /** The department names behind `anchored`, as phrases ("health and human services"); see departmentRegex. */
+  departmentNames?: string[];
 }
 
 /**
@@ -68,15 +70,12 @@ const tokenize = (text: string) => text.replace(/[^a-z0-9_\s]/g, ' ').split(/\s+
 
 /**
  * Words OUTSIDE closed parentheticals. `_` is a word character, exactly as it is for Postgres `\m`/`\M` and JS
- * `\b`: "TRANSPORTATION_DEPARTMENT" is ONE word in both engines (the SQL twin must agree, see
- * anchoredShapeRegex). An unclosed "(" is a separator, never the start of a parenthetical.
+ * `\b`: "TRANSPORTATION_DEPARTMENT" is ONE word in both engines (departmentRegex uses the same
+ * separator class). An unclosed "(" is a separator, never the start of a parenthetical.
  */
 function textWords(text: string): string[] {
   return tokenize(String(text || '').toLowerCase().replace(/\([^)]*\)/g, ' '));
 }
-
-/** Every word of the text, parenthetical contents included: what `\m<word>\M` finds anywhere in a column. */
-const allWords = (text: string): string[] => tokenize(String(text || '').toLowerCase());
 
 function identityWords(needle: string): string[] {
   return textWords(needle).filter((w) => !NON_IDENTITY.has(w));
@@ -97,16 +96,30 @@ const DEPARTMENT_KEYS = new Set(
 const isDepartmentNeedle = (n: string) =>
   !MILITARY_DEPARTMENT.test(n) && (DEPARTMENT_FORM.test(n) || DEPARTMENT_KEYS.has(setKey(identityWords(n))));
 
+/** "Department of the Interior" / "INTERIOR, DEPARTMENT OF THE" / "HOMELAND SECURITY" → the name phrase. */
+function departmentName(needle: string): string {
+  const t = textWords(needle);
+  let a = 0, b = t.length;
+  while (a < b && DEPT_WRAPPER.has(t[a]) && t[a] !== 'and') a++;
+  while (b > a && DEPT_WRAPPER.has(t[b - 1]) && t[b - 1] !== 'and') b--;
+  return t.slice(a, b).filter((w, i, all) => w !== all[i - 1]).join(' ');
+}
+
 export function resolveBuyer(requested: string): ResolvedBuyer {
   const b = resolveBuyerIdentity(requested);
   const needles = b.needles.length ? b.needles : [requested];
   const seen = new Set<string>();
   const identity: string[][] = [];
   const anchored = new Set<string>();
+  const names = new Set<string>();
   for (const n of needles) {
     const w = identityWords(n);
     const k = setKey(w);
-    if (w.length && isDepartmentNeedle(n)) anchored.add(k);
+    if (w.length && isDepartmentNeedle(n)) {
+      anchored.add(k);
+      const name = departmentName(n);
+      if (name) names.add(name);
+    }
     if (!w.length || seen.has(k)) continue;
     seen.add(k);
     identity.push(w);
@@ -114,7 +127,10 @@ export function resolveBuyer(requested: string): ResolvedBuyer {
   const kept = pruneSubsumedSingles(identity);
   const anchoredKeys = kept.map(setKey).filter((k) => anchored.has(k));
   // Omitted when empty, so a plan with no department buyer is byte-identical to before.
-  return { requested, canonical: b.canonical, kind: b.kind, needles, identity: kept, ...(anchoredKeys.length ? { anchored: anchoredKeys } : {}) };
+  return {
+    requested, canonical: b.canonical, kind: b.kind, needles, identity: kept,
+    ...(anchoredKeys.length ? { anchored: anchoredKeys, departmentNames: [...names] } : {}),
+  };
 }
 
 /**
@@ -141,46 +157,41 @@ const escapeRe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * The buyer sets as the predicate emits them. Plain sets are written exactly as before, one clause per set
- * and column, so a plan with no department buyer is byte-identical. The department (anchored) sets add as
- * little as possible to the URL the predicate travels in (measured 2026-12-22: the Map's agency filter
- * already answers a 500 "Bad Request" from 74 agencies on main, and a shape clause per department set moved
- * that to 58). Per column, all of them share ONE shape clause: the column is made only of the departments'
- * words and the non-identity words, and holds every word of one department. A column made of words from two
- * of the customer's departments ("ENERGY TRANSPORTATION") would also match; no real agency name does.
+ * and column, so a plan with no department buyer is byte-identical. All department sets share ONE anchored
+ * name clause per column (departmentRegex). Measured 2026-12-22 on the Map's agency filter: a whole-value
+ * "shape" regex (a word alternation under a star) cost 15 s at 45 agencies against 4.6 s on main and hit the
+ * 8 s statement timeout at 51, and a shape clause per department moved the URL-length failure from 74
+ * agencies to 58. The name clause is one anchored alternation with no repeated group, and the SAME regex
+ * string runs in Postgres and in the JS twin, so the two cannot drift.
  */
 function groupSets(buyers: ResolvedBuyer[]) {
-  const plain: string[][] = [], anchored1 = new Set<string>();
-  const anchoredMulti = new Map<string, string[]>();
+  const plain: string[][] = [];
+  const names = new Set<string>();
   for (const b of buyers) {
-    for (const words of b.identity) {
-      if (!b.anchored?.includes(setKey(words))) { plain.push(words); continue; }
-      const ids = [...new Set(words)];
-      if (ids.length === 1) anchored1.add(ids[0]);
-      else anchoredMulti.set(setKey(ids), ids);
-    }
+    for (const words of b.identity) if (!b.anchored?.includes(setKey(words))) plain.push(words);
+    for (const n of b.departmentNames ?? []) names.add(n);
   }
-  const multi = [...anchoredMulti.values()];
-  return { plain, anchored1: [...anchored1], anchoredMulti: multi, anchoredVocab: [...new Set([...anchored1, ...multi.flat()])] };
+  return { plain, departmentNames: [...names] };
 }
 
+const SEP = '[^a-zA-Z0-9_]+'; // `_` is a word character, as for Postgres \\m/\\M and JS \\b
 /**
- * Postgres regex, the SQL twin of the shape test in buyerMatches: the WHOLE column is made of these words,
- * the DEPT_WRAPPER words, separators and CLOSED parentheticals, nothing else. An UNCLOSED "(" is only a
- * separator (the closer is not optional), so "TRANSPORTATION (COMMAND" fails on COMMAND instead of the "("
- * swallowing it, exactly as JS, where only a closed group is dropped. `_` is a word character, not a
- * separator, as for `\m`/`\M` and for textWords. "Holds an identity word" is a separate clause per column
- * (`\m<word>\M`, anywhere in the column, parentheticals included, as JS allWords does).
+ * Regex (Postgres ARE and JS alike): the WHOLE value names one of these departments, optionally wrapped:
+ * "(United States | U.S.) Department of (the)" before, ", Department of (the)" after, and a parenthetical
+ * (an acronym such as "(DOT)") at the end.
  */
-export function anchoredShapeRegex(words: string[]): string {
-  const vocab = [...new Set([...words, ...DEPT_WRAPPER])].map(escapeRe).join('|');
-  return `^(\\([^)]*\\)|[^a-zA-Z0-9_]|\\m(${vocab})\\M)*$`;
+export function departmentRegex(names: string[]): string {
+  const alt = [...new Set(names)].map((n) => n.split(' ').map(escapeRe).join(SEP)).join('|');
+  const dept = `dep(artmen)?t${SEP}of`;
+  const country = `(united${SEP}states|u[^a-zA-Z0-9_]*s)${SEP}`;
+  return `^[^a-zA-Z0-9_(]*(${country})?(${dept}${SEP}(the${SEP})?)?(${alt})(${SEP}${dept}(${SEP}the)?)?[^a-zA-Z0-9_(]*(\\([^)]*\\)[^a-zA-Z0-9_]*)?$`;
 }
 
 const wordClause = (c: string, w: string) => imatchClause(c, `\\m${escapeRe(w)}\\M`);
 
 /** One PostgREST `.or()` body over the buyer columns. Null when there is nothing to match on. */
 export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[]): string | null {
-  const { plain, anchored1, anchoredMulti, anchoredVocab } = groupSets(buyers);
+  const { plain, departmentNames } = groupSets(buyers);
   const parts: string[] = [];
   // Plain sets: emitted exactly as before this change (buyer → set → column order).
   for (const words of plain) {
@@ -189,28 +200,20 @@ export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[])
       parts.push(clauses.length === 1 ? clauses[0] : `and(${clauses.join(',')})`);
     }
   }
-  if (anchoredVocab.length) {
-    for (const c of cols) {
-      const holds: string[] = [];
-      if (anchored1.length) holds.push(imatchClause(c, `\\m(${anchored1.map(escapeRe).join('|')})\\M`));
-      for (const words of anchoredMulti) holds.push(`and(${words.map((w) => wordClause(c, w)).join(',')})`);
-      const hold = holds.length === 1 ? holds[0] : `or(${holds.join(',')})`;
-      parts.push(`and(${imatchClause(c, anchoredShapeRegex(anchoredVocab))},${hold})`);
-    }
+  if (departmentNames.length) {
+    const re = departmentRegex(departmentNames);
+    for (const c of cols) parts.push(imatchClause(c, re));
   }
   return parts.length ? parts.join(',') : null;
 }
 
-/** JS mirror (tests + inspection): does an agency string belong to any of these buyers? Same grouping as SQL. */
+/** JS mirror (tests + inspection): does an agency string belong to any of these buyers? Same regex as SQL. */
 export function buyerMatches(buyers: ResolvedBuyer[], texts: Array<string | null | undefined>): boolean {
-  const { plain, anchored1, anchoredMulti, anchoredVocab } = groupSets(buyers);
+  const { plain, departmentNames } = groupSets(buyers);
+  const dept = departmentNames.length ? new RegExp(departmentRegex(departmentNames), 'i') : null;
   return texts.some((raw) => {
     const t = String(raw || '');
     if (plain.some((words) => words.every((w) => new RegExp(`\\b${escapeRe(w)}\\b`, 'i').test(t)))) return true;
-    if (!anchoredVocab.length) return false;
-    const allowed = new Set([...anchoredVocab, ...DEPT_WRAPPER]);
-    if (!textWords(t).every((w) => allowed.has(w))) return false;
-    const held = allWords(t);
-    return held.some((w) => anchored1.includes(w)) || anchoredMulti.some((words) => words.every((w) => held.includes(w)));
+    return !!dept && dept.test(t);
   });
 }

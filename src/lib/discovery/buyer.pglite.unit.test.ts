@@ -3,13 +3,13 @@
  * by the production translator (`opSql`, ./sql) and run on real Postgres (PGlite), so the regex the database
  * sees is the one under test, not its JS twin. Never touches a real database.
  *
- * SQL (anchoredShapeRegex) vs JS (anchoredMatch) parity is asserted three ways: the shipped department rows,
+ * SQL vs JS parity (one departmentRegex string in both engines) is asserted three ways: the shipped department rows,
  * the four divergences Independent Review B found on PR #3624, and a seeded fuzz over parentheticals,
  * underscores, wrapper words and duplicated identity words.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
-import { buyerPredicate, buyerMatches, resolveBuyer, anchoredShapeRegex } from './buyer';
+import { buyerPredicate, buyerMatches, resolveBuyer, departmentRegex } from './buyer';
 import { opSql, SqlParams, type ColumnTypes } from './sql';
 
 const db = new PGlite();
@@ -142,10 +142,12 @@ describe('anchored shape regex vs anchoredMatch: the four review-B divergences',
     ['unclosed paren after the department', 'Department of Transportation', 'TRANSPORTATION, DEPARTMENT OF (COMMAND', false],
     ['unclosed paren is only a separator', 'Department of Transportation', 'TRANSPORTATION, DEPT ( OF', true],
     ['identity word after an unclosed paren is still outside', 'Department of Transportation', 'DEPARTMENT OF ( TRANSPORTATION', true],
-    ['identity word after a closed group and an unclosed paren', 'Department of Transportation', '(COMMAND) ( TRANSPORTATION', true],
+    // Name-alternation form (2026-12-22): the value must NAME the department, so a leading "(COMMAND)" is not a department value.
+    ['identity word after a closed group and an unclosed paren', 'Department of Transportation', '(COMMAND) ( TRANSPORTATION', false],
     ['stray closing paren is a separator', 'Department of Transportation', 'TRANSPORTATION) DEPARTMENT OF', true],
     // (b) a parenthetical is invisible to the SHAPE test and visible to the "holds the word" test, in BOTH engines
-    ['identity words only inside parentheses', 'Department of Transportation', 'DEPARTMENT OF (TRANSPORTATION SECURITY ADMINISTRATION)', true],
+    // TSA in parentheses is not the Department of Transportation (the shape form admitted it).
+    ['identity words only inside parentheses', 'Department of Transportation', 'DEPARTMENT OF (TRANSPORTATION SECURITY ADMINISTRATION)', false],
     ['a foreign word inside parentheses is ignored', 'Department of Transportation', 'TRANSPORTATION (TRANSPORTATION SECURITY ADMINISTRATION)', true],
     ['multi-word identity, one word only in parentheses', 'HOMELAND SECURITY', 'HOMELAND (SECURITY)', true],
     ['multi-word identity, one word absent', 'HOMELAND SECURITY', 'HOMELAND (COMMAND)', false],
@@ -153,7 +155,8 @@ describe('anchored shape regex vs anchoredMatch: the four review-B divergences',
     ['a foreign word outside parentheses still fails when the identity word is inside', 'Department of Transportation', 'COMMAND (TRANSPORTATION)', false],
     // (c) duplicate identity words in a needle
     ['duplicated needle word, exact column', 'Transportation Transportation Department', 'TRANSPORTATION, DEPARTMENT OF', true],
-    ['duplicated needle word, repeated in the column', 'Transportation Transportation Department', 'TRANSPORTATION TRANSPORTATION DEPARTMENT', true],
+    // A value that repeats the name is not a department value (only the needle's repeat collapses).
+    ['duplicated needle word, repeated in the column', 'Transportation Transportation Department', 'TRANSPORTATION TRANSPORTATION DEPARTMENT', false],
     ['duplicated needle word, extra agency word', 'Transportation Transportation Department', 'US TRANSPORTATION COMMAND', false],
     // (d) underscore is a word character in Postgres \m \M, JS \b and the identity words
     ['underscore glues two words', 'Department of Transportation', 'TRANSPORTATION_DEPARTMENT', false],
@@ -179,14 +182,15 @@ describe('anchored shape regex vs anchoredMatch: the four review-B divergences',
     expect({ sql, js }).toEqual({ sql: want, js: want });
   });
 
-  it('the shape regex has no optional paren closer, no underscore separator, and no office / for wrapper', () => {
-    const re = anchoredShapeRegex(['transportation']);
-    expect(re).not.toContain(')?');
+  it('the department regex: no repeated group, `_` is a word character, no office / for wrapper, United States prefix', () => {
+    const re = departmentRegex(['transportation', 'homeland security']);
+    expect(re).not.toMatch(/\)[*+]/);
     expect(re).toContain('[^a-zA-Z0-9_]');
-    expect(re).not.toMatch(/\|office\||\|for\|/);
-    expect(re).toMatch(/\|united\|states\)/);
-    expect(anchoredShapeRegex(['x', 'x']).match(/\|x\|/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    expect(re).not.toMatch(/office|\bfor\b/);
+    expect(re).toMatch(/united/);
+    expect(departmentRegex(['x', 'x']).match(/\bx\b/g)?.length ?? 0).toBe(1);
   });
+
 });
 
 describe('SQL equals JS over a seeded corpus of parentheses, underscores and wrapper words', () => {
