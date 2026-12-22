@@ -31,6 +31,8 @@ function profileKey(slug: string): string {
 }
 
 const KEYS_PER_MGET = 200;
+/** Concurrent recordWarmMiss calls (two KV writes each); a cold sitemap pass can have thousands of slugs. */
+const WARM_MISS_CONCURRENCY = 10;
 
 /**
  * Filter `slugs` down to those with a populated profile cache entry.
@@ -96,11 +98,13 @@ export async function getServeableProfiles(slugs: string[]): Promise<ServeablePr
  * (coreSectionsUnavailable in contractor-resolve.ts). A cached [] counts: the source answered.
  *
  * Cold slugs are queued for the hourly warm, since dropping their links also removes the visits that
- * would have queued them. Returns null when KV cannot be read (unknown, not cold). KV only.
+ * would have queued them. A record with no UEI is neither ready nor queued: the warm keys its sections by
+ * that UEI, so it cannot make such a page renderable. Returns null when KV cannot be read (unknown, not cold). KV only.
  */
 export async function slugsWithCoreSections(profiles: ServeableProfiles['profiles']): Promise<Set<string> | null> {
   const ready = new Set<string>();
-  let pending = [...profiles].flatMap(([slug, p]) => (p.rollupUei ? [{ slug, uei: p.rollupUei }] : []));
+  const warmable = [...profiles].flatMap(([slug, p]) => (p.rollupUei ? [{ slug, uei: p.rollupUei }] : []));
+  let pending = warmable;
   try {
     // Yearly totals first (small rows); the larger recent-awards rows only for slugs still unproven.
     for (const keyOf of [seoCacheKeys.yearlyTotals, (uei: string) => seoCacheKeys.recentAwards(uei, 25)]) {
@@ -115,7 +119,10 @@ export async function slugsWithCoreSections(profiles: ServeableProfiles['profile
     console.error('[served-slugs] section check failed:', err instanceof Error ? err.message : err);
     return null;
   }
-  await Promise.all([...profiles.keys()].filter((s) => !ready.has(s)).map(recordWarmMiss));
+  const cold = warmable.filter(({ slug }) => !ready.has(slug));
+  for (let i = 0; i < cold.length; i += WARM_MISS_CONCURRENCY) {
+    await Promise.all(cold.slice(i, i + WARM_MISS_CONCURRENCY).map(({ slug }) => recordWarmMiss(slug)));
+  }
   return ready;
 }
 
