@@ -12,21 +12,17 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { maxWaitMinutes, passSuffix } from './args';
 import type { Action } from './decide';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
-// --pass b = protocol v2 amendment 1 (v2b); --pass c = protocol v3 amendment 2 (v3).
-const PASS = process.argv.includes('--pass') ? process.argv[process.argv.indexOf('--pass') + 1] : '';
-const SUF = PASS === 'b' ? 'v2b' : PASS === 'c' ? 'v3' : 'v2';
+// --pass b = protocol v2 amendment 1 (v2b); sam = protocol v2 amendment 2 (v2c); c = protocol v3 amendment 2 (v3).
+const SUF = passSuffix(process.argv.slice(2));
 const STUDY = join(ROOT, 'docs', 'research', 'gao-protest-time');
 const DL = join(STUDY, 'cache-v2', 'downloads');
 mkdirSync(DL, { recursive: true });
 const API = 'https://api.usaspending.gov/api/v2';
-const argv = process.argv.slice(2);
-// Default 90. (indexOf -1 used to read argv[0], e.g. "--pass" -> NaN, so downloads were never collected.)
-const mwIdx = argv.indexOf('--max-wait-min');
-const maxWaitMin = mwIdx >= 0 ? Number(argv[mwIdx + 1]) : 90;
-if (!Number.isFinite(maxWaitMin) || maxWaitMin <= 0) throw new Error('--max-wait-min must be a positive number of minutes');
+const maxWaitMin = maxWaitMinutes(process.argv.slice(2));
 
 function parseCsv(text: string): Record<string, string>[] {
   const rows: string[][] = []; let row: string[] = [], f = '', q = false;
@@ -68,8 +64,8 @@ async function main() {
   const awards = [...new Map(ident.filter((r) => r.award?.generated_id).map((r) => [r.award.generated_id, r.award])).values()];
   // Each pass owns its history file, so a pass is reproducible from the branch as committed.
   const outPath = join(STUDY, `history-${SUF}.json`);
-  // A later pass starts from the previous pass's histories (v3 <- v2b <- v2), so nothing already downloaded is fetched again.
-  const seed = [SUF === 'v3' ? 'history-v2b.json' : '', 'history-v2.json'].filter(Boolean).map((f) => join(STUDY, f)).find((f) => existsSync(f)) ?? join(STUDY, 'history-v2.json');
+  // A later pass starts from the previous pass's histories (v3 and v2c <- v2b <- v2), so nothing already downloaded is fetched again.
+  const seed = [SUF === 'v3' || SUF === 'v2c' ? 'history-v2b.json' : '', 'history-v2.json'].filter(Boolean).map((f) => join(STUDY, f)).find((f) => existsSync(f)) ?? join(STUDY, 'history-v2.json');
   const out: Record<string, any> = existsSync(outPath) ? JSON.parse(readFileSync(outPath, 'utf8')) : SUF !== 'v2' && existsSync(seed) ? JSON.parse(readFileSync(seed, 'utf8')) : {};
   const jobs: Array<{ gid: string; file: string; zip: string }> = [];
   for (const a of awards) {

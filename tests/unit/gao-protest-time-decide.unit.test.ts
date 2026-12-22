@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { maxWaitMinutes, passSuffix } from '../../scripts/gao-protest-time/args';
 import { decide, officeCode, solicitationNumbers, statedFilingDate, type Action } from '../../scripts/gao-protest-time/decide';
 import type { CaseNotices, LiveCaseInput } from '../../scripts/gao-protest-time/sam-award-notices.mts';
 
@@ -35,6 +36,15 @@ describe('study 5 v2 decision rules', () => {
   it('NOT AT RISK: the contract already ran past decision + 180 days', () => {
     expect(decide({ ...base, actions: [a('2021-06-30', '0', '2026-06-30')] }).outcome).toBe('NOT_AT_RISK');
   });
+  it('UNDECIDABLE: no end date before filing and none on the base award, never a later action\'s end date', () => {
+    const r = decide({ ...base, actions: [a('2021-06-30', '0', null), a('2024-06-10', 'P00011', '2024-12-31')] });
+    expect(r).toMatchObject({ outcome: 'UNDECIDABLE', reason: 'no end date before filing', e0: null });
+    const late = decide({ ...base, actions: [a('2021-06-30', '0', null), a('2024-06-10', 'P00011', '2026-12-31')] });
+    expect(late.outcome).toBe('UNDECIDABLE');
+  });
+  it('uses the base award end date when no action is dated before filing', () => {
+    expect(decide({ ...base, actions: [a('2024-06-01', '0', '2024-09-30')] })).toMatchObject({ outcome: 'NO', e0: '2024-09-30' });
+  });
   it('UNDECIDABLE: incomplete history, never NO', () => {
     expect(decide({ ...base, historyComplete: false, actions: [] })).toMatchObject({ outcome: 'UNDECIDABLE' });
   });
@@ -47,6 +57,20 @@ describe('study 5 v2 decision rules', () => {
   it('a shortening action then a re-extension counts the re-extension', () => {
     const r = decide({ ...base, actions: [a('2021-06-30', '0', '2024-09-30'), a('2024-06-01', 'P1', '2024-07-31'), a('2024-07-15', 'P2', '2024-10-31')] });
     expect(r).toMatchObject({ outcome: 'YES', types: ['extension_mod'] });
+  });
+});
+
+describe('study 5 command-line options', () => {
+  it('waits 90 minutes when the flag is absent, whatever comes first (it was NaN with --pass b)', () => {
+    expect(maxWaitMinutes([])).toBe(90);
+    expect(maxWaitMinutes(['--pass', 'b'])).toBe(90);
+    expect(maxWaitMinutes(['--pass', 'b', '--max-wait-min', '5'])).toBe(5);
+    expect(() => maxWaitMinutes(['--max-wait-min'])).toThrow(/positive number/);
+  });
+  it('gives each pass its own files, and refuses an unknown pass', () => {
+    expect([[], ['--pass', 'b'], ['--pass', 'sam'], ['--pass', 'c']].map(passSuffix)).toEqual(['v2', 'v2b', 'v2c', 'v3']);
+    expect(() => passSuffix(['--pass', 'x'])).toThrow(/unknown --pass/);
+    expect(() => passSuffix(['--pass'])).toThrow(/unknown --pass/);
   });
 });
 

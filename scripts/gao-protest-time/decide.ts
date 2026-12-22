@@ -47,10 +47,11 @@ export function decide(i: DecideInput): Decision {
   const acts = [...i.actions].sort((a, b) => t(a.date) - t(b.date) || a.mod.localeCompare(b.mod, 'en', { numeric: true }));
   if (!acts.length) return { ...base, outcome: 'UNDECIDABLE', reason: 'no actions in history', e0: null };
 
-  // E0: the end date in force just before F (last action before F that carries an end date; else the first action's end).
+  // E0: the end date in force just before F (last action before F that carries an end date; else the base award's end,
+  // as registered). Never a later action's end: inside the window that is the outcome, not the baseline.
   let e0: number | null = null;
   for (const a of acts) if (t(a.date) < F && a.end) e0 = t(a.end);
-  if (e0 === null) { const first = acts.find((a) => a.end); e0 = first?.end ? t(first.end) : null; }
+  if (e0 === null && acts[0].end) e0 = t(acts[0].end);
   if (e0 === null) return { ...base, outcome: 'UNDECIDABLE', reason: 'no end date before filing', e0: null };
   if (e0 > wEnd) return { ...base, outcome: 'NOT_AT_RISK', reason: `end date at filing ${iso(e0)} is after decision + 180 days`, e0: iso(e0) };
 

@@ -10,12 +10,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cachedPost, nameMatches } from './usaspending';
+import { passSuffix } from './args';
 import { DAY, decide, type Bridge, type Decision } from './decide';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
-// --pass b = protocol v2 amendment 1 (v2b); --pass c = protocol v3 amendment 2 (v3).
-const PASS = process.argv.includes('--pass') ? process.argv[process.argv.indexOf('--pass') + 1] : '';
-const SUF = PASS === 'b' ? 'v2b' : PASS === 'c' ? 'v3' : 'v2';
+// --pass b = protocol v2 amendment 1 (v2b); sam = protocol v2 amendment 2 (v2c); c = protocol v3 amendment 2 (v3).
+const SUF = passSuffix(process.argv.slice(2));
 const STUDY = join(ROOT, 'docs', 'research', 'gao-protest-time');
 const norm = (p: string) => p.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const t = (s: string) => Date.parse(`${s.slice(0, 10)}T00:00:00Z`);
@@ -125,20 +125,20 @@ async function main() {
   for (const x of rows.filter((x) => x.result === 'UNDECIDABLE')) { const k = x.reason.replace(/:.*$/, '').replace(/ \d.*$/, ''); undecReasons[k] = (undecReasons[k] ?? 0) + 1; }
   const v2bDecidable = 38; // v2 (36) + v2b (2) fixed prior passes
   const score: any = {
-    protocol: PASS === 'c' ? 'docs/research/gao-protest-time/protocol-v3-amendment-2.md (third registered pass)' : PASS === 'b' ? 'protocol-v2.md + protocol-v2-amendment-1.md (second registered pass)' : 'docs/research/gao-protest-time/protocol-v2.md', built_at: new Date().toISOString(), population: rows.length,
+    protocol: SUF === 'v3' ? 'docs/research/gao-protest-time/protocol-v3-amendment-2.md (third registered pass)' : SUF === 'v2c' ? 'protocol-v2.md + amendments 1-2 (SAM award notices)' : SUF === 'v2b' ? 'protocol-v2.md + protocol-v2-amendment-1.md (second registered pass)' : 'docs/research/gao-protest-time/protocol-v2.md', built_at: new Date().toISOString(), population: rows.length,
     identified: { office: by((x) => x.rule === 'office'), pilot: by((x) => x.rule === 'pilot'), bq_solicitation_link: by((x) => x.rule === 'bq'), sam_award_notice: by((x) => x.rule === 'sam'), ambiguous: by((x) => x.rule === 'ambiguous'), none: by((x) => x.rule === 'none') },
     results: { YES: yes.length, NO: no.length, NOT_AT_RISK: by((x) => x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.result === 'UNDECIDABLE') },
     decidable: yes.length + no.length,
-    total_decidable_across_passes: PASS === 'c' ? v2bDecidable + yes.length + no.length : yes.length + no.length,
-    target_met: PASS === 'c' ? v2bDecidable + yes.length + no.length >= 150 : yes.length + no.length >= 50,
+    total_decidable_across_passes: SUF === 'v3' ? v2bDecidable + yes.length + no.length : yes.length + no.length,
+    target_met: SUF === 'v3' ? v2bDecidable + yes.length + no.length >= 150 : yes.length + no.length >= 50,
     rate_any_extension: yes.length + no.length ? yes.length / (yes.length + no.length) : null,
     rate_excluding_option_only: nonOptYes.length + no.length ? nonOptYes.length / (nonOptYes.length + no.length) : null,
     yes_by_type: { option: by((x) => x.result === 'YES' && x.types.includes('option')), extension_mod: by((x) => x.result === 'YES' && x.types.includes('extension_mod')), bridge: by((x) => x.result === 'YES' && x.types.includes('bridge')), option_only: yes.length - nonOptYes.length },
     months_added: { n: yes.filter((x) => x.monthsAdded != null).length, median: med(yes.map((x) => x.monthsAdded).filter((x) => x != null)), min: Math.min(...yes.map((x) => x.monthsAdded ?? Infinity)), max: Math.max(...yes.map((x) => x.monthsAdded ?? -Infinity)) },
     by_gao_outcome: Object.fromEntries(['denied', 'sustained', 'dismissed'].map((o) => [o, { YES: by((x) => x.gao_outcome === o && x.result === 'YES'), NO: by((x) => x.gao_outcome === o && x.result === 'NO'), NOT_AT_RISK: by((x) => x.gao_outcome === o && x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.gao_outcome === o && x.result === 'UNDECIDABLE') }])),
     undecidable_reasons: undecReasons,
-    by_pass: PASS === 'b' ? Object.fromEntries(['v2', 'v2b'].map((ps) => [ps, { cases: by((x) => x.pass === ps), YES: by((x) => x.pass === ps && x.result === 'YES'), NO: by((x) => x.pass === ps && x.result === 'NO'), NOT_AT_RISK: by((x) => x.pass === ps && x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.pass === ps && x.result === 'UNDECIDABLE') }])) : undefined,
-    by_stratum_v3: PASS === 'c' ? {
+    by_pass: SUF === 'v2b' || SUF === 'v2c' ? Object.fromEntries((SUF === 'v2c' ? ['v2', 'v2b', 'v2c'] : ['v2', 'v2b']).map((ps) => [ps, { cases: by((x) => x.pass === ps), YES: by((x) => x.pass === ps && x.result === 'YES'), NO: by((x) => x.pass === ps && x.result === 'NO'), NOT_AT_RISK: by((x) => x.pass === ps && x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.pass === ps && x.result === 'UNDECIDABLE') }])) : undefined,
+    by_stratum_v3: SUF === 'v3' ? {
       A_new: statsFor(rows.filter((x) => x.stratum === 'A')),
       B: statsFor(rows.filter((x) => x.stratum === 'B')),
       v3_combined: statsFor(rows),

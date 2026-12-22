@@ -53,6 +53,8 @@ different office made the award.
   - The SAM key comes from `.env.local` and is never printed or logged. There are no database writes.
 - **Then (public data only, any session):** `identify-sam.mts` → `history.mts --pass c --max-wait-min 90` → `score.mts --pass c`,
   writing `identified-v2c.json`, `history-v2c.json`, `cases-v2c.csv` and `score-v2c.json` (`by_pass`: v2 / v2b / v2c).
+  *Command note, 2026-12-22: use `--pass sam`, not `--pass c`. `c` was later given to protocol v3. No rule changed, and this
+  pass has no committed results.*
 
 ## Limits stated in advance
 
