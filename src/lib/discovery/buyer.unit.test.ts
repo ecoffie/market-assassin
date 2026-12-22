@@ -220,18 +220,20 @@ describe('a department matches only a column that names that department', () => 
   });
 });
 
-describe('department anchoring adds one shape clause per column, however many departments', () => {
-  // Measured 2026-12-22: the Map's agency filter already returns 500 "Bad Request" from 74 agencies on main
-  // (URL length). A shape clause per department set moved that to 58; one shared clause per column keeps it.
-  it('15 cabinet departments → exactly one shape clause per column', () => {
-    const depts = ['Agriculture', 'Commerce', 'Defense', 'Education', 'Energy', 'Health and Human Services', 'Homeland Security',
-      'Housing and Urban Development', 'Justice', 'Labor', 'State', 'Transportation', 'Veterans Affairs', 'the Interior', 'the Treasury']
-      .map((d) => resolveBuyer(`Department of ${d}`));
+describe('departments add one exact in.(…) clause per column and no regex, however many departments', () => {
+  // Measured 2026-12-22: Postgres caches 32 compiled regexes per backend; a department regex pushed a
+  // 30-agency filter past it (production EXPLAIN ANALYZE: 2,106 ms vs main's 506 ms). And the URL limit
+  // already fails main's agency filter at 74 agencies, so departments must not lengthen it much.
+  const depts = ['Agriculture', 'Commerce', 'Defense', 'Education', 'Energy', 'Health and Human Services', 'Homeland Security',
+    'Housing and Urban Development', 'Justice', 'Labor', 'State', 'Transportation', 'Veterans Affairs', 'the Interior', 'the Treasury']
+    .map((d) => resolveBuyer(`Department of ${d}`));
+  it('15 cabinet departments → exactly one in.(…) clause per column and NO imatch clause', () => {
     const pred = buyerPredicate(depts, ['department', 'sub_tier'])!;
-    expect(pred.match(/imatch\."\^/g)).toHaveLength(2);
+    expect(pred.match(/\.in\.\(/g)).toHaveLength(2);
+    expect(pred).not.toMatch(/imatch/);
   });
-  it('a plan with no department buyer has no shape clause at all', () => {
-    expect(buyerPredicate([resolveBuyer('NASA'), resolveBuyer('Defense Logistics Agency')], ['department', 'sub_tier'])).not.toMatch(/imatch\."\^/);
+  it('a plan with no department buyer has no in.(…) clause at all', () => {
+    expect(buyerPredicate([resolveBuyer('NASA'), resolveBuyer('Defense Logistics Agency')], ['department', 'sub_tier'])).not.toMatch(/\.in\.\(/);
   });
 });
 
@@ -340,10 +342,10 @@ describe('"Office of <Department>" under an unrelated parent is not the departme
     expect(row(buyer, office.toUpperCase(), office)).toBe(false);
   });
 
-  it('"United States Department of Agriculture" is USDA; unrelated "United States …" agencies are not', () => {
-    expect(row('USDA', 'United States Department of Agriculture', null)).toBe(true);
-    expect(row('Department of Agriculture', 'UNITED STATES DEPARTMENT OF AGRICULTURE', 'FOREST SERVICE')).toBe(true);
-    expect(row('Department of Agriculture', 'U.S. Department of Agriculture', null)).toBe(true);
+  it('unrelated "United States …" agencies are not a department (and unlisted "United States Department of …" spellings are not matched)', () => {
+    // Exact spelling (2026-12-22): production spells USDA "AGRICULTURE, DEPARTMENT OF" / "Department of Agriculture" only.
+    expect(row('USDA', 'AGRICULTURE, DEPARTMENT OF', null)).toBe(true);
+    expect(row('Department of Agriculture', 'UNITED STATES DEPARTMENT OF AGRICULTURE', 'FOREST SERVICE')).toBe(false);
     for (const other of ['United States Mint', 'UNITED STATES SECRET SERVICE', 'United States Postal Service', 'UNITED STATES CAPITOL POLICE', 'United States Agency for International Development']) {
       for (const dept of ['Department of Agriculture', 'Department of Homeland Security', 'Department of State', 'Department of the Treasury']) {
         expect(row(dept, other, other), `${dept} / ${other}`).toBe(false);

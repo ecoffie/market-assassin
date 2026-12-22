@@ -41,7 +41,7 @@ export interface ResolvedBuyer {
    * department and nothing else; see DEPARTMENT BOUNDARY below.
    */
   anchored?: string[];
-  /** The department names behind `anchored`, as phrases ("health and human services"); see departmentRegex. */
+  /** The department names behind `anchored`, as phrases ("health and human services"); matched by exact spelling (departmentSpellings). */
   departmentNames?: string[];
 }
 
@@ -70,7 +70,7 @@ const tokenize = (text: string) => text.replace(/[^a-z0-9_\s]/g, ' ').split(/\s+
 
 /**
  * Words OUTSIDE closed parentheticals. `_` is a word character, exactly as it is for Postgres `\m`/`\M` and JS
- * `\b`: "TRANSPORTATION_DEPARTMENT" is ONE word in both engines (departmentRegex uses the same
+ * `\b`: "TRANSPORTATION_DEPARTMENT" is ONE word in both engines (the plain word clauses use the same
  * separator class). An unclosed "(" is a separator, never the start of a parenthetical.
  */
 function textWords(text: string): string[] {
@@ -96,13 +96,19 @@ const DEPARTMENT_KEYS = new Set(
 const isDepartmentNeedle = (n: string) =>
   !MILITARY_DEPARTMENT.test(n) && (DEPARTMENT_FORM.test(n) || DEPARTMENT_KEYS.has(setKey(identityWords(n))));
 
-/** "Department of the Interior" / "INTERIOR, DEPARTMENT OF THE" / "HOMELAND SECURITY" → the name phrase. */
+/**
+ * "Department of the Interior" / "INTERIOR, DEPARTMENT OF THE" → "the interior"; "HOMELAND SECURITY" → "homeland
+ * security". A leading "the " is kept when the department is written with it: production spells those two
+ * departments with THE ("INTERIOR, DEPARTMENT OF THE", "Department of the Treasury").
+ */
 function departmentName(needle: string): string {
   const t = textWords(needle);
   let a = 0, b = t.length;
   while (a < b && DEPT_WRAPPER.has(t[a]) && t[a] !== 'and') a++;
   while (b > a && DEPT_WRAPPER.has(t[b - 1]) && t[b - 1] !== 'and') b--;
-  return t.slice(a, b).filter((w, i, all) => w !== all[i - 1]).join(' ');
+  const name = t.slice(a, b).filter((w, i, all) => w !== all[i - 1]).join(' ');
+  const the = (a > 0 && t[a - 1] === 'the') || (b < t.length && t[t.length - 1] === 'the');
+  return name ? `${the ? 'the ' : ''}${name}` : '';
 }
 
 export function resolveBuyer(requested: string): ResolvedBuyer {
@@ -157,45 +163,57 @@ const escapeRe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * The buyer sets as the predicate emits them. Plain sets are written exactly as before, one clause per set
- * and column, so a plan with no department buyer is byte-identical. All department sets share ONE anchored
- * name clause per column (departmentRegex). Measured 2026-12-22 on the Map's agency filter: a whole-value
- * "shape" regex (a word alternation under a star) cost 15 s at 45 agencies against 4.6 s on main and hit the
- * 8 s statement timeout at 51, and a shape clause per department moved the URL-length failure from 74
- * agencies to 58. The name clause is one anchored alternation with no repeated group, and the SAME regex
- * string runs in Postgres and in the JS twin, so the two cannot drift.
+ * and column, so a plan with no department buyer is byte-identical. Department sets are matched by EXACT
+ * spelling (departmentSpellings), one `in.(…)` clause per column, with no regex.
+ *
+ * Why not a regex (measured 2026-12-22): Postgres caches 32 compiled regexes per backend, and every pattern
+ * past that is recompiled on every row. An anchored department regex pushed a 30-agency filter past the
+ * cache: on production data the same plan ran 2,106 ms against main's 506 ms (EXPLAIN ANALYZE, read only),
+ * and the Map's agency filter hit the 8 s statement timeout at 51 agencies.
  */
 function groupSets(buyers: ResolvedBuyer[]) {
   const plain: string[][] = [];
-  const anchoredSets = new Map<string, string[]>();
   const names = new Set<string>();
   for (const b of buyers) {
-    for (const words of b.identity) {
-      if (b.anchored?.includes(setKey(words))) anchoredSets.set(setKey(words), [...new Set(words)]);
-      else plain.push(words);
-    }
+    for (const words of b.identity) if (!b.anchored?.includes(setKey(words))) plain.push(words);
     for (const n of b.departmentNames ?? []) names.add(n);
   }
-  return { plain, anchoredSets: [...anchoredSets.values()], departmentNames: [...names] };
+  return { plain, departmentNames: [...names] };
 }
 
-const SEP = '[^a-zA-Z0-9_]+'; // `_` is a word character, as for Postgres \\m/\\M and JS \\b
+const SMALL = new Set(['and', 'of', 'the']);
+const title = (name: string) => name.split(' ').map((w) => (SMALL.has(w) ? w : w[0].toUpperCase() + w.slice(1))).join(' ');
+
+/** Recompete columns carry USAspending's Title Case names; the SAM columns carry SAM's upper-case names. */
+const isAwardingColumn = (col: string) => col.startsWith('awarding_');
+
 /**
- * Regex (Postgres ARE and JS alike): the WHOLE value names one of these departments, optionally wrapped:
- * "(United States | U.S.) Department of (the)" before, ", Department of (the)" after, and a parenthetical
- * (an acronym such as "(DOT)") at the end.
+ * The spellings a department takes, measured on production 2026-12-22 (read-only GROUP BY;
+ * src/lib/discovery/__fixtures__/live-department-spellings.json):
+ *   sam_opportunities.department / sub_tier          "TRANSPORTATION, DEPARTMENT OF", "INTERIOR, DEPARTMENT OF THE",
+ *                                                    "DEPT OF DEFENSE"
+ *   recompete_opportunities.awarding_agency / _sub    "Department of Transportation", "Department of the Interior"
+ * Each column gets only its own table's family, which keeps the predicate (it travels in the URL) short. A
+ * spelling outside these forms is not matched; the live-spellings test fails if a department's own current
+ * spelling falls outside them. With no column, both families (inspection and the column-free JS twin).
  */
-export function departmentRegex(names: string[]): string {
-  const alt = [...new Set(names)].map((n) => n.split(' ').map(escapeRe).join(SEP)).join('|');
-  const dept = `dep(artmen)?t${SEP}of`;
-  const country = `(united${SEP}states|u[^a-zA-Z0-9_]*s)${SEP}`;
-  return `^[^a-zA-Z0-9_(]*(${country})?(${dept}${SEP}(the${SEP})?)?(${alt})(${SEP}${dept}(${SEP}the)?)?[^a-zA-Z0-9_(]*(\\([^)]*\\)[^a-zA-Z0-9_]*)?$`;
+export function departmentSpellings(name: string, col?: string): string[] {
+  const the = name.startsWith('the ');
+  const base = the ? name.slice(4) : name;
+  const up = base.toUpperCase();
+  const sam = [the ? `${up}, DEPARTMENT OF THE` : `${up}, DEPARTMENT OF`, `DEPT OF ${up}`];
+  const rec = [`Department of ${the ? 'the ' : ''}${title(base)}`];
+  if (col === undefined) return [...sam, ...rec];
+  return isAwardingColumn(col) ? rec : sam;
 }
+
+const inList = (values: string[]) => `(${values.map((v) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')})`;
 
 const wordClause = (c: string, w: string) => imatchClause(c, `\\m${escapeRe(w)}\\M`);
 
 /** One PostgREST `.or()` body over the buyer columns. Null when there is nothing to match on. */
 export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[]): string | null {
-  const { plain, anchoredSets, departmentNames } = groupSets(buyers);
+  const { plain, departmentNames } = groupSets(buyers);
   const parts: string[] = [];
   // Plain sets: emitted exactly as before this change (buyer → set → column order).
   for (const words of plain) {
@@ -205,27 +223,21 @@ export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[])
     }
   }
   if (departmentNames.length) {
-    // The department's word clauses (the same ones main emits) give the planner a trigram-indexable path;
-    // the anchored name regex then only filters those candidates. Alone, a many-name anchored regex is not
-    // indexable, and inside the OR it forced a scan that evaluated every clause on every row: measured
-    // 2026-12-22 on the preview, 7–10 s at 30 agencies (3.2 s on main) and the 8 s timeout at 51.
-    const re = departmentRegex(departmentNames);
-    for (const c of cols) {
-      const words = anchoredSets.map((ws) => (ws.length === 1 ? wordClause(c, ws[0]) : `and(${ws.map((w) => wordClause(c, w)).join(',')})`));
-      const hold = words.length === 1 ? words[0] : `or(${words.join(',')})`;
-      parts.push(`and(${hold},${imatchClause(c, re)})`);
-    }
+    for (const c of cols) parts.push(`${c}.in.${inList([...new Set(departmentNames.flatMap((n) => departmentSpellings(n, c)))])}`);
   }
   return parts.length ? parts.join(',') : null;
 }
 
-/** JS mirror (tests + inspection): does an agency string belong to any of these buyers? Same regex as SQL. */
-export function buyerMatches(buyers: ResolvedBuyer[], texts: Array<string | null | undefined>): boolean {
+/**
+ * JS mirror (tests + inspection): does an agency string belong to any of these buyers? Same rule as SQL. Pass
+ * `cols` (aligned with `texts`) for the exact per-column rule; without it, each text is tried against both
+ * spelling families.
+ */
+export function buyerMatches(buyers: ResolvedBuyer[], texts: Array<string | null | undefined>, cols?: readonly string[]): boolean {
   const { plain, departmentNames } = groupSets(buyers);
-  const dept = departmentNames.length ? new RegExp(departmentRegex(departmentNames), 'i') : null;
-  return texts.some((raw) => {
-    const t = String(raw || '');
+  return texts.some((raw, i) => {
+    const t = String(raw ?? '');
     if (plain.some((words) => words.every((w) => new RegExp(`\\b${escapeRe(w)}\\b`, 'i').test(t)))) return true;
-    return !!dept && dept.test(t);
+    return departmentNames.some((n) => departmentSpellings(n, cols?.[i]).includes(t));
   });
 }

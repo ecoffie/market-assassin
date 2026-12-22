@@ -3,18 +3,19 @@
  * by the production translator (`opSql`, ./sql) and run on real Postgres (PGlite), so the regex the database
  * sees is the one under test, not its JS twin. Never touches a real database.
  *
- * SQL vs JS parity (one departmentRegex string in both engines) is asserted three ways: the shipped department rows,
+ * SQL vs JS parity (one exact spelling set in both engines) is asserted three ways: the shipped department rows,
  * the four divergences Independent Review B found on PR #3624, and a seeded fuzz over parentheticals,
  * underscores, wrapper words and duplicated identity words.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
-import { buyerPredicate, buyerMatches, resolveBuyer, departmentRegex } from './buyer';
+import { buyerPredicate, buyerMatches, resolveBuyer } from './buyer';
+import live from './__fixtures__/live-department-spellings.json';
 import { opSql, SqlParams, type ColumnTypes } from './sql';
 
 const db = new PGlite();
 const COLS = ['department', 'sub_tier'] as const;
-const TYPES: ColumnTypes = { department: 'text', sub_tier: 'text' };
+const TYPES: ColumnTypes = { department: 'text', sub_tier: 'text', awarding_agency: 'text' };
 
 type Row = [id: string, department: string | null, subTier: string | null];
 
@@ -25,7 +26,8 @@ const ROWS: Row[] = [
   ['ferc', 'FEDERAL ENERGY REGULATORY COMMISSION', 'FEDERAL ENERGY REGULATORY COMMISSION'],
   ['nlrb', 'NATIONAL LABOR RELATIONS BOARD', 'NATIONAL LABOR RELATIONS BOARD'],
   ['faa', 'TRANSPORTATION, DEPARTMENT OF', 'FEDERAL AVIATION ADMINISTRATION'],
-  ['fhwa', 'Department of Transportation', 'Federal Highway Administration'],
+  // SAM's own spelling: Title Case "Department of …" is the Recompete column family (per-column spellings, 2026-12-22).
+  ['fhwa', 'TRANSPORTATION, DEPARTMENT OF', 'FEDERAL HIGHWAY ADMINISTRATION'],
   ['ed', 'EDUCATION, DEPARTMENT OF', 'EDUCATION, DEPARTMENT OF'],
   ['doe', 'ENERGY, DEPARTMENT OF', 'ENERGY, DEPARTMENT OF'],
   ['osha', 'LABOR, DEPARTMENT OF', 'OCCUPATIONAL SAFETY AND HEALTH ADMINISTRATION'],
@@ -67,7 +69,7 @@ async function sqlIds(buyer: string | string[], cols: readonly string[] = COLS):
 
 const jsIds = (buyer: string | string[], rows: Row[], cols: readonly string[] = COLS) =>
   rows
-    .filter(([, d, s]) => buyerMatches(asBuyers(buyer), cols.map((c) => (c === 'department' ? d : s))))
+    .filter(([, d, s]) => buyerMatches(asBuyers(buyer), cols.map((c) => (c === 'department' ? d : s)), cols))
     .map(([id]) => id)
     .sort();
 
@@ -106,16 +108,17 @@ describe('department boundary on real Postgres', () => {
   it.each([
     ['VETERANS AFFAIRS', ['va']],
     ['HEALTH AND HUMAN SERVICES', ['nih']],
-    ['USDA', ['usda-long', 'usda-ohs']],
+    ['USDA', ['usda-ohs']], // 'United States Department of Agriculture' is not a live spelling (exact matching)
   ])('%s: SQL equals JS', async (buyer, want) => {
     const got = await sqlIds(buyer);
     expect(got).toEqual(want);
     expect(got).toEqual(jsIds(buyer, ROWS));
   });
 
-  it('"Office of <Energy>" under another parent is not the Department of Energy; "United States Department of Agriculture" is USDA', async () => {
+  it('"Office of <Energy>" under another parent is not the Department of Energy; an unlisted spelling is not matched', async () => {
     expect(await sqlIds('Department of Energy')).not.toContain('usda-ofc');
-    expect(await sqlIds('Department of Agriculture')).toContain('usda-long');
+    // Exact spelling: "United States Department of Agriculture" is not a spelling production uses (2026-12-22).
+    expect(await sqlIds('Department of Agriculture')).not.toContain('usda-long');
   });
 
   it('NULL department / sub_tier: a NULL column never matches, and the other column still can', async () => {
@@ -135,23 +138,26 @@ describe('department boundary on real Postgres', () => {
  * asserts the ANSWER, not only agreement, so a regression that moves both twins together still fails.
  */
 describe('anchored shape regex vs anchoredMatch: the four review-B divergences', () => {
+  // EXACT SPELLING (2026-12-22): a department matches only the spellings production actually uses
+  // (live-department-spellings.json, guarded by the live-spellings test below). These synthetic forms are not
+  // among them, so each is false in BOTH engines; parity, not leniency, is what this table proves.
   const CASES: Array<[label: string, buyer: string, text: string, want: boolean]> = [
     // (a) an unclosed "(" must not swallow trailing words
-    ['closed paren after the department', 'Department of Transportation', 'TRANSPORTATION, DEPARTMENT OF (DOT)', true],
+    ['closed paren after the department', 'Department of Transportation', 'TRANSPORTATION, DEPARTMENT OF (DOT)', false],
     ['unclosed paren swallows COMMAND', 'Department of Transportation', 'TRANSPORTATION (COMMAND', false],
     ['unclosed paren after the department', 'Department of Transportation', 'TRANSPORTATION, DEPARTMENT OF (COMMAND', false],
-    ['unclosed paren is only a separator', 'Department of Transportation', 'TRANSPORTATION, DEPT ( OF', true],
-    ['identity word after an unclosed paren is still outside', 'Department of Transportation', 'DEPARTMENT OF ( TRANSPORTATION', true],
+    ['unclosed paren is only a separator', 'Department of Transportation', 'TRANSPORTATION, DEPT ( OF', false],
+    ['identity word after an unclosed paren is still outside', 'Department of Transportation', 'DEPARTMENT OF ( TRANSPORTATION', false],
     // Name-alternation form (2026-12-22): the value must NAME the department, so a leading "(COMMAND)" is not a department value.
     ['identity word after a closed group and an unclosed paren', 'Department of Transportation', '(COMMAND) ( TRANSPORTATION', false],
-    ['stray closing paren is a separator', 'Department of Transportation', 'TRANSPORTATION) DEPARTMENT OF', true],
+    ['stray closing paren is a separator', 'Department of Transportation', 'TRANSPORTATION) DEPARTMENT OF', false],
     // (b) a parenthetical is invisible to the SHAPE test and visible to the "holds the word" test, in BOTH engines
     // TSA in parentheses is not the Department of Transportation (the shape form admitted it).
     ['identity words only inside parentheses', 'Department of Transportation', 'DEPARTMENT OF (TRANSPORTATION SECURITY ADMINISTRATION)', false],
-    ['a foreign word inside parentheses is ignored', 'Department of Transportation', 'TRANSPORTATION (TRANSPORTATION SECURITY ADMINISTRATION)', true],
-    ['multi-word identity, one word only in parentheses', 'HOMELAND SECURITY', 'HOMELAND (SECURITY)', true],
+    ['a foreign word inside parentheses is ignored', 'Department of Transportation', 'TRANSPORTATION (TRANSPORTATION SECURITY ADMINISTRATION)', false],
+    ['multi-word identity, one word only in parentheses', 'HOMELAND SECURITY', 'HOMELAND (SECURITY)', false],
     ['multi-word identity, one word absent', 'HOMELAND SECURITY', 'HOMELAND (COMMAND)', false],
-    ['multi-word identity, both outside, one repeated inside', 'HOMELAND SECURITY', 'HOMELAND SECURITY (HOMELAND SECURITY)', true],
+    ['multi-word identity, both outside, one repeated inside', 'HOMELAND SECURITY', 'HOMELAND SECURITY (HOMELAND SECURITY)', false],
     ['a foreign word outside parentheses still fails when the identity word is inside', 'Department of Transportation', 'COMMAND (TRANSPORTATION)', false],
     // (c) duplicate identity words in a needle
     ['duplicated needle word, exact column', 'Transportation Transportation Department', 'TRANSPORTATION, DEPARTMENT OF', true],
@@ -167,7 +173,7 @@ describe('anchored shape regex vs anchoredMatch: the four review-B divergences',
     // wrapper words: office / for are NOT wrapper words, united / states are
     ['Office of <department> is another office', 'Department of Homeland Security', 'OFFICE OF HOMELAND SECURITY', false],
     ['Office for <department> is another office', 'Department of Transportation', 'OFFICE FOR TRANSPORTATION', false],
-    ['United States Department of Agriculture', 'Department of Agriculture', 'UNITED STATES DEPARTMENT OF AGRICULTURE', true],
+    ['United States Department of Agriculture', 'Department of Agriculture', 'UNITED STATES DEPARTMENT OF AGRICULTURE', false],
     ['United States Mint is not Treasury', 'Department of the Treasury', 'UNITED STATES MINT', false],
   ];
 
@@ -182,14 +188,7 @@ describe('anchored shape regex vs anchoredMatch: the four review-B divergences',
     expect({ sql, js }).toEqual({ sql: want, js: want });
   });
 
-  it('the department regex: no repeated group, `_` is a word character, no office / for wrapper, United States prefix', () => {
-    const re = departmentRegex(['transportation', 'homeland security']);
-    expect(re).not.toMatch(/\)[*+]/);
-    expect(re).toContain('[^a-zA-Z0-9_]');
-    expect(re).not.toMatch(/office|\bfor\b/);
-    expect(re).toMatch(/united/);
-    expect(departmentRegex(['x', 'x']).match(/\bx\b/g)?.length ?? 0).toBe(1);
-  });
+
 
 });
 
@@ -212,6 +211,11 @@ describe('SQL equals JS over a seeded corpus of parentheses, underscores and wra
     seen.add(t);
     corpus.push([`f${corpus.length}`, t, null]);
   }
+  // Exact spelling (2026-12-22): a random corpus almost never spells a department exactly, so the live
+  // spellings (and lower-cased copies, which exact matching must NOT admit) are added to exercise both outcomes.
+  for (const v of [...live.sam_department, ...live.recompete_awarding_agency]) {
+    for (const t of [v, v.toLowerCase()]) if (!seen.has(t)) { seen.add(t); corpus.push([`f${corpus.length}`, t, null]); }
+  }
 
   beforeAll(async () => {
     await load(corpus);
@@ -229,11 +233,53 @@ describe('SQL equals JS over a seeded corpus of parentheses, underscores and wra
     expect(sql.length, 'the corpus must exercise both outcomes').toBeGreaterThan(0);
     expect(sql.length).toBeLessThan(corpus.length);
     if (Array.isArray(buyer) && buyer.length > 1) {
-      // Several departments share one shape clause per column; the union must still be the OR of the parts.
+      // Several departments share one in.(…) clause per column; the union must still be the OR of the parts.
       const parts = new Set(await Promise.all(buyer.map((b) => sqlIds(b, ['department']))).then((r) => r.flat()));
       for (const id of parts) expect(sql, id).toContain(id);
     }
     const diff = corpus.filter(([id]) => sql.includes(id) !== js.includes(id)).map(([id, d]) => `${id} sql=${sql.includes(id)} js=${js.includes(id)} ${JSON.stringify(d)}`);
     expect(diff).toEqual([]);
+  });
+});
+
+describe('every LIVE department spelling (production, 2026-12-22) matches its own department and nothing else', () => {
+  const CABINET = ['Agriculture', 'Commerce', 'Defense', 'Education', 'Energy', 'Health and Human Services', 'Homeland Security',
+    'Housing and Urban Development', 'Justice', 'Labor', 'State', 'Transportation', 'Veterans Affairs', 'the Interior', 'the Treasury'];
+  const name = (d: string) => d.replace(/^the /, '').toUpperCase();
+  const samOf = (d: string) => live.sam_department.filter((v) => v.replace(/^DEPT OF /, '').replace(/, DEPARTMENT OF( THE)?$/, '') === name(d));
+  const recOf = (d: string) => live.recompete_awarding_agency.filter((v) => v === `Department of ${d}`);
+
+  it('the fixture holds one SAM and one Recompete spelling for each of the 15 departments', () => {
+    for (const d of CABINET) expect([d, samOf(d).length, recOf(d).length]).toEqual([d, 1, 1]);
+  });
+
+  /** Recompete values live in their own table and column (USAspending Title Case). */
+  async function awardIds(buyer: string): Promise<string[]> {
+    const body = buyerPredicate([resolveBuyer(buyer)], ['awarding_agency']);
+    if (!body) return [];
+    const p = new SqlParams();
+    const where = opSql({ op: 'or', expr: body }, TYPES, p);
+    const r = await db.query<{ v: string }>(`SELECT awarding_agency AS v FROM awards WHERE ${where} ORDER BY 1`, p.values);
+    return r.rows.map((x) => x.v);
+  }
+
+  beforeAll(async () => {
+    await load(live.sam_department.map((v, i) => [`sam${i}`, v, null] as Row));
+    await db.exec('DROP TABLE IF EXISTS awards');
+    await db.exec('CREATE TABLE awards (awarding_agency text)');
+    for (const v of live.recompete_awarding_agency) await db.query('INSERT INTO awards VALUES ($1)', [v]);
+  });
+
+  it.each(CABINET)('Department of %s: SQL and JS select exactly its own live spellings, per table', async (d) => {
+    const buyer = [resolveBuyer(`Department of ${d}`)];
+    // SAM: department column
+    const samJs = live.sam_department.filter((v) => buyerMatches(buyer, [v], ['department'])).sort();
+    expect(samJs).toEqual(samOf(d));
+    const samSql = (await sqlIds(`Department of ${d}`, ['department'])).map((id) => live.sam_department[+id.slice(3)]).sort();
+    expect(samSql).toEqual(samOf(d));
+    // Recompete: awarding_agency column
+    const recJs = live.recompete_awarding_agency.filter((v) => buyerMatches(buyer, [v], ['awarding_agency'])).sort();
+    expect(recJs).toEqual(recOf(d));
+    expect((await awardIds(`Department of ${d}`)).sort()).toEqual(recOf(d));
   });
 });
