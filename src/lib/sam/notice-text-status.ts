@@ -85,16 +85,54 @@ const RESTRICTED = new RegExp(
 const ONLY_HOLDERS = /\bonly\s+(?:those\s+)?(?:contractors|vendors|firms|companies|offerors|sources)\s+(?:holding|that\s+hold|who\s+hold|on)\b/i;
 /** Inside one sentence, allowing the period of "Inc." / "Co." / "LLC." / "Corp.". */
 const SENT = '(?:[^.;\\n]|\\.(?=\\S)|(?<=\\b(?:Inc|Co|Corp|Ltd|LLC|L\\.L\\.C|U\\.S|No))\\.)';
-const SOLE_SOURCE = new RegExp(
+const SOLE_SOURCE_INTENT = new RegExp(
   `\\b(?:intends?|intent|intention|proposes?)\\s+to\\s+(?:award|issue|negotiate|enter\\s+into|procure|solicit|sole[\\s-]source)\\b${SENT}{0,160}?\\bsole[\\s-]source\\b`
-  + `|\\bintent\\s+to\\s+sole[\\s-]source\\b`
-  + `|\\bsole[\\s-]source\\b${SENT}{0,60}?\\b(?:award|contract|purchase\\s+order|basis)\\b${SENT}{0,80}?\\bto\\s+[A-Z]`,
+  + `|\\bintent\\s+to\\s+sole[\\s-]source\\b`,
   'i',
 );
+/** "sole source award/contract/basis ... to Acme": a noun phrase, so it needs a current-intent check (below). */
+const SOLE_SOURCE_AWARD = new RegExp(
+  `\\bsole[\\s-]source\\b${SENT}{0,60}?\\b(?:award|contract|purchase\\s+order|basis)\\b${SENT}{0,80}?\\bto\\s+[A-Z]`,
+  'i',
+);
+/** Wording that places a sole-source contract in the past or in the incumbent's present performance, not in this buy. */
+const SOLE_SOURCE_HISTORY = /\b(?:awarded|performed|performing|was|were|had\s+been|has\s+been|previously|formerly|originally|currently|existing|incumbent|expiring|expired|in\s+(?:19|20)\d{2}|under\s+(?:a|an|the)\b[^.;]{0,40}?\bcontract)\b/i;
 const NOT_A_SOLICITATION = /\bthis\s+is\s+not\s+a\s+(?:solicitation|request\s+for\s+(?:proposals?|quot(?:e|ations?)))\b/i;
-/** A sentence that only imagines or negates the event ("If this solicitation is canceled", "is not an intent to award"). */
-const HEDGED = /\b(?:if|unless|should|in\s+the\s+event|may\s+be|could\s+be|would\s+be|previously|prior\s+to|not\s+an?\s+(?:intent|notice)|does\s+not|is\s+not\s+(?:restricted|limited)|reserves\s+the\s+right)\b/i;
+/** Wording that makes the event only imagined or recalled ("If this solicitation is canceled", "previously cancelled"). */
+const CONDITIONAL = /\b(?:if|unless|should|in\s+the\s+event|may\s+be|could\s+be|would\s+be|previously|prior\s+to|reserves\s+the\s+right)\b/i;
+/** Wording that negates the event ("is not an intent to award", "does not ..."); it governs only its own clause. */
+const NEGATION = /\b(?:not\s+an?\s+(?:intent|notice)|does\s+not|is\s+not\s+(?:restricted|limited))\b/i;
+/** After the matched event, only a condition on it counts; a separate reason or instruction ("because ... does not", "should be disregarded") does not. */
+const CONDITION_AFTER = /\b(?:if|unless|in\s+the\s+event|provided\s+that|should\s+(?:funds?|funding|the|any|this|it|there|circumstances|requirements?))\b/i;
+/** A clause boundary: a negation before it no longer governs the event after it. */
+const CLAUSE_BREAK = /[,;:]|\s(?:but|and|because|however)\s/gi;
 const VEHICLE_RE = new RegExp(`\\b${VEHICLE}`, 'i');
+
+/** Start and end of the sentence around [start, end). */
+function sentenceBounds(text: string, start: number, end: number): { s: number; e: number } {
+  let s = start;
+  while (s > 0 && !/[.!?\n]/.test(text[s - 1])) s -= 1;
+  let e = end;
+  while (e < text.length && !/[.!?\n]/.test(text[e])) e += 1;
+  if (e < text.length && text[e] !== '\n') e += 1;
+  return { s, e };
+}
+
+/**
+ * Is the event matched at [start, end) only imagined, recalled or negated? Judged where the words sit: a hedge before
+ * the event, a negation in the event's own clause, or a condition after it. Unrelated wording elsewhere in the sentence
+ * ("... is cancelled because the Government does not have funding", "... is no longer valid and should be disregarded")
+ * does not make a definitive statement conditional.
+ */
+function isHedgedAt(text: string, start: number, end: number): boolean {
+  const { s, e } = sentenceBounds(text, start, end);
+  const before = text.slice(s, start);
+  if (CONDITIONAL.test(before) || CONDITIONAL.test(text.slice(start, end))) return true;
+  let clauseFrom = 0;
+  for (const b of before.matchAll(CLAUSE_BREAK)) clauseFrom = (b.index ?? 0) + b[0].length;
+  if (NEGATION.test(before.slice(clauseFrom) + text.slice(start, end))) return true;
+  return CONDITION_AFTER.test(text.slice(end, e));
+}
 
 /** The sentence around [start, end), as an exact substring of `text`, at most `max` chars. */
 function sentenceAround(text: string, start: number, end: number, max = 280): string {
@@ -134,7 +172,7 @@ function firstUnhedged(
   const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
   for (let m = g.exec(text); m; m = g.exec(text)) {
     const sentence = sentenceAround(text, m.index, m.index + m[0].length, 10_000);
-    if (!HEDGED.test(sentence) && ok(m, sentence)) return { m, sentence };
+    if (!isHedgedAt(text, m.index, m.index + m[0].length) && ok(m, sentence)) return { m, sentence };
     if (m[0].length === 0) g.lastIndex += 1;
   }
   return null;
@@ -187,7 +225,8 @@ export function readNoticeText(
   const restricted = firstUnhedged(text, RESTRICTED, (_m, sentence) => VEHICLE_RE.test(sentence))
     ?? firstUnhedged(text, ONLY_HOLDERS, (_m, sentence) => VEHICLE_RE.test(sentence));
   if (restricted) findings.push({ reason: 'restricted_to_holders', quote: quoteOf(restricted.m) });
-  const sole = firstUnhedged(text, SOLE_SOURCE);
+  const sole = firstUnhedged(text, SOLE_SOURCE_INTENT)
+    ?? firstUnhedged(text, SOLE_SOURCE_AWARD, (_m, sentence) => !SOLE_SOURCE_HISTORY.test(sentence));
   if (sole) findings.push({ reason: 'sole_source', quote: quoteOf(sole.m) });
   const notSol = NOT_A_SOLICITATION.exec(text);
   if (notSol) findings.push({ reason: 'not_a_solicitation', quote: quoteOf(notSol) });

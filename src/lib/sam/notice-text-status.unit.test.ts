@@ -170,3 +170,52 @@ describe('readNoticeText: cases carried over from the notice-disposition worktre
     expect(t).toMatchObject({ state: 'read', withdrawn: false, restricted: false, findings: [] });
   });
 });
+
+// Codex review of PR #3607 (2026-12-22): a hedge word elsewhere in the sentence must not hide a definitive statement,
+// and history is not current procurement intent.
+describe('readNoticeText: a hedge governs only the event it sits next to', () => {
+  const own = 'W912EP27RA009';
+  const definitive = [
+    'This solicitation is no longer valid and should be disregarded.',
+    'This solicitation is cancelled because the Government does not have funding for this requirement.',
+    'This notice is no longer valid; offerors should not submit proposals.',
+  ];
+  for (const d of definitive) {
+    it(`still withdrawn: ${d}`, () => {
+      const t = readNoticeText(d, own);
+      expect(t.withdrawn).toBe(true);
+      for (const f of t.findings) expect(d).toContain(f.quote);
+    });
+  }
+
+  const conditional = [
+    'This solicitation is cancelled if funding is not received by 1 March.',
+    'Should funding lapse, this solicitation is canceled.',
+    'The Government does not intend to cancel; this notice is not an intent to award a sole source contract.',
+    'Offerors should note that if the agency decides, this solicitation is canceled.',
+  ];
+  for (const d of conditional) {
+    it(`still hedged: ${d}`, () => {
+      expect(readNoticeText(d, own).withdrawn).toBe(false);
+      expect(readNoticeText(d, own).restricted).toBe(false);
+    });
+  }
+});
+
+describe('readNoticeText: sole-source restriction needs current procurement intent', () => {
+  it('historical sole-source background on a competitive follow-on RFI is not restricted', () => {
+    const d = 'Background: These services are currently performed under a sole-source contract awarded to Acme Corporation in 2021. This RFI seeks industry input for a competitive follow-on.';
+    const t = readNoticeText(d, 'N0017427RI0001');
+    expect(t.restricted).toBe(false);
+    expect(t.findings.map((f) => f.reason)).not.toContain('sole_source');
+  });
+
+  it('a current sole-source award intent to a named source is still restricted', () => {
+    for (const d of [
+      'The Government will award a sole source contract to Acme Corporation for these services.',
+      'This requirement will be a sole source purchase order to Acme Corporation.',
+    ]) {
+      expect(readNoticeText(d, 'N0017427RI0001').restricted, d).toBe(true);
+    }
+  });
+});

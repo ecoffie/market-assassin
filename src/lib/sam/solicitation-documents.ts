@@ -580,11 +580,13 @@ export async function getSolicitationDocuments(
   // ── Base fields from the opportunity cache (title + inline body/SOW text) ──
   const OPP_COLS =
     'notice_id, title, solicitation_number, posted_date, department, agency_hierarchy, description, sow_text, attachments, raw_data';
-  let { data: opp, error: oppError } = await supabase
+  const oppRes = await supabase
     .from('sam_opportunities')
     .select(OPP_COLS)
     .eq('notice_id', noticeId)
     .maybeSingle();
+  let opp = oppRes.data;
+  const oppError = oppRes.error;
   if (oppError) {
     console.error('[getSolicitationDocuments] notice_id', oppError.message);
     base.degraded = true;

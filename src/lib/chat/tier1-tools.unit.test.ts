@@ -302,3 +302,87 @@ describe('search_sam_opportunities — notice text overrides dates', () => {
     expect(out.items[0].not_biddable).toBeUndefined();
   });
 });
+
+/** A stub that honors .limit() on the search and answers the newer-version lookup (.in('solicitation_number')) separately. */
+function versionedDb(searchRows: unknown[], versionRows: unknown[] = []): Tier1Db {
+  return {
+    from() {
+      let versions = false;
+      const chain: Record<string, unknown> = {};
+      const self = () => chain;
+      for (const m of ['select', 'eq', 'gte', 'ilike', 'textSearch', 'order', 'or', 'like', 'not', 'is']) chain[m] = self;
+      chain.in = (c: string) => { if (c === 'solicitation_number') versions = true; return chain; };
+      chain.limit = async (n: number) => ({ data: (versions ? versionRows : searchRows).slice(0, n), error: null });
+      return chain as unknown as ReturnType<Tier1Db['from']>;
+    },
+  };
+}
+
+// Codex review of PR #3607 (2026-12-22).
+describe('search_sam_opportunities — pagination is over canonical listings', () => {
+  const amend = (sol: string, n: number) => ({
+    notice_id: `${sol}-${n}`, solicitation_number: sol, title: `${sol} amendment ${n}`, response_deadline: '2027-02-01',
+    posted_date: `2026-12-0${n}T00:00:00+00:00`, description: 'Request for proposals for network support.',
+  });
+  const one = (sol: string) => ({ ...amend(sol, 1), title: sol });
+  const rows = [amend('SOL-AAAA1', 1), amend('SOL-AAAA1', 2), amend('SOL-AAAA1', 3), one('SOL-BBBB1'), one('SOL-CCCC1'), one('SOL-DDDD1')];
+  type Out = { items: Array<{ solicitation: string }>; has_more: boolean; count: number };
+  const page = async (offset: number) => await makeTier1Tools(versionedDb(rows)).execute('search_sam_opportunities', { keyword: 'network', limit: 2, offset }) as unknown as Out;
+
+  it('A1 A2 A3 B C D with limit 2 pages A,B then C,D — no ordinary opportunity is skipped', async () => {
+    const p0 = await page(0);
+    const p1 = await page(2);
+    expect(p0.items.map((i) => i.solicitation)).toEqual(['SOL-AAAA1', 'SOL-BBBB1']);
+    expect(p0.has_more).toBe(true);
+    expect(p1.items.map((i) => i.solicitation)).toEqual(['SOL-CCCC1', 'SOL-DDDD1']);
+    expect(p1.has_more).toBe(false);
+  });
+
+  it('an offset past the last listing is an honest empty page, not "withdrawn"', async () => {
+    const out = await page(4) as unknown as { count: number; has_more: boolean; note: string };
+    expect(out).toMatchObject({ count: 0, has_more: false });
+    expect(out.note).toMatch(/past the last one/);
+  });
+});
+
+describe('search_sam_opportunities — the newest version decides, even when it clears an older finding', () => {
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-20T12:00:00Z')); });
+  afterAll(() => { vi.useRealTimers(); });
+  const BPA = 'This procurement is restricted to those approved companies eligible for call orders under the Land Management Integrated Resources BPA (LMIR) for USFS.';
+  const base = { solicitation_number: '1240BG27Q0004', title: 'Weed treatment', response_deadline: '2027-02-01' };
+  const older = (description: string | null) => ({ ...base, notice_id: 'v1', posted_date: '2026-12-01T00:00:00+00:00', description });
+  const newer = (description: string | null) => ({ ...base, notice_id: 'v2', posted_date: '2026-12-10T00:00:00+00:00', description });
+  const run = async (search: unknown[], versions: unknown[]) =>
+    (await makeTier1Tools(versionedDb(search, versions)).execute('search_sam_opportunities', { keyword: 'weed' })) as unknown as { items: Array<Record<string, unknown>> };
+
+  it('an older BPA-restricted version followed by a newer unrestricted version is biddable', async () => {
+    const out = await run([older(BPA)], [newer('Quotes for weed treatment services are due 1 February 2027.')]);
+    expect(out.items[0].not_biddable).toBeUndefined();
+    expect(out.items[0].notice_text).toBeUndefined();
+    expect(out.items[0].notice_text_unavailable).toBeUndefined();
+  });
+
+  it('an ordinary older version followed by a newer null description reports notice_text_unavailable', async () => {
+    const out = await run([older('Quotes for weed treatment services are due 1 February 2027.')], [newer(null)]);
+    expect(out.items[0].notice_text_unavailable).toBe(true);
+    expect(out.items[0].not_biddable).toBeUndefined();
+  });
+
+  it('an older BPA-restricted version followed by a newer null description is unknown, not still restricted', async () => {
+    const out = await run([older(BPA)], [newer(null)]);
+    expect(out.items[0].notice_text_unavailable).toBe(true);
+    expect(out.items[0].not_biddable).toBeUndefined();
+    expect(out.items[0].notice_text).toBeUndefined();
+  });
+
+  it('a newer restricted version still makes an ordinary older version not biddable', async () => {
+    const out = await run([older('Quotes for weed treatment services are due 1 February 2027.')], [newer(BPA)]);
+    expect(out.items[0].not_biddable).toBe(true);
+  });
+
+  it('a newer withdrawn version still removes the listing', async () => {
+    const out = await run([older('Quotes are due 1 February 2027.')], [newer('This posting is no longer valid.')]) as unknown as { items: unknown[]; withdrawn_excluded: unknown[] };
+    expect(out.items).toEqual([]);
+    expect(out.withdrawn_excluded).toHaveLength(1);
+  });
+});
