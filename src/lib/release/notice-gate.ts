@@ -45,10 +45,12 @@ async function fixtureCheck(path: string, deps: NoticeDeps): Promise<string[]> {
 
 export async function noticeProblems(input: NoticeInput, deps: NoticeDeps): Promise<string[]> {
   const dir = input.fixtureDir.replace(/\/$/, '');
-  const touched = input.files.filter((f) => f.status !== 'removed' && isNoticePath(f.filename, input.registryPaths));
-  if (!touched.length) return [];
+  const noticeFiles = input.files.filter((f) => isNoticePath(f.filename, input.registryPaths));
+  if (!noticeFiles.length) return [];
+  const touched = noticeFiles.filter((f) => f.status !== 'removed');
   const touchedFixtures = touched.filter((f) => f.filename.startsWith(`${dir}/`) && f.filename.endsWith('.json')).map((f) => f.filename);
-  const touchedOther = touched.some((f) => !(f.filename.startsWith(`${dir}/`) && f.filename.endsWith('.json')));
+  // A removed notice file (a deleted fixture or checker) still re-runs the remaining fixtures: deletion is a change to what is checked.
+  const touchedOther = noticeFiles.some((f) => f.status === 'removed' || !(f.filename.startsWith(`${dir}/`) && f.filename.endsWith('.json')));
   const toRun = new Set(touchedFixtures);
   if (touchedOther) {
     const listed = await deps.listDir(dir);

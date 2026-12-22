@@ -197,10 +197,10 @@ describe('merge-gate', () => {
     const files = ['package.json'];
     const both = [reviewerA(), reviewerB()];
     expect(gate({ files, reviews: [...both, codex({ body: `Codex verdict: FAIL ${HEAD}` })] }).summary).toMatch(/is FAIL/);
-    expect(gate({ files, reviews: [...both, codex({ body: 'P1: open finding', commitId: HEAD, threadResolved: false })] }).summary).toMatch(/unresolved P0 or P1/);
+    expect(gate({ files, reviews: [...both, codex({ body: 'P1: open finding', commitId: HEAD, threadResolved: false })] }).summary).toMatch(/unresolved P0, P1 or P2/);
     expect(gate({ files, reviews: [...both, codex({ body: 'P1: open finding', commitId: HEAD, threadResolved: true })] }).pass).toBe(true);
     // Eric, 2026-12-22: no PASS WITH NITS over a P1 or P2. An open Codex P2 blocks like a P1; a resolved thread, P3 and a count do not.
-    expect(gate({ files, reviews: [...both, codex({ body: 'P2: a finding', commitId: HEAD })] }).summary).toMatch(/unresolved P0 or P1/);
+    expect(gate({ files, reviews: [...both, codex({ body: 'P2: a finding', commitId: HEAD })] }).summary).toMatch(/unresolved P0, P1 or P2/);
     expect(gate({ files, reviews: [...both, codex({ body: 'P2: a finding', commitId: HEAD, threadResolved: true })] }).pass).toBe(true);
     expect(gate({ files, reviews: [...both, codex({ body: 'P3: a style nit', commitId: HEAD })] }).pass).toBe(true);
   });
@@ -770,7 +770,7 @@ describe('Codex verdict', () => {
       codex({ submittedAt: '2024-12-01T01:00:00Z', body: 'P1 badge still open', commitId: HEAD }),
     ], null, HEAD);
     expect(later.ok).toBe(false);
-    expect(later.reason).toMatch(/P0 or P1/);
+    expect(later.reason).toMatch(/P0, P1 or P2/);
     expect(codexApproved([
       codex({ submittedAt: '2024-12-01T00:00:00Z' }),
       codex({ submittedAt: '2024-12-01T01:00:00Z', body: 'P2: a finding', commitId: HEAD }),

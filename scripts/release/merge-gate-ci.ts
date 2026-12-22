@@ -64,13 +64,22 @@ function hardGateDeps(token: string, sha: string): HardGateDeps {
       return (listing as Array<{ name: string; type: string }>).filter((e) => e.type === 'file').map((e) => e.name);
     },
     async changedBetween(older, head) {
-      const res = await fetch(`https://api.github.com/repos/${REPO}/compare/${older}...${head}?per_page=100`, {
-        headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}`, 'user-agent': 'mindy-merge-gate' },
-      });
-      if (res.status === 404 || res.status === 422) return null;
-      if (!res.ok) throw new Error(`GitHub compare ${older.slice(0, 9)}...${head.slice(0, 9)}: HTTP ${res.status}`);
-      const cmp = (await res.json()) as { files?: Array<{ filename: string }>; total_commits?: number };
-      return (cmp.files ?? []).map((f) => f.filename);
+      const names: string[] = [];
+      for (let page = 1; page <= 30; page++) {
+        const res = await fetch(`https://api.github.com/repos/${REPO}/compare/${older}...${head}?per_page=100&page=${page}`, {
+          headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}`, 'user-agent': 'mindy-merge-gate' },
+        });
+        if (res.status === 404 || res.status === 422) return null;
+        if (!res.ok) throw new Error(`GitHub compare ${older.slice(0, 9)}...${head.slice(0, 9)}: HTTP ${res.status}`);
+        const cmp = (await res.json()) as { status?: string; files?: Array<{ filename: string }> };
+        // Only an `older` that is an ancestor of the head has a meaningful diff: `behind` returns no files and `diverged`
+        // only the merge-base diff, and either would read as "nothing else changed".
+        if (cmp.status !== 'ahead' && cmp.status !== 'identical') return null;
+        const files = cmp.files ?? [];
+        names.push(...files.map((f) => f.filename));
+        if (files.length < 100) return names;
+      }
+      throw new Error(`GitHub compare ${older.slice(0, 9)}...${head.slice(0, 9)}: more than 3000 changed files`);
     },
   };
 }

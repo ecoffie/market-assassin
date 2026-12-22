@@ -95,6 +95,30 @@ describe('no PASS WITH NITS over a P1 or P2 (Eric, 2026-12-22): style stays a ni
       expect(openPriorityFindings('P3: naming\n3 P2s fixed\n0 P2\nP1/P2: —')).toEqual([]);
     });
 
+    it('a finding whose prose starts with No / None of / Fixed / Closed is still open (Reviewer A on #3635)', () => {
+      for (const text of [
+        '- **P1:** No auth check on /api/admin',
+        '- **P2:** no validation on headSha',
+        '- P2: None of the checks run when body is empty',
+        '- P2: Fixed buffer size truncates output',
+        '- P2: Closed socket not retried',
+        '- P1: Resolved sha is read from the wrong file',
+        '### P2: No test for the empty case',
+      ]) expect(openPriorityFindings(text).length, text).toBe(1);
+      expect(gate({ reviews: [reviewerB('PASS WITH NITS', '- **P2:** no validation on headSha')] }).pass).toBe(false);
+    });
+
+    it('empty values and closed recaps stay not-open, including a bare heading whose content is on the next line', () => {
+      for (const text of ['P2: None.', 'P2: No P2 findings', '- **P1/P2:** none', 'P2: 0 findings', 'P2 (resolved)', 'P2: fixed.', 'P2: Fixed in abc1234', 'P2: resolved by commit 1234abcd', '### P2\n\nNone.', '### P1/P2 Findings\n- None', '| P2 | none |']) {
+        expect(openPriorityFindings(text), text).toEqual([]);
+      }
+      expect(openPriorityFindings('### P2\n\nThe fallback returns an empty list.')).toEqual(['P2']);
+    });
+
+    it('reads a markdown table row that leads with the priority', () => {
+      expect(openPriorityFindings('| P2 | src/lib/x.ts | the catch returns [] |')).toEqual(['P2']);
+    });
+
     it('hasBlockingPriority still blocks any P0/P1 and now an open P2', () => {
       expect(hasBlockingPriority('P0: x')).toBe(true);
       expect(hasBlockingPriority('### P2: x')).toBe(true);

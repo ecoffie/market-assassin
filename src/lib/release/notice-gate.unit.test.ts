@@ -76,7 +76,11 @@ describe('Principle 11: the canonical notice-verify checker runs when the diff t
     expect((await noticeProblems({ files: [{ filename: 'src/lib/chat/eval/notice-verify.ts' }], registryPaths, fixtureDir: FIXTURE_DIR }, memFs({}))).join('\n')).toMatch(/does not exist at the head/);
   });
 
-  it('ignores a removed notice file', async () => {
-    expect(await noticeProblems({ files: [{ filename: `${FIXTURE_DIR}/old.json`, status: 'removed' }], registryPaths, fixtureDir: FIXTURE_DIR }, memFs({}))).toEqual([]);
+  it('a removed notice file re-runs the remaining fixtures (Reviewer A on #3635); removing the last fixture fails', async () => {
+    const removed = [{ filename: `${FIXTURE_DIR}/old.json`, status: 'removed' }];
+    const bad = memFs({ [`${FIXTURE_DIR}/bad.json`]: fixture({ must_quote: ['Not in the notice at all.'] }) });
+    expect((await noticeProblems({ files: removed, registryPaths, fixtureDir: FIXTURE_DIR }, bad)).join('\n')).toMatch(/bad\.json: must_quote not in notice_text/);
+    expect(await noticeProblems({ files: removed, registryPaths, fixtureDir: FIXTURE_DIR }, memFs({ [`${FIXTURE_DIR}/good.json`]: fixture() }))).toEqual([]);
+    expect((await noticeProblems({ files: removed, registryPaths, fixtureDir: FIXTURE_DIR }, memFs({}))).join('\n')).toMatch(/does not exist at the head/);
   });
 });

@@ -76,11 +76,11 @@ describe('Principle 2: Proof carries a command and its output from this commit',
       expect((await proofProblems({ body, headSha: HEAD, changedFiles: files }, deps)).join('\n')).toMatch(/src\/lib\/x\.ts changed since/);
     });
 
-    it('fails a file the PR does not change, an unreadable file, and an unknown stamped commit', async () => {
+    it('fails a file the PR does not change, an unreadable file, and a stamped commit that is not an ancestor (unknown, behind or diverged)', async () => {
       expect((await proofProblems({ body, headSha: HEAD, changedFiles: [] }, noDeps)).join('\n')).toMatch(/not a file this PR adds or changes/);
       expect((await proofProblems({ body, headSha: HEAD, changedFiles: files }, noDeps)).join('\n')).toMatch(/cannot be read/);
       const deps: ProofDeps = { readFile: async () => text, changedBetween: async () => null };
-      expect((await proofProblems({ body, headSha: HEAD, changedFiles: files }, deps)).join('\n')).toMatch(/not a commit of this repository/);
+      expect((await proofProblems({ body, headSha: HEAD, changedFiles: files }, deps)).join('\n')).toMatch(/not an ancestor commit of the head/);
     });
   });
 

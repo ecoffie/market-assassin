@@ -143,10 +143,15 @@ export function codexVerdictOn(body: string, headSha: string): 'PASS' | 'PASS WI
 export type Priority = 'P0' | 'P1' | 'P2';
 
 const PRIORITY_BADGE = /!\[(P[0-3]) Badge\]|img\.shields\.io\/badge\/(P[0-3])-/g;
-const PRIORITY_LABEL = /^(?:>\s*)*(?:(?:[-*+•]|\d+[.)]|#{1,6})\s+)*[*_[(]*\s*(P[0-3](?:\s*[/,&]\s*P[0-3])*)(?![\w-])(.*)$/;
+const PRIORITY_LABEL = /^(?:>\s*)*(?:\|\s*)?(?:(?:[-*+•]|\d+[.)]|#{1,6})\s+)*[*_[(]*\s*(P[0-3](?:\s*[/,&]\s*P[0-3])*)(?![\w-])(.*)$/;
 const PRIORITY_FIELD = /\b(?:severity|priority)\**\s*[:=]\s*\**(P[0-3])(?![\w-])/gi;
-/** After a label: none, zero, or already closed. `P2 (fixed): ...` recaps a finding that is gone; `P2 (Blocking)` does not. */
-const NOT_OPEN = /^[*_\]):\s—–-]*(?:\(?\s*(?:resolved|fixed|addressed|closed|none|n\/a|nil|no|0)(?![\w-])|[—–-]\s*$)/i;
+/** What a label's remainder says when nothing is open: the WHOLE remainder is an empty value ("None.", "No P2 findings", "0 open"). A noun phrase that merely starts with "No" ("No auth check on /admin") is a finding. */
+const NONE_PHRASE = /^[\s|*_\]):—–-]*(?:none|n\/a|nil|no|0)(?:\s+(?:open\s+)?(?:p[0-3]\s+)?(?:findings?|issues?|items?|comments?|blockers?))?[\s|*_.!)—–-]*$/i;
+/** A closed recap: a parenthesized status tag (`P2 (fixed): ...`) or a status word that ends the clause or cites a commit (`P2: resolved in 1234abc`). "Fixed buffer size truncates output" is a finding. */
+const CLOSED_TAG = /^[\s|*_\]):—–-]*(?:\(\s*(?:resolved|fixed|addressed|closed)\b|(?:resolved|fixed|addressed|closed)\b\s*(?:[.!)]?[\s|*_]*$|(?:in|by|at|on|with|via)\s+(?:commit\s+|#)?`?[0-9a-f]{7,40}\b|(?:in|by|at|on)\s+#\d+))/i;
+/** A label line with nothing after it (a bare `### P2` heading, `P1/P2 Findings`): its content is on the next line. */
+const BARE_LABEL = /^[\s|*_\]):—–-]*(?:findings?|issues?|items?|comments?|blocking)?[\s|*_:)—–-]*$/i;
+const notOpenRemainder = (rest: string): boolean => NONE_PHRASE.test(rest) || CLOSED_TAG.test(rest) || /^[\s|*_\]):]*[—–-]+\s*$/.test(rest);
 
 /**
  * Open P0/P1/P2 findings a review comment states, outside code: a line that LEADS with the priority (a heading, a list
@@ -160,11 +165,16 @@ export function openPriorityFindings(body: string): Priority[] {
   const add = (p: string) => { if (p === 'P0' || p === 'P1' || p === 'P2') found.add(p); };
   for (const m of text.matchAll(PRIORITY_BADGE)) add(m[1] ?? m[2]!);
   for (const m of text.matchAll(PRIORITY_FIELD)) add(m[1]!.toUpperCase());
-  for (const raw of text.split(/\r?\n/)) {
-    const m = PRIORITY_LABEL.exec(raw.trim());
-    if (!m || NOT_OPEN.test(m[2]!)) continue;
+  const lines = text.split(/\r?\n/).map((l) => l.trim());
+  lines.forEach((line, i) => {
+    const m = PRIORITY_LABEL.exec(line);
+    if (!m || notOpenRemainder(m[2]!)) return;
+    if (BARE_LABEL.test(m[2]!)) {
+      const next = lines.slice(i + 1).find((l) => l !== '');
+      if (next !== undefined && NONE_PHRASE.test(next.replace(/^(?:[-*+•]|\d+[.)])\s+/, ''))) return;
+    }
     for (const p of m[1]!.split(/[/,&]/)) add(p.trim());
-  }
+  });
   return [...found].sort();
 }
 
@@ -332,9 +342,9 @@ export function codexStatus(reviews: PullReview[], login: string | null | undefi
   // push must not be wedged by either. An untrusted item tied to this head (commitId === head) always blocks.
   const stillBlocking = untrusted.filter((r) => !(r.commitId === null && (namesOnlyOtherShas(r.body ?? '', headSha) || supersededBy(r, latest))));
   if (stillBlocking.length) return { state: 'fail', reason: `${who} has an edited or unverified item on ${headSha.slice(0, 9)}` };
-  if (onHead.some((r) => r.commitId !== null && r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
+  if (onHead.some((r) => r.commitId !== null && r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0, P1 or P2 on ${headSha.slice(0, 9)}` };
   if (!latest) return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
-  if (onHead.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
+  if (onHead.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0, P1 or P2 on ${headSha.slice(0, 9)}` };
   if (latest.verdict !== 'PASS' && latest.verdict !== 'PASS WITH NITS') return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   return { state: 'pass', reason: `${who} verdict ${latest.verdict} on ${headSha.slice(0, 9)}` };
 }

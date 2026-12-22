@@ -191,7 +191,7 @@ describe('the undraft guard is wired in the hook and the workflows, not in a sen
       const bin = join(dir, 'bin');
       mkdirSync(bin);
       const stub = (name: string, script: string) => { writeFileSync(join(bin, name), `#!/bin/bash\n${script}\n`); chmodSync(join(bin, name), 0o755); };
-      stub('npx', checkExit === null ? 'echo "npx must not run" >&2; exit 99' : `echo "#3627 must stay in draft at fbb5dd80a: merge-gate is failure"; exit ${checkExit}`);
+      stub('npx', checkExit === null ? 'echo "npx must not run" >&2; exit 99' : `echo "check $* #3627 must stay in draft at fbb5dd80a: merge-gate is failure"; exit ${checkExit}`);
       stub('gh', 'echo 3627');
       const r = spawnSync('bash', [hook], { input: JSON.stringify({ command, cwd: ROOT }), encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, cwd: ROOT });
       return { code: r.status, out: r.stdout.trim() };
@@ -207,6 +207,29 @@ describe('the undraft guard is wired in the hook and the workflows, not in a sen
     it('denies a bare `gh pr ready` the same way (the PR is the current branch\'s)', () => {
       expect(runHook('gh pr ready', 1).code).toBe(2);
       expect(runHook('cd x && gh pr ready --repo a/b 3627', 1).code).toBe(2);
+    });
+
+    it('reads the PR from a URL and from --repo options, and judges every `gh pr ready` in a chain (Reviewer A on #3635)', () => {
+      const url = runHook('gh pr ready https://github.com/ecoffie/market-assassin/pull/3635', 1);
+      expect(url.code).toBe(2);
+      expect(url.out).toMatch(/--check 3635/);
+      expect(runHook('gh pr ready --repo ecoffie/market-assassin 3635', 1).out).toMatch(/--check 3635/);
+      const chained = runHook('gh pr ready 3635 --undo && gh pr ready 3636', 1);
+      expect(chained.code).toBe(2);
+      expect(chained.out).toMatch(/--check 3636/);
+      expect(runHook('gh pr ready 3635 --undo && gh pr ready 3636 --undo', null).code).toBe(0);
+      expect(runHook('gh pr ready 3635 --undo; echo done', null).code).toBe(0);
+    });
+
+    it('denies a `gh pr ready` whose pull request it cannot identify instead of letting it through', () => {
+      const dir = mkdtempSync(join(tmpdir(), 'undraft-hook-'));
+      const bin = join(dir, 'bin');
+      mkdirSync(bin);
+      writeFileSync(join(bin, 'gh'), '#!/bin/bash\nexit 1\n');
+      chmodSync(join(bin, 'gh'), 0o755);
+      const r = spawnSync('bash', [hook], { input: JSON.stringify({ command: 'gh pr ready' }), encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, cwd: ROOT });
+      expect(r.status).toBe(2);
+      expect(r.stdout).toMatch(/Could not tell which pull request/);
     });
 
     it('denies undrafting through GraphQL, which would skip the check', () => {

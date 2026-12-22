@@ -93,7 +93,7 @@ async function evidenceProblems(text: string, headSha: string, label: string, op
   if (!earlier) return [...problems, `${label}: stamped ${stale.map((s) => s.slice(0, 9)).join(', ')}, not the head ${head.slice(0, 9)}: regenerate it on this commit`];
   for (const sha of stale) {
     const changed = await earlier.deps.changedBetween(sha, head);
-    if (changed === null) problems.push(`${label}: stamped ${sha.slice(0, 9)}, which is not a commit of this repository`);
+    if (changed === null) problems.push(`${label}: stamped ${sha.slice(0, 9)}, which is not an ancestor commit of the head`);
     else if (changed.some((f) => f !== earlier.file)) problems.push(`${label}: stamped ${sha.slice(0, 9)} but ${changed.filter((f) => f !== earlier.file).slice(0, 3).join(', ')} changed since: regenerate it on ${head.slice(0, 9)}`);
   }
   return problems;
