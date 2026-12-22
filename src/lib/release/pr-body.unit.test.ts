@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fencedBlocks, findStamps, parseSections, proseLines, sectionsNamed, stripHtmlComments, withoutSections } from './pr-body';
+import { fencedBlocks, findStamps, parseSections, proseLines, sectionsNamed, stripHtmlComments } from './pr-body';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 
@@ -43,12 +43,6 @@ describe('reading a PR body for the hard gates', () => {
     expect(findStamps('Head:').malformed).toEqual(['(empty)']);
     expect(findStamps(`\`\`\`\nHead: ${SHA}\n\`\`\``)).toEqual({ shas: [], malformed: [] });
     expect(findStamps(`Head: ${SHA}ff`).shas).toEqual([]);
-  });
-
-  it('removes a named section through the next heading of the same level, nothing more', () => {
-    const body = '## Proof\np\n## Self-review\ns1\n### sub\ns2\n## Risk\nr\n';
-    expect(withoutSections(body, 'Self-review')).toBe('## Proof\np\n## Risk\nr\n');
-    expect(withoutSections('## Proof\np', 'Self-review')).toBe('## Proof\np');
   });
 
   it('normalizes CRLF bodies', () => {

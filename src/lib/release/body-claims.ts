@@ -21,7 +21,7 @@
  * Fenced code is not read. A claim the author picks a weak symbol for is still a weak claim; the gate checks that what
  * was asserted is true of the file, not that the assertion was the right one.
  */
-import { proseLines, stripHtmlComments, withoutSections } from './pr-body';
+import { proseLines, stripHtmlComments } from './pr-body';
 
 export interface ClaimDeps {
   /** The file's text at the PR head, or null when it does not exist there. A read failure rejects (the gate reports it, never passes). */
@@ -143,6 +143,14 @@ export function proseAbsenceClaims(body: string): ProseClaim[] {
   return out;
 }
 
+/**
+ * scripts/self-check.mjs prints one `- \`file\` (N branch lines): \`sample\` · ...` line per file, with each sample cut at a
+ * fixed width, so its backticks are unbalanced and its code text would read as prose. Those lines are tool output, not
+ * claims; the exemption is that exact shape and nothing else in the section.
+ */
+const BRANCH_SAMPLE_LINE = /^\s*[-*]\s+`[^`\n]+`\s+\(\d+ branch lines?\):/;
+export const withoutBranchSamples = (body: string): string => body.split('\n').filter((l) => !BRANCH_SAMPLE_LINE.test(l)).join('\n');
+
 const baseName = (p: string): string => p.slice(p.lastIndexOf('/') + 1);
 
 export interface ClaimInput {
@@ -193,8 +201,7 @@ export async function bodyClaimProblems(input: ClaimInput, deps: ClaimDeps): Pro
   // 3. Prose absence claims need a true structured claim about the same file.
   const backedPaths = [...backed.keys()];
   const seen = new Set<string>();
-  // The Self-review block is scripts/self-check.mjs output (code samples cut mid-line), not the author's claims about a file.
-  for (const prose of proseAbsenceClaims(withoutSections(input.body, 'Self-review'))) {
+  for (const prose of proseAbsenceClaims(withoutBranchSamples(input.body))) {
     const hasBacking = prose.path.includes('/') ? backed.has(prose.path) : backedPaths.some((p) => baseName(p) === prose.path);
     const key = `${prose.path}|${prose.clause}`;
     if (hasBacking || seen.has(key)) continue;

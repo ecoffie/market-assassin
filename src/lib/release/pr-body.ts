@@ -11,9 +11,6 @@ export interface BodySection {
   level: number;
   /** Everything under the heading up to the next heading of the same or a higher level, subheadings included. */
   text: string;
-  /** Line indexes (in the comment-stripped body) of the heading and of the first line after the section. */
-  start: number;
-  end: number;
 }
 
 export function stripHtmlComments(body: string): string {
@@ -60,16 +57,8 @@ export function parseSections(body: string): BodySection[] {
   });
   return heads.map((h, idx) => {
     const next = heads.slice(idx + 1).find((n) => n.level <= h.level);
-    return { title: h.title, level: h.level, text: lines.slice(h.at + 1, next ? next.at : lines.length).join('\n'), start: h.at, end: next ? next.at : lines.length };
+    return { title: h.title, level: h.level, text: lines.slice(h.at + 1, next ? next.at : lines.length).join('\n') };
   });
-}
-
-/** The body (HTML comments removed) without the sections titled `name`: their text is generated output, not the author's claims. */
-export function withoutSections(body: string, name: string): string {
-  const lines = stripHtmlComments(body).replace(/\r\n?/g, '\n').split('\n');
-  const drop = new Set<number>();
-  for (const s of sectionsNamed(body, name)) for (let i = s.start; i < s.end; i++) drop.add(i);
-  return lines.filter((_, i) => !drop.has(i)).join('\n');
 }
 
 /** Sections whose title is `name` (case-insensitive), optionally followed by a parenthetical or a dash note. */

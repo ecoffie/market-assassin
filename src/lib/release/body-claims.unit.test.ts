@@ -74,11 +74,13 @@ describe('Principle 8: a factual claim about a named file is checked against tha
     expect(proseAbsenceClaims('Reviewer: 0 P1 / 0 P2. `src/a.ts` (stored-row rule, unchanged).')).toEqual([]);
   });
 
-  it('does not read the generated Self-review block as the author\'s absence claims (its samples are cut mid-line), but still runs structured claims there', async () => {
-    const block = `## Self-review\n\n- \`${FIND}\` (7 branch lines): \`if (!touched.length) return [];\` · \`try { x(); } catch { return [\`is not valid\`]; } // trap-ok: r\n`;
-    expect(await bodyClaimProblems({ body: block, headSha: HEAD }, files({ [FIND]: FIND_OPPORTUNITIES_3630 }))).toEqual([]);
-    const claim = `${block}\n\`${FIND}\` does not mention \`usaspendingCompetitionLookup\`\n`;
-    expect((await bodyClaimProblems({ body: claim, headSha: HEAD }, files({ [FIND]: FIND_OPPORTUNITIES_3630 }))).join('\n')).toMatch(/but it does/);
+  it('does not read self-check\'s branch-sample lines as absence claims (their samples are cut mid-line), but still reads everything else in the Self-review section', async () => {
+    const sample = `- \`${FIND}\` (7 branch lines): \`if (!touched.length) return [];\` · \`try { x(); } catch { return [\`is not valid\`]; } // trap-ok: r`;
+    const deps = files({ [FIND]: FIND_OPPORTUNITIES_3630 });
+    expect(await bodyClaimProblems({ body: `## Self-review\n\n${sample}\n`, headSha: HEAD }, deps)).toEqual([]);
+    const sneaky = `## Self-review\n\n${sample}\n\n\`${FIND}\` does not call \`x\`, no award lookup.\n`;
+    expect((await bodyClaimProblems({ body: sneaky, headSha: HEAD }, deps)).join('\n')).toMatch(/asserts an absence about/);
+    expect((await bodyClaimProblems({ body: `${sample}\n\n\`${FIND}\` does not mention \`usaspendingCompetitionLookup\`\n`, headSha: HEAD }, deps)).join('\n')).toMatch(/but it does/);
   });
 
   it('fails closed when a file cannot be read: the read error reaches the caller (hard-gates reports it as a problem)', async () => {
