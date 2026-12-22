@@ -36,7 +36,7 @@ describe('the destination population is computed, not assumed', () => {
     // One definition produces the message AND the destination — the ?ss= lesson, applied to
     // a count instead of a filter.
     expect(LENS).toContain('lensStrategy: lensStrategyKeys.join(\',\')');
-    expect(LENS).toContain("todaysLensMapPath({ lensStrategy: lensStrategyKeys.join(','), lensNaics: codes6, lensCount: null }, { src: 'alert' })");
+    expect(LENS).toContain("todaysLensMapPath({ lensStrategy: lensStrategyKeys.join(','), lensNaics: codes6, lensAgencies, lensCount: null }, { src: 'alert' })");
     expect(LENS).toContain('lensNaics: codes6');
   });
 

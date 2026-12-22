@@ -39,6 +39,7 @@ export async function GET(request: NextRequest) {
       strands: lens.strands,               // [{key,label,icon,count}] — the "why today matters" lines
       lensStrategy: lens.lensStrategy,     // → /opportunity-map?strategy=<this> (the CTA target)
       lensNaics: lens.lensNaics,           // the exact codes the counts used — the CTA link carries them
+      lensAgencies: lens.lensAgencies,     // confirmed agencies the counts were bounded to — ditto
       lensCount: lens.lensCount,           // rows the CTA link lands on (null = could not count)
       note: lens.grounded
         ? 'Real strand counts over your profile-scoped open corpus (opportunity_dna_keys). Not an LLM guess.'

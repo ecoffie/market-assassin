@@ -17,6 +17,8 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
+import { compileProfileAgencies } from '@/lib/alerts/agency-match';
+import { isMissingAgenciesSourceColumn } from '@/lib/profile/agencies-write-guard';
 import { canonicalListingKey } from '@/lib/opportunities/canonical-listing';
 import { countOpenMarketForMapParams } from '@/lib/opportunities/open-market-count';
 import { todaysLensMapPath } from './todays-lens-link';
@@ -48,6 +50,12 @@ export interface TodaysLens {
    * ~7-11x larger than lensCount (a customer report, 2026-10-25: "Explore 13 recommended" → 95 / 137).
    */
   lensNaics: string[];
+  /**
+   * The customer's confirmed agencies that have open work in these counts, in SAM's own spelling. The map
+   * link carries them. Empty when no confirmed agency boundary applies (same gate as the alert list:
+   * agencies_source = 'user_confirmed').
+   */
+  lensAgencies: string[];
 }
 
 let _sb: ReturnType<typeof createClient> | null = null;
@@ -69,7 +77,7 @@ const LENS_STRANDS: { key: string; label: string; icon: string; anyOf: string[] 
   { key: 'set_aside',      label: 'Set-Aside',        icon: '🎯', anyOf: ['set_aside'] },
 ];
 
-interface LensRow { solicitation_number: string | null; notice_id: string | null; opportunity_dna_keys: string[] | null }
+interface LensRow { solicitation_number: string | null; notice_id: string | null; opportunity_dna_keys: string[] | null; department: string | null; sub_tier: string | null }
 
 /** Page a lens query past the 1,000-row cap (the first page's exact count sizes the walk). Throws on error. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -99,10 +107,13 @@ function likeClausesForNaics(codes: string[]): string {
  */
 export async function computeTodaysLens(email: string): Promise<TodaysLens> {
   // The user's profile NAICS (scopes the corpus to "their market"). Bind + surface the error.
-  const { data: profile, error: profErr } = await sb()
-    .from('user_notification_settings').select('naics_codes').eq('user_email', email.toLowerCase()).maybeSingle();
+  const readProfile = (cols: string) => sb()
+    .from('user_notification_settings').select(cols).eq('user_email', email.toLowerCase()).maybeSingle();
+  let { data: profile, error: profErr } = await readProfile('naics_codes, agencies, agencies_source');
+  // Column-guard: before the agencies_source migration no list is confirmed, so none is enforced.
+  if (isMissingAgenciesSourceColumn(profErr)) ({ data: profile, error: profErr } = await readProfile('naics_codes, agencies'));
   if (profErr) throw new Error(`profile read failed: ${profErr.message}`);
-  const prof = profile as { naics_codes?: string[] } | null;
+  const prof = profile as { naics_codes?: string[]; agencies?: string[] | null; agencies_source?: string | null } | null;
   const rawCodes = ((prof?.naics_codes as string[]) || []).filter(Boolean);
   const codes = rawCodes.length ? rawCodes : FALLBACK_NAICS;
   const usingFallback = rawCodes.length === 0;
@@ -115,9 +126,21 @@ export async function computeTodaysLens(email: string): Promise<TodaysLens> {
   // (2026-10-25). One walk of the profile-scoped open set gives the headline AND every strand chip in
   // that unit; a strand counts a listing when any of its rows carries the strand (the Map applies the
   // strategy filter per row, then collapses to listings). THROWS on a query error (count≠null).
-  const rows = await walkLensRows(() => sb().from('sam_opportunities')
-    .select('solicitation_number, notice_id, opportunity_dna_keys', { count: 'exact' })
+  const scanned = await walkLensRows(() => sb().from('sam_opportunities')
+    .select('solicitation_number, notice_id, opportunity_dna_keys, department, sub_tier', { count: 'exact' })
     .eq('active', true).gt('response_deadline', nowIso).not('opportunity_dna_keys', 'is', null).or(naicsOr));
+
+  // A CONFIRMED agency list is a hard boundary here too: this block sits in the same email as the
+  // filtered opportunity list, and it counted (and linked to) every agency the customer left out.
+  const boundary = compileProfileAgencies(prof?.agencies, { agenciesSource: prof?.agencies_source ?? null });
+  if (boundary.reason === 'all_unresolvable') {
+    console.warn(`[agency-filter] [todays-lens] All ${boundary.unresolvedTerms.length} profile agency entries matched no known agency — falling back to unfiltered results`);
+  }
+  const rows = scanned.filter((r) => boundary.matches(r.department, r.sub_tier));
+  // Only agencies with rows in these counts: the full list (100+ entries) overflows the Map's query URL.
+  const lensAgencies = boundary.applied
+    ? [...new Set(rows.map((r) => (boundary.matches(r.department, null) ? r.department : r.sub_tier) || '').filter(Boolean))].sort()
+    : [];
 
   const all = new Set<string>();
   const byStrand = new Map<string, Set<string>>(LENS_STRANDS.map((s) => [s.key, new Set<string>()]));
@@ -149,7 +172,7 @@ export async function computeTodaysLens(email: string): Promise<TodaysLens> {
   const codes6 = [...codes];
   let lensCount: number | null = null;
   if (lensStrategyKeys.length) {
-    const path = todaysLensMapPath({ lensStrategy: lensStrategyKeys.join(','), lensNaics: codes6, lensCount: null }, { src: 'alert' });
+    const path = todaysLensMapPath({ lensStrategy: lensStrategyKeys.join(','), lensNaics: codes6, lensAgencies, lensCount: null }, { src: 'alert' });
     try {
       lensCount = (await countOpenMarketForMapParams(sb(), new URL(path, 'https://getmindy.ai').searchParams)).market;
     } catch (e) {
@@ -168,5 +191,6 @@ export async function computeTodaysLens(email: string): Promise<TodaysLens> {
     /** How many opps the map shows when the CTA's link (strategy + lensNaics) is followed. */
     lensCount,
     lensNaics: codes6,
+    lensAgencies,
   };
 }

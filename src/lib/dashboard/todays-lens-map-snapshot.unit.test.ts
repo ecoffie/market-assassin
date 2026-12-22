@@ -42,12 +42,34 @@ const SAM: Row[] = [
   opp({ notice_id: 'n12', solicitation_number: 'W912-C' }),
   opp({ notice_id: 'n13', solicitation_number: 'W912-C', map_lat: null, map_lng: null }),
 ];
-const PROFILES: Row[] = [{ user_email: 'test-customer@example.com', naics_codes: ['541512', '238'] }];
+// Agency boundary corpus, on its own NAICS. The DoD rows carry the same strands as the civilian ones.
+const agencyOpp = (id: string, department: string, sub_tier: string) =>
+  opp({ notice_id: id, solicitation_number: `S-${id}`, naics_code: '493110', department, sub_tier });
+SAM.push(
+  agencyOpp('a1', 'DEPT OF DEFENSE', 'DEPT OF THE NAVY'),
+  agencyOpp('a2', 'DEPT OF DEFENSE', 'DEFENSE LOGISTICS AGENCY'),
+  agencyOpp('a3', 'GENERAL SERVICES ADMINISTRATION', 'PUBLIC BUILDINGS SERVICE'),
+  agencyOpp('a4', 'COMMERCE, DEPARTMENT OF', 'NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION'),
+  agencyOpp('a5', 'COMMERCE, DEPARTMENT OF', 'NATIONAL INSTITUTE OF STANDARDS AND TECHNOLOGY'),
+);
+const CIVILIAN = { naics_codes: ['493110'], agencies: ['GSA', 'NOAA', 'NASA'] };
+const PROFILES: Row[] = [
+  { user_email: 'test-customer@example.com', naics_codes: ['541512', '238'] },
+  { user_email: 'confirmed@example.com', ...CIVILIAN, agencies_source: 'user_confirmed' },
+  { user_email: 'seeded@example.com', ...CIVILIAN, agencies_source: 'auto_seeded' },
+  { user_email: 'unknown@example.com', ...CIVILIAN, agencies_source: null },
+  { user_email: 'none-open@example.com', naics_codes: ['493110'], agencies: ['NASA'], agencies_source: 'user_confirmed' },
+];
 
 // ── a minimal PostgREST-shaped fake over the fixture. Unknown operators THROW, so a new filter the
 // route or lens starts using cannot silently pass through as "matches everything".
 function matchOr(row: Row, expr: string): boolean {
-  return expr.split(',').some((c) => {
+  // Split on top-level commas only: and(...) groups and quoted regexes stay whole.
+  const clauses = expr.match(/(?:and\((?:"(?:[^"\\]|\\.)*"|[^"()])*\)|"(?:[^"\\]|\\.)*"|[^,"])+/g) ?? [];
+  return clauses.some((c) => {
+    if (c.startsWith('and(')) return c.slice(4, -1).split(/,(?=[a-z_]+\.)/).every((x) => matchOr(row, x));
+    const re = /^([a-z_]+)\.imatch\."?(.*?)"?$/.exec(c);
+    if (re) return new RegExp(re[2].replace(/\\+[mM]/g, '\\b'), 'i').test(String(row[re[1]] ?? ''));
     const m = /^([a-z_]+)\.(eq|like)\.(.*)$/.exec(c);
     if (!m) throw new Error(`fake: unsupported or() clause ${c}`);
     const v = String(row[m[1]] ?? '');
@@ -128,5 +150,30 @@ describe('one snapshot: lens CTA count === Map API market total', () => {
     expect(by).toEqual({ repeat_buyer: 5, sb_friendly: 4, sources_sought: 4 });
     // Overlapping chips sum past the headline — which is exactly why no surface may add them.
     expect(lens.strands.reduce((a, s) => a + s.count, 0)).toBeGreaterThan(lens.totalOpen);
+  });
+});
+
+describe('a confirmed agency list bounds the lens, its link and the Map it opens', () => {
+  it('counts only the chosen agencies, and the link opens exactly those', async () => {
+    const lens = await computeTodaysLens('confirmed@example.com');
+    expect(lens.totalOpen).toBe(2);                      // GSA + NOAA — not Navy, DLA or NIST
+    for (const s of lens.strands) expect(s.count).toBe(2);
+    expect(lens.lensAgencies).toEqual(['GENERAL SERVICES ADMINISTRATION', 'NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION']);
+    const api = await mapApi(todaysLensMapPath(lens, { src: 'alert' }));
+    expect(api.pins.map((p: { id?: string; nid?: string; sol?: string }) => p.sol).sort()).toEqual(['S-a3', 'S-a4']);
+    expect(api.marketTotalForFilters).toBe(2);
+    expect(lens.lensCount).toBe(2);
+  });
+
+  it('a chosen agency with nothing open is an honest quiet day, never the unfiltered market', async () => {
+    const lens = await computeTodaysLens('none-open@example.com');
+    expect(lens).toMatchObject({ grounded: false, totalOpen: 0, strands: [], lensAgencies: [] });
+  });
+
+  it.each(['seeded@example.com', 'unknown@example.com'])('%s: an unconfirmed list is not enforced', async (email) => {
+    const lens = await computeTodaysLens(email);
+    expect(lens.totalOpen).toBe(5);
+    expect(lens.lensAgencies).toEqual([]);
+    expect(todaysLensMapPath(lens, { src: 'alert' })).not.toContain('agency=');
   });
 });

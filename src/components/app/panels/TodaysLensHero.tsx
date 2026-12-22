@@ -22,7 +22,7 @@ interface LensStrand { key: string; label: string; icon: string; count: number }
 interface LensData {
   ok: boolean; grounded: boolean; usingFallback: boolean;
   totalOpen: number; strands: LensStrand[]; lensStrategy: string;
-  lensNaics?: string[]; lensCount?: number | null;
+  lensNaics?: string[]; lensAgencies?: string[]; lensCount?: number | null;
 }
 
 const nf = new Intl.NumberFormat('en-US');
@@ -77,7 +77,7 @@ export default function TodaysLensHero({ email }: { email: string }) {
   // opens the population this hero counted — not the same strands across every NAICS.
   const mapHref = data.lensStrategy
     ? todaysLensMapPath(
-        { lensStrategy: data.lensStrategy, lensNaics: data.lensNaics || [], lensCount: data.lensCount ?? null },
+        { lensStrategy: data.lensStrategy, lensNaics: data.lensNaics || [], lensAgencies: data.lensAgencies || [], lensCount: data.lensCount ?? null },
         { src: 'todays_intel' },
       )
     : '/opportunity-map';
