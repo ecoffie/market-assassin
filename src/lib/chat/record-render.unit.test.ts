@@ -626,6 +626,18 @@ describe('eligible_set_asides pruning is not a retrieval cap (Review B P2, PR #3
     expect(r.text).not.toMatch(/Showing all 1\b/);
   });
 
+  it('a later last page emptied by eligibility never says the whole search found nothing for you (Codex P2 on #3618)', () => {
+    const m = meta({
+      grounded: false, result_state: 'partial', total: 202, competition: { eligibility },
+      page: { offset: 200, limit: 25, returned: 2, total: 202, has_more: false, next_offset: null },
+    });
+    const r = renderExpiringRecords({ contracts: [], _meta: m })!;
+    expect(r.text).not.toMatch(/every contract found was left out/);
+    expect(r.text).not.toMatch(/not a match for you/);
+    expect(r.text).toMatch(/None listed on this last page/);
+    expect(r.text).toContain(eligibility.line);
+  });
+
   it('without eligibility pruning a shortfall is still a retrieval cap', () => {
     const r = renderExpiringRecords({ contracts: three, _meta: meta({ total: 5 }) })!;
     expect(r.text).toMatch(/Mindy retrieved 3 of the 5/);

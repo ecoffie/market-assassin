@@ -368,7 +368,8 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   // Only a response that covers the whole result (first page, nothing left) can replace the tool's total with the rows
   // listed: a later page's has_more=false says that page reached the end, not that the earlier pages are in this response.
   // An unreported offset is not assumed to be the first page.
-  const eligPruned = eligHas && !hasMore && num(pageMeta?.offset) === 0;
+  const firstPage = num(pageMeta?.offset) === 0;
+  const eligPruned = eligHas && !hasMore && firstPage;
   // The tool's total counts matching rows; never show a total smaller than what was retrieved.
   const total = eligPruned ? retrieved : Math.max(reportedTotal ?? retrieved, retrieved);
   const state = str(meta.result_state);
@@ -406,7 +407,9 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   } else if (retrieved === 0 && (eligHas || hasMore)) {
     lines.push(hasMore
       ? `None listed on this page (${filters}), but more matching records remain on later pages, so this is not a zero: ask for the next page${pageMeta && num(pageMeta.next_offset) !== null ? ` (offset ${num(pageMeta.next_offset)})` : ''}. Source: Mindy recompete data (USASpending).`
-      : `None listed (${filters}): every contract found was left out by the set-aside eligibility check below, so this is not a match for you. Source: Mindy recompete data (USASpending).`);
+      : firstPage
+        ? `None listed (${filters}): every contract found was left out by the set-aside eligibility check below, so this is not a match for you. Source: Mindy recompete data (USASpending).`
+        : `None listed on this last page (${filters}): its contracts were left out by the set-aside eligibility check below. This says nothing about earlier pages, which may hold eligible contracts. Source: Mindy recompete data (USASpending).`);
   } else if (retrieved === 0) {
     lines.push(`No expiring contracts or task orders match (${filters}). Source: Mindy recompete data (USASpending).`);
   } else {
