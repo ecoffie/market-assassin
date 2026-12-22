@@ -63,6 +63,14 @@ describe('newerVersionTexts', () => {
     expect(calls.some(([n]) => n === 'gte:posted_date')).toBe(false);
   });
 
+  it('a read that fills the 1,000-row window is unchecked, but what it read still decides', async () => {
+    const newer = { notice_id: 'new', solicitation_number: SOL, posted_date: '2026-12-11T00:00:00Z', description: 'This posting is no long valid.' };
+    const filler = Array.from({ length: 999 }, (_, i) => ({ notice_id: `f${i}`, solicitation_number: 'OTHER27R0001', posted_date: '2026-12-01T00:00:00Z', description: 'x' }));
+    const res = await newerVersionTexts(client([newer, ...filler]).db, [shown]);
+    expect(res.checked).toBe(false);
+    expect(res.byNotice.get('old')?.text.withdrawn).toBe(true);
+  });
+
   it('a failed or thrown read is unchecked (unknown), never "no newer version"', async () => {
     expect((await newerVersionTexts(client([], { error: true }).db, [shown])).checked).toBe(false);
     expect((await newerVersionTexts(client([], { throws: true }).db, [shown])).checked).toBe(false);

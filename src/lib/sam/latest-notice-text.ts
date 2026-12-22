@@ -50,6 +50,7 @@ export async function newerVersionTexts(
   if (!sols.length) return { checked: true, byNotice };
   const postedMs = shown.map((r) => ms(r.posted_date)).filter((t): t is number => t != null);
   const since = postedMs.length ? new Date(Math.min(...postedMs)).toISOString() : null;
+  let truncated = false;
   const versions: Array<{ notice_id: string; solicitation_number: string | null; posted_date: string | null; description: string | null }> = [];
   try {
     for (let i = 0; i < sols.length; i += BATCH) {
@@ -59,6 +60,9 @@ export async function newerVersionTexts(
       if (since) q = q.gte('posted_date', since);
       const { data, error } = await q.order('posted_date', { ascending: false }).limit(MAX_ROWS);
       if (error) return { checked: false, byNotice };
+      // A full window may have cut off another solicitation's newer versions: what was read still counts (newest
+      // first, so each solicitation that appears has its newest row), but the rest is unknown (Max review on #3607).
+      if ((data || []).length >= MAX_ROWS) truncated = true;
       versions.push(...((data || []) as typeof versions));
     }
   } catch {
@@ -83,5 +87,5 @@ export async function newerVersionTexts(
       });
     }
   }
-  return { checked: true, byNotice };
+  return { checked: !truncated, byNotice };
 }
