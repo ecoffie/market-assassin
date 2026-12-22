@@ -73,6 +73,8 @@ const REPLACED_BY = new RegExp(
   `\\b(?:replaced?|superseded)\\s+(?:with|by)\\s+(?:(?:a\\s+)?new\\s+)?(?:solicitation|notice|rfp|rfq)?\\s*(?:number\\s+|no\\.?\\s*|#\\s*)?${SOL_TOKEN}`,
   'i',
 );
+/** "superseded by a new notice": another notice or solicitation, with no number named. An amendment is the same notice. */
+const REPLACED_BY_UNNAMED = /\b(?:replaced?|superseded)\s+(?:with|by)\s+(?:a|an|another)\s+(?:(?:new|different|replacement|revised|re-?issued|follow-?on)\s+)?(?:notice|solicitation|rfp|rfq|posting)\b/i;
 const REPLACED_THIS = new RegExp(`\\b(?:this|the)\\s+${SELF}\\s+${NOW_VERB}\\s+(?:replaced|superseded)\\b`, 'i');
 const VEHICLE = '(?:BPAs?|blanket\\s+purchase\\s+agreements?|IDIQs?|MATOCs?|MACCs?|SATOCs?|GWACs?|multiple[\\s-]award|contract\\s+holders|GSA\\s+schedule|federal\\s+supply\\s+schedule|MAS\\b|SeaPort|OASIS|Alliant|CIO-SP|STARS|VETS|SEWP|ITES)';
 /** "restricted to ... holders/awardees/approved companies/eligible for call orders" + a vehicle word in the same sentence. */
@@ -88,7 +90,7 @@ const SENT = '(?:[^.;\\n]|\\.(?=\\S)|(?<=\\b(?:Inc|Co|Corp|Ltd|LLC|L\\.L\\.C|U\\
 /** Current intent: "intends to negotiate a sole-source contract with X", "intent to sole source". */
 const SOLE_SOURCE_INTENT = new RegExp(
   `\\b(?:intends?|intent|intention|proposes?)\\s+to\\s+(?:award|issue|negotiate|enter\\s+into|procure|solicit|sole[\\s-]source)\\b${SENT}{0,160}?\\bsole[\\s-]source\\b`
-  + `|\\bintent\\s+to\\s+sole[\\s-]source\\b`,
+  + `|\\b(?:intends?|intent|intention|proposes?|plans?)\\s+to\\s+sole[\\s-]source\\b`,
   'i',
 );
 /** "... on a sole source basis to Acme": counts only when the sentence is about THIS action, not a past award. */
@@ -195,10 +197,18 @@ export function readNoticeText(
     if (by) findings.push({ reason: 'replaced', quote: quoteOf(cancel.m), replaced_by: by });
   }
   if (!findings.some((f) => f.reason === 'replaced')) {
-    // "This solicitation has been superseded by W912...": counts only with a real replacement number, never
-    // "superseded by Amendment 0001" (an amendment is the same notice).
-    const self = firstUnhedged(text, REPLACED_THIS, (_m, sentence) => !!replacementIn(sentence));
-    if (self) findings.push({ reason: 'replaced', quote: quoteOf(self.m), replaced_by: replacementIn(self.sentence)! });
+    // "This solicitation has been superseded by W912..." or "...by a new notice": counts when another notice replaces
+    // it, with or without a number named; never "superseded by Amendment 0001" (an amendment is the same notice).
+    const self = firstUnhedged(text, REPLACED_THIS, (_m, sentence) => {
+      if (!replacementIn(sentence) && !REPLACED_BY_UNNAMED.test(sentence)) return false;
+      // "...superseded by a new notice if funds are approved": the condition after the replacement phrase hedges it.
+      const by = REPLACED_BY_UNNAMED.exec(sentence) ?? REPLACED_BY.exec(sentence);
+      return !(by && TAIL_HEDGED.test(sentence.slice(by.index + by[0].length)));
+    });
+    if (self) {
+      const by = replacementIn(self.sentence);
+      findings.push({ reason: 'replaced', quote: quoteOf(self.m), ...(by ? { replaced_by: by } : {}) });
+    }
   }
 
   const restricted = firstUnhedged(text, RESTRICTED, (_m, sentence) => VEHICLE_RE.test(sentence))
@@ -220,13 +230,17 @@ export function readNoticeText(
 
 /**
  * The date status, overridden by the notice's own words. A withdrawn notice is closed whatever its dates say. A
- * restricted notice keeps its date status (its window is real) but is never biddable.
+ * restricted notice keeps its date status (its window is real) but is never biddable. A notice whose text could not be
+ * read is 'unknown' (not confirmed open, so not presented as biddable), never open on its dates alone.
  */
 export function statusWithNoticeText(
   dateStatus: SolicitationStatus,
   text: NoticeTextStatus,
 ): { status: SolicitationStatus; not_biddable: boolean } {
-  const status: SolicitationStatus = text.withdrawn && dateStatus === 'open' ? 'closed' : dateStatus;
+  // Unreadable text is unknown, never confirmed: the dates alone cannot say the notice still stands.
+  const status: SolicitationStatus = dateStatus === 'open'
+    ? (text.withdrawn ? 'closed' : text.state === 'unavailable' ? 'unknown' : 'open')
+    : dateStatus;
   return { status, not_biddable: status !== 'open' || text.restricted };
 }
 

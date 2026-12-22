@@ -30,11 +30,14 @@ describe('notice text overrides date status (regression case notice-body-overrid
 });
 
 describe('readNoticeText never guesses', () => {
-  it('missing, empty or link-only text is unavailable, and changes nothing', () => {
+  it('missing, empty or link-only text is unavailable: no finding, and an open date status becomes unknown, never open', () => {
     for (const d of [null, undefined, '', '   ', 'https://api.sam.gov/prod/opportunities/v1/noticedesc?noticeid=abc']) {
       const t = readNoticeText(d, 'W912EP27RA009');
       expect(t).toMatchObject({ state: 'unavailable', withdrawn: false, restricted: false, findings: [] });
-      expect(statusWithNoticeText('open', t)).toEqual({ status: 'open', not_biddable: false });
+      expect(statusWithNoticeText('open', t)).toEqual({ status: 'unknown', not_biddable: true });
+      // Dates that already close the notice stay as they are.
+      expect(statusWithNoticeText('closed', t).status).toBe('closed');
+      expect(statusWithNoticeText('archived', t).status).toBe('archived');
     }
   });
 
@@ -225,5 +228,41 @@ describe('readNoticeText: sole-source restriction needs current procurement inte
     ]) {
       expect(readNoticeText(d, 'N0017427RI0001').restricted, d).toBe(true);
     }
+  });
+});
+
+// Codex on #3607 (86e41a05).
+describe('readNoticeText: current sole-source intent without a repeated "sole source" token', () => {
+  for (const d of [
+    'The Government intends to sole source this requirement to Acme Corporation.',
+    'The agency plans to sole-source the maintenance support to Acme Corporation.',
+  ]) {
+    it(`restricted: ${d}`, () => {
+      const t = readNoticeText(d, 'N0017427RI0002');
+      expect(t.restricted).toBe(true);
+      for (const f of t.findings) expect(d).toContain(f.quote);
+    });
+  }
+  it('a negated or conditional intent is not restricted', () => {
+    expect(readNoticeText('The Government does not intend to sole source this requirement to Acme Corporation.', 'X123456').restricted).toBe(false);
+    expect(readNoticeText('If no offers are received, the Government intends to sole source this requirement to Acme Corporation.', 'X123456').restricted).toBe(false);
+  });
+});
+
+describe('readNoticeText: replaced by another notice, with or without a number named', () => {
+  it('"superseded by a new notice" withdraws the notice and names no replacement number', () => {
+    for (const d of ['This solicitation is superseded by a new notice.', 'This solicitation has been replaced by another solicitation.']) {
+      const t = readNoticeText(d, 'W912EP27RA009');
+      expect(t.withdrawn, d).toBe(true);
+      const f = t.findings.find((x) => x.reason === 'replaced')!;
+      expect(d).toContain(f.quote);
+      expect(f.replaced_by).toBeUndefined();
+      expect(noticeTextNote(t)).toMatch(/no longer stands/);
+    }
+  });
+  it('a number-named replacement still carries it, and an amendment is still the same notice', () => {
+    expect(readNoticeText('This solicitation has been superseded by W912EP27RA012.', 'W912EP27RA009').findings[0]).toMatchObject({ reason: 'replaced', replaced_by: 'W912EP27RA012' });
+    expect(readNoticeText('This solicitation has been superseded by Amendment 0001.', 'W912EP27RA009').withdrawn).toBe(false);
+    expect(readNoticeText('This solicitation is superseded by a new notice if funds are approved.', 'W912EP27RA009').withdrawn).toBe(false);
   });
 });

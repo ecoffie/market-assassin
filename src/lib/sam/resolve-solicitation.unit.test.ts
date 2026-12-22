@@ -220,6 +220,7 @@ describe('status truth', () => {
       posted_date: '2026-07-29T00:00:00Z',
       response_deadline: '2026-08-27T19:00:00Z',
       active: true,
+      description: 'Request for quotes for janitorial services. Quotes are due 27 August 2026.',
     });
     const resolved = resolveFromCandidateRows('X', [older, newer], 'solicitation_number', now);
     expect(resolved?.notice.notice_id).toBe(newer.notice_id);
@@ -240,6 +241,7 @@ describe('status truth', () => {
       posted_date: '2026-09-18T00:00:00+00:00',
       response_deadline: '2026-09-21T17:00:00+00:00',
       active: true,
+      description: 'Request for quotes. Quotes are due 21 September 2026.',
     });
     const unorderedPick = [older, newer][0];
     expect(deriveSolicitationStatus(unorderedPick, now)).toBe('closed');

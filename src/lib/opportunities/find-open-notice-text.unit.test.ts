@@ -132,4 +132,27 @@ describe('Open now: the latest notice text overrides its dates', () => {
     const r2 = await findOpportunities({ query: 'maintenance dredging', limit_per_horizon: 10, horizons: OPEN_ONLY }, { client: splitClient([olderPlain], [olderPlain, blank]) });
     expect(r2.horizons.open_now.items[0].notice_text_unavailable).toBe(true);
   });
+
+  // Codex on #3607 (86e41a05): a page whose every notice a newer version withdraws returned has_more with next_offset 0.
+  it('a page where every notice is withdrawn by a newer version still advances past it', async () => {
+    const mk = (n: string, day: string): Row => ({
+      ...PLAIN, notice_id: `plain-${n}`, solicitation_number: `W912EP27R00${n}`, title: `Maintenance dredging ${n}`,
+      posted_date: '2026-12-01T00:00:00+00:00', response_deadline: `2027-02-${day}T18:00:00+00:00`,
+    });
+    const a = mk('11', '10'); const b = mk('12', '11'); const c = mk('13', '12');
+    const withdrawnLater = (r: Row): Row => ({ ...r, notice_id: `${r.notice_id}-later`, posted_date: '2026-12-15T00:00:00+00:00', description: 'This posting is no longer valid.' });
+    const all = [a, b, c, withdrawnLater(a), withdrawnLater(b)];
+    const seen: Array<string | null> = [];
+    let offset = 0;
+    for (let i = 0; i < 4; i += 1) {
+      const r = await findOpportunities({ query: 'maintenance dredging', limit_per_horizon: 2, offset_per_horizon: offset, horizons: OPEN_ONLY }, { client: splitClient([a, b, c], all) });
+      const open = r.horizons.open_now;
+      seen.push(...open.items.map((x) => x.notice_id));
+      if (!open.page?.has_more) break;
+      expect(open.page.next_offset).toBeGreaterThan(offset);
+      offset = open.page.next_offset!;
+    }
+    expect(seen).toEqual(['plain-13']);
+    expect(offset).toBe(2);
+  });
 });

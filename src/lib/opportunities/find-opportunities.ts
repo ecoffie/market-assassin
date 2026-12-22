@@ -1302,6 +1302,9 @@ async function queryOpenNow(
       ...(p.basePlan ? { shape_count: count ?? null } : {}),
       returned_count: items.length,
       window_size: ranked.length,
+      // A page advances by the ranked positions it examined, not the items it kept: a page whose notices a newer
+      // version withdrew must not leave next_offset where it was (Codex on #3607).
+      page_advance: pageRows.length,
       items,
       source,
       as_of: asOf,
