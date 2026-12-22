@@ -83,8 +83,15 @@ function makeDb(r: LegacyRow[], opts: { changed?: Set<string>; searches?: Map<st
 
 describe('scripts/promote-legacy-agencies-source', () => {
   let dir: string;
-  beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agencies-promo-')); });
-  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-22T12:00:00.000Z'));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agencies-promo-'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 
   describe('parsePromotionArgs (fail closed)', () => {
     it('parses --go, --limit and --rollback in both `--flag value` and `--flag=value` forms', () => {
