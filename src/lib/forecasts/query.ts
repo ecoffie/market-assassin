@@ -10,6 +10,7 @@
 import { forecastLinkFields, type ForecastLinkScope } from './forecast-link';
 import { createClient } from '@supabase/supabase-js';
 import { resolveForecastAgencies, forecastAgencyOrExpr } from '@/lib/forecasts/agency-identity';
+import { normalizeStateCode, US_STATE_NAMES } from '@/lib/utils/us-states';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -240,6 +241,32 @@ export function pastFiscalYearsIncluded(input: Pick<ForecastQueryInput, 'include
   return Boolean(input.includePast) || (input.fiscalYear || '').trim().replace(/^fy/i, '') !== '';
 }
 
+/**
+ * PostgREST `.or()` expression matching a recognized US state/territory across both 2-letter code
+ * forms ("OK", "OK United States", "Oklahoma City, OK", "Oklahoma City, OK 73125") and anchored
+ * full names ("Oklahoma", "Oklahoma United States") without substring false positives ("%OK%" ->
+ * "BROOKLYN", "%Virginia%" -> "West Virginia"). Patterns containing spaces, commas, or dots are
+ * double-quoted per PostgREST grammar so commas never split the `.or()` clause tree.
+ */
+export function forecastStateOrExpr(raw: string | null | undefined): string | null {
+  const state = (raw || '').trim();
+  if (!state) return null;
+  const code = normalizeStateCode(state);
+  if (!code) return null;
+  const fullName = US_STATE_NAMES[code];
+  const clauses = [
+    `pop_state.ilike.${code}`,
+    `pop_state.ilike."${code} %"`,
+    `pop_state.ilike."%, ${code}"`,
+    `pop_state.ilike."%,${code}"`,
+    `pop_state.ilike."%, ${code} %"`,
+  ];
+  if (fullName) {
+    clauses.push(`pop_state.ilike."${fullName}"`, `pop_state.ilike."${fullName} %"`);
+  }
+  return clauses.join(',');
+}
+
 export async function queryForecasts(input: ForecastQueryInput): Promise<ForecastQueryResult> {
   const includePast = pastFiscalYearsIncluded(input);
   const limit = Math.min(Math.max(Number(input.limit) || 25, 1), 200);
@@ -273,7 +300,10 @@ export async function queryForecasts(input: ForecastQueryInput): Promise<Forecas
   if (agencyExpr) q = q.or(agencyExpr);
 
   const state = (input.state || '').trim();
-  if (state) q = q.ilike('pop_state', `%${state}%`);
+  if (state) {
+    const stateExpr = forecastStateOrExpr(state);
+    q = stateExpr ? q.or(stateExpr) : q.ilike('pop_state', `%${state}%`);
+  }
 
   const setAside = (input.setAside || '').trim();
   if (setAside) q = q.ilike('set_aside_type', `%${setAside}%`);

@@ -20,7 +20,7 @@ import { deriveSubAgencyEvidence } from '@/lib/gov-contacts/derive-subagency';
 import { loadDodaacNames, dodaacCodesForAgency } from '@/lib/gov-contacts/dodaac-directory';
 import { osbpContactForAgency } from '@/lib/utils/command-info';
 import { isValidDodaac } from '@/lib/gov-contacts/agency-key';
-import { withDodaacPrefix, dodaacPrefixOrExpr, officePrefixOrExpr, isValidOfficeCode } from '@/lib/gov-contacts/dodaac-prefix';
+import { withOfficePrefix, dodaacPrefixOrExpr, officePrefixOrExpr, isValidOfficeCode } from '@/lib/gov-contacts/dodaac-prefix';
 import { agencySearchTargets } from '@/lib/gov-contacts/agency-search';
 import { isUsableContactCard, placeholderNameFilter, displayContactName } from '@/lib/gov-contacts/contact-quality';
 import { governmentBuyersOnly } from '@/lib/gov-contacts/contact-kind';
@@ -326,20 +326,38 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
   const office = (input.office || '').trim();
   const role = (input.role || '').trim();
   const search = (input.search || '').trim();
-  const validDodaac = isValidDodaac(input.dodaac || '') ? (input.dodaac as string).toUpperCase().trim() : '';
+  const rawDodaac = (input.dodaac || '').trim();
+  const validOffice = isValidOfficeCode(rawDodaac) ? rawDodaac.toUpperCase() : '';
+  const validDodaac = isValidDodaac(validOffice) ? validOffice : '';
 
   // Resolve the agency ONCE: its DoD office codes (DoDAAC) and its civilian
-  // parent-department keyword + optional sub_tier narrow keyword.
-  const agencyDodaacCodes = agency && !validDodaac
+  // parent-department keyword + optional sub_tier narrow keyword. Keep agency-name
+  // resolution DoD-only (isValidDodaac) so civilian bureaus stay on department + sub_tier
+  // rather than an arbitrary 60-code slice of dodaac_directory.
+  const agencyDodaacCodes = agency && !validOffice
     ? (await dodaacCodesForAgency(agency)).filter(isValidDodaac).slice(0, 60)
     : [];
-  const resolved = agency && !validDodaac && agencyDodaacCodes.length === 0 ? resolveAgency(agency) : null;
+  const resolved = agency && !validOffice && agencyDodaacCodes.length === 0 ? resolveAgency(agency) : null;
   const officeExpr = officePrefixOrExpr(input.officeCodes ?? []);
+  const explicitOffice = Boolean(validOffice || officeExpr);
   let anchor: ContactRosterResult['anchor'] = search ? 'search' : 'none';
   if (officeExpr) anchor = 'office-code';
   else if (validDodaac) anchor = 'dodaac';
+  else if (validOffice) anchor = 'office-code';
   else if (agencyDodaacCodes.length > 0) anchor = 'agency-dodaac';
   else if (agency) anchor = 'department';
+
+  const hadInvalidCode = (!!rawDodaac && !validOffice) || (!!input.officeCodes?.length && !officeExpr);
+  if (hadInvalidCode && anchor === 'none' && !office) {
+    return {
+      contacts: [],
+      anchor: 'none',
+      total: 0,
+      emailableCount: 0,
+      degraded: false,
+      trace: [rawDodaac ? `ignored invalid office code "${rawDodaac}"` : 'ignored invalid officeCodes'],
+    };
+  }
 
   // Build a fresh query each call so we can retry without sub_tier narrowing or fetch a supplemental federal-only slice.
   const buildQuery = (applySubTier: boolean, excludeMoDomains = false) => {
@@ -378,11 +396,11 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
       for (const kw of targets.subTier) parts.push(`sub_tier.ilike.%${kw}%`);
       q = q.or(parts.join(','));
     }
-    // DoDAAC prefix via the shared, trigram-indexed predicate (dodaac-prefix.ts).
+    // Office/DoDAAC prefix via the shared, trigram-indexed predicate (dodaac-prefix.ts).
     if (officeExpr) {
       q = q.or(officeExpr);
-    } else if (validDodaac) {
-      q = withDodaacPrefix(q, validDodaac);
+    } else if (validOffice) {
+      q = withOfficePrefix(q, validOffice);
     } else if (agencyDodaacCodes.length > 0) {
       q = q.or(dodaacPrefixOrExpr(agencyDodaacCodes));
     } else if (agency && resolved) {
@@ -391,7 +409,7 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
       // Narrow the department roster to the specific bureau (Forest Service, IRS…).
       if (applySubTier && resolved.subTier) q = q.ilike('sub_tier', `%${resolved.subTier}%`);
     }
-    if (office && !validDodaac) q = q.ilike('office', `%${office}%`);
+    if (office && !validOffice) q = q.ilike('office', `%${office}%`);
     // NOTE: role is a SOFT filter applied in-memory below (the DB role_category column
     // is a uniform "contracting" tag; filtering on it here would zero-out every query).
     if (excludeMoDomains) q = applyExcludeMoDomains(q);
@@ -427,7 +445,7 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
       // exists to stop department-wide Navy lists filling with Yokosuka, not
       // to empty an office the caller asked for by code (N40084 NAVFAC Far East
       // carries the measured @state.gov Navy POCs).
-      if (!validDodaac && FOREIGN_OFFICE_RE.test(hay)) return false;
+      if (!explicitOffice && FOREIGN_OFFICE_RE.test(hay)) return false;
       // Belt-and-suspenders (see the query-level ILIKE exclusion above): drop a
       // card too incomplete to be useful — a placeholder/garbage name, or a
       // name with no org and no contactable field.
@@ -496,8 +514,8 @@ export async function queryFederalContacts(input: ContactRosterInput): Promise<C
       return contact;
     })
     // second-pass foreign filter on the DECODED office name — skipped when
-    // the caller named the office by DoDAAC.
-    .filter((c) => validDodaac || !FOREIGN_OFFICE_RE.test(c.derived_office || ''));
+    // the caller named the office by DoDAAC or explicit office code.
+    .filter((c) => explicitOffice || !FOREIGN_OFFICE_RE.test(c.derived_office || ''));
 
   const rows = (data || []) as Array<Record<string, string | null>>;
   let contacts: FederalContact[] = mapRows(rows);

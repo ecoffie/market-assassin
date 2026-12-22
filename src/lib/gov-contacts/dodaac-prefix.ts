@@ -66,6 +66,21 @@ export function isValidOfficeCode(code: string | null | undefined): boolean {
   return /^[A-Z0-9]{6}$/.test(c) && /[A-Z]/.test(c) && /\d/.test(c);
 }
 
+/** `36C262%` or `W912PL%` for a valid 6-char DoD or civilian contracting office code, else null. */
+export function officePrefixPattern(code: string | null | undefined): string | null {
+  const c = String(code || '').toUpperCase().trim();
+  return isValidOfficeCode(c) ? `${c}%` : null;
+}
+
+/** Apply the single-office prefix filter for any valid DoD or civilian office code. */
+export function withOfficePrefix<T extends { ilike: (column: string, pattern: string) => T }>(
+  q: T,
+  code: string | null | undefined,
+): T {
+  const pattern = officePrefixPattern(code);
+  return pattern ? q.ilike(DODAAC_PREFIX_COLUMN, pattern) : q;
+}
+
 /** PostgREST `.or()` over solicitation-number prefixes for explicit office codes ('' when none valid). */
 export function officePrefixOrExpr(codes: readonly string[], max = MAX_DODAAC_PREFIX_CODES): string {
   const seen = new Set<string>();
