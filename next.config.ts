@@ -218,6 +218,11 @@ const nextConfig: NextConfig = {
           source: '/.well-known/oauth-protected-resource/:path*',
           destination: '/api/oauth/metadata/protected-resource',
         },
+        // OpenAI plugin domain verification (plain-text token; 404 until OPENAI_APPS_CHALLENGE is set).
+        {
+          source: '/.well-known/openai-apps-challenge',
+          destination: '/api/openai-apps-challenge',
+        },
         // mcp.getmindy.ai — hosted MCP edge. The handler lives at
         // src/app/mcp/[transport]/route.ts (basePath '/mcp'), so raw endpoints
         // are /mcp/mcp, /mcp/sse, /mcp/message. These rewrites let remote MCP
