@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { TABLE_MEASURED_SOURCES } from '@/lib/data-sources/table-measured';
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
 const FORWARD = read('supabase/migrations/20261222_mindy_verifier.sql');
@@ -26,7 +27,7 @@ beforeAll(async () => {
     CREATE TABLE public.briefing_dead_letter (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_email text NOT NULL,
       briefing_type text NOT NULL, briefing_date date NOT NULL, status text DEFAULT 'pending', created_at timestamptz DEFAULT now());
     CREATE TABLE public.cron_jobs (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), job_name text NOT NULL UNIQUE, route text NOT NULL,
-      cron_expr text NOT NULL, enabled boolean NOT NULL DEFAULT true);
+      cron_expr text NOT NULL, timeout_ms integer NOT NULL DEFAULT 60000, enabled boolean NOT NULL DEFAULT true);
     CREATE TABLE public.cron_job_runs (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), job_name text NOT NULL,
       started_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'running', http_status integer);
     CREATE TABLE public.data_sources (id bigserial PRIMARY KEY, key text UNIQUE NOT NULL, name text NOT NULL, category text NOT NULL,
@@ -73,6 +74,101 @@ describe('20261222 read-only verifier', () => {
     expect(rows[1]!.detail).toMatchObject({ failing: ['sync-b'] });
     expect(rows[2]!.detail).toMatchObject({ stale: ['stale'], no_build_date: ['undated'] });
     expect(JSON.stringify(rows)).not.toContain('@');
+  });
+
+  type Check = { pass: boolean; detail: Record<string, unknown> };
+  const check = async (fn: string): Promise<Check> =>
+    (await asVerifier(() => db.query<Check>(`SELECT pass, detail FROM verify.${fn}()`))).rows[0]!;
+  const resetCron = () => db.exec('DELETE FROM public.cron_job_runs; DELETE FROM public.cron_jobs');
+  const job = (name: string, expr: string, timeoutMs = 60000) =>
+    db.query('INSERT INTO public.cron_jobs (job_name, route, cron_expr, timeout_ms) VALUES ($1, $2, $3, $4)', [name, `/${name}`, expr, timeoutMs]);
+  const run = (name: string, ago: string, status: string, http: number | null) =>
+    db.query(`INSERT INTO public.cron_job_runs (job_name, started_at, status, http_status) VALUES ($1, now() - $2::interval, $3, $4)`, [name, ago, status, http]);
+
+  describe('cron_job_health', () => {
+    it('an in-flight dispatched run (http_status null) does not hide the last finished run or read as a failure', async () => {
+      await resetCron();
+      await job('long-job', '0 6 * * *', 300000);
+      await run('long-job', '10 hours', 'success', 200);
+      await run('long-job', '1 minute', 'dispatched', null);
+      const c = await check('cron_job_health');
+      expect(c.detail).toMatchObject({ failing: [] });
+      expect(c.pass).toBe(true);
+    });
+
+    it('a dispatched run still null past its own timeout is stuck and fails', async () => {
+      await resetCron();
+      await job('stuck-job', '0 6 * * *', 300000);
+      await run('stuck-job', '10 hours', 'success', 200);
+      await run('stuck-job', '3 hours', 'dispatched', null);
+      const c = await check('cron_job_health');
+      expect(c.detail).toMatchObject({ failing: ['stuck-job'] });
+      expect(c.pass).toBe(false);
+    });
+
+    it('judges silence against each job\'s own schedule, not a flat 7 days', async () => {
+      await resetCron();
+      await job('refresh-bq-rollups', '0 8 5 * *');
+      await run('refresh-bq-rollups', '20 days', 'success', 200);
+      await job('weekly-job', '0 9 * * 1');
+      await run('weekly-job', '8 days', 'success', 200);
+      await job('hourly-job', '0 * * * *');
+      await run('hourly-job', '1 hour', 'success', 200);
+      const ok = await check('cron_job_health');
+      expect(ok.pass).toBe(true);
+      expect(ok.detail).toMatchObject({ failing: [], silent: [], unparseable_schedule: [] });
+
+      await db.exec("DELETE FROM public.cron_job_runs WHERE job_name = 'refresh-bq-rollups'");
+      await run('refresh-bq-rollups', '45 days', 'success', 200);
+      await db.exec("DELETE FROM public.cron_job_runs WHERE job_name = 'weekly-job'");
+      await run('weekly-job', '12 days', 'success', 200);
+      const late = await check('cron_job_health');
+      expect(late.detail).toMatchObject({ silent: ['refresh-bq-rollups', 'weekly-job'] });
+      expect(late.pass).toBe(false);
+    });
+
+    it('a daily job with no run for days is silent, and a schedule it cannot read is reported, never passed', async () => {
+      await resetCron();
+      await job('daily-job', '41 4 * * *');
+      await run('daily-job', '5 days', 'success', 200);
+      await job('odd-job', 'every day please');
+      await run('odd-job', '1 hour', 'success', 200);
+      const c = await check('cron_job_health');
+      expect(c.detail).toMatchObject({ silent: ['daily-job'], unparseable_schedule: ['odd-job'] });
+      expect(c.pass).toBe(false);
+    });
+  });
+
+  describe('data_source_freshness', () => {
+    const src = (key: string, category: string, cadence: string | null, ago: number | null) =>
+      db.query('INSERT INTO public.data_sources (key, name, category, refresh_cadence, last_built) VALUES ($1, $1, $2, $3, current_date - $4::int)', [key, category, cadence, ago]);
+
+    it('judges monthly and weekly sources, and reports a cadence it cannot judge instead of passing it', async () => {
+      await db.exec('DELETE FROM public.data_sources');
+      await src('monthly-fresh', 'built_curated', 'monthly', 20);
+      await src('monthly-stale', 'reference', 'monthly', 90);
+      await src('weekly-ingest', 'built_curated', 'weekly, after ingest', 3);
+      await src('published', 'reference', 'as-published', 900);
+      await src('live', 'built_curated', 'real-time', null);
+      await src('odd', 'built_curated', 'after each successful awards ingest', 1);
+      await src('blank', 'reference', null, 1);
+      await src('dodaac_directory', 'built_curated', 'monthly', null);
+      const c = await check('data_source_freshness');
+      expect(c.detail).toMatchObject({ stale: ['monthly-stale'], no_build_date: [], unsupported_cadence: ['blank', 'odd'] });
+      expect(c.pass).toBe(false);
+    });
+
+    it('skips exactly the sources whose freshness is measured from their own table', () => {
+      for (const key of Object.keys(TABLE_MEASURED_SOURCES)) expect(FORWARD).toContain(`'${key}'`);
+    });
+
+    it('passes when every judged source is fresh and every cadence is understood', async () => {
+      await db.exec('DELETE FROM public.data_sources');
+      await src('monthly-fresh', 'built_curated', 'Monthly', 20);
+      await src('quarterly-fresh', 'reference', 'quarterly', 100);
+      await src('published', 'reference', 'as-published', 900);
+      expect((await check('data_source_freshness')).pass).toBe(true);
+    });
   });
 
   it('forward is re-runnable and the rollback removes everything and re-runs cleanly', async () => {
