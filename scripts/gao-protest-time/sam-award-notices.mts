@@ -85,8 +85,9 @@ export async function runLiveLookups(
         const res = await fetchImpl(`https://api.sam.gov/opportunities/v2/search?${q}&api_key=${encodeURIComponent(samKey)}`);
         if (isKeyUnusableStatus(res.status)) {
           lastStatus = res.status;
-          const body = await res.text().catch(() => '');
-          out[r.b_number].note = `live SAM HTTP ${res.status} (${q.toString()})`;
+          // null = the reply could not be read, which is not the same as an empty reply.
+          const body = await res.text().catch(() => null);
+          out[r.b_number].note = `live SAM HTTP ${res.status}${body === null ? ', reply unreadable' : ''} (${q.toString()})`;
           if (!opts.walker.fail(res.status, body)) {
             abortedReason = opts.walker.message(res.status);
             break;

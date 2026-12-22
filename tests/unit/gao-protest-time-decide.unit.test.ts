@@ -189,6 +189,17 @@ describe('study 5 amendment 2: SAM live lookup safety & key rotation', async () 
     expect(out['B-400002'].live_checked).toBe(true);
   });
 
+  it('says a rejected call had an unreadable reply, never that the reply was empty', async () => {
+    __resetSamKeyHealthForTests();
+    const { needLive, out } = mkCases(1);
+    const fakeFetch = (async () => ({ ok: false, status: 403, text: async () => { throw new Error('stream cut'); } })) as unknown as typeof fetch;
+    const walker = new SamKeyWalker([{ slot: 'SAM_API_KEY', key: 'k' }]);
+    const res = await runLiveLookups(needLive, out, { maxLive: 60, walker, fetchImpl: fakeFetch, sleepMs: async () => {} });
+    expect(out['B-400001'].note).toContain('live SAM HTTP 403, reply unreadable');
+    expect(out['B-400001'].live_checked).not.toBe(true);
+    expect(liveRunFailure(needLive.length, res)).toMatch(/every SAM key is unusable/);
+  });
+
   it('sleeps after 5xx errors, redacts leaked api_key on network errors, and refuses to write when liveChecked is 0', async () => {
     __resetSamKeyHealthForTests();
     const { needLive, out } = mkCases(2);
