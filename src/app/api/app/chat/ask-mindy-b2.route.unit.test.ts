@@ -473,13 +473,14 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     expect(tu.planner.usage).toMatchObject({ prompt_tokens: 2510 * calls, completion_tokens: 5 * calls, cached_input_tokens: 2000 * calls, cache_write_tokens: 500 * calls });
   });
 
-  it('an arm that pins its OpenAI model (terra-low) keeps its OpenAI answer when the preview turns CHAT_CLAUDE_ANSWER on', async () => {
+  it('an arm that pins its OpenAI model (terra-low) stays on OpenAI (planner and answer) when the preview turns Claude and CHAT_CLAUDE_ANSWER on', async () => {
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
     vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true'); vi.stubEnv('CHAT_CLAUDE_MODEL', 'claude-opus-5-5'); vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true');
     vi.resetModules();
     const { POST } = await import('./route');
     await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'terra-low' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never)).text();
-    expect(anthropicBodies.filter((b) => b.body.stream)).toHaveLength(0);
+    // Neither its answer nor its planner runs on Claude.
+    expect(anthropicBodies).toHaveLength(0);
     expect(state.answerModels).toEqual(['gpt-6.1-terra']);
   });
 
