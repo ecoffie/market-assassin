@@ -111,7 +111,7 @@
     "the sub-agency breakdown is returned (sub_agencies non-empty) and no sub-agency row without a figure shows $0: it shows unknown"
    ],
    "asserts": [
-    "(.total_obligated | (type == \"number\" and . > 0)) and (.total_obligated as $t | (._meta.incomplete_reason | type == \"string\" and length > 0) as $why | (.set_aside_breakdown | type) == \"array\" and ([.set_aside_breakdown[] | has(\"amount\") and (.amount == null and $why or ((.amount | type) == \"number\" and .amount <= $t))] | all) and ([.set_aside_breakdown[].amount | select(. != null)] as $m | if ($m | length) == 0 and (.set_aside_breakdown | length) > 0 then error(\"no measured set-aside bucket\") else ($m | add // 0) <= $t end))",
+    "(.total_obligated | (type == \"number\" and . > 0)) and (.total_obligated as $t | (._meta.incomplete_reason | type == \"string\" and length > 0) as $why | (.set_aside_breakdown | type) == \"array\" and ([.set_aside_breakdown[] | has(\"amount\") and (.amount == null and $why or ((.amount | type) == \"number\" and .amount <= $t))] | all) and ([.set_aside_breakdown[].amount | select(. != null)] as $m | if ($m | length) == 0 then error(\"no measured set-aside bucket\") else ($m | add) <= $t end))",
     "(.sub_agencies | length) > 0 and ([.sub_agencies[].amount] | all(. == null or (type == \"number\" and . > 0)))"
    ]
   },

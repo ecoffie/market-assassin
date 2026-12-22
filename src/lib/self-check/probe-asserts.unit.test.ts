@@ -433,6 +433,8 @@ describe('correct output the predicates wrongly failed (Codex at d17093a4)', () 
     expect(spend([101, null], why)).toBe('FAIL');
     expect(spend(['5', null], why)).toBe('FAIL');
     expect(spend([null, null], why)).toBe('UNGRADED'); // nothing measured to compare
+    expect(spend([])).toBe('UNGRADED'); // every bucket lost (Codex at dbcc60d1)
+    expect(spend([], why)).toBe('UNGRADED');
     expect(spend([5, -2])).toBe('PASS'); // signed net of de-obligations
   });
 });
