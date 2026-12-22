@@ -19,7 +19,7 @@ const GATE_APP = 6203594;
 let nextId = 1;
 const run = (name: string, conclusion: string | null, over: Partial<UndraftRun> = {}): UndraftRun => ({
   id: nextId++, name, status: conclusion === null ? 'in_progress' : 'completed', conclusion,
-  started_at: `2026-12-22T10:00:${String(nextId).padStart(2, '0')}Z`, app: { id: name === 'merge-gate' ? GATE_APP : ACTIONS }, ...over,
+  started_at: `2024-12-22T10:00:${String(nextId).padStart(2, '0')}Z`, app: { id: name === 'merge-gate' ? GATE_APP : ACTIONS }, ...over,
 });
 
 describe('undraft guard: a pull request leaves draft only when every required check is green on its head', () => {
@@ -46,15 +46,15 @@ describe('undraft guard: a pull request leaves draft only when every required ch
   });
 
   it('the newest run decides: a green run from before a re-run that is still queued does not count (trap T7)', () => {
-    const old = run('verify', 'success', { started_at: '2026-12-22T09:00:00Z' });
-    const rerun = run('verify', null, { started_at: '2026-12-22T11:00:00Z', status: 'queued' });
+    const old = run('verify', 'success', { started_at: '2024-12-22T09:00:00Z' });
+    const rerun = run('verify', null, { started_at: '2024-12-22T11:00:00Z', status: 'queued' });
     const d = undraftDecision({ isDraft: false, headSha: HEAD_3627, required: REQUIRED, runs: [old, rerun, run('merge-gate', 'success')] });
     expect(d).toMatchObject({ action: 'redraft', blocking: 'pending' });
   });
 
   it('a skipped run from a duplicate trigger is not a verdict, in either direction', () => {
-    const real = run('verify', 'success', { started_at: '2026-12-22T09:00:00Z' });
-    const skipped = run('verify', 'skipped', { started_at: '2026-12-22T12:00:00Z' });
+    const real = run('verify', 'success', { started_at: '2024-12-22T09:00:00Z' });
+    const skipped = run('verify', 'skipped', { started_at: '2024-12-22T12:00:00Z' });
     expect(undraftDecision({ isDraft: false, headSha: HEAD_3627, required: REQUIRED, runs: [real, skipped, run('merge-gate', 'success')] }).action).toBe('none');
     expect(undraftDecision({ isDraft: false, headSha: HEAD_3627, required: REQUIRED, runs: [skipped, run('merge-gate', 'success')] }).action).toBe('redraft');
   });

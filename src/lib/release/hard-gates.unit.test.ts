@@ -102,9 +102,8 @@ describe('merge-gate publishes the hard gates as a failed check and a non-zero e
 
   function harness(opts: { body: () => string; files?: ChangedFile[]; pulls?: () => GatePull }) {
     const posted: GateCheckBody[] = [];
-    let calls = 0;
     const deps2: GatePublishDeps = {
-      getPull: async () => opts.pulls?.() ?? ({ state: 'open', merged: false, head: { sha: HEAD_3630 }, labels: [], body: (calls++, opts.body()) }),
+      getPull: async () => opts.pulls?.() ?? ({ state: 'open', merged: false, head: { sha: HEAD_3630 }, labels: [], body: opts.body() }),
       files: async () => opts.files ?? DOC_FILES,
       reviews: async () => [],
       commitMessages: async () => ['docs: x'],
