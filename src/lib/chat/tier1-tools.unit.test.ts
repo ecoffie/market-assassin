@@ -257,6 +257,65 @@ describe('search_sam_opportunities — notice text overrides dates', () => {
     expect(out.items[0].notice_text?.note).toContain('restricted to those approved companies eligible for call orders');
   });
 
+  /** Search queries return `search` cut to the asked limit; the unfiltered newer-version read returns `versions`. */
+  const splitDb = (search: unknown[], versions: unknown[]): Tier1Db => {
+    const make = () => {
+      let newerRead = false;
+      const chain: Record<string, unknown> = {};
+      for (const m of ['select', 'eq', 'gte', 'ilike', 'textSearch', 'order', 'or', 'like']) chain[m] = () => chain;
+      chain.in = (c: string) => { if (c === 'solicitation_number') newerRead = true; return chain; };
+      chain.limit = async (n: number) => ({ data: newerRead ? versions : search.slice(0, n), error: null });
+      return chain;
+    };
+    return { from: () => make() as unknown as ReturnType<Tier1Db['from']> };
+  };
+  const plainRow = (id: string, sol: string, posted: string) => ({
+    notice_id: id, title: `Network ${id}`, solicitation_number: sol, response_deadline: '2027-02-01T00:00:00+00:00',
+    posted_date: posted, description: 'Request for proposals for network support.',
+  });
+
+  // Codex on #3607: offsets counted collapsed listings against a raw-row window, so B and D were never shown.
+  it('pages over listings, not raw amendment rows: every listing appears exactly once', async () => {
+    const search = [
+      plainRow('A1', 'FA000027RA001', '2026-12-01'), plainRow('A2', 'FA000027RA001', '2026-12-02'),
+      plainRow('A3', 'FA000027RA001', '2026-12-03'), plainRow('B', 'FA000027RB001', '2026-12-01'),
+      plainRow('C', 'FA000027RC001', '2026-12-01'), plainRow('D', 'FA000027RD001', '2026-12-01'),
+    ];
+    const seen: string[] = [];
+    let last: { has_more: boolean; note?: string } = { has_more: true };
+    for (const offset of [0, 2, 4]) {
+      const out = await makeTier1Tools(splitDb(search, [])).execute('search_sam_opportunities', { keyword: 'network', limit: 2, offset }) as {
+        items: Array<{ notice_id: string }>; has_more: boolean; note?: string;
+      };
+      seen.push(...out.items.map((i) => i.notice_id));
+      last = out;
+      if (offset === 0) expect(out.has_more).toBe(true);
+    }
+    expect(seen).toEqual(['A3', 'B', 'C', 'D']);
+    expect(last.has_more).toBe(false);
+    expect(last.note ?? '').not.toMatch(/no longer stands/);
+  });
+
+  // Codex on #3607: the newest version's text replaces the shown one's in full, not only when it is adverse.
+  it('a newer unrestricted version lifts an older restriction', async () => {
+    const older = row(fx['1240BG27Q0004'], { notice_id: 'older-1240', posted_date: '2026-12-01T00:00:00+00:00' });
+    const newer = { notice_id: 'newer-1240', solicitation_number: older.solicitation_number, posted_date: '2026-12-10T00:00:00+00:00', description: 'Request for quotes for weed control. Full and open competition.' };
+    const out = await makeTier1Tools(splitDb([older], [newer])).execute('search_sam_opportunities', { keyword: 'weed' }) as {
+      items: Array<{ not_biddable?: boolean; notice_text?: unknown }>;
+    };
+    expect(out.items[0].not_biddable).toBeUndefined();
+    expect(out.items[0].notice_text).toBeUndefined();
+  });
+
+  it('a newer version with no readable text makes the shown notice unknown', async () => {
+    const older = plainRow('older-x', 'FA000027RX001', '2026-12-01T00:00:00+00:00');
+    const newer = { notice_id: 'newer-x', solicitation_number: 'FA000027RX001', posted_date: '2026-12-10T00:00:00+00:00', description: null };
+    const out = await makeTier1Tools(splitDb([older], [newer])).execute('search_sam_opportunities', { keyword: 'network' }) as {
+      items: Array<{ notice_text_unavailable?: boolean }>;
+    };
+    expect(out.items[0].notice_text_unavailable).toBe(true);
+  });
+
   it('a page whose every match is withdrawn says notices matched, never "nothing matched"', async () => {
     const db = stubDb([row(fx.FA251827RCNECTS)], { calls: [] });
     const out = await makeTier1Tools(db).execute('search_sam_opportunities', { keyword: 'network' }) as { count: number; note: string; withdrawn_excluded: unknown[] };

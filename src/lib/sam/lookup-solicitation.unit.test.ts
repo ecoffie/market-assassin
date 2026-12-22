@@ -763,6 +763,20 @@ describe('lookup_solicitation: the latest notice text overrides its dates', () =
     expect(item.notice_text?.findings[0].quote).toBe('This posting is no long valid.');
   });
 
+  // Codex on #3607: the newest version's text replaces the older record's in full, not only when it is adverse.
+  it('an OLDER restricted version looked up by its UUID is lifted when the newer version is unrestricted', async () => {
+    const c = noticeTextCases.find((x) => x.case === '1240BG27Q0004')!;
+    const oldId = 'abcdefabcdefabcdefabcdefabcdef34';
+    const older = rowFor(c, { notice_id: oldId, posted_date: '2026-10-01T00:00:00+00:00' });
+    const newer = rowFor(c, { description: 'Request for quotes for weed thinning. Full and open competition.' });
+    const result = await lookupSolicitation({ query: oldId, client: makeDb({ sam: [older, newer] as never }) as never, now: NOW_DEC });
+    const item = result.items[0];
+    expect(item.notice_id).toBe(oldId);
+    expect(item.newer_version?.notice_id).toBe(c.notice_id);
+    expect(item.notice_text).toBeUndefined();
+    expect(item.not_biddable).toBe(item.status !== 'open');
+  });
+
   it('the open control with ordinary text stays open', async () => {
     const result = await lookupSolicitation({ query: '70RTAC26R00000007', client: makeDb() as never, now: NOW });
     expect(result.items[0].status).toBe('open');

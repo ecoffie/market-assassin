@@ -580,11 +580,13 @@ export async function getSolicitationDocuments(
   // ── Base fields from the opportunity cache (title + inline body/SOW text) ──
   const OPP_COLS =
     'notice_id, title, solicitation_number, posted_date, department, agency_hierarchy, description, sow_text, attachments, raw_data';
-  let { data: opp, error: oppError } = await supabase
+  const oppRes = await supabase
     .from('sam_opportunities')
     .select(OPP_COLS)
     .eq('notice_id', noticeId)
     .maybeSingle();
+  let opp = oppRes.data;
+  const oppError = oppRes.error;
   if (oppError) {
     console.error('[getSolicitationDocuments] notice_id', oppError.message);
     base.degraded = true;
@@ -699,11 +701,16 @@ export async function getSolicitationDocuments(
       if (newer) {
         base.newer_version = newer;
         base.newer_version_note = newerVersionNote(newer);
-        // The newer version's own words withdraw or restrict the solicitation: say so on the older record too.
+        // The newest version's own words replace this record's reading in full (Codex on #3607): a newer withdrawal or
+        // restriction is said on the older record too, and a newer ordinary version lifts an older restriction.
         const nt = newer.notice_text;
-        const note = nt ? noticeTextNote(nt) : null;
-        if (nt && note) {
-          base.notice_text = { withdrawn: nt.withdrawn, restricted: nt.restricted, findings: nt.findings, note: `A newer version of this solicitation (${newer.notice_id}) says: ${note}` };
+        if (nt) {
+          const note = noticeTextNote(nt);
+          if (note) {
+            base.notice_text = { withdrawn: nt.withdrawn, restricted: nt.restricted, findings: nt.findings, note: `A newer version of this solicitation (${newer.notice_id}) says: ${note}` };
+          } else {
+            delete base.notice_text;
+          }
         }
       }
     }

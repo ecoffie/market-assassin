@@ -85,15 +85,25 @@ const RESTRICTED = new RegExp(
 const ONLY_HOLDERS = /\bonly\s+(?:those\s+)?(?:contractors|vendors|firms|companies|offerors|sources)\s+(?:holding|that\s+hold|who\s+hold|on)\b/i;
 /** Inside one sentence, allowing the period of "Inc." / "Co." / "LLC." / "Corp.". */
 const SENT = '(?:[^.;\\n]|\\.(?=\\S)|(?<=\\b(?:Inc|Co|Corp|Ltd|LLC|L\\.L\\.C|U\\.S|No))\\.)';
-const SOLE_SOURCE = new RegExp(
+/** Current intent: "intends to negotiate a sole-source contract with X", "intent to sole source". */
+const SOLE_SOURCE_INTENT = new RegExp(
   `\\b(?:intends?|intent|intention|proposes?)\\s+to\\s+(?:award|issue|negotiate|enter\\s+into|procure|solicit|sole[\\s-]source)\\b${SENT}{0,160}?\\bsole[\\s-]source\\b`
-  + `|\\bintent\\s+to\\s+sole[\\s-]source\\b`
-  + `|\\bsole[\\s-]source\\b${SENT}{0,60}?\\b(?:award|contract|purchase\\s+order|basis)\\b${SENT}{0,80}?\\bto\\s+[A-Z]`,
+  + `|\\bintent\\s+to\\s+sole[\\s-]source\\b`,
   'i',
 );
+/** "... on a sole source basis to Acme": counts only when the sentence is about THIS action, not a past award. */
+const SOLE_SOURCE_TO = new RegExp(`\\bsole[\\s-]source\\b${SENT}{0,60}?\\b(?:award|contract|purchase\\s+order|basis)\\b${SENT}{0,80}?\\bto\\s+[A-Z]`, 'i');
+/** A sentence that describes the incumbent or a past award, not the action this notice proposes. */
+const HISTORY = /\b(?:awarded|was|were|had|currently|performed|incumbent|previous(?:ly)?|existing|predecessor|background|history|in\s+(?:19|20)\d\d)\b/i;
 const NOT_A_SOLICITATION = /\bthis\s+is\s+not\s+a\s+(?:solicitation|request\s+for\s+(?:proposals?|quot(?:e|ations?)))\b/i;
 /** A sentence that only imagines or negates the event ("If this solicitation is canceled", "is not an intent to award"). */
 const HEDGED = /\b(?:if|unless|should|in\s+the\s+event|may\s+be|could\s+be|would\s+be|previously|prior\s+to|not\s+an?\s+(?:intent|notice)|does\s+not|is\s+not\s+(?:restricted|limited)|reserves\s+the\s+right)\b/i;
+/**
+ * A condition right AFTER the disposition ("is cancelled if no offers are received"). Words later in the sentence that
+ * explain or follow from it ("... and should be disregarded", "... because the Government does not have funding")
+ * never undo a definitive withdrawal.
+ */
+const TAIL_HEDGED = /^\s*,?\s*(?:if|unless|in\s+the\s+event|pending|subject\s+to|until)\b/i;
 const VEHICLE_RE = new RegExp(`\\b${VEHICLE}`, 'i');
 
 /** The sentence around [start, end), as an exact substring of `text`, at most `max` chars. */
@@ -133,8 +143,15 @@ function firstUnhedged(
 ): { m: RegExpExecArray; sentence: string } | null {
   const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
   for (let m = g.exec(text); m; m = g.exec(text)) {
-    const sentence = sentenceAround(text, m.index, m.index + m[0].length, 10_000);
-    if (!HEDGED.test(sentence) && ok(m, sentence)) return { m, sentence };
+    const end = m.index + m[0].length;
+    const sentence = sentenceAround(text, m.index, end, 10_000);
+    // The hedge must govern the disposition itself: the sentence up to and including the match, or a condition
+    // directly after it. Not anything later in the sentence.
+    let start = m.index;
+    while (start > 0 && !/[.!?\n]/.test(text[start - 1])) start -= 1;
+    const governing = text.slice(start, end);
+    const tail = text.slice(end, end + 40);
+    if (!HEDGED.test(governing) && !TAIL_HEDGED.test(tail) && ok(m, sentence)) return { m, sentence };
     if (m[0].length === 0) g.lastIndex += 1;
   }
   return null;
@@ -187,7 +204,8 @@ export function readNoticeText(
   const restricted = firstUnhedged(text, RESTRICTED, (_m, sentence) => VEHICLE_RE.test(sentence))
     ?? firstUnhedged(text, ONLY_HOLDERS, (_m, sentence) => VEHICLE_RE.test(sentence));
   if (restricted) findings.push({ reason: 'restricted_to_holders', quote: quoteOf(restricted.m) });
-  const sole = firstUnhedged(text, SOLE_SOURCE);
+  const sole = firstUnhedged(text, SOLE_SOURCE_INTENT)
+    ?? firstUnhedged(text, SOLE_SOURCE_TO, (_m, sentence) => !HISTORY.test(sentence));
   if (sole) findings.push({ reason: 'sole_source', quote: quoteOf(sole.m) });
   const notSol = NOT_A_SOLICITATION.exec(text);
   if (notSol) findings.push({ reason: 'not_a_solicitation', quote: quoteOf(notSol) });

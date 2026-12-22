@@ -205,6 +205,8 @@ export function applySamNoticeText<R extends SamRow>(rows: R[]): { rows: Array<R
 }
 
 const SAM_LIMIT_DEFAULT = 10;
+/** Raw rows read at most to fill one page of listings (amendments collapse, withdrawn ones leave). */
+const SAM_RAW_WINDOW_MAX = 1000;
 const SAM_LIMIT_MAX = 50;
 
 /** Clamp a caller-supplied limit to [1, SAM_LIMIT_MAX], defaulting when absent/invalid. */
@@ -405,77 +407,96 @@ export function makeTier1Tools(db: Tier1Db) {
     // bulk of the gain today). ILIKE the trimmed keyword as a phrase; a multi-word
     // keyword still matches the literal phrase in the title (the "market research"
     // case). Body pass still surfaces genuine description-only matches, below title.
-    const titlePass = withFilters(
-      db.from('sam_opportunities').select(SELECT_COLS).ilike('title', `%${keyword}%`),
-    )
-      .order('response_deadline', { ascending: true, nullsFirst: false })
-      .limit(fetchN);
-    const bodyPass = withFilters(
-      db.from('sam_opportunities').select(SELECT_COLS).textSearch('search_tsv', keyword, { type: 'websearch' }),
-    )
-      .order('response_deadline', { ascending: true, nullsFirst: false })
-      .limit(fetchN);
+    // Fetch `n` raw rows (title pass first, then body; token retry when the phrase found nothing).
+    const fetchRaw = async (n: number): Promise<{ rows: SamRow[]; matchedToken: string | null; failed: boolean }> => {
+      const seen = new Set<string>();
+      const rowKey = (r: SamRow) => r.notice_id || r.solicitation_number || `${r.title ?? ''}|${r.response_deadline ?? ''}`;
+      const mergeRows = (parts: SamRow[]): SamRow[] => {
+        const out: SamRow[] = [];
+        for (const r of parts) {
+          const k = rowKey(r);
+          if (seen.has(k)) continue;
+          // Belt and braces for the database rule above: never return work performed outside the asked states.
+          if (performedOutsideRegion(r.pop_state, stateCodes, r.pop_country)) continue;
+          seen.add(k);
+          out.push(r);
+          if (out.length >= n) break;
+        }
+        return out;
+      };
+      const titlePass = withFilters(
+        db.from('sam_opportunities').select(SELECT_COLS).ilike('title', `%${keyword}%`),
+      )
+        .order('response_deadline', { ascending: true, nullsFirst: false })
+        .limit(n);
+      const bodyPass = withFilters(
+        db.from('sam_opportunities').select(SELECT_COLS).textSearch('search_tsv', keyword, { type: 'websearch' }),
+      )
+        .order('response_deadline', { ascending: true, nullsFirst: false })
+        .limit(n);
+      const [titleRes, bodyRes] = await Promise.all([titlePass, bodyPass]);
+      if (titleRes.error && bodyRes.error) return { rows: [], matchedToken: null, failed: true };
+      // Title matches first (most relevant), then body-only matches, de-duped.
+      const merged = mergeRows([...((titleRes.data || []) as SamRow[]), ...((bodyRes.data || []) as SamRow[])]);
+      if (merged.length > 0) return { rows: merged, matchedToken: null, failed: false };
+      // Phrase AND returned nothing. A multi-word query like "PFAS remediation"
+      // then misses body-only acronym hits. Retry each token; keep the narrower set.
+      const tokens = searchTokens(keyword);
+      if (tokens.length < 2) return { rows: merged, matchedToken: null, failed: false };
+      const hits: Array<{ token: string; rows: SamRow[] }> = [];
+      for (const token of tokens) {
+        seen.clear();
+        const tokenTitle = withFilters(
+          db.from('sam_opportunities').select(SELECT_COLS).ilike('title', `%${token}%`),
+        ).order('response_deadline', { ascending: true, nullsFirst: false }).limit(n);
+        const tokenBody = withFilters(
+          db.from('sam_opportunities').select(SELECT_COLS).textSearch('search_tsv', token, { type: 'websearch' }),
+        ).order('response_deadline', { ascending: true, nullsFirst: false }).limit(n);
+        const [tt, tb] = await Promise.all([tokenTitle, tokenBody]);
+        hits.push({
+          token,
+          rows: mergeRows([...((tt.data || []) as SamRow[]), ...((tb.data || []) as SamRow[])]),
+        });
+      }
+      const best = pickNarrowerTokenHits(hits);
+      return best ? { rows: best.rows, matchedToken: best.token, failed: false } : { rows: merged, matchedToken: null, failed: false };
+    };
 
-    const [titleRes, bodyRes] = await Promise.all([titlePass, bodyPass]);
-    if (titleRes.error && bodyRes.error) {
+    // Page over LISTINGS, not raw rows (Codex on #3607): amendments of one solicitation collapse into one listing and
+    // withdrawn ones leave, so `offset + limit + 1` raw rows can hold fewer listings than the page needs. Widen the raw
+    // window until the listings cover offset + limit + 1 (the lookahead), the database runs out, or the cap is hit.
+    let rawN = fetchN;
+    let fetched = await fetchRaw(rawN);
+    if (fetched.failed) {
       return { ok: false, error: 'sam_unavailable', count: 0, items: [] };
     }
-    // Title matches first (most relevant), then body-only matches, de-duped by
-    // solicitation_number (fall back to title+deadline when it's null).
-    const seen = new Set<string>();
-    const rowKey = (r: SamRow) => r.notice_id || r.solicitation_number || `${r.title ?? ''}|${r.response_deadline ?? ''}`;
-    const mergeRows = (parts: SamRow[]): SamRow[] => {
-      const out: SamRow[] = [];
-      for (const r of parts) {
-        const k = rowKey(r);
-        if (seen.has(k)) continue;
-        // Belt and braces for the database rule above: never return work performed outside the asked states.
-        if (performedOutsideRegion(r.pop_state, stateCodes, r.pop_country)) continue;
-        seen.add(k);
-        out.push(r);
-        if (out.length >= fetchN) break;
-      }
-      return out;
-    };
-    let rows = mergeRows([...((titleRes.data || []) as SamRow[]), ...((bodyRes.data || []) as SamRow[])]);
-    let matchedToken: string | null = null;
-    // Phrase AND returned nothing. A multi-word query like "PFAS remediation"
-    // then misses body-only acronym hits. Retry each token; keep the narrower set.
-    if (rows.length === 0) {
-      const tokens = searchTokens(keyword);
-      if (tokens.length >= 2) {
-        const hits: Array<{ token: string; rows: SamRow[] }> = [];
-        for (const token of tokens) {
-          seen.clear();
-          const tokenTitle = withFilters(
-            db.from('sam_opportunities').select(SELECT_COLS).ilike('title', `%${token}%`),
-          ).order('response_deadline', { ascending: true, nullsFirst: false }).limit(fetchN);
-          const tokenBody = withFilters(
-            db.from('sam_opportunities').select(SELECT_COLS).textSearch('search_tsv', token, { type: 'websearch' }),
-          ).order('response_deadline', { ascending: true, nullsFirst: false }).limit(fetchN);
-          const [tt, tb] = await Promise.all([tokenTitle, tokenBody]);
-          hits.push({
-            token,
-            rows: mergeRows([...((tt.data || []) as SamRow[]), ...((tb.data || []) as SamRow[])]),
-          });
-        }
-        const best = pickNarrowerTokenHits(hits);
-        if (best) {
-          rows = best.rows;
-          matchedToken = best.token;
-        }
-      }
+    let listings = applySamNoticeText(collapseSamVersions(fetched.rows));
+    while (
+      listings.rows.length <= offset + limit
+      && fetched.rows.length >= rawN
+      && rawN < SAM_RAW_WINDOW_MAX
+    ) {
+      rawN = Math.min(SAM_RAW_WINDOW_MAX, rawN * 4);
+      const wider = await fetchRaw(rawN);
+      if (wider.failed) break;
+      fetched = wider;
+      listings = applySamNoticeText(collapseSamVersions(fetched.rows));
     }
-    const textApplied = applySamNoticeText(collapseSamVersions(rows));
-    const withdrawn = textApplied.withdrawn;
-    const shown = textApplied.rows;
+    const rows = fetched.rows;
+    const matchedToken = fetched.matchedToken;
+    // The database may hold more rows than were read: more listings may exist past the ones in hand.
+    const rawExhausted = rows.length < rawN;
+    const withdrawn = listings.withdrawn;
+    const shown = listings.rows;
     // A newer version that missed this search's words or filters still decides (latest-notice-text.ts).
     const pageRows = shown.slice(offset, offset + limit);
     const newer = await newerVersionTexts(db, pageRows);
     const page = pageRows.flatMap((r) => {
       const n = newer.byNotice.get(String(r.notice_id || ''));
-      if (!n || (!n.text.withdrawn && !n.text.restricted)) return [r];
-      if (n.text.restricted && !n.text.withdrawn) return [{ ...r, _text: n.text }];
+      if (!n) return [r];
+      // The newest version's text replaces the shown one's assessment in full (Codex on #3607): a newer unrestricted
+      // version lifts an old restriction, and a newer unreadable one makes the state unknown.
+      if (!n.text.withdrawn) return [{ ...r, _text: n.text }];
       withdrawn.push({
         notice_id: n.notice_id,
         solicitation: r.solicitation_number ?? null,
@@ -491,9 +512,9 @@ export function makeTier1Tools(db: Tier1Db) {
         }
       : {};
     const uncheckedOut = newer.checked ? {} : { latest_version_unchecked: true, latest_version_note: 'Newer versions of these notices could not be checked: whether any was withdrawn after the version shown is unknown.' };
-    // The lookahead row decides has_more BEFORE withdrawn notices are removed: removing one must not hide that the
-    // database holds more matches (a page may be shorter, never silently the last).
-    const hasMore = rows.length > offset + limit;
+    // More listings exist past this page when the listings in hand go beyond it, or the database was not read to the
+    // end. A newer-version withdrawal on this page never hides that (a page may be shorter, never silently the last).
+    const hasMore = shown.length > offset + limit || !rawExhausted;
     if (rows.length === 0) {
       // Name EVERY filter that was applied. The old note omitted set_aside, so a
       // zero caused by the set-aside filter read as "nothing exists" — which is
@@ -508,6 +529,20 @@ export function makeTier1Tools(db: Tier1Db) {
         note: `No open SAM opportunities matched "${keyword}"${naicsCodes.length ? ` in NAICS ${naicsCodes.join(', ')}` : ''}${
           setAsideCodes ? ` with set-aside ${setAside} (${setAsideCodes.join('/')})` : ''
         }${stateCodes.length ? ` in ${stateCodes.join(', ')} (place of performance, or the buying office when none is stated)` : ''} right now.`,
+      };
+    }
+    if (pageRows.length === 0 && offset > 0) {
+      // The listings ran out before this offset (the earlier ones were real, or were withdrawn by their own text).
+      return {
+        ok: true,
+        count: 0,
+        items: [],
+        has_more: hasMore,
+        offset,
+        limit,
+        note: `No more open notices matched "${keyword}" past offset ${offset}${withdrawn.length ? ' (some matches were left out because their own text says they no longer stand: see withdrawn_excluded)' : ''}.`,
+        ...withdrawnOut,
+        ...uncheckedOut,
       };
     }
     if (page.length === 0) {

@@ -1224,7 +1224,9 @@ async function queryOpenNow(
     const sliced = pageRows.filter(({ row: r }) => {
       const n = newer.byNotice.get(String(r.notice_id || ''));
       if (!n) return true;
-      if (n.text.restricted || n.text.withdrawn) noticeText.set(r, n.text);
+      // The newest version's text replaces the shown one's in full (Codex on #3607): a newer unrestricted version lifts an
+      // old restriction, and a newer unreadable one makes the state unknown.
+      noticeText.set(r, n.text);
       if (!n.text.withdrawn) return true;
       const f = n.text.findings.find((x) => x.reason !== 'not_a_solicitation')!;
       withdrawn.push({
