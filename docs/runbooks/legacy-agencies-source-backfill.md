@@ -63,6 +63,7 @@ from `customer_authored` or `unresolved_entries` to `includes_defense`, so the p
 | `includes_defense` (typed, names DoD) | 251 |
 | `unresolved_entries` (typed, an entry does not resolve) | 137 |
 | `no_authorship_evidence` (full official names, uppercase SAM names, searched strings) | 953 |
+| `includes_searched` (a typed entry plus one the customer searched for, which may have been appended for them) | added after this count; re-run the dry run |
 
 ## Run (operator, not an agent)
 

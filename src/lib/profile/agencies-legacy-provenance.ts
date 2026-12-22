@@ -55,6 +55,7 @@ export type LegacyPromotionReason =
   | 'has_provenance'
   | 'empty_list'
   | 'no_authorship_evidence'
+  | 'includes_searched' // an entry the customer searched for, so it may have been appended for them
   | 'unresolved_entries'
   | 'includes_defense'
   | 'keeps_others';
@@ -150,6 +151,8 @@ export function planLegacyAgenciesPromotion(
   const searched = new Set(agencySearches.map(norm));
   const evidence = list.filter((entry) => isTypedForm(entry) && !searched.has(norm(entry)));
   if (evidence.length === 0) return skip('no_authorship_evidence');
+  // One typed entry does not vouch for the rest: search capture appends agencies the customer only searched for.
+  if (list.some((entry) => searched.has(norm(entry)))) return skip('includes_searched', evidence);
 
   // Defense first: a list that names DoD is left alone whether or not its other entries resolve.
   if (listIncludesDefense(list)) return skip('includes_defense', evidence);
