@@ -16,6 +16,9 @@
  *      A write that fails for any other reason (a filter parse error, a permission or
  *      check-constraint error, a stale schema cache after the column exists) is reported
  *      as failed and never retried without the guard.
+ *   3. A customer-facing write whose own column list is rejected with PGRST204 (the column is
+ *      absent from PostgREST's schema cache) may retry without agencies_source only when
+ *      isConfirmedMissingOnWrite's read probe proves it absent in Postgres (42703).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -41,6 +44,23 @@ export function isMissingAgenciesSourceColumn(err: DbError): boolean {
   if (err.code === '42703') return true;
   if (err.code) return false;
   return /column\s+\S*agencies_source\S*(\s+of relation\s+\S+)?\s+does not exist/i.test(msg);
+}
+
+/**
+ * Write-time variant, used ONLY to decide whether a failed write may be retried without
+ * agencies_source (the column-guard on a customer-facing write). A write against a column
+ * PostgREST's schema cache does not know fails with PGRST204 whether the column is truly
+ * absent (before the migration) or the cache is stale (after it). Only Postgres can tell:
+ * a read probe of the column must itself fail with 42703. A probe that succeeds (stale
+ * cache) or fails for any other reason fails CLOSED: the write is reported as failed and
+ * `user_confirmed` is never silently dropped.
+ */
+export async function isConfirmedMissingOnWrite(sb: SupabaseClient, err: DbError): Promise<boolean> {
+  if (!err) return false;
+  if (isMissingAgenciesSourceColumn(err)) return true;
+  if (err.code !== 'PGRST204' || !(err.message || '').includes('agencies_source')) return false;
+  const probe = await sb.from(TABLE).select('agencies_source').limit(0);
+  return isMissingAgenciesSourceColumn(probe.error);
 }
 
 /** What a read told us about the column: present, proved missing, or not read yet. */

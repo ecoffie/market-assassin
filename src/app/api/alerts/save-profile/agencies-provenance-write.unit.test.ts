@@ -10,18 +10,43 @@ import { NextRequest } from 'next/server';
 import { buildSaveProfileTargetingPatch } from '@/lib/alerts/save-profile-patch';
 
 type Row = Record<string, unknown>;
+
+const PGRST204 = { code: 'PGRST204', message: "Could not find the 'agencies_source' column of 'user_notification_settings' in the schema cache" };
+const MISSING_42703 = { code: '42703', message: 'column user_notification_settings.agencies_source does not exist' };
+/** How a write that carries agencies_source fails: see isConfirmedMissingOnWrite. */
+const WRITE_FAILURES = {
+  pgrst204: PGRST204,
+  permission: { code: '42501', message: 'permission denied for column agencies_source' },
+  check: { code: '23514', message: 'new row violates check constraint "user_notification_settings_agencies_source_check"' },
+} as const;
 const db: {
   settings: Row | null;
   writes: Array<{ op: string; payload: Row }>;
+  writeFailure: keyof typeof WRITE_FAILURES | null;
+  probeMissing: boolean;
+  probes: number;
 } = {
   settings: null,
   writes: [],
+  writeFailure: null,
+  probeMissing: false,
+  probes: 0,
 };
 
 function builder(table: string) {
-  const state: { op: 'select' | 'update' | 'upsert' | 'insert'; payload?: Row } = { op: 'select' };
+  const state: { op: 'select' | 'update' | 'upsert' | 'insert'; payload?: Row; cols?: string; limit0?: boolean } = { op: 'select' };
   const result = () => {
     if (table !== 'user_notification_settings') return { data: null, error: null };
+    if (state.op === 'select' && state.limit0 && state.cols === 'agencies_source') {
+      db.probes++;
+      return { data: [], error: db.probeMissing ? MISSING_42703 : null };
+    }
+    if (state.op === 'select' && db.probeMissing && (state.cols ?? '').includes('agencies_source')) {
+      return { data: null, error: MISSING_42703 };
+    }
+    if (state.op !== 'select' && db.writeFailure && 'agencies_source' in (state.payload ?? {})) {
+      return { data: null, error: WRITE_FAILURES[db.writeFailure] };
+    }
     if (state.op === 'update' || state.op === 'upsert' || state.op === 'insert') {
       db.writes.push({ op: state.op, payload: { ...state.payload! } });
       db.settings = { ...(db.settings ?? {}), ...state.payload };
@@ -29,8 +54,9 @@ function builder(table: string) {
     return { data: db.settings ? { ...db.settings } : null, error: null };
   };
   const b: Record<string, unknown> = {
-    select: () => b,
+    select: (cols?: string) => { if (state.op === 'select') state.cols = cols; return b; },
     eq: () => b,
+    limit: (n: number) => { if (n === 0) state.limit0 = true; return b; },
     update: (p: Row) => {
       state.op = 'update';
       state.payload = p;
@@ -103,6 +129,9 @@ beforeEach(() => {
     briefings_enabled: false,
   };
   db.writes = [];
+  db.writeFailure = null;
+  db.probeMissing = false;
+  db.probes = 0;
 });
 
 describe('buildSaveProfileTargetingPatch — agencies_source provenance guard', () => {
@@ -195,5 +224,47 @@ describe('POST /api/alerts/save-profile — never silently upgrades auto_seeded 
     const w = db.writes.at(-1)!;
     expect(w.op).toBe('upsert');
     expect(w.payload.agencies_source).toBe('user_confirmed');
+  });
+});
+
+describe('POST /api/alerts/save-profile — write-time column guard (#3596 Reviewer B P1)', () => {
+  const body = { email: EMAIL, source: 'free-signup', naicsCodes: ['541512'], targetAgencies: ['Department of Veterans Affairs'] };
+  const save = async () => {
+    const { POST } = await import('./route');
+    return POST(new NextRequest('http://localhost/api/alerts/save-profile', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', 'x-mi-auth-token': 'verified-owner' },
+    }));
+  };
+
+  it('pre-migration PGRST204 on the write + a 42703 probe: retries without agencies_source and saves', async () => {
+    db.writeFailure = 'pgrst204';
+    db.probeMissing = true;
+    const res = await save();
+    expect(res.status).toBe(200);
+    expect(db.probes).toBe(1);
+    expect(db.settings!.agencies).toEqual(['Department of Veterans Affairs']);
+    expect(db.writes.some((w) => 'agencies_source' in w.payload)).toBe(false);
+  });
+
+  it('post-migration stale-cache PGRST204 (the probe succeeds) fails loudly and never drops user_confirmed', async () => {
+    db.writeFailure = 'pgrst204';
+    db.settings = { ...db.settings, agencies: ['DHS'], agencies_source: 'user_confirmed' };
+    const res = await save();
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(db.probes).toBe(1);
+    expect(db.writes).toEqual([]);
+    expect(db.settings!.agencies).toEqual(['DHS']);
+    expect(db.settings!.agencies_source).toBe('user_confirmed');
+  });
+
+  it.each(['permission', 'check'] as const)('a %s error never retries without agencies_source', async (failure) => {
+    db.writeFailure = failure;
+    db.probeMissing = true;
+    const res = await save();
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(db.probes).toBe(0);
+    expect(db.writes).toEqual([]);
   });
 });

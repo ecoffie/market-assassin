@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   NOT_CONFIRMED_FILTER,
+  isConfirmedMissingOnWrite,
   isMissingAgenciesSourceColumn,
   readSettingsWithAgenciesSource,
   writeAutomaticAgencies,
@@ -67,6 +68,67 @@ describe('isMissingAgenciesSourceColumn — only a missing column, never any err
     [null, false],
   ])('%j -> %s', (err, expected) => {
     expect(isMissingAgenciesSourceColumn(err)).toBe(expected);
+  });
+});
+
+describe('isConfirmedMissingOnWrite — a write-time PGRST204 is retried only when Postgres proves the column absent', () => {
+  const PGRST204 = { code: 'PGRST204', message: "Could not find the 'agencies_source' column of 'user_notification_settings' in the schema cache" };
+  const MISSING = { code: '42703', message: 'column user_notification_settings.agencies_source does not exist' };
+
+  /** A client whose `select('agencies_source').limit(0)` probe returns `probeError`. */
+  function probeClient(probeError: Err) {
+    const calls: string[] = [];
+    const sb = {
+      from: (t: string) => ({
+        select: (cols: string) => ({
+          limit: async (n: number) => {
+            calls.push(`${t}:${cols}:${n}`);
+            return { data: probeError ? null : [], error: probeError };
+          },
+        }),
+      }),
+    } as unknown as SupabaseClient;
+    return { sb, calls };
+  }
+
+  it('pre-migration: PGRST204 on the write + a 42703 probe is a confirmed missing column', async () => {
+    const { sb, calls } = probeClient(MISSING);
+    expect(await isConfirmedMissingOnWrite(sb, PGRST204)).toBe(true);
+    expect(calls).toEqual(['user_notification_settings:agencies_source:0']);
+  });
+
+  it('post-migration stale cache: PGRST204 + a probe that succeeds is NOT missing (fail loudly)', async () => {
+    const { sb, calls } = probeClient(null);
+    expect(await isConfirmedMissingOnWrite(sb, PGRST204)).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    ['a stale-cache probe error', PGRST204],
+    ['a permission error', { code: '42501', message: 'permission denied for column agencies_source' }],
+    ['a network error', { message: 'fetch failed' }],
+  ])('PGRST204 + a probe failing with %s fails closed', async (_n, probeErr) => {
+    const { sb } = probeClient(probeErr);
+    expect(await isConfirmedMissingOnWrite(sb, PGRST204)).toBe(false);
+  });
+
+  it('a genuine 42703 / Postgres missing-column message needs no probe', async () => {
+    const { sb, calls } = probeClient(null);
+    expect(await isConfirmedMissingOnWrite(sb, MISSING)).toBe(true);
+    expect(await isConfirmedMissingOnWrite(sb, { message: 'column "agencies_source" of relation "user_notification_settings" does not exist' })).toBe(true);
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    [{ code: '42501', message: 'permission denied for column agencies_source' }],
+    [{ code: '23514', message: 'new row violates check constraint "user_notification_settings_agencies_source_check"' }],
+    [{ code: 'PGRST100', message: 'failed to parse logic tree (agencies_source.is.null)' }],
+    [{ code: 'PGRST204', message: "Could not find the 'psc_codes' column of 'user_notification_settings' in the schema cache" }],
+    [null],
+  ])('%j never retries: not a missing agencies_source column, and no probe is run', async (err) => {
+    const { sb, calls } = probeClient(MISSING);
+    expect(await isConfirmedMissingOnWrite(sb, err)).toBe(false);
+    expect(calls).toEqual([]);
   });
 });
 

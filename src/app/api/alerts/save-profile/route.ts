@@ -24,7 +24,7 @@ import { defaultAlertModeForNewUser, mergeAlertModeIntoAggregated } from '@/lib/
 import { validateMarketCodesInput } from '@/lib/codes/validate-market-codes';
 import { saveProfileAlertDeliveryPatch } from '@/lib/alerts/paused-delivery';
 import { buildSaveProfileTargetingPatch } from '@/lib/alerts/save-profile-patch';
-import { isMissingAgenciesSourceColumn } from '@/lib/profile/agencies-write-guard';
+import { isConfirmedMissingOnWrite } from '@/lib/profile/agencies-write-guard';
 
 // Lazy initialization to avoid build-time errors
 function getSupabase() {
@@ -359,7 +359,7 @@ export async function POST(request: NextRequest) {
 
     let { data, error } = await persistSave(upsertPayload);
     // Column-guard: if agencies_source migration has not been applied yet, retry without it.
-    if (isMissingAgenciesSourceColumn(error)) {
+    if (await isConfirmedMissingOnWrite(getSupabase(), error)) {
       const { agencies_source: _drop, ...withoutAgenciesSource } = upsertPayload;
       void _drop;
       ({ data, error } = await persistSave(withoutAgenciesSource));

@@ -24,7 +24,7 @@ import { freeNotificationSettingsInsert } from '@/lib/onboarding/free-notificati
 import { buildBusinessProfileInsert, buildBusinessProfileUpdate } from '@/lib/profile/business-profile-patch';
 import { naicsSourceForUserWrite } from '@/lib/profile/naics-provenance';
 import { agenciesSourceForUserWrite } from '@/lib/profile/agencies-provenance';
-import { writeAutomaticAgencies } from '@/lib/profile/agencies-write-guard';
+import { isConfirmedMissingOnWrite, writeAutomaticAgencies } from '@/lib/profile/agencies-write-guard';
 
 /**
  * MI Beta Profile API
@@ -390,13 +390,19 @@ export async function POST(request: NextRequest) {
     let { error: updateError } = await runWrite(writePayload);
     // Column-guard: if psc_codes or agencies_source doesn't exist yet, retry without
     // the missing column(s) so the rest of the profile still saves until migration runs.
-    for (const col of ['psc_codes', 'agencies_source'] as const) {
-      if (updateError && new RegExp(col).test(updateError.message || '')) {
-        const nextPayload = { ...writePayload };
-        delete nextPayload[col];
-        writePayload = nextPayload;
-        ({ error: updateError } = await runWrite(writePayload));
-      }
+    if (updateError && /psc_codes/.test(updateError.message || '')) {
+      const { psc_codes: _dropPsc, ...withoutPsc } = writePayload;
+      void _dropPsc;
+      writePayload = withoutPsc;
+      ({ error: updateError } = await runWrite(writePayload));
+    }
+    // agencies_source is dropped only when Postgres proves the column is absent; a stale
+    // schema cache or any other error fails the write (user_confirmed is never dropped).
+    if (updateError && 'agencies_source' in writePayload && (await isConfirmedMissingOnWrite(supabase, updateError))) {
+      const { agencies_source: _dropSource, ...withoutSource } = writePayload;
+      void _dropSource;
+      writePayload = withoutSource;
+      ({ error: updateError } = await runWrite(writePayload));
     }
 
     // An automatic agency list on an existing row (onboarding auto-confirm or the

@@ -17,7 +17,7 @@ import {
   BriefingInteraction,
   ProfileCompletenessBreakdown,
 } from './types';
-import { isMissingAgenciesSourceColumn } from '@/lib/profile/agencies-write-guard';
+import { isConfirmedMissingOnWrite } from '@/lib/profile/agencies-write-guard';
 
 // Default profile values
 const DEFAULT_PROFILE: Partial<SmartUserProfile> = {
@@ -216,7 +216,7 @@ export async function updateProfile(
       .single();
 
     // Column-guard: if agencies_source migration has not been applied yet, retry without it.
-    if (isMissingAgenciesSourceColumn(error) && 'agencies_source' in writePayload) {
+    if ('agencies_source' in writePayload && (await isConfirmedMissingOnWrite(supabase, error))) {
       const { agencies_source: _drop, ...withoutAgenciesSource } = writePayload;
       writePayload = withoutAgenciesSource;
       ({ data, error } = await supabase

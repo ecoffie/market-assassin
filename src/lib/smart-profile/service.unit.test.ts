@@ -47,6 +47,7 @@ function builder() {
   const b: Record<string, unknown> = {
     select: () => b,
     eq: () => b,
+    limit: () => b,
     upsert: (p: Row, opts?: Record<string, unknown>) => {
       state.op = 'upsert';
       state.payload = p;

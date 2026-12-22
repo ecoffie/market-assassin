@@ -185,11 +185,23 @@ function sqlWritesAgencies(raw: string): boolean {
  * records_provenance files that upsert user_notification_settings over an existing row ON PURPOSE:
  * the customer's own save, whose payload decides agencies_source (save-profile-patch.ts /
  * agenciesSourceForUserWrite). Anything else must use ignoreDuplicates: true.
+ *
+ * The allowance is an EXACT COUNT of replacing (not ignoreDuplicates: true) upserts per file, never a
+ * whole-file skip: a new replacing upsert, or `ignoreDuplicates: true` removed from a get-or-create
+ * such as getOrCreateProfile, changes the count and fails (#3596 Reviewer B P2).
  */
-const CUSTOMER_UPSERTS: Record<string, string> = {
-  'src/app/api/alerts/save-profile/route.ts': 'persistSave: the customer\'s signup/profile save; payload from save-profile-patch.ts',
-  'src/lib/smart-profile/service.ts': 'updateProfile: the customer\'s edit; agencies_source from agenciesSourceForUserWrite',
+const CUSTOMER_UPSERTS: Record<string, { replacing: number; why: string }> = {
+  'src/app/api/alerts/save-profile/route.ts': {
+    replacing: 1,
+    why: 'persistSave: the customer\'s signup/profile save; payload from save-profile-patch.ts',
+  },
+  'src/lib/smart-profile/service.ts': {
+    replacing: 2,
+    why: 'updateProfile: the customer\'s edit (and its column-guard retry); agencies_source from agenciesSourceForUserWrite',
+  },
 };
+
+export const isReplacingUpsert = (call: string): boolean => !/ignoreDuplicates:\s*true/.test(call);
 
 /** The argument text of every `.from(<settings table>).upsert(...)` call in a file. */
 export function settingsUpserts(raw: string, aliases: Set<string> = new Set()): string[] {
@@ -224,8 +236,14 @@ export function broadAgenciesSourceErrorMatches(raw: string): string[] {
     new RegExp(`\\.(includes|indexOf|startsWith|endsWith|search|match)\\(\\s*['"\`][^'"\`]*${NAME}`), // .includes('agencies_source')
     new RegExp(`new\\s+RegExp\\(\\s*['"\`][^'"\`]*${NAME}`), // new RegExp('agencies_source')
   ];
-  return stripComments(raw).split('\n')
-    .filter((l) => !/\.select\(/.test(l) && shapes.some((re) => re.test(l)))
+  const code = stripComments(raw);
+  // A file that names the column as a string can reach it through a variable:
+  // `for (const col of ['psc_codes', 'agencies_source']) new RegExp(col).test(error.message)`.
+  const namesColumnAsString = new RegExp(`['"\`]${NAME}['"\`]`).test(code);
+  const indirected = (l: string): boolean => namesColumnAsString
+    && /new\s+RegExp\(\s*(?!(['"`])[^'"`$]*\1\s*[,)])/.test(l);
+  return code.split('\n')
+    .filter((l) => !/\.select\(/.test(l) && (shapes.some((re) => re.test(l)) || indirected(l)))
     .map((l) => l.trim());
 }
 
@@ -373,6 +391,15 @@ describe('user_notification_settings.agencies writers are all classified', () =>
     ]) {
       expect(broadAgenciesSourceErrorMatches(bad), bad).not.toEqual([]);
     }
+    // Variable-indirected: the column name is a string elsewhere in the file (#3596 Reviewer B P2).
+    for (const bad of [
+      "for (const col of ['psc_codes', 'agencies_source'] as const) {\n  if (updateError && new RegExp(col).test(updateError.message || '')) {\n  }\n}",
+      "const cols = ['agencies_source'];\nconst re = new RegExp(`${cols[0]}`);\nif (re.test(e.message)) {}",
+      "const NAME = \"agencies_source\";\nif (new RegExp(NAME, 'i').test(error.message)) {}",
+    ]) {
+      expect(broadAgenciesSourceErrorMatches(bad), bad).not.toEqual([]);
+    }
+    expect(broadAgenciesSourceErrorMatches("const re = new RegExp(col);\nreturn re.test(x);"), 'no column string in the file').toEqual([]);
     for (const fine of [
       'if (isMissingAgenciesSourceColumn(error)) {',
       "const { agencies_source: _drop, ...rest } = payload;",
@@ -389,17 +416,27 @@ describe('user_notification_settings.agencies writers are all classified', () =>
     // file it must either never replace an existing row (ignoreDuplicates: true) or be a
     // deliberate customer write listed in CUSTOMER_UPSERTS (#3596 Reviewer B P2).
     const aliases = tableAliasNames(allFiles().map(readSrc));
-    const unguarded = Object.entries(WRITERS)
+    const replacingCount = (f: string) => settingsUpserts(readSrc(path.join(ROOT, f)), aliases).filter(isReplacingUpsert).length;
+    const provenanceFiles = Object.entries(WRITERS)
       .filter(([, c]) => c === 'records_provenance')
       .map(([f]) => f)
-      .filter((f) => !f.endsWith('.sql'))
-      .filter((f) => settingsUpserts(readSrc(path.join(ROOT, f)), aliases).some((u) => !/ignoreDuplicates:\s*true/.test(u)))
-      .filter((f) => !(f in CUSTOMER_UPSERTS));
+      .filter((f) => !f.endsWith('.sql'));
+    const unguarded = provenanceFiles
+      .filter((f) => !(f in CUSTOMER_UPSERTS))
+      .filter((f) => replacingCount(f) > 0);
     expect(unguarded).toEqual([]);
-    // ...and the allowlist stays honest: every entry still has an upsert that replaces a row.
-    const stale = Object.keys(CUSTOMER_UPSERTS)
-      .filter((f) => !settingsUpserts(readSrc(path.join(ROOT, f)), aliases).some((u) => !/ignoreDuplicates:\s*true/.test(u)));
-    expect(stale).toEqual([]);
+    // ...and the allowance is an exact count: more OR fewer replacing upserts than pinned fails.
+    const drifted = Object.entries(CUSTOMER_UPSERTS)
+      .map(([f, { replacing }]) => ({ f, replacing, measured: replacingCount(f) }))
+      .filter((r) => r.measured !== r.replacing);
+    expect(drifted).toEqual([]);
+  });
+
+  it('removing ignoreDuplicates from a get-or-create upsert is counted as a replacing upsert', () => {
+    const getOrCreate = "await sb.from('user_notification_settings').upsert({ user_email: e }, { onConflict: 'user_email', ignoreDuplicates: true }).select()";
+    const regressed = getOrCreate.replace(', ignoreDuplicates: true', '');
+    expect(settingsUpserts(getOrCreate).filter(isReplacingUpsert)).toHaveLength(0);
+    expect(settingsUpserts(regressed).filter(isReplacingUpsert)).toHaveLength(1);
   });
 });
 

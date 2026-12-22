@@ -10,18 +10,43 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 type Row = Record<string, unknown>;
-const db: { settings: Row | null; writes: Row[]; missingAgenciesSourceCol: boolean; beforeWrite: null | (() => void) } = {
+
+const PGRST204 = { code: 'PGRST204', message: "Could not find the 'agencies_source' column of 'user_notification_settings' in the schema cache" };
+const MISSING_42703 = { code: '42703', message: 'column user_notification_settings.agencies_source does not exist' };
+/** How a write that carries agencies_source fails: see isConfirmedMissingOnWrite. */
+const WRITE_FAILURES = {
+  pgrst204: PGRST204,
+  permission: { code: '42501', message: 'permission denied for column agencies_source' },
+  check: { code: '23514', message: 'new row violates check constraint "user_notification_settings_agencies_source_check"' },
+} as const;
+const db: {
+  settings: Row | null; writes: Row[]; missingAgenciesSourceCol: boolean; beforeWrite: null | (() => void);
+  writeFailure: keyof typeof WRITE_FAILURES | null; probeMissing: boolean; probes: number;
+} = {
   settings: null,
   writes: [],
   missingAgenciesSourceCol: false,
   beforeWrite: null,
+  writeFailure: null,
+  probeMissing: false,
+  probes: 0,
 };
 let seededAgencies: string[] = [];
 
 function builder(table: string) {
-  const state: { op: 'select' | 'update' | 'insert' | 'upsert'; payload?: Row; cols?: string; filtered?: boolean } = { op: 'select' };
+  const state: { op: 'select' | 'update' | 'insert' | 'upsert'; payload?: Row; cols?: string; filtered?: boolean; limit0?: boolean } = { op: 'select' };
   const result = () => {
     if (table === 'user_notification_settings') {
+      if (state.op === 'select' && state.limit0 && (state.cols ?? '') === 'agencies_source') {
+        db.probes++;
+        return { data: [], error: db.probeMissing ? MISSING_42703 : null };
+      }
+      if (state.op === 'select' && db.probeMissing && (state.cols ?? '').includes('agencies_source')) {
+        return { data: null, error: MISSING_42703 };
+      }
+      if ((state.op === 'update' || state.op === 'insert' || state.op === 'upsert') && db.writeFailure && !state.filtered && 'agencies_source' in (state.payload ?? {})) {
+        return { data: null, error: WRITE_FAILURES[db.writeFailure] };
+      }
       if (state.op === 'select' && db.missingAgenciesSourceCol && (state.cols ?? '').includes('agencies_source')) {
         return { data: null, error: { message: 'column user_notification_settings.agencies_source does not exist' } };
       }
@@ -43,6 +68,7 @@ function builder(table: string) {
     select: (cols?: string) => { if (state.op === 'select') state.cols = cols; return b; },
     or: () => { state.filtered = true; return b; },
     eq: () => b,
+    limit: (n: number) => { if (n === 0) state.limit0 = true; return b; },
     update: (p: Row) => { state.op = 'update'; state.payload = p; return b; },
     insert: (p: Row) => { state.op = 'insert'; state.payload = p; return b; },
     upsert: (p: Row) => { state.op = 'upsert'; state.payload = p; return b; },
@@ -96,6 +122,9 @@ beforeEach(() => {
   db.writes = [];
   db.missingAgenciesSourceCol = false;
   db.beforeWrite = null;
+  db.writeFailure = null;
+  db.probeMissing = false;
+  db.probes = 0;
   seededAgencies = [];
 });
 
@@ -149,5 +178,45 @@ describe('POST /api/alerts/preferences — agencies provenance', () => {
     expect(db.settings!.agencies).toEqual(['Department of Health and Human Services']);
     expect(db.settings!.agencies_source).toBe('user_confirmed');
   });
-});
 
+  describe('write-time column guard (#3596 Reviewer B P1)', () => {
+    const save = async () => {
+      const { POST } = await import('./route');
+      return POST(new NextRequest('http://localhost/api/alerts/preferences', {
+        method: 'POST',
+        body: JSON.stringify({ email: EMAIL, targetAgencies: ['HHS'] }),
+        headers: { 'content-type': 'application/json' },
+      }));
+    };
+
+    it('pre-migration PGRST204 on the write + a 42703 probe: retries without agencies_source and saves', async () => {
+      db.writeFailure = 'pgrst204';
+      db.probeMissing = true;
+      const res = await save();
+      expect(res.status).toBe(200);
+      expect(db.probes).toBe(1);
+      expect(db.settings!.agencies).toEqual(['HHS']);
+      expect(db.writes.some((w) => 'agencies_source' in w)).toBe(false);
+    });
+
+    it('post-migration stale-cache PGRST204 (the probe succeeds) fails loudly and never drops user_confirmed', async () => {
+      db.writeFailure = 'pgrst204';
+      db.settings = { ...db.settings, agencies: ['DHS'], agencies_source: 'user_confirmed' };
+      const res = await save();
+      expect(res.status).toBe(500);
+      expect(db.probes).toBe(1);
+      expect(db.writes).toEqual([]);
+      expect(db.settings!.agencies).toEqual(['DHS']);
+      expect(db.settings!.agencies_source).toBe('user_confirmed');
+    });
+
+    it.each(['permission', 'check'] as const)('a %s error never retries without agencies_source', async (failure) => {
+      db.writeFailure = failure;
+      db.probeMissing = true;
+      const res = await save();
+      expect(res.status).toBe(500);
+      expect(db.probes).toBe(0);
+      expect(db.writes).toEqual([]);
+    });
+  });
+});
