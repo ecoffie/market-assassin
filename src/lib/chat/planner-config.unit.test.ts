@@ -100,7 +100,7 @@ describe('chat route wiring (source assertions)', () => {
     expect(code).toMatch(/resolved\.filter\(\(t\) => providerApprovedForPrivate\(t\.provider\)\)/);
     // B2: every answer model (primary and fallbacks) passes the same allow-list.
     // The chain is the staging arm's or production's (resolveAnswerPrimary); either way it is filtered.
-    expect(code).toMatch(/const answerChain = resolveAnswerChain\(modelEnv, staging[\s\S]{0,400}?\)\s*\.filter\(\(t\) => \{\s*if \(providerApprovedForPrivate\(t\.provider\)\) return true;/);
+    expect(code).toMatch(/const answerChain = resolveAnswerChain\(modelEnv, armRoutesAnswer && staging[\s\S]{0,400}?\)\s*\.filter\(\(t\) => \{\s*if \(providerApprovedForPrivate\(t\.provider\)\) return true;/);
   });
 
   it('streams verification traces only behind ASK_MINDY_TRACE_EVENTS (preview) or an exact trace account', () => {

@@ -459,6 +459,33 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     return (await res.text()).split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
   };
 
+  it('the baseline arms (current, current-fixed-tools) answer as production would: on Claude when CHAT_CLAUDE_ANSWER is on, else on the OpenAI model', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true'); vi.stubEnv('CHAT_CLAUDE_MODEL', 'claude-opus-5-5'); vi.stubEnv('CHAT_CLAUDE_EFFORT', 'low');
+    const askArm = async (arm: string) => {
+      anthropicBodies.length = 0; state.answerModels = [];
+      vi.resetModules();
+      const { POST } = await import('./route');
+      await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': arm }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never)).text();
+      return { claudeAnswers: anthropicBodies.filter((b) => b.body.stream).map((b) => b.body), openaiAnswers: [...state.answerModels] };
+    };
+    vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true');
+    for (const arm of ['current', 'current-fixed-tools']) {
+      const r = await askArm(arm);
+      expect(r.claudeAnswers).toHaveLength(1);
+      expect(r.claudeAnswers[0]).toMatchObject({ model: 'claude-opus-5-5', output_config: { effort: 'low' } });
+      expect(r.openaiAnswers).toEqual([]);
+    }
+    vi.stubEnv('CHAT_CLAUDE_ANSWER', 'false');
+    const off = await askArm('current');
+    expect(off.claudeAnswers).toHaveLength(0);
+    expect(off.openaiAnswers).toEqual(['gpt-4o']);
+    // An arm that names its own answer model keeps it, whatever production would do.
+    vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true');
+    const opus = await askArm('opus-5.5-high');
+    expect(opus.claudeAnswers[0]).toMatchObject({ model: 'claude-opus-5-5', output_config: { effort: 'high' } });
+  });
+
   it('production with CHAT_CLAUDE_ANSWER: Opus plans and answers, both cache the prompt, the planner gets thinking headroom', async () => {
     vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true');
     const events = await askProd();
@@ -706,6 +733,20 @@ describe('gpt-6-luna as the PLANNER (gpt-4o / gpt-4o-mini shut down 2027-01-14)'
     await ask(Q);
     expect(state.plannerBodies[0]).toMatchObject({ model: 'gpt-6.2-sol', reasoning_effort: 'medium' });
     expect(state.answerModels).toEqual(['gpt-6.2-sol']);
+  });
+
+  it('a reasoning planner\'s trace records the completion ceiling it sent (reasoning headroom included), not the base budget', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.resetModules();
+    const { POST } = await import('./route');
+    const res = await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'sol-medium' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never);
+    const events = (await res.text()).split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
+    const tu = events.find((e) => e.type === 'trace_usage') as { planner: { calls: Array<{ max_tokens: number }> } };
+    const sent = state.plannerBodies.map((b) => b.max_completion_tokens as number);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(state.plannerBodies[0]).toMatchObject({ model: 'gpt-6.2-sol', reasoning_effort: 'medium' });
+    expect(sent.every((n) => n > 1024)).toBe(true);
+    expect(tu.planner.calls.map((c) => c.max_tokens)).toEqual(sent);
   });
 
   it('without CHAT_PLANNER_REASONING_EFFORT the planner keeps today\'s \'none\'', async () => {

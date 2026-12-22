@@ -1318,6 +1318,10 @@ export async function POST(request: NextRequest) {
         // Standard-chat model canary (chat-model-canary.ts): named accounts only, never with a staging arm.
         const canary = staging ? null : chatModelCanary(process.env, auth.email);
         const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : canary?.env ?? process.env;
+        // A staging arm that names its answer model owns its answer routing and Claude effort; any other arm (and every
+        // production turn) answers through resolveAnswerPrimary with CHAT_CLAUDE_EFFORT, as production does.
+        const armRoutesAnswer = !!staging && (staging.config.answerPrimary !== undefined || staging.config.answerProvider !== undefined);
+        const claudeEffortSetting = armRoutesAnswer ? staging!.config.claudeEffort : resolveClaudeEffort(modelEnv);
         const downgradeEarly = budgetDowngradeActive(modelEnv, overBudgetEarly);
         const chatModelEarly = resolveChatModel(modelEnv, downgradeEarly);
         // The notice names the model that actually serves: a budget-downgraded canary turn says so (Neon, #3507).
@@ -2077,7 +2081,7 @@ export async function POST(request: NextRequest) {
                 // without the effort setting, so the forced choice holds on a Claude arm too (the answer step keeps it).
                 // OPP_INTENT 'required' is forcing too: drop effort there as well, so every arm gets the same forcing.
                 // The arm's effort on a preview, else CHAT_CLAUDE_EFFORT in production (unset = the model's default).
-                const claudeEffort = plannerClaudeEffort(staging ? staging.config.claudeEffort : resolveClaudeEffort(modelEnv), choiceName ?? (requireTools ? 'any' : null), anthropicSupportsForcedToolChoice(t.model));
+                const claudeEffort = plannerClaudeEffort(claudeEffortSetting, choiceName ?? (requireTools ? 'any' : null), anthropicSupportsForcedToolChoice(t.model));
                 const forced = (requireTools || !!choiceName) && anthropicSupportsForcedToolChoice(t.model) && !claudeEffort;
                 const cbody: Record<string, unknown> = {
                   model: t.model, max_tokens: plannerMaxTokens, system: sys,
@@ -2111,12 +2115,15 @@ export async function POST(request: NextRequest) {
                 }
                 return { ok: false, status: cr.status, detail: (await cr.text().catch(() => '')).slice(0, 300) };
               }
+              // The ceiling actually sent (a reasoning model gets its reasoning headroom on top), so the trace records it.
+              const oParams = openAiChatParams(t.model, { temperature: 0, maxTokens: plannerMaxTokens, reasoningEffort: staging?.config.plannerReasoningEffort ?? resolvePlannerReasoningEffort(modelEnv) });
+              const oCeiling = Number(oParams.max_completion_tokens ?? oParams.max_tokens);
               const r = await fetch('https://api.openai.com/v1/chat/completions', {
                 method: 'POST', signal: AbortSignal.timeout(deadlines.plannerMs), headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   // Reasoning effort: the arm's on a preview, else CHAT_PLANNER_REASONING_EFFORT (unset = 'none', as before;
                   // GPT-6.2 Sol rejects 'none'). Non-reasoning models (gpt-4o) ignore it.
-                  model: t.model, messages: plannerMessages, ...openAiChatParams(t.model, { temperature: 0, maxTokens: plannerMaxTokens, reasoningEffort: staging?.config.plannerReasoningEffort ?? resolvePlannerReasoningEffort(modelEnv) }),
+                  model: t.model, messages: plannerMessages, ...oParams,
                   // OPP_INTENT (Andre fix) → 'required' so an opportunity search can't decline the tool.
                   // Round 2 passes forceAutoToolChoice so OPP_INTENT cannot force a second call.
                   tools: ALL_TOOL_DEFS,
@@ -2125,7 +2132,7 @@ export async function POST(request: NextRequest) {
               });
               if (r.ok) {
                 const oj = await r.json();
-                plannerOutputCalls.push(outputCall('openai', t.model, oj, plannerMaxTokens));
+                plannerOutputCalls.push(outputCall('openai', t.model, oj, oCeiling));
                 return { ok: true, json: oj };
               }
               return { ok: false, status: r.status, detail: (await r.text().catch(() => '')).slice(0, 300) };
@@ -3196,8 +3203,10 @@ export async function POST(request: NextRequest) {
         // only; the customer sees a fixed message from customer-errors.ts.
         // Production: Claude answers only with CHAT_CLAUDE_ANSWER=true and the Claude planner on (resolveAnswerPrimary); the
         // OpenAI chat model then answers if Claude fails. A staging arm names its own answer model, as before.
-        const prodAnswer = staging ? null : resolveAnswerPrimary(modelEnv, { overBudget: overBudgetEarly, openaiModel: chatModel });
-        const answerChain = resolveAnswerChain(modelEnv, staging
+        // An arm that names no answer model (current, current-fixed-tools, the OpenAI arms) runs production routing on its
+        // env, so a baseline arm measures what production would answer with.
+        const prodAnswer = armRoutesAnswer ? null : resolveAnswerPrimary(modelEnv, { overBudget: overBudgetEarly, openaiModel: chatModel });
+        const answerChain = resolveAnswerChain(modelEnv, armRoutesAnswer && staging
           ? { primaryModel: staging.config.answerPrimary ?? chatModel, primaryProvider: staging.config.answerProvider }
           : { primaryModel: prodAnswer!.model, primaryProvider: prodAnswer!.provider, secondary: prodAnswer!.provider === 'anthropic' ? { provider: 'openai', model: chatModel } : undefined })
           .filter((t) => {
@@ -3276,7 +3285,7 @@ export async function POST(request: NextRequest) {
               // A staging arm's Claude answer, or production with CHAT_CLAUDE_ANSWER=true (resolveAnswerPrimary).
               ? await streamAnthropicAnswer(
                 new Anthropic({ apiKey: answerKey(modelEnv, t) || '' }),
-                anthropicAnswerParams(t.model, fit.messages, { maxTokens: MAX_TOKENS, effort: staging ? staging.config.claudeEffort : resolveClaudeEffort(modelEnv) }),
+                anthropicAnswerParams(t.model, fit.messages, { maxTokens: MAX_TOKENS, effort: claudeEffortSetting }),
                 ctrl.signal,
               )
               : await streamFrom(ANSWER_ENDPOINTS[t.provider], answerKey(modelEnv, t) || '', t.model, fit.messages, ctrl.signal);
