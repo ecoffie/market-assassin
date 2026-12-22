@@ -364,8 +364,9 @@ describe('contractor hub links', () => {
   it('links serveable slugs as-is, follows aliases to a serveable canonical, drops the rest', async () => {
     m.mget.mockImplementation(async (...keys: string[]) =>
       keys.map((k) => {
-        if (k.includes('rollup:by-slug:live-co:')) return [{ last_action_date: '2026-08-01' }];
-        if (k.includes('rollup:by-slug:parent-co:')) return [{ last_action_date: '2026-08-01' }];
+        if (k.includes('rollup:by-slug:live-co:')) return [{ rollup_uei: 'LIVE', last_action_date: '2026-08-01' }];
+        if (k.includes('rollup:by-slug:parent-co:')) return [{ rollup_uei: 'PARENT', last_action_date: '2026-08-01' }];
+        if (k.includes(':yearly-totals:')) return [{ fiscal_year: 2026 }];
         if (k.includes('canonical-of:old-name:')) return [{ canonical_slug: 'parent-co' }];
         if (k.includes('canonical-of:alias-to-cold:')) return [{ canonical_slug: 'cold-parent' }];
         return null;

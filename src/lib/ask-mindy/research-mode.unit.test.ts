@@ -118,7 +118,8 @@ describe('the loop is Claude\'s: call, read, call again, then answer', () => {
     ]);
     const onFinalStep = vi.fn();
     const r = await runResearchLoop({ ...base, client, harness, onFinalStep, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) });
-    const last = (create.mock.calls[2] as never[])[0] as { tool_choice: { type: string }; messages: Array<{ content: Block[] }> };
+    const last = (create.mock.calls[2] as never[])[0] as { max_tokens: number; tool_choice: { type: string }; messages: Array<{ content: Block[] }> };
+    expect(last.max_tokens).toBe(32_000);
     expect(last.tool_choice).toEqual({ type: 'none' });
     expect(JSON.stringify(last.messages[last.messages.length - 1].content)).toMatch(/Research is complete/);
     expect(onFinalStep).toHaveBeenCalledWith('cut_off');
@@ -141,6 +142,84 @@ describe('the loop is Claude\'s: call, read, call again, then answer', () => {
     const r = await runResearchLoop({ ...base, client, harness: { onAnswer: () => null }, execute: async () => [] });
     expect(r.stop).toBe('no_answer');
     expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('an answer cut off at max_tokens is written once more, tools off, at 32K (unseen-12 AP-H5/AP-U2)', async () => {
+    const { client, create } = scripted([
+      msg([toolUse('a', 'find_opportunities')], 'tool_use'),
+      msg([text('Move 1: scope, size and set-a')], 'max_tokens'),
+      msg([text('The whole answer.')], 'end_turn'),
+    ]);
+    const onFinalStep = vi.fn();
+    const r = await runResearchLoop({ ...base, client, harness: { onAnswer: () => null }, onFinalStep, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) });
+    expect(create).toHaveBeenCalledTimes(3);
+    const bodies = create.mock.calls.map((c) => (c as never[])[0] as { max_tokens: number; tool_choice: { type: string }; messages: Array<{ role: string; content: Block[] }> });
+    expect(bodies[1].max_tokens).toBe(16_000);
+    expect(bodies[2].max_tokens).toBe(32_000);
+    expect(bodies[2].tool_choice).toEqual({ type: 'none' });
+    const lastMsg = bodies[2].messages[bodies[2].messages.length - 1];
+    expect(lastMsg.role).toBe('user');
+    expect(JSON.stringify(lastMsg.content)).toMatch(/cut off at the length limit/);
+    expect(JSON.stringify(bodies[2].messages)).not.toMatch(/scope, size and set-a/);
+    expect(onFinalStep).toHaveBeenCalledWith('cut_off');
+    expect(r).toMatchObject({ text: 'The whole answer.', stop: 'cut_off' });
+    expect(r.truncated).toBeUndefined();
+  });
+
+  it('a forced final answer cut off is rewritten once; a second cut stays marked truncated', async () => {
+    const cut = msg([text('Half an answ')], 'max_tokens');
+    const { client, create } = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), cut, cut]);
+    const r = await runResearchLoop({ ...base, client, maxCalls: 1, harness: { onAnswer: () => null }, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) });
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(((create.mock.calls[2] as never[])[0] as { max_tokens: number }).max_tokens).toBe(32_000);
+    expect(r).toMatchObject({ stop: 'max_calls', truncated: true });
+  });
+
+  it('without the harness (production Opus research mode) a cut-off answer is rewritten too', async () => {
+    const exec = async (cs: Array<{ id: string }>) => cs.map((c) => ({ id: c.id, content: 'ok' }));
+    const { client, create } = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), msg([text('Half')], 'max_tokens'), msg([text('Whole.')], 'end_turn')]);
+    const r = await runResearchLoop({ ...base, client, execute: exec });
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(((create.mock.calls[2] as never[])[0] as { max_tokens: number }).max_tokens).toBe(32_000);
+    expect(r).toMatchObject({ text: 'Whole.' });
+    expect(r.truncated).toBeUndefined();
+  });
+
+  it('a rewrite that times out, throws or writes nothing keeps the cut answer, marked truncated (Codex on #3605)', async () => {
+    const exec = async (cs: Array<{ id: string }>) => cs.map((c) => ({ id: c.id, content: 'ok' }));
+    const tool = () => msg([toolUse('a', 'find_opportunities')], 'tool_use');
+    const cut = () => msg([text('Move 1: half')], 'max_tokens');
+    const fail = (err: Error) => {
+      let n = 0;
+      const create = vi.fn(async () => { n++; if (n === 1) return tool(); if (n === 2) return cut(); throw err; });
+      return { client: { messages: { create } } as never, create };
+    };
+    // A timeout may still be billed, so the request list is marked incomplete with a null; an HTTP 529 never ran, so it is not.
+    const cases: Array<[Error, boolean]> = [[new Error('request timed out'), true], [Object.assign(new Error('overloaded'), { status: 529 }), false]];
+    for (const [err, billed] of cases) {
+      const { client, create } = fail(err);
+      const r = await runResearchLoop({ ...base, client, execute: exec });
+      expect(create).toHaveBeenCalledTimes(3);
+      expect(r).toMatchObject({ text: 'Move 1: half', truncated: true });
+      expect(r.requests).toHaveLength(billed ? 3 : 2);
+      expect(r.requests.includes(null)).toBe(billed);
+      if (billed) expect(r.requests.at(-1)).toBeNull();
+    }
+    const empty = scripted([tool(), cut(), msg([], 'end_turn')]);
+    expect(await runResearchLoop({ ...base, client: empty.client, execute: exec })).toMatchObject({ text: 'Move 1: half', truncated: true });
+  });
+
+  it('a cut-off answer is not rewritten with nothing gathered or with no time left', async () => {
+    const exec = async (cs: Array<{ id: string }>) => cs.map((c) => ({ id: c.id, content: 'ok' }));
+    const cut = msg([text('Half')], 'max_tokens');
+    const nothing = scripted([cut]);
+    expect(await runResearchLoop({ ...base, client: nothing.client, execute: exec })).toMatchObject({ truncated: true });
+    expect(nothing.create).toHaveBeenCalledTimes(1);
+    let t = 0;
+    const late = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), cut]);
+    const r = await runResearchLoop({ ...base, client: late.client, now: () => t, deadlineMs: FINAL_RESERVE_MS + 10_000, execute: async (cs) => { t += 20_000; return exec(cs); } });
+    expect(r).toMatchObject({ truncated: true });
+    expect(late.create).toHaveBeenCalledTimes(2);
   });
 
   it('a model that returns nothing is no_answer (the route then says so plainly)', async () => {
@@ -370,6 +449,30 @@ describe('the writing budget (Eric: 30 calls of breadth and no report)', () => {
     });
     await runResearchLoop({ ...base, client: { messages: { create } } as never, maxCalls: 4, reportTool: 'create_document', execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) });
     expect(create.mock.calls.some((c) => ((c as never[])[0] as { tool_choice: { disable_parallel_tool_use?: boolean } }).tool_choice.disable_parallel_tool_use === true)).toBe(false);
+  });
+});
+
+describe('a cut-off answer rewrite with a report tool set (Reviewer B on #3605)', () => {
+  it('rewrites with tools off and no report prompt: no create_document step, 3 calls in all', async () => {
+    const create = vi.fn(async (body: { tool_choice: { type: string } }) => {
+      const n = create.mock.calls.length;
+      if (n === 1) return msg([toolUse('a', 'find_opportunities')], 'tool_use');
+      if (n === 2) return msg([text('Move 1: half of the ans')], 'max_tokens');
+      return body.tool_choice.type === 'none' ? msg([text('The whole answer.')], 'end_turn') : msg([toolUse('doc', 'create_document', { doc_model: {} })], 'tool_use');
+    });
+    const executed: string[] = [];
+    const r = await runResearchLoop({ ...base, client: { messages: { create } } as never, reportTool: 'create_document', execute: async (cs) => { executed.push(...cs.map((c) => c.name)); return cs.map((c) => ({ id: c.id, content: 'ok' })); } });
+    expect(create).toHaveBeenCalledTimes(3);
+    const bodies = create.mock.calls.map((c) => (c as never[])[0] as { max_tokens: number; tool_choice: { type: string; disable_parallel_tool_use?: boolean }; messages: unknown[] });
+    expect(bodies[2].tool_choice).toEqual({ type: 'none' });
+    expect(bodies[2].max_tokens).toBe(32_000);
+    const sent = JSON.stringify(bodies[2].messages);
+    expect(sent).toMatch(/cut off at the length limit/);
+    expect(sent).not.toMatch(/create_document/);
+    expect(sent).not.toMatch(/Call create_document now/);
+    expect(executed).toEqual(['find_opportunities']);
+    expect(r).toMatchObject({ text: 'The whole answer.', stop: 'cut_off', calls: 1, steps: 3 });
+    expect(r.truncated).toBeUndefined();
   });
 });
 

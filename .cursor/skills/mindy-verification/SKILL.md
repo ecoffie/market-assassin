@@ -1,7 +1,6 @@
 ---
 name: mindy-verification
-description: Unified read-only verification for Mindy across Ask Mindy, App/Map, Data Core, and Design/Output using existing scripts, acceptance harnesses, and production proof procedures.
-disable-model-invocation: true
+description: Unified read-only verification for Mindy across Ask Mindy, App/Map, Data Core, and Design/Output using existing scripts, acceptance harnesses, and production proof procedures. Use when proving a customer workflow, a fix, or a release outcome; a green CI run or a merge is not proof. Use notice-verify for claims drawn from a solicitation or notice.
 ---
 
 # Mindy verification

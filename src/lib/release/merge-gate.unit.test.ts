@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, authorFamiliesFromCommits, codexApproved, codexStatus, codexTimestamps, crossFamilyApproval, evaluateMergeGate, reviewBlockers, isCodexReviewRequest, unfinishedReview, modelFamilyOf, reviewerHeaderVerdict, reviewerVerdictsOn, type MergeGateInput, type PullReview } from './merge-gate';
+import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, authorFamiliesFromCommits, codexApproved, codexStatus, codexTimestamps, crossFamilyApproval, evaluateMergeGate, reviewBlockers, isCodexReviewRequest, unfinishedReview, modelFamilyOf, reviewerHeaderVerdict, reviewerVerdictsOn, unreadVerdictLine, type MergeGateInput, type PullReview } from './merge-gate';
 
 /** Exact summary comment body from market-assassin#1616 comment 7312548077. */
 const NATIVE_SHA = 'e3603c18dc74ef302b879800bf4cc0601f2cffb4';
@@ -283,7 +283,9 @@ describe('Reviewer A/B verdict headers', () => {
     const at = `**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\``;
     expect(v(`${at} ([agent run]())`)?.verdict).not.toBe('PASS');
     expect(v(`${at} ([agent run](not-a-url))`)?.verdict).not.toBe('PASS');
-    expect(v(`${at} ([agent run](javascript:alert(1)))`)?.verdict).not.toBe('PASS');
+    // A paren-free non-http(s) scheme isolates the scheme rule (an inner `)` already failed before it; #3592 Reviewer B).
+    expect(v(`${at} ([agent run](ftp://example.com))`)?.verdict).not.toBe('PASS');
+    expect(v(`${at} ([agent run](javascript:void0))`)?.verdict).not.toBe('PASS');
     expect(v(`${at} ([agent run](https://))`)?.verdict).not.toBe('PASS');
     expect(v(`${at} ([agent run](http://x.test/a))`)?.verdict).toBe('PASS');
     expect(v(`${at}([agent run](https://x.test/a))`)?.verdict).toBe('PASS');
@@ -305,6 +307,26 @@ describe('Reviewer A/B verdict headers', () => {
     const started = performance.now();
     for (const line of lines) expect(v(line)?.verdict).not.toBe('PASS');
     expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\`${ws}([agent run](https://x.test/a))${ws}`)?.verdict).toBe('PASS');
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('parses the other strict headers in linear time on long whitespace, and still reads them (#3592 Reviewer B nit)', () => {
+    const ws = ' '.repeat(20_000);
+    const lines = [
+      `## Reviewer A (Grok) — PASS @${HEAD}${ws}x`,
+      `## Reviewer A (Grok) — PASS @${HEAD}${ws}**${ws}x`,
+      `Reviewer B (gemini) review at ${HEAD}: PASS${ws}x`,
+      `Reviewer B (gemini) review at ${HEAD}: PASS${ws}.${ws}**${ws}x`,
+      `Reviewer B — model: gemini — head: ${HEAD} — verdict: PASS${ws}x`,
+      `Reviewer B — model: ${ws}x`,
+      `Reviewer B — model: gemini${ws}x — head: ${HEAD} — verdict: PASS x`,
+    ];
+    // Before the fix, 4,000 spaces took 16-45 s on the review-at and model/head forms (cubic).
+    const started = performance.now();
+    for (const line of lines) expect(v(line)?.verdict).not.toBe('PASS');
+    expect(v(`## Reviewer A (Grok) — PASS @${HEAD}${ws}**${ws}`)?.verdict).toBe('PASS');
+    expect(v(`Reviewer B (gemini) review at ${HEAD}: PASS${ws}.${ws}**${ws}`)?.verdict).toBe('PASS');
+    expect(v(`Reviewer B — model: gemini 4 neon${ws}— head: ${HEAD} — verdict: PASS${ws}`)).toMatchObject({ description: 'gemini 4 neon', verdict: 'PASS' });
     expect(performance.now() - started).toBeLessThan(500);
   });
 
@@ -1326,5 +1348,91 @@ describe('a negative reviewer verdict blocks at every tier (#3537, #3577)', () =
     expect(gate({ files: docs, reviews: [{ ...p1, threadResolved: true }] }).pass).toBe(true);
     expect(gate({ files: docs, reviews: [codex({ body: `Codex verdict: FAIL ${HEAD}` })] }).pass).toBe(false);
     expect(reviewBlockers([], HEAD, null)).toBeNull();
+  });
+});
+
+describe('a verdict the gate cannot read is named, never credited (#3590, 2026-12-21)', () => {
+  // Real first lines from #3590 at head 524bef6b3: two real PASS reviews the gate could not read, so its summary said
+  // only "only gpt" and nobody saw why until the owner noticed.
+  const H3590 = '524bef6b34f0529c836fd4d98978dc654428eba8';
+  const grok = `PASS WITH NITS @${H3590}\n\nIndependent review (Max / Grok 4.7) — PASS WITH NITS @${H3590}`;
+  const neon = 'PASS WITH NITS 524bef6b3 — Independent review (Gemini 4 Neon / Antigravity) at exact head `524bef6b34f0529c836fd4d98978dc654428eba8`';
+  const comment = (body: string): PullReview => ({ login: 'ecoffie', state: 'COMMENTED', commitId: null, submittedAt: '2024-12-01T00:00:00Z', userType: 'User', body });
+  const pass3590 = codex({ commitId: H3590, body: `Codex verdict: PASS ${H3590}` });
+
+  it('names both unread comments in the HIGH summary and still gives them no credit', () => {
+    const r = evaluateMergeGate({ files: ['package.json'], headSha: H3590, verify: 'success', reviews: [pass3590, comment(grok), comment(neon)], codexLogin: DEFAULT_CODEX_LOGIN });
+    expect(r.pass).toBe(false);
+    expect(r.summary).toContain('only gpt');
+    expect(r.summary).toContain(`a comment starting \`PASS WITH NITS @${H3590}\` names this head but its first line is not`);
+    expect(r.summary).toContain('so it does not count');
+    expect(r.summary).toContain('a comment starting `PASS WITH NITS 524bef6b3 — Independent review (Gemini 4 Neon / Antigravity)');
+    expect(reviewerVerdictsOn([comment(grok), comment(neon)], H3590).verdicts).toEqual([]);
+  });
+
+  it('the reposted headers on #3590 count, and nothing is reported once they do', () => {
+    const a = comment(`Independent Review (Max, Grok) — PASS WITH NITS @524bef6b\n\nReposting.`);
+    const b = comment(`Reviewer B (Gemini 4 Neon) — PASS WITH NITS @${H3590}\n\nReposting.`);
+    const r = evaluateMergeGate({ files: ['package.json'], headSha: H3590, verify: 'success', reviews: [pass3590, comment(grok), comment(neon), a, b], codexLogin: DEFAULT_CODEX_LOGIN });
+    expect(r).toMatchObject({ pass: true });
+    expect(r.summary).toContain('gemini + gpt + grok');
+  });
+
+  it('reports only a first line that names THIS head and a verdict word, and never from an unaccepted poster', () => {
+    const { unread } = reviewerVerdictsOn([
+      comment(`Routing note\n\nPASS @${H3590}`), // not the first line
+      comment(`PASS @${OLD}`), // another head
+      comment(`Looks good at ${H3590}`), // no verdict word
+      { ...comment(`PASS @${H3590}`), login: 'stranger' },
+    ], H3590);
+    expect(unread).toEqual([]);
+  });
+
+  // Grok on #3599 at 539fdad29 (2026-12-22): a quoted line could break the Markdown summary, and builder status
+  // comments read as verdicts.
+  it('quotes a line safely: no backtick or double quote survives, and the cut keeps whole code points', () => {
+    // The sha is outside code (a sha only inside backticks is not read); the unclosed backtick is what used to break the summary.
+    const tick = `PASS WITH NITS @${H3590} — Independent review (Gemini 4 Neon) at exact head \`${H3590.slice(0, 20)}`;
+    const quoted = `PASS "with nits" @${H3590}`;
+    const { unread } = reviewerVerdictsOn([comment(tick), comment(quoted)], H3590);
+    expect(unread).toHaveLength(2);
+    for (const line of unread) expect(line).not.toMatch(/[`"]/);
+    const r = evaluateMergeGate({ files: ['package.json'], headSha: H3590, verify: 'success', reviews: [pass3590, comment(tick), comment(quoted)], codexLogin: DEFAULT_CODEX_LOGIN });
+    expect((r.summary.match(/`/g) ?? []).length % 2).toBe(0);
+    expect(r.summary).toContain('`Reviewer A|B (<model>) — PASS|FAIL @<sha>`');
+    const emoji = unreadVerdictLine(`PASS @${H3590} ${'x'.repeat(20)}${'😀'.repeat(40)}`, H3590)!;
+    expect(emoji.endsWith('...')).toBe(true);
+    expect(emoji).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it('any first line stays literal in the Markdown summary: HTML, emphasis, links and backslashes cannot escape its code span', () => {
+    const nasty = [
+      `PASS @${H3590} <details><summary>x`,
+      `FAIL @${H3590} **bold _and_ [link](https://x.test) \\`,
+      `PASS @${H3590} \`\`\` fence and " quote ${'😀'.repeat(50)}`,
+    ];
+    const r = evaluateMergeGate({ files: ['package.json'], headSha: H3590, verify: 'success', reviews: [pass3590, ...nasty.map(comment)], codexLogin: DEFAULT_CODEX_LOGIN });
+    const ticks = (r.summary.match(/`/g) ?? []).length;
+    expect(ticks % 2).toBe(0);
+    // Every quoted line and every template sits in its own code span: split on backticks, odd segments are code.
+    const code = r.summary.split('`').filter((_, i) => i % 2 === 1);
+    expect(code.filter((c) => c === 'Reviewer A|B (<model>) — PASS|FAIL @<sha>')).toHaveLength(3);
+    expect(code.filter((c) => c.startsWith('PASS @') || c.startsWith('FAIL @'))).toHaveLength(3);
+  });
+
+  it('builder status comments are not verdicts: prose pass, fail-open, code spans, and a word that looks like hex', () => {
+    // Real first line of this PR's own status comment (7931918462), which Grok showed was reported.
+    const real = 'Merged `origin/main` (#3592 had touched all three files) into the head. The head is now `539fdad29`. 383/383 release tests pass and self-check passes.';
+    const h = '539fdad29719881e7c385ab209605631d239e4e9';
+    expect(unreadVerdictLine(real, h)).toBeNull();
+    expect(unreadVerdictLine('Pushed 539fdad29: fixed fail-open bug', h)).toBeNull();
+    expect(unreadVerdictLine('Rebased to 539fdad29, all 383 tests pass now', h)).toBeNull();
+    expect(unreadVerdictLine('Hint now says `PASS|FAIL` at 539fdad29', h)).toBeNull();
+    expect(unreadVerdictLine('Addressed feedback, PASS', 'feedbac' + '0'.repeat(33))).toBeNull();
+    // Real first line of this PR's status comment 7932363016 at b825e5fd3: the head sha is only in backticks.
+    expect(unreadVerdictLine("Grok's FAIL at 539fdad29 is addressed in `b825e5fd3541c7ae17ede831f60a7a5ad847845f`:", 'b825e5fd3541c7ae17ede831f60a7a5ad847845f')).toBeNull();
+    // #3589's other negative words are verdicts too.
+    expect(unreadVerdictLine('NEEDS WORK @539fdad29', h)).toBe('NEEDS WORK @539fdad29');
+    expect(unreadVerdictLine('CHANGES REQUESTED at 539fdad29', h)).toBe('CHANGES REQUESTED at 539fdad29');
   });
 });

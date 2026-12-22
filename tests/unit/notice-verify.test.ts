@@ -264,20 +264,34 @@ function runAsync(args: string[]): Promise<{ code: number | null; out: string }>
 
 describe('scripts/eval/notice-verify.mts: a reply cut off at the output limit', () => {
   let server: Server;
-  let reply: { content: string | null; finish_reason: string; completion_tokens: number };
+  let reply: { content: string | null; finish_reason: string; completion_tokens: number; id?: string; cost?: number; billedCost?: number };
+  const billedById = new Map<string, number>();
   const seen: Array<{ max_tokens: number }> = [];
   let base = '';
 
   beforeAll(async () => {
     server = createServer((req, res) => {
+      if (req.method === 'GET' && req.url?.startsWith('/v1/generation')) {
+        const id = new URL(req.url, 'http://127.0.0.1').searchParams.get('id') ?? '';
+        res.setHeader('content-type', 'application/json');
+        if (!billedById.has(id)) {
+          res.statusCode = 404;
+          res.end(JSON.stringify({ error: 'not found' }));
+          return;
+        }
+        res.end(JSON.stringify({ data: { total_cost: billedById.get(id), provider_name: 'MockProvider' } }));
+        return;
+      }
       let body = '';
       req.on('data', (d) => { body += d; });
       req.on('end', () => {
         seen.push(JSON.parse(body));
+        if (reply.id && reply.billedCost !== undefined) billedById.set(reply.id, reply.billedCost);
         res.setHeader('content-type', 'application/json');
         res.end(JSON.stringify({
+          ...(reply.id ? { id: reply.id } : {}),
           choices: [{ message: { content: reply.content }, finish_reason: reply.finish_reason }],
-          usage: { prompt_tokens: 663, completion_tokens: reply.completion_tokens },
+          usage: { prompt_tokens: 663, completion_tokens: reply.completion_tokens, ...(reply.cost !== undefined ? { cost: reply.cost } : {}) },
         }));
       });
     });
@@ -330,13 +344,70 @@ describe('scripts/eval/notice-verify.mts: a reply cut off at the output limit', 
     expect(r.out).toMatch(/cut off at the output limit \(16000 tokens\)/);
   }, 120_000);
 
-  it('still grades a reply that finished normally', async () => {
+  it('still grades a reply that finished normally, and writes spend-reconciliation.json (unavailable on non-OpenRouter)', async () => {
     reply = {
       content: JSON.stringify({ requirements: WINHALL.must_quote.map((quote) => ({ quote, source: 'notice' })), missing: [] }),
       finish_reason: 'stop', completion_tokens: 120,
     };
-    const r = await runAsync(['--fixtures', fixtures, '--job', 'bakeoff', '--models', specFile(), '--out', join(tmp, 'out-ok')]);
+    const out = join(tmp, 'out-ok');
+    const r = await runAsync(['--fixtures', fixtures, '--job', 'bakeoff', '--models', specFile(), '--out', out]);
     expect(r.out).toMatch(/fake\/reasoner\t\S+\tpass\t/);
     expect(r.code).toBe(0);
+    const rec = JSON.parse(readFileSync(join(out, 'spend-reconciliation.json'), 'utf8'));
+    expect(rec).toMatchObject({ status: 'unavailable', total_calls: 1, verified_generation_calls: 0, estimated_cost_calls: 1, provider_cost_calls: 0, billed_cost_usd: null, diff_usd: null });
+  }, 120_000);
+
+  it('records provider-billed usage.cost, generation_id, and reconciles against /v1/generation when --reconcile-generations is set', async () => {
+    reply = {
+      id: 'gen-test-999',
+      content: JSON.stringify({ requirements: WINHALL.must_quote.map((quote) => ({ quote, source: 'notice' })), missing: [] }),
+      finish_reason: 'stop', completion_tokens: 120, cost: 0.00432, billedCost: 0.00432,
+    };
+    const out = join(tmp, 'out-reconciled');
+    const r = await runAsync(['--fixtures', fixtures, '--job', 'bakeoff', '--models', specFile({ price_in_per_m: null, price_out_per_m: null }), '--out', out, '--reconcile-generations']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/fake\/reasoner\t\S+\tpass\t0\.00432\t/);
+    expect(r.out).toMatch(/reconciliation: reconciled — reported \$0\.00432 vs billed \$0\.00432 \(diff \+\$0\.00000; 1\/1 generations verified; 1 provider-billed, 0 estimated, 0 unknown\)/);
+    const saved = JSON.parse(readFileSync(join(out, 'bakeoff', 'fake_reasoner', `${WINHALL.id}.json`), 'utf8'));
+    expect(saved).toMatchObject({ pass: true, cost_usd: 0.00432, cost_source: 'provider', generation_id: 'gen-test-999' });
+    const rec = JSON.parse(readFileSync(join(out, 'spend-reconciliation.json'), 'utf8'));
+    expect(rec).toEqual({
+      status: 'reconciled',
+      total_calls: 1,
+      reported_cost_usd: 0.00432,
+      billed_cost_usd: 0.00432,
+      diff_usd: 0,
+      verified_generation_calls: 1,
+      cost_unknown_calls: 0,
+      provider_cost_calls: 1,
+      estimated_cost_calls: 0,
+      generations: [
+        { fixture_id: WINHALL.id, model: 'fake/reasoner', generation_id: 'gen-test-999', reported_cost_usd: 0.00432, billed_cost_usd: 0.00432, provider_name: 'MockProvider' },
+      ],
+    });
+  }, 120_000);
+
+  it('flags MISMATCH when estimated/reported cost differs from server-side /v1/generation total_cost', async () => {
+    reply = {
+      id: 'gen-mismatch-1',
+      content: JSON.stringify({ requirements: WINHALL.must_quote.map((quote) => ({ quote, source: 'notice' })), missing: [] }),
+      finish_reason: 'stop', completion_tokens: 120, cost: 0.00432, billedCost: 0.00999,
+    };
+    const out = join(tmp, 'out-mismatch');
+    const r = await runAsync(['--fixtures', fixtures, '--job', 'bakeoff', '--models', specFile(), '--out', out, '--reconcile-generations']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/reconciliation: MISMATCH — reported \$0\.00432 vs billed \$0\.00999 \(diff -\$0\.00567;/);
+    const rec = JSON.parse(readFileSync(join(out, 'spend-reconciliation.json'), 'utf8'));
+    expect(rec).toMatchObject({ status: 'mismatch', reported_cost_usd: 0.00432, billed_cost_usd: 0.00999, diff_usd: -0.00567 });
+  }, 120_000);
+
+  it('keeps measured cost and tokens on a non-cut-off empty-response error', async () => {
+    reply = { id: 'gen-empty-1', content: '', finish_reason: 'stop', completion_tokens: 50, cost: 0.00025 };
+    const out = join(tmp, 'out-empty-stop');
+    const r = await runAsync(['--fixtures', fixtures, '--job', 'bakeoff', '--models', specFile(), '--out', out]);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/fake\/reasoner\t\S+\tERROR\t0\.00025\tfake\/reasoner: empty response/);
+    const saved = JSON.parse(readFileSync(join(out, 'bakeoff', 'fake_reasoner', `${WINHALL.id}.json`), 'utf8'));
+    expect(saved).toMatchObject({ pass: null, cost_usd: 0.00025, cost_source: 'provider', generation_id: 'gen-empty-1', input_tokens: 663, output_tokens: 50 });
   }, 120_000);
 });

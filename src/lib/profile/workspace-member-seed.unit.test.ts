@@ -10,7 +10,7 @@ type Row = Record<string, unknown>;
  * `onFirstWrite` runs before the first write lands: it simulates the member confirming
  * their list between our read and our write.
  */
-function fakeDb(initial: Row | null, opts: { onFirstWrite?: (row: Row | null) => void; noProvenanceColumn?: boolean; readError?: boolean } = {}) {
+function fakeDb(initial: Row | null, opts: { onFirstWrite?: (row: Row | null) => void; noProvenanceColumn?: boolean; readError?: boolean; constraintError?: boolean } = {}) {
   const state = { row: initial ? { ...initial } : null as Row | null, writes: [] as Array<{ op: string; payload: Row; filtered: boolean }> };
   let wrote = false;
   const beforeWrite = () => { if (!wrote) { wrote = true; opts.onFirstWrite?.(state.row); } };
@@ -38,11 +38,14 @@ function fakeDb(initial: Row | null, opts: { onFirstWrite?: (row: Row | null) =>
       const run = (filter: string | null) => {
         beforeWrite();
         if (opts.noProvenanceColumn && ('agencies_source' in payload || filter)) return { error: colErr };
+        if (opts.constraintError && filter) {
+          return { error: { code: '23514', message: 'new row violates check constraint "user_notification_settings_agencies_source_check"' } };
+        }
         state.writes.push({ op: 'update', payload, filtered: !!filter });
         if (!state.row) return { error: null };
-        if (filter === NOT_CONFIRMED_FILTER && state.row.agencies_source === 'user_confirmed') return { error: null };
+        if (filter === NOT_CONFIRMED_FILTER && state.row.agencies_source === 'user_confirmed') return { error: null, count: 0 };
         state.row = { ...state.row, ...payload };
-        return { error: null };
+        return { error: null, count: 1 };
       };
       return {
         eq: () => {
@@ -113,4 +116,15 @@ describe('seedMemberWorkspaceDefaults — the owner\'s defaults never replace a 
     expect(state.row!.agencies).toEqual(['Department of Defense']);
     expect('agencies_source' in state.row!).toBe(false);
   });
+
+  it('a guarded write that fails for another reason is reported and never retried without the guard', async () => {
+    const { sb, state } = fakeDb(
+      { user_email: 'm@example.com', naics_codes: [], agencies: [], agencies_source: null },
+      { constraintError: true },
+    );
+    expect(await seedMemberWorkspaceDefaults(sb, 'm@example.com', DEFAULTS, NOW)).toBe('write_failed');
+    expect(state.row!.agencies).toEqual([]);
+    expect(state.writes.some((w) => 'agencies' in w.payload && !w.filtered)).toBe(false);
+  });
 });
+

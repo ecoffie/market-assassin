@@ -171,7 +171,7 @@ export async function POST(request: NextRequest) {
       if (column === 'agencies') {
         // A searched agency is inferred: never widen a customer-confirmed agency list.
         const outcome = await captureSearchedAgency(supabase, email, normalizedValue);
-        profileUpdated = outcome === 'appended' || outcome === 'signal_only_confirmed';
+        profileUpdated = outcome === 'appended' || outcome === 'signal_only_confirmed' || outcome === 'confirmed_during_write';
         if (!profileUpdated) profileReason = outcome;
       } else if (column) {
         const { data: profile, error: captureReadErr } = await supabase

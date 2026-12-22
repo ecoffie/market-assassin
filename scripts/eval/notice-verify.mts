@@ -1,8 +1,8 @@
 /**
- * Notice verify runner (docs/benchmarks/notice-verify/README.md; skill: the notice-verify plugin skill).
+ * Notice verify runner (docs/benchmarks/notice-verify/README.md; skill: .cursor/skills/notice-verify/SKILL.md).
  *
  *   Offline, saved replies:  npx tsx --tsconfig tsconfig.json scripts/eval/notice-verify.mts --job <job> --answers <dir> [--model <name>]
- *   Live (paid):             npx tsx --tsconfig tsconfig.json scripts/eval/notice-verify.mts --job <job> --models <specs.json> --out <dir>
+ *   Live (paid):             npx tsx --tsconfig tsconfig.json scripts/eval/notice-verify.mts --job <job> --models <specs.json> --out <dir> [--reconcile-generations]
  *   Print prompts only:      ... --dry-run
  *
  * `--job` is the caller's job name, one of ask | extract | matrix | draft | bakeoff (a bake-off runs one model at a
@@ -22,10 +22,12 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  checkAnswer, fixtureProblems, isJob, JOBS, MIN_NOTICES_FOR_RATE, parseAnswer, recordRun, renderNoticePrompt, summarize,
-  usageLogRow, type FixtureFile, type Job, type NoticeCheckResult as CheckResult, type RunRow,
+  checkAnswer, fixtureProblems, isJob, JOBS, MIN_NOTICES_FOR_RATE, parseAnswer, reconcileSpend, recordRun, renderNoticePrompt,
+  summarize, usageLogRow, type FixtureFile, type Job, type NoticeCheckResult as CheckResult, type RunRow, type SpendReconciliation,
 } from '../../src/lib/chat/eval/notice-verify';
-import { openAiCompatibleCaller, validateModelSpec, type ModelSpec } from '../../src/lib/evals/extraction/model-client';
+import {
+  isOpenRouterBaseUrl, openAiCompatibleCaller, readOpenRouterGenerationCost, validateModelSpec, type ModelSpec,
+} from '../../src/lib/evals/extraction/model-client';
 import { createClient } from '@supabase/supabase-js';
 
 const argv = process.argv.slice(2);
@@ -53,11 +55,13 @@ const jobArg = arg('job');
 if (!isJob(jobArg)) usage(`--job must be one of ${JOBS.join(' | ')} (the caller's job name)`);
 const job = jobArg as Job;
 
+type ReportedCost = Pick<RunRow, 'cost_usd' | 'cost_source' | 'generation_id' | 'input_tokens' | 'output_tokens'>;
+
 /** A graded run counts only through recordRun: with no cost it is not a result (Eric v2), so it becomes an error. */
-const graded = (model: string, fx: FixtureFile, check: CheckResult, reported: Pick<RunRow, 'cost_usd' | 'input_tokens' | 'output_tokens'>): RunRow => {
+const graded = (model: string, fx: FixtureFile, check: CheckResult, reported: ReportedCost): RunRow => {
   // A cost that is not a finite number of USD, 0 or more, is unknown: it never enters the row or a sum.
   const validCost = typeof reported.cost_usd === 'number' && Number.isFinite(reported.cost_usd) && reported.cost_usd >= 0;
-  const cost = validCost ? reported : { ...reported, cost_usd: null };
+  const cost: ReportedCost = validCost ? reported : { ...reported, cost_usd: null, cost_source: undefined };
   try {
     recordRun(job, model, fx.id, check.pass, cost.cost_usd);
     return { job, model, fixture_id: fx.id, ...cost, pass: check.pass, check };
@@ -65,11 +69,12 @@ const graded = (model: string, fx: FixtureFile, check: CheckResult, reported: Pi
     return { job, model, fixture_id: fx.id, ...cost, pass: null, check, error: `${(e as Error).message} (checker: ${check.pass ? 'pass' : 'fail'})` };
   }
 };
-const NO_COST = { cost_usd: null, input_tokens: null, output_tokens: null };
+const NO_COST: ReportedCost = { cost_usd: null, input_tokens: null, output_tokens: null };
 /** Output tokens each call asks for, unless the model's spec sets its own `max_tokens`. */
 const DEFAULT_MAX_TOKENS = 4000;
 
 const rows: RunRow[] = [];
+let reconciliation: SpendReconciliation | null = null;
 const answersDir = arg('answers');
 const modelsFile = arg('models');
 if (!!answersDir === !!modelsFile) usage('pass exactly one of --answers <dir> or --models <specs.json>');
@@ -87,6 +92,7 @@ if (answersDir) {
 } else {
   const out = arg('out') ?? usage('--out <dir> is required with --models');
   const logDb = flag('log-db');
+  const forceReconcile = flag('reconcile-generations');
   // Everything that can fail is checked BEFORE the first paid call (Neon on #3552).
   const makeDb = () => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -106,33 +112,47 @@ if (answersDir) {
   const callers = specs.map((spec) => {
     try { return { spec, ...openAiCompatibleCaller(spec) }; } catch (e) { return usage((e as Error).message); }
   });
+  const callSpecs: ModelSpec[] = [];
   for (const { spec, call, stats } of callers) {
     const dir = join(out, job, spec.id.replace(/[^\w.-]+/g, '_'));
     mkdirSync(join(dir, 'replies'), { recursive: true });
     for (const fx of fixtures) {
       let row: RunRow | undefined;
       let text = '';
+      let callError: string | undefined;
       const limit = spec.max_tokens ?? DEFAULT_MAX_TOKENS;
+      const beforeStats = stats.length;
       try {
         text = (await call({ system: '', user: renderNoticePrompt(fx.notice_text), maxTokens: limit, temperature: 0 })).text;
       } catch (e) {
-        row = { job, model: spec.id, fixture_id: fx.id, pass: null, ...NO_COST, error: (e as Error).message.slice(0, 300) };
+        callError = (e as Error).message.slice(0, 300);
       }
-      const stat = stats[stats.length - 1];
-      const cost = stat ? { cost_usd: stat.cost_usd, input_tokens: stat.input_tokens, output_tokens: stat.output_tokens } : NO_COST;
+      const stat = stats.length > beforeStats ? stats[stats.length - 1] : undefined;
+      const cost: ReportedCost = stat
+        ? {
+            cost_usd: stat.cost_usd,
+            ...(stat.cost_source ? { cost_source: stat.cost_source } : {}),
+            ...(stat.generation_id ? { generation_id: stat.generation_id } : {}),
+            input_tokens: stat.input_tokens,
+            output_tokens: stat.output_tokens,
+          }
+        : NO_COST;
       // A reply the provider cut off at the output limit is not the model's answer: ungraded, never a pass or a fail,
       // and named as a cut-off so it is not mistaken for a model that cannot write JSON. That includes a reasoning model
       // that spent the whole limit and returned no content (the client throws, but the stat keeps the spent cost).
       if (stat?.cut_off) {
         row = { job, model: spec.id, fixture_id: fx.id, ...cost, pass: null, error: `cut off at the output limit (${limit} tokens) ${text ? 'before the reply finished' : 'with no reply'}` };
+      } else if (callError) {
+        row = { job, model: spec.id, fixture_id: fx.id, ...cost, pass: null, error: callError };
       } else if (text) {
         const parsed = parseAnswer(text);
         if (parsed.ok) row = graded(spec.id, fx, checkAnswer(fx, parsed.answer), cost);
         else row = { job, model: spec.id, fixture_id: fx.id, ...cost, pass: null, error: parsed.error };
       }
-      row ??= { job, model: spec.id, fixture_id: fx.id, pass: null, ...NO_COST, error: 'no reply' };
+      row ??= { job, model: spec.id, fixture_id: fx.id, ...cost, pass: null, error: 'no reply' };
       // Local artifacts first, so a database error can never lose a paid reply.
       rows.push(row);
+      callSpecs.push(spec);
       writeFileSync(join(dir, `${fx.id}.json`), JSON.stringify({ ...row, reply: text }, null, 2));
       // The raw reply alone, readable by --answers <dir>/replies.
       if (text) writeFileSync(join(dir, 'replies', `${fx.id}.json`), text);
@@ -148,6 +168,25 @@ if (answersDir) {
       }
     }
   }
+  const checks: Array<{ billed_cost_usd: number | null; provider_name?: string; error?: string }> = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const spec = callSpecs[i];
+    if (!forceReconcile && !isOpenRouterBaseUrl(spec.base_url)) {
+      checks.push({ billed_cost_usd: null, error: 'non-OpenRouter endpoint' });
+    } else if (!r.generation_id) {
+      checks.push({ billed_cost_usd: null, error: 'missing generation_id' });
+    } else {
+      const apiKey = spec.api_key_env ? process.env[spec.api_key_env] : undefined;
+      const g = await readOpenRouterGenerationCost(spec.base_url, r.generation_id, apiKey);
+      checks.push(g.total_cost_usd !== null
+        ? { billed_cost_usd: g.total_cost_usd, ...(g.provider_name ? { provider_name: g.provider_name } : {}) }
+        : { billed_cost_usd: null, error: g.error });
+    }
+  }
+  reconciliation = reconcileSpend(rows, checks);
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, 'spend-reconciliation.json'), `${JSON.stringify(reconciliation, null, 2)}\n`);
 }
 
 for (const r of rows) {
@@ -157,5 +196,15 @@ for (const r of rows) {
 for (const s of summarize(rows)) {
   const rate = s.pass_rate === null ? `no percentage until ${MIN_NOTICES_FOR_RATE} notices` : `${(s.pass_rate * 100).toFixed(1)}%`;
   console.log(`${s.model}: ${s.passes} pass, ${s.fails} fail on ${s.notices} notice(s) with known cost; ${s.errors} ungraded; ${s.no_cost} with no cost (not counted); ${rate}; $${s.cost_usd.toFixed(5)} spent${s.cost_unknown ? ` (lower bound: ${s.cost_unknown} call(s) with unknown cost)` : ''}`);
+}
+if (reconciliation) {
+  const counts = `${reconciliation.verified_generation_calls}/${reconciliation.total_calls} generations verified; ${reconciliation.provider_cost_calls} provider-billed, ${reconciliation.estimated_cost_calls} estimated, ${reconciliation.cost_unknown_calls} unknown`;
+  const label = reconciliation.status === 'reconciled' ? 'reconciled' : reconciliation.status === 'mismatch' ? 'MISMATCH' : 'unavailable';
+  const billedPart = reconciliation.billed_cost_usd !== null ? ` vs billed $${reconciliation.billed_cost_usd.toFixed(5)}` : '';
+  const diffPart = reconciliation.diff_usd !== null
+    ? `diff ${reconciliation.diff_usd < 0 ? '-' : '+'}$${Math.abs(reconciliation.diff_usd).toFixed(5)}; `
+    : '';
+  const notePart = reconciliation.note && reconciliation.status !== 'reconciled' ? `; ${reconciliation.note}` : '';
+  console.log(`reconciliation: ${label} — reported $${reconciliation.reported_cost_usd.toFixed(5)}${billedPart} (${diffPart}${counts}${notePart})`);
 }
 process.exit(rows.every((r) => r.pass === true) ? 0 : 1);

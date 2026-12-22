@@ -151,6 +151,20 @@ describe('getOfficePageData — unknown is never zero', () => {
     for (const c of prefixed) expect(c.ops.some((op) => op.includes('W912PL%'))).toBe(true);
   });
 
+  it('links an awardee only when its profile page has award sections to render (2026-12-22 hub 500s)', async () => {
+    const award = (awardee_name: string) => ({
+      notice_id: awardee_name, title: 'Award', description: null, awardee_name, award_amount: 1, award_date: '2026-11-01', posted_date: '2026-11-01',
+    });
+    queuePage({ awards: { data: [award('Warm Co'), award('Cold Co')], error: null } });
+    m.mget.mockImplementation(async (...keys: string[]) => keys.map((k) => {
+      const id = k.match(/rollup:by-slug:(warm|cold)-co:/)?.[1];
+      if (id) return [{ rollup_uei: `UEI-${id}` }];
+      return k.includes('UEI-warm:yearly-totals:') ? [{ fiscal_year: 2026 }] : null;
+    }));
+    const o = await getOfficePageData('W912PL');
+    expect(o!.awards.map((a) => [a.awardee, a.contractorSlug])).toEqual([['Warm Co', 'warm-co'], ['Cold Co', null]]);
+  });
+
   it('a thin office renders but is not indexable', async () => {
     queuePage({ active: { data: null, error: null, count: 1 }, contacts: { data: [person(1)], error: null } });
     const o = await getOfficePageData('W912PL');

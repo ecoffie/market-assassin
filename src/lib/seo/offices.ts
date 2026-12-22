@@ -37,7 +37,7 @@ import { isUsableContactCard } from '@/lib/gov-contacts/contact-quality';
 import { roleQueryToBucket } from '@/lib/gov-contacts/contact-roster';
 import { SeoTemporarilyUnavailableError } from '@/lib/seo/seo-unavailable';
 import { opportunitySlug, isIndexableOpp } from '@/lib/seo/opportunities';
-import { getServeableProfiles } from '@/lib/seo/served-slugs';
+import { getServeableProfiles, slugsWithCoreSections } from '@/lib/seo/served-slugs';
 import { recipientSlug } from '@/lib/bigquery/recipients';
 import { latestLastmod } from '@/lib/seo/sitemap-xml';
 import {
@@ -260,7 +260,7 @@ export const getOfficePageData = cache(async (rawCode: string): Promise<OfficePa
   let serveable = new Set<string>();
   if (awardeeSlugs.length > 0) {
     try {
-      serveable = new Set((await getServeableProfiles(awardeeSlugs)).profiles.keys());
+      serveable = (await slugsWithCoreSections((await getServeableProfiles(awardeeSlugs)).profiles)) ?? new Set();
     } catch {
       serveable = new Set();
     }
