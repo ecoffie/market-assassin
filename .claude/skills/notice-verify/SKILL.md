@@ -26,6 +26,7 @@ This file is the only copy of the skill (`.claude/skills/notice-verify/SKILL.md`
   - `missingQuote`: a required sentence is not quoted. Split quotes count when, joined in notice order, they cover the sentence.
   - `invented`: a quote that is not in the notice. Whitespace and curly quotes are normalized; words are not.
   - `filled`: a forbidden field (a page limit, bonding amount or wage rate the notice does not state) is given a value.
+- **Keep what the notice states apart from interpretation.** A requirement is the notice's own words with its source. An inference, an assumption or a recommendation is labelled as such and never presented as a requirement. The checker enforces the quotes; the answer's prose must keep the same line.
 - **A draft may cite only quotes that passed.** One that cites an invented quote does not ship.
 - **Freeze fixtures.** Never edit a fixture after a model misses; add a new one. Store the notice text as SAM gives it.
 - **A miss becomes a fixture, never a longer prompt.** Add an invented phrase to `must_refuse` only after it shows up on two notices. A real sentence a model drops is already in `must_quote`; the prompt stays the same.

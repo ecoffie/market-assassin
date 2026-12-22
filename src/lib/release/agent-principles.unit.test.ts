@@ -117,5 +117,12 @@ describe('the two verification skills are canonical and invocable', () => {
     const body = read('.claude/skills/notice-verify/SKILL.md');
     expect(body).toContain('src/lib/chat/eval/notice-verify.ts');
     expect(body).not.toMatch(/export function checkAnswer/);
+    expect(body).toMatch(/apart from interpretation/);
+  });
+
+  it('no agent doc still routes Notice Verify to the superseded org plugin copy', () => {
+    for (const doc of ['docs/agents/principles.md', 'docs/agents/verification.md', 'docs/agents/engineering-workflow.md', 'docs/agents/evals-first.md']) {
+      expect(read(doc), doc).not.toMatch(/the org `notice-verify` skill|installed through the org plugin/);
+    }
   });
 });
