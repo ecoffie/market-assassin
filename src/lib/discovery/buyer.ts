@@ -166,12 +166,16 @@ const escapeRe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 function groupSets(buyers: ResolvedBuyer[]) {
   const plain: string[][] = [];
+  const anchoredSets = new Map<string, string[]>();
   const names = new Set<string>();
   for (const b of buyers) {
-    for (const words of b.identity) if (!b.anchored?.includes(setKey(words))) plain.push(words);
+    for (const words of b.identity) {
+      if (b.anchored?.includes(setKey(words))) anchoredSets.set(setKey(words), [...new Set(words)]);
+      else plain.push(words);
+    }
     for (const n of b.departmentNames ?? []) names.add(n);
   }
-  return { plain, departmentNames: [...names] };
+  return { plain, anchoredSets: [...anchoredSets.values()], departmentNames: [...names] };
 }
 
 const SEP = '[^a-zA-Z0-9_]+'; // `_` is a word character, as for Postgres \\m/\\M and JS \\b
@@ -191,7 +195,7 @@ const wordClause = (c: string, w: string) => imatchClause(c, `\\m${escapeRe(w)}\
 
 /** One PostgREST `.or()` body over the buyer columns. Null when there is nothing to match on. */
 export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[]): string | null {
-  const { plain, departmentNames } = groupSets(buyers);
+  const { plain, anchoredSets, departmentNames } = groupSets(buyers);
   const parts: string[] = [];
   // Plain sets: emitted exactly as before this change (buyer → set → column order).
   for (const words of plain) {
@@ -201,8 +205,16 @@ export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[])
     }
   }
   if (departmentNames.length) {
+    // The department's word clauses (the same ones main emits) give the planner a trigram-indexable path;
+    // the anchored name regex then only filters those candidates. Alone, a many-name anchored regex is not
+    // indexable, and inside the OR it forced a scan that evaluated every clause on every row: measured
+    // 2026-12-22 on the preview, 7–10 s at 30 agencies (3.2 s on main) and the 8 s timeout at 51.
     const re = departmentRegex(departmentNames);
-    for (const c of cols) parts.push(imatchClause(c, re));
+    for (const c of cols) {
+      const words = anchoredSets.map((ws) => (ws.length === 1 ? wordClause(c, ws[0]) : `and(${ws.map((w) => wordClause(c, w)).join(',')})`));
+      const hold = words.length === 1 ? words[0] : `or(${words.join(',')})`;
+      parts.push(`and(${hold},${imatchClause(c, re)})`);
+    }
   }
   return parts.length ? parts.join(',') : null;
 }
