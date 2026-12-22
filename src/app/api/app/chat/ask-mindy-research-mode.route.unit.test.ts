@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { plannerResponse, answerStream, isPlannerCall, readSse, chatRequest, withinMs, type SseEvent } from './__fixtures__/route-harness';
+import { RESEARCH_UNAVAILABLE_MESSAGE } from '@/lib/ask-mindy/research-mode';
 
 const h = vi.hoisted(() => ({
   runMcpTool: vi.fn(),
@@ -59,7 +60,7 @@ vi.mock('@/lib/chat/generate-document-tool', async (orig) => {
 });
 vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: (...a: unknown[]) => h.create(...a) }; } }));
 
-const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES'] as const;
+const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_TRACE_EVENTS', 'VERCEL_ENV', 'ASK_MINDY_RESEARCH_EFFORT', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES'] as const;
 const saved: Record<string, string | undefined> = {};
 const openaiCalls: string[] = [];
 const openaiTools: string[] = [];
@@ -369,12 +370,69 @@ describe('research mode in the chat route', () => {
       throw Object.assign(new Error('credit'), { status: 400, error: { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } } });
     });
     const ev = await ask(Q);
-    expect(text(ev)).toMatch(/could not finish this research/);
+    expect(text(ev)).toBe(RESEARCH_UNAVAILABLE_MESSAGE);
     expect(await savedTrace()).toMatchObject({
       stop: 'error',
       usage: { input: 700, output: 30 },
       error: { class: 'credit_balance_too_low', status: 400, steps: 1, call_count: 1 },
     });
+  });
+
+  it('benchmark: a research staging config picks the research model on a traced preview only', async () => {
+    flagOn();
+    const withHeader = (name: string) => {
+      const r = chatRequest({ message: Q, email: EMAIL });
+      return new Request(r.url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-ask-mindy-staging-config': name }, body: JSON.stringify({ message: Q, email: EMAIL }) });
+    };
+    const modelsFor = async (name: string) => {
+      h.create.mockClear();
+      vi.resetModules(); // the trace gate is read when the route module loads
+      const { POST } = await import('./route');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await withinMs(readSse(await POST(withHeader(name) as any)), 5000, 'chat stream');
+      return [...new Set(h.create.mock.calls.map((c) => (c[0] as { model: string; output_config?: { effort?: string } }).model))];
+    };
+    // Production (no trace gate): the header is ignored, Opus runs.
+    expect(await modelsFor('research-haiku-5.5')).toEqual(['claude-opus-5-5']);
+    process.env.ASK_MINDY_TRACE_EVENTS = 'true'; process.env.VERCEL_ENV = 'preview';
+    expect(await modelsFor('research-haiku-5.5')).toEqual(['claude-haiku-5-5']);
+    expect(await modelsFor('research-sonnet-5.5')).toEqual(['claude-sonnet-5-5']);
+    expect(await modelsFor('research-opus-5.5')).toEqual(['claude-opus-5-5']);
+    process.env.VERCEL_ENV = 'production';
+    expect(await modelsFor('research-sonnet-5.5')).toEqual(['claude-opus-5-5']);
+  });
+
+  it('a research failure is recorded and alerted through the provider-event path (2026-12-04/05: 782 failures, found days later)', async () => {
+    flagOn();
+    h.create.mockImplementation(async () => { throw Object.assign(new Error('overloaded'), { status: 529, error: { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } } }); });
+    await ask(Q);
+    const { recordProviderEvent } = await import('@/lib/chat/provider-events');
+    expect(recordProviderEvent).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'research_failure', provider: 'anthropic', model: 'claude-opus-5-5', status: 529, userEmail: EMAIL,
+    }));
+    const call = (recordProviderEvent as unknown as { mock: { calls: Array<[{ detail: string }]> } }).mock.calls.at(-1)![0];
+    expect(call.detail).toMatch(/^overloaded_error: Overloaded/);
+  });
+
+  it('a provider refusal for billing (credit_balance_too_low) is recorded as research_quota and tells the customer the truth, not "did not respond"', async () => {
+    flagOn();
+    h.create.mockImplementation(async () => { throw Object.assign(new Error('credit'), { status: 400, error: { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } } }); });
+    const ev = await ask(Q);
+    const { recordProviderEvent } = await import('@/lib/chat/provider-events');
+    expect(recordProviderEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'research_quota', provider: 'anthropic', status: 400 }));
+    expect(text(ev)).toBe(RESEARCH_UNAVAILABLE_MESSAGE);
+    expect(text(ev)).not.toMatch(/did not respond|credit|billing/i);
+    expect(ev.find((e) => e.type === 'turn_failed')).toMatchObject({ reason: 'provider_quota' });
+  });
+
+  it('#3030 (2): with file generation on, an in-chat plan in Research Mode still carries the deliver-now rule (no "cannot attach" line)', async () => {
+    flagOn();
+    process.env.VAULT_GENERATED_FILES = 'true';
+    await ask('Write me a 90-day plan for the Navy');
+    const first = h.create.mock.calls[0][0] as { system: unknown };
+    const sys = JSON.stringify(first.system);
+    expect(sys).toContain('DELIVERABLE REQUESTED');
+    expect(sys).not.toMatch(/cannot create or attach files/);
   });
 
   it('a deliverable request in Research Mode carries the deliver-now rule (Codex pre-check on #2114)', async () => {
@@ -387,5 +445,29 @@ describe('research mode in the chat route', () => {
   it('standard answers carry the least-competition / where-to-start method too', async () => {
     await ask('Where can I find opportunities where no one is bidding? I want to sell HVAC where there is the least competition.');
     expect(openaiSystems.join('\n')).toContain('LEAST COMPETITION / WHERE TO START');
+  });
+
+  it('emits SSE keep-alive comments while a long research step is silent so Safari/iPadOS does not drop the stream', async () => {
+    flagOn();
+    process.env.CHAT_SSE_HEARTBEAT_MS = '20';
+    try {
+      h.create.mockImplementation(async () => {
+        await new Promise((r) => setTimeout(r, 75));
+        return reply([{ type: 'text', text: 'Top 25 buyers identified.' }], 'end_turn');
+      });
+      const { POST } = await import('./route');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const res = await POST(chatRequest({ message: Q, email: EMAIL }) as any);
+      const raw = await res.text();
+      expect(raw).toContain(': keep-alive\n\n');
+      const events = raw.split('\n\n')
+        .map((f) => f.trim())
+        .filter((f) => f.startsWith('data:'))
+        .map((f) => JSON.parse(f.slice(5).trim()) as Record<string, unknown>);
+      expect(events.some((e) => e.type === 'token' && e.content === 'Top 25 buyers identified.')).toBe(true);
+      expect(events.some((e) => e.type === 'done')).toBe(true);
+    } finally {
+      delete process.env.CHAT_SSE_HEARTBEAT_MS;
+    }
   });
 });

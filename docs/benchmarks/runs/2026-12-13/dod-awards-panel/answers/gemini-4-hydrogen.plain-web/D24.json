@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "Contract **W912CH26CA092** (also written as `W912CH-26-C-A092`) was won by **Wright Tool Co. LLC**, based in Warren, Michigan, for **$9,718,553** (approximately $9.7 million) [awardtape.com](https://awardtape.com/awards/w912ch26ca092/) [highergov.com](https://www.highergov.com/news/wright-tool-wins-10-million-army-standard-automot-6496280/).\n\n**Additional Details:**\n* **Purpose:** Procurement of Standard Automotive Tool Set (SATS) Base in Mobile systems to support Army field-maintenance needs [highergov.com](https://www.highergov.com/news/wright-tool-wins-10-million-army-standard-automot-6496280/) [awardtape.com](https://awardtape.com/awards/w912ch26ca092/).\n* **Contracting Activity:** Army Contracting Command, Detroit Arsenal, Michigan [awardtape.com](https://awardtape.com/awards/w912ch26ca092/).\n* **Contract Type:** Firm-fixed-price [awardtape.com](https://awardtape.com/awards/w912ch26ca092/).\n* **Dates:** Originally announced on October 30, 2026 (a subsequent correction clarified the award date as November 4, 2026), with an estimated completion date of March 2, 2027 [awardtape.com](https://awardtape.com/tape/).",
+ "extracted": "Wright Tool Co. LLC | $9,718,553 | 2026-11-04 | https://awardtape.com/awards/w912ch26ca092/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0199295,
+ "seconds": 10.51,
+ "error": null
+}

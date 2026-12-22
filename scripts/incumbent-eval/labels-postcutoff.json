@@ -1,4 +1,5 @@
 {
+ "dataset": {"status": "seen", "status_reason": "22-case pilot, scored and inspected in the T4 post-cutoff runs; superseded by labels-postcutoff-all.json", "labelled_by": {"type": "agent", "model": null, "session_or_pr": null, "blind_to_rules": null, "note": "Claude, by reading USAspending records"}, "rubric_version": null},
   "meta": {
     "test": "incumbent-retention-postcutoff-v1",
     "labelled_at": "2026-12-07",

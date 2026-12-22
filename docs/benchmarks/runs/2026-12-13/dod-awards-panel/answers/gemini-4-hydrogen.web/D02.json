@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Keysight Technologies Inc. | $11,376,546 | 2026-10-01 | [forth.news](https://www.forth.news/lists/dod/CfcJFUenadmNKLzZJTihP)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0226135,
+ "seconds": 12.744,
+ "error": null
+}

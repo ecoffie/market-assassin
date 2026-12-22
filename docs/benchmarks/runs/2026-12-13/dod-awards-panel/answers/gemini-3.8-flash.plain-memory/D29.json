@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "A DoD contract with the number **N3220527C1204** does not exist or has not been awarded.\n\nIn the standard Department of Defense contract numbering format (PIID):\n* **N32205** identifies the contracting office (U.S. Navy Military Sealift Command).\n* **27** designates the fiscal year of issuance (**Fiscal Year 2027**).\n\nBecause Fiscal Year 2027 is in the future, this contract has not been issued. \n\nIf this was a typo for a different fiscal year (such as FY 2017: `N3220517C...` or FY 2021: `N3220521C...`), please check the contract number and provide the corrected digits.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00407,
+ "seconds": 7.587,
+ "error": null
+}

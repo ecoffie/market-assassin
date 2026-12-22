@@ -1,0 +1,22 @@
+{
+ "id": "B7",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-high",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**Subject:** Introduction – Larkspur Field Services, SDVOSB – Facilities & Grounds Support for Fort Bragg  \n\nDear Small Business Office,\n\nI hope this message finds you well. My name is [Your Name], Business Development Manager at **Larkspur Field Services LLC**, a Service‑Disabled Veteran‑Owned Small Business (SDVOSB) headquartered in Fayetteville, NC.\n\n**What we do**  \n- Facilities operations & maintenance (HVAC, electrical, plumbing)  \n- Grounds maintenance & snow removal  \n- Minor construction & renovation projects up to $2 M  \n\nOur team of 42 skilled professionals provides 24‑hour emergency response within a 60‑mile radius of Fayetteville and is led by OSHA‑30 certified supervisors.\n\n**Relevant experience**  \n- County government facilities maintenance (2021‑2024) – $1.2 M  \n- Regional hospital HVAC replacement (2023) – $640 K  \n- Subcontractor on base grounds‑maintenance (2022‑2023) – $310 K  \n\nWe hold bonding capacity of $3 M per project ($8 M aggregate) and are eager to explore how we can support the Army’s mission at Fort Bragg with reliable, veteran‑focused services.\n\nPlease let me know a convenient time to discuss potential opportunities or any upcoming requirements where our capabilities may be of value. I can be reached at **info@larkspur.example.com** or by phone at **[Your Phone]**.\n\nThank you for your consideration. I look forward to the possibility of working together.\n\nRespectfully,\n\n[Your Name]  \nBusiness Development Manager  \nLarkspur Field Services LLC  \nFayetteville, NC  \ninfo@larkspur.example.com  \n[Your Phone]  ",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19340,
+ "output_tokens": 769,
+ "cost_usd": 0.0033624,
+ "seconds": 3,
+ "error": null
+}

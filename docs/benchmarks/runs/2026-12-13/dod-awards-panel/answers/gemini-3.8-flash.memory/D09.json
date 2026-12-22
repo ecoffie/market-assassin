@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "memory",
+ "answer": "",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0,
+ "seconds": 5.362,
+ "error": null
+}

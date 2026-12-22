@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t reliably verify the winner or award amount for **N6600127D0006**. You can search the contract number on [USAspending.gov](https://www.usaspending.gov/search) for the award record.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/search",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0024505,
+ "seconds": 11.409,
+ "error": null
+}

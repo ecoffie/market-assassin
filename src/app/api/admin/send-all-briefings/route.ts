@@ -16,6 +16,7 @@ import { reportedOffers, offersCompetitionLevel } from '@/lib/opportunities/offe
 import { NextRequest, NextResponse } from 'next/server';
 import { expandNaicsForBriefing as expandNaicsCodes } from '@/lib/briefings/naics-briefing-expansion';
 import Anthropic from '@anthropic-ai/sdk';
+import { CLAUDE_QUALITY_MODEL, claudeResponseText, claudeShortCallParams } from '@/lib/llm/claude-models';
 import { createClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
 import { fetchSamOpportunities, fetchSamOpportunitiesFromCache, SAMOpportunity } from '@/lib/briefings/pipelines/sam-gov';
@@ -524,14 +525,14 @@ Return ONLY valid JSON.`;
 
   try {
     const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 2000,
+      model: CLAUDE_QUALITY_MODEL,
+      ...claudeShortCallParams(CLAUDE_QUALITY_MODEL, 2000),
       messages: [{ role: 'user', content: prompt }],
     });
     // Cost attribution (#2970): this direct Claude call logged nothing.
-    void recordLlmUsage({ tool: 'briefing_send', job: 'sam_daily_brief', provider: 'claude', model: 'claude-sonnet-4-20250514', usage: message.usage });
+    void recordLlmUsage({ tool: 'briefing_send', job: 'sam_daily_brief', provider: 'claude', model: CLAUDE_QUALITY_MODEL, usage: message.usage });
 
-    const text = message.content[0].type === 'text' ? message.content[0].text : '';
+    const text = claudeResponseText(message.content);
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       const data = JSON.parse(jsonMatch[0]);
@@ -992,14 +993,14 @@ DISPLACEMENT ANGLES TO IDENTIFY:
 Return ONLY valid JSON with exactly 5 opportunities, 2 teaming plays, and 3 must-watch items.`;
 
   const message = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 4000,
+    model: CLAUDE_QUALITY_MODEL,
+    ...claudeShortCallParams(CLAUDE_QUALITY_MODEL, 4000),
     messages: [{ role: 'user', content: prompt }],
   });
   // Cost attribution (#2970): this direct Claude call logged nothing.
-  void recordLlmUsage({ tool: 'briefing_send', job: 'daily_brief', provider: 'claude', model: 'claude-sonnet-4-20250514', usage: message.usage });
+  void recordLlmUsage({ tool: 'briefing_send', job: 'daily_brief', provider: 'claude', model: CLAUDE_QUALITY_MODEL, usage: message.usage });
 
-  const text = message.content[0].type === 'text' ? message.content[0].text : '';
+  const text = claudeResponseText(message.content);
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   const data = JSON.parse(jsonMatch?.[0] || '{}');
 
@@ -1291,14 +1292,14 @@ CRITICAL REQUIREMENTS:
 Return ONLY valid JSON with ALL required fields populated.`;
 
   const message = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 6000,
+    model: CLAUDE_QUALITY_MODEL,
+    ...claudeShortCallParams(CLAUDE_QUALITY_MODEL, 6000),
     messages: [{ role: 'user', content: prompt }],
   });
   // Cost attribution (#2970): this direct Claude call logged nothing.
-  void recordLlmUsage({ tool: 'briefing_send', job: 'weekly_deep_dive', provider: 'claude', model: 'claude-sonnet-4-20250514', usage: message.usage });
+  void recordLlmUsage({ tool: 'briefing_send', job: 'weekly_deep_dive', provider: 'claude', model: CLAUDE_QUALITY_MODEL, usage: message.usage });
 
-  const text = message.content[0].type === 'text' ? message.content[0].text : '';
+  const text = claudeResponseText(message.content);
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   const data = JSON.parse(jsonMatch?.[0] || '{}');
 

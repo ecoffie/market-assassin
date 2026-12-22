@@ -6,8 +6,10 @@
  * Pass rule (#2970 §3): a candidate passes only with NO scenario regression vs the baseline (a missing, errored or
  * fallback-answered item counts as a regression) AND median time to first answer token ≤ baseline + 1.5 s.
  */
-import { costOf } from '@/lib/llm/usage-cost';
+import { costOf, hasTokens } from '@/lib/llm/usage-cost';
 import { normalizeUsage } from '@/lib/llm/usage-normalize';
+import { aggregateCrossesTier } from '@/lib/evals/inapp-arm';
+import { RESEARCH_ENGINE_NOTICE } from './longest-output';
 
 export type SuiteName = 'r10' | 'competition' | 'benchmark';
 
@@ -19,6 +21,8 @@ export interface TurnUsage {
   answer_provider: string | null;
   /** True when the answer came from a fallback model, not the config's primary. */
   fallback: boolean;
+  /** True when a planner attempt failed and another planner (e.g. gpt-4o on a Claude arm) planned the turn. */
+  planner_fallback: boolean;
   prompt_tokens: number;
   completion_tokens: number;
   /** Summed over steps that reported it; null when no step reported it (unknown, never 0). */
@@ -30,20 +34,24 @@ export interface TurnUsage {
   missing: boolean;
 }
 
-type StepIn = { provider?: unknown; model?: unknown; usage?: unknown; fallback?: unknown };
+type StepIn = { provider?: unknown; model?: unknown; usage?: unknown; fallback?: unknown; requests?: unknown };
 
 const has = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /** Price one turn from its `trace_usage` event(s) (the last one wins: it is the turn's final report). */
 export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnUsage {
   const e = events.length ? events[events.length - 1] : null;
-  const empty: TurnUsage = { planner_model: null, answer_model: null, answer_provider: null, fallback: false, prompt_tokens: 0, completion_tokens: 0, cached_tokens: null, reasoning_tokens: null, cost_usd: 0, missing: true };
+  const empty: TurnUsage = { planner_model: null, answer_model: null, answer_provider: null, fallback: false, planner_fallback: false, prompt_tokens: 0, completion_tokens: 0, cached_tokens: null, reasoning_tokens: null, cost_usd: 0, missing: true };
   if (!e) return empty;
   const steps = [e.planner as StepIn | null, e.answer as StepIn | null].filter((s): s is StepIn => !!s && typeof s === 'object');
   let cached: number | null = null, reasoning: number | null = null, cost = 0, pIn = 0, pOut = 0, unpriced = 0;
   // Every turn has an answer step; one that is absent from the report (e.g. every answer attempt failed without
   // reporting usage) leaves the turn's cost partial, never complete.
   if (!e.answer || typeof e.answer !== 'object') unpriced++;
+  // Only a research turn is known to report a SUM of several requests. A standard-chat step carries no request list
+  // and is priced as reported (Codex on #3590): usually one request; a multi-round planner sum above a long-context
+  // threshold can still be overstated, a known limit until the standard path sends per-request usage.
+  const summed = Array.isArray(e.notices) && e.notices.includes(RESEARCH_ENGINE_NOTICE);
   for (const s of steps) {
     // The route sends normalized TokenUsage (#2971); normalizeUsage also accepts a raw provider object.
     const u = normalizeUsage(s.usage);
@@ -52,7 +60,17 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
     pIn += u.prompt_tokens || 0; pOut += u.completion_tokens || 0;
     if (has(u.cached_input_tokens)) cached = (cached ?? 0) + u.cached_input_tokens;
     if (has(u.reasoning_tokens)) reasoning = (reasoning ?? 0) + u.reasoning_tokens;
-    const c = costOf(typeof s.model === 'string' ? s.model : undefined, u);
+    const model = typeof s.model === 'string' ? s.model : undefined;
+    // A research answer reports the SUM of its model requests, plus each request's own usage in `requests` (sent only
+    // when every request reported). A long-context tier (Haiku 5.5 above 100k prompt tokens) bills each request by its
+    // own size, so the sum is priced request by request; a research sum over the tier with no per-request list is unpriced,
+    // never charged at the long rate (it overstated research cost about 5x on the Dec 16 run).
+    // Every entry must carry tokens: an empty or unrecognised entry is unknown usage, never a $0 request (Neon on #3590).
+    const reqs = Array.isArray(s.requests) && s.requests.length ? s.requests.map((r) => normalizeUsage(r) ?? undefined) : null;
+    let c: number;
+    if (reqs && reqs.every((r) => hasTokens(r))) c = reqs.reduce((sum, r) => sum + costOf(model, r), 0);
+    else if (summed && model && aggregateCrossesTier(model, u)) { unpriced++; continue; }
+    else c = costOf(model, u);
     if ((u.prompt_tokens || 0) + (u.completion_tokens || 0) > 0 && !(c > 0)) unpriced++;
     cost += c;
   }
@@ -63,6 +81,7 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
     answer_model: typeof answer?.model === 'string' && answer.model ? answer.model : null,
     answer_provider: typeof answer?.provider === 'string' && answer.provider ? answer.provider : null,
     fallback: answer?.fallback === true,
+    planner_fallback: e.planner_fallback === true,
     prompt_tokens: pIn, completion_tokens: pOut, cached_tokens: cached, reasoning_tokens: reasoning,
     cost_usd: Number(cost.toFixed(6)), missing: false, unpriced_steps: unpriced,
   };

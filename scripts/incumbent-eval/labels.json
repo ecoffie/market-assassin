@@ -1,4 +1,5 @@
 {
+ "dataset": {"status": "dev", "status_reason": "T4 labels; the follow-on matcher rules were chosen with all of them visible (#3152)", "labelled_by": {"type": "agent", "model": null, "session_or_pr": null, "blind_to_rules": null, "note": "Claude, by reading USAspending records"}, "rubric_version": null},
   "meta": {
     "test": "incumbent-retention-v1",
     "labelled_at": "2026-12-06",

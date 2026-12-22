@@ -8,6 +8,12 @@ import { recordLlmUsage, perplexityUsageFields } from '@/lib/llm/usage-cost';
 const PERPLEXITY_API_KEY = process.env.PERPLEXITY_API_KEY || '';
 const PERPLEXITY_API_URL = 'https://api.perplexity.ai/chat/completions';
 
+/**
+ * Perplexity retired the llama-3.1-sonar-* models in February 2025; a request naming one returns "Invalid model", so
+ * every verification failed. `sonar` is the current small search model (the briefing enrichment already uses it).
+ */
+export const PERPLEXITY_VERIFY_MODEL = 'sonar';
+
 interface VerificationResult {
   intelligence: AgencyIntelligence;
   verification: PerplexityVerification;
@@ -42,7 +48,7 @@ export async function verifyIntelligence(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'llama-3.1-sonar-small-128k-online',
+        model: PERPLEXITY_VERIFY_MODEL,
         messages: [
           {
             role: 'system',
@@ -67,7 +73,7 @@ Respond in JSON format: {"verified": boolean, "confidence": 0-100, "sources": ["
 
     const data = await response.json();
     // Cost attribution (#2970): Perplexity calls logged nothing.
-    void recordLlmUsage({ tool: 'agency_intel_verify', provider: 'perplexity', model: 'llama-3.1-sonar-small-128k-online', ...perplexityUsageFields(data?.usage) });
+    void recordLlmUsage({ tool: 'agency_intel_verify', provider: 'perplexity', model: PERPLEXITY_VERIFY_MODEL, ...perplexityUsageFields(data?.usage) });
     const content = data.choices?.[0]?.message?.content || '';
 
     // Parse JSON response

@@ -88,6 +88,140 @@ describe('the loop is Claude\'s: call, read, call again, then answer', () => {
     expect(r).toMatchObject({ stop: 'deadline', text: 'Partial answer.' });
   });
 
+  it('harness digest: the model sees the header before the full result; evidence and the harness keep the raw result', async () => {
+    const seen: string[] = [];
+    const harness = { onAnswer: (_a: string, cs: Array<{ result_excerpt: string }>) => { seen.push(...cs.map((c) => c.result_excerpt)); return null; }, digest: (tool: string, c: string) => (c === 'big' ? `[Digest of ${tool}]` : null) };
+    const { client, create } = scripted([msg([toolUse('a', 'find_opportunities'), toolUse('b', 'find_opportunities')], 'tool_use'), msg([text('Done.')], 'end_turn')]);
+    const r = await runResearchLoop({ ...base, client, harness, execute: async (cs) => cs.map((c) => ({ id: c.id, content: c.id === 'a' ? 'big' : 'small' })) });
+    const second = (create.mock.calls[1] as never[])[0] as { messages: Array<{ content: Block[] }> };
+    expect(second.messages[second.messages.length - 1].content.map((b) => b.content)).toEqual(['[Digest of find_opportunities]\nbig', 'small']);
+    expect(r.evidence).toEqual(expect.arrayContaining(['big', 'small']));
+    expect(r.evidence.some((e) => e.includes('Digest'))).toBe(false);
+    expect(seen).toEqual(['big', 'small']);
+  });
+
+  it('harness digest: a failed call is never digested', async () => {
+    const digest = vi.fn(() => '[D]');
+    const { client, create } = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), msg([text('Done.')], 'end_turn')]);
+    await runResearchLoop({ ...base, client, harness: { onAnswer: () => null, digest }, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'error text', isError: true })) });
+    expect(digest).not.toHaveBeenCalled();
+    const second = (create.mock.calls[1] as never[])[0] as { messages: Array<{ content: Block[] }> };
+    expect(second.messages[second.messages.length - 1].content[0].content).toBe('error text');
+  });
+
+  it('harness: a step cut off at max_tokens with no text gets one final step with tools off (re-run 3, r10:R1 run 3)', async () => {
+    const harness = { onAnswer: () => null };
+    const { client, create } = scripted([
+      msg([toolUse('a', 'find_opportunities')], 'tool_use'),
+      msg([{ type: 'thinking', thinking: 'x'.repeat(50) }], 'max_tokens'),
+      msg([text('Answer from what was gathered.')], 'end_turn'),
+    ]);
+    const onFinalStep = vi.fn();
+    const r = await runResearchLoop({ ...base, client, harness, onFinalStep, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) });
+    const last = (create.mock.calls[2] as never[])[0] as { max_tokens: number; tool_choice: { type: string }; messages: Array<{ content: Block[] }> };
+    expect(last.max_tokens).toBe(32_000);
+    expect(last.tool_choice).toEqual({ type: 'none' });
+    expect(JSON.stringify(last.messages[last.messages.length - 1].content)).toMatch(/Research is complete/);
+    expect(onFinalStep).toHaveBeenCalledWith('cut_off');
+    expect(r).toMatchObject({ text: 'Answer from what was gathered.', stop: 'cut_off' });
+  });
+
+  it('harness: a second cut-off step still ends as no_answer; without the harness a cut-off step is no_answer at once', async () => {
+    const cut = msg([], 'max_tokens');
+    const one = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), cut, cut]);
+    const exec = async (cs: Array<{ id: string }>) => cs.map((c) => ({ id: c.id, content: 'ok' }));
+    expect((await runResearchLoop({ ...base, client: one.client, harness: { onAnswer: () => null }, execute: exec })).stop).toBe('no_answer');
+    expect(one.create).toHaveBeenCalledTimes(3);
+    const two = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), cut]);
+    expect((await runResearchLoop({ ...base, client: two.client, execute: exec })).stop).toBe('no_answer');
+    expect(two.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('harness: a FIRST step cut off with nothing gathered stays no_answer (Gemini review: never write from nothing)', async () => {
+    const { client, create } = scripted([msg([{ type: 'thinking', thinking: 'x' }], 'max_tokens'), msg([text('Ungrounded.')], 'end_turn')]);
+    const r = await runResearchLoop({ ...base, client, harness: { onAnswer: () => null }, execute: async () => [] });
+    expect(r.stop).toBe('no_answer');
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('an answer cut off at max_tokens is written once more, tools off, at 32K (unseen-12 AP-H5/AP-U2)', async () => {
+    const { client, create } = scripted([
+      msg([toolUse('a', 'find_opportunities')], 'tool_use'),
+      msg([text('Move 1: scope, size and set-a')], 'max_tokens'),
+      msg([text('The whole answer.')], 'end_turn'),
+    ]);
+    const onFinalStep = vi.fn();
+    const r = await runResearchLoop({ ...base, client, harness: { onAnswer: () => null }, onFinalStep, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) });
+    expect(create).toHaveBeenCalledTimes(3);
+    const bodies = create.mock.calls.map((c) => (c as never[])[0] as { max_tokens: number; tool_choice: { type: string }; messages: Array<{ role: string; content: Block[] }> });
+    expect(bodies[1].max_tokens).toBe(16_000);
+    expect(bodies[2].max_tokens).toBe(32_000);
+    expect(bodies[2].tool_choice).toEqual({ type: 'none' });
+    const lastMsg = bodies[2].messages[bodies[2].messages.length - 1];
+    expect(lastMsg.role).toBe('user');
+    expect(JSON.stringify(lastMsg.content)).toMatch(/cut off at the length limit/);
+    expect(JSON.stringify(bodies[2].messages)).not.toMatch(/scope, size and set-a/);
+    expect(onFinalStep).toHaveBeenCalledWith('cut_off');
+    expect(r).toMatchObject({ text: 'The whole answer.', stop: 'cut_off' });
+    expect(r.truncated).toBeUndefined();
+  });
+
+  it('a forced final answer cut off is rewritten once; a second cut stays marked truncated', async () => {
+    const cut = msg([text('Half an answ')], 'max_tokens');
+    const { client, create } = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), cut, cut]);
+    const r = await runResearchLoop({ ...base, client, maxCalls: 1, harness: { onAnswer: () => null }, execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })) });
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(((create.mock.calls[2] as never[])[0] as { max_tokens: number }).max_tokens).toBe(32_000);
+    expect(r).toMatchObject({ stop: 'max_calls', truncated: true });
+  });
+
+  it('without the harness (production Opus research mode) a cut-off answer is rewritten too', async () => {
+    const exec = async (cs: Array<{ id: string }>) => cs.map((c) => ({ id: c.id, content: 'ok' }));
+    const { client, create } = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), msg([text('Half')], 'max_tokens'), msg([text('Whole.')], 'end_turn')]);
+    const r = await runResearchLoop({ ...base, client, execute: exec });
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(((create.mock.calls[2] as never[])[0] as { max_tokens: number }).max_tokens).toBe(32_000);
+    expect(r).toMatchObject({ text: 'Whole.' });
+    expect(r.truncated).toBeUndefined();
+  });
+
+  it('a rewrite that times out, throws or writes nothing keeps the cut answer, marked truncated (Codex on #3605)', async () => {
+    const exec = async (cs: Array<{ id: string }>) => cs.map((c) => ({ id: c.id, content: 'ok' }));
+    const tool = () => msg([toolUse('a', 'find_opportunities')], 'tool_use');
+    const cut = () => msg([text('Move 1: half')], 'max_tokens');
+    const fail = (err: Error) => {
+      let n = 0;
+      const create = vi.fn(async () => { n++; if (n === 1) return tool(); if (n === 2) return cut(); throw err; });
+      return { client: { messages: { create } } as never, create };
+    };
+    // A timeout may still be billed, so the request list is marked incomplete with a null; an HTTP 529 never ran, so it is not.
+    const cases: Array<[Error, boolean]> = [[new Error('request timed out'), true], [Object.assign(new Error('overloaded'), { status: 529 }), false]];
+    for (const [err, billed] of cases) {
+      const { client, create } = fail(err);
+      const r = await runResearchLoop({ ...base, client, execute: exec });
+      expect(create).toHaveBeenCalledTimes(3);
+      expect(r).toMatchObject({ text: 'Move 1: half', truncated: true });
+      expect(r.requests).toHaveLength(billed ? 3 : 2);
+      expect(r.requests.includes(null)).toBe(billed);
+      if (billed) expect(r.requests.at(-1)).toBeNull();
+    }
+    const empty = scripted([tool(), cut(), msg([], 'end_turn')]);
+    expect(await runResearchLoop({ ...base, client: empty.client, execute: exec })).toMatchObject({ text: 'Move 1: half', truncated: true });
+  });
+
+  it('a cut-off answer is not rewritten with nothing gathered or with no time left', async () => {
+    const exec = async (cs: Array<{ id: string }>) => cs.map((c) => ({ id: c.id, content: 'ok' }));
+    const cut = msg([text('Half')], 'max_tokens');
+    const nothing = scripted([cut]);
+    expect(await runResearchLoop({ ...base, client: nothing.client, execute: exec })).toMatchObject({ truncated: true });
+    expect(nothing.create).toHaveBeenCalledTimes(1);
+    let t = 0;
+    const late = scripted([msg([toolUse('a', 'find_opportunities')], 'tool_use'), cut]);
+    const r = await runResearchLoop({ ...base, client: late.client, now: () => t, deadlineMs: FINAL_RESERVE_MS + 10_000, execute: async (cs) => { t += 20_000; return exec(cs); } });
+    expect(r).toMatchObject({ truncated: true });
+    expect(late.create).toHaveBeenCalledTimes(2);
+  });
+
   it('a model that returns nothing is no_answer (the route then says so plainly)', async () => {
     const { client } = scripted([msg([], 'end_turn')]);
     expect((await runResearchLoop({ ...base, client, execute: async () => [] })).stop).toBe('no_answer');
@@ -116,6 +250,64 @@ describe('figure check after the loop (#2442 on research answers)', () => {
     expect(r.text.split('\n')[0]).toMatch(/^I could not fully verify this answer/);
     expect(r.text).toContain('These figures could not be traced to the data: $4.2M.');
   });
+  it('an invented phone is named in the rewrite note; one that survives the rewrite is redacted, not disclosed', async () => {
+    const revise = vi.fn(async () => 'Call the Army OSBP at 703-555-0100.');
+    const r = await groundAnswer({ text: 'Call the Army OSBP at 703-555-0100.', evidence: ['{"phone":"(202) 555-0142"}'], revise });
+    expect(revise.mock.calls[0][0]).toContain('703-555-0100');
+    expect(r.text).toBe('Call the Army OSBP at (contact detail not verified).');
+    expect(r).toMatchObject({ disclosed: false, contacts_redacted: ['703-555-0100'] });
+  });
+  it('a contact the rewrite corrects is kept', async () => {
+    const r = await groundAnswer({ text: 'Email jane@army.mil.', evidence: ['jane@usace.army.mil'], revise: async () => 'Email jane@usace.army.mil.' });
+    expect(r).toMatchObject({ text: 'Email jane@usace.army.mil.', revised: true, disclosed: false });
+    expect(r.contacts_redacted).toBeUndefined();
+  });
+  it('a rewrite that wipes checked figures is refused: the original is kept and the bad figure disclosed (gate r10:R7)', async () => {
+    const text = 'GSA CALC+ rates: analyst $95.10, senior $142.50, lead $160.00, manager $175.25. Total $9.9M.';
+    const evidence = ['labor rates $95.10 $142.50 $160.00 $175.25 (hourly)'];
+    const revise = vi.fn(async () => 'No tool output is visible in this conversation. All rates: not established.');
+    const r = await groundAnswer({ text, evidence, revise });
+    expect(revise.mock.calls[0][0]).toMatch(/Change nothing else/);
+    expect(revise.mock.calls[0][0]).not.toMatch(/point to the result/);
+    expect(r.text).toContain('$142.50');
+    expect(r.text).not.toMatch(/No tool output is visible/);
+    expect(r).toMatchObject({ revised: false, disclosed: true, untraceable: ['$9.9M'] });
+  });
+  it('a small answer whose one or two checked figures are wiped is refused too', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => 'Rates are not established. Total not established.' });
+    expect(r).toMatchObject({ revised: false, disclosed: true });
+    expect(r.text).toContain('$142.50');
+  });
+  it('a refusal about missing tool output is refused even if it keeps the figures', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => "I can't see the tool results. Rates $95.10 and $142.50." });
+    expect(r.revised).toBe(false);
+    expect(r.text).not.toMatch(/can't see/);
+  });
+  it('the refusal check does not fire on affirmative wording', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => 'The tool output is visible in Sources. Rates $95.10 and $142.50. Total not established.' });
+    expect(r.revised).toBe(true);
+  });
+  it('a rewrite that reformats checked figures is kept (matched by value, not spelling)', async () => {
+    const text = 'Awarded $1,200,000 on 2026-09-30; option $450,000 on 2027-01-15; ceiling $2,000,000. Total $9.9M.';
+    const evidence = ['amount 1200000 date 2026-09-30 option 450000 2027-01-15 ceiling 2000000'];
+    const revised = 'Awarded $1.2M on September 30, 2026; option $450K on January 15, 2027; ceiling $2M. Total not established.';
+    const r = await groundAnswer({ text, evidence, revise: async () => revised });
+    expect(r).toMatchObject({ text: revised, revised: true, disclosed: false });
+  });
+  it('an errored tool result never grounds a figure', async () => {
+    const run = await runResearchLoop({
+      client: { messages: { create: vi.fn()
+        .mockResolvedValueOnce({ content: [{ type: 'tool_use', id: 't1', name: 'search_past_contracts', input: {} }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 } })
+        .mockResolvedValueOnce({ content: [{ type: 'text', text: 'Worth $7.7M.' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }) } } as never,
+      model: 'm', system: 's', conversation: [{ role: 'user', content: 'q' }], tools: [],
+      execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ERROR: upstream said total 7700000 failed', isError: true })),
+    } as never);
+    expect(run.evidence.join('\n')).not.toMatch(/7700000/);
+  });
+  it('a rewrite that only removes the flagged figure is used', async () => {
+    const r = await groundAnswer({ text: 'Rates $95.10 and $142.50. Total $9.9M.', evidence: ['$95.10 $142.50'], revise: async () => 'Rates $95.10 and $142.50. Total not established.' });
+    expect(r).toMatchObject({ text: 'Rates $95.10 and $142.50. Total not established.', revised: true, disclosed: false });
+  });
   it('a grounded answer is untouched', async () => {
     const revise = vi.fn();
     expect(await groundAnswer({ text: 'Worth $1.2M.', evidence: ['obligated $1.2M'], revise })).toMatchObject({ text: 'Worth $1.2M.', revised: false, disclosed: false });
@@ -130,6 +322,13 @@ describe('instructions', () => {
     expect(sys).toContain('IDENTITY FIRST');
     expect(sys).toContain('No homework');
     expect(sys).toContain('Lead with the decision');
+  });
+  it('a request for a plan or first steps is researched, not answered with one FIND and a wait (unseen AP-H4, 2026-12-22)', () => {
+    // Opus 5.5 and Fable 5.2 both stopped "What should my first steps be to win work at DISA?" after one
+    // find_opportunities call: the first-turn rule applied, and the FIND result says ONE FIND / WAIT.
+    expect(RESEARCH_INSTRUCTIONS).toMatch(/Nor when the customer asks for a plan, first steps, next steps or what to do to win work/);
+    expect(RESEARCH_INSTRUCTIONS).toMatch(/ONE FIND \/ WAIT lines in a find_opportunities result are for a first-value turn, not for a plan/);
+    expect(RESEARCH_INSTRUCTIONS).toMatch(/applies to broad market questions/);
   });
   it('buyer problems come from cited sources; reported officers are worded as reported and verified', () => {
     expect(RESEARCH_INSTRUCTIONS).toMatch(/LEGACY_MANUAL or unsourced is a hypothesis to verify, never evidence/);
@@ -260,6 +459,30 @@ describe('the writing budget (Eric: 30 calls of breadth and no report)', () => {
   });
 });
 
+describe('a cut-off answer rewrite with a report tool set (Reviewer B on #3605)', () => {
+  it('rewrites with tools off and no report prompt: no create_document step, 3 calls in all', async () => {
+    const create = vi.fn(async (body: { tool_choice: { type: string } }) => {
+      const n = create.mock.calls.length;
+      if (n === 1) return msg([toolUse('a', 'find_opportunities')], 'tool_use');
+      if (n === 2) return msg([text('Move 1: half of the ans')], 'max_tokens');
+      return body.tool_choice.type === 'none' ? msg([text('The whole answer.')], 'end_turn') : msg([toolUse('doc', 'create_document', { doc_model: {} })], 'tool_use');
+    });
+    const executed: string[] = [];
+    const r = await runResearchLoop({ ...base, client: { messages: { create } } as never, reportTool: 'create_document', execute: async (cs) => { executed.push(...cs.map((c) => c.name)); return cs.map((c) => ({ id: c.id, content: 'ok' })); } });
+    expect(create).toHaveBeenCalledTimes(3);
+    const bodies = create.mock.calls.map((c) => (c as never[])[0] as { max_tokens: number; tool_choice: { type: string; disable_parallel_tool_use?: boolean }; messages: unknown[] });
+    expect(bodies[2].tool_choice).toEqual({ type: 'none' });
+    expect(bodies[2].max_tokens).toBe(32_000);
+    const sent = JSON.stringify(bodies[2].messages);
+    expect(sent).toMatch(/cut off at the length limit/);
+    expect(sent).not.toMatch(/create_document/);
+    expect(sent).not.toMatch(/Call create_document now/);
+    expect(executed).toEqual(['find_opportunities']);
+    expect(r).toMatchObject({ text: 'The whole answer.', stop: 'cut_off', calls: 1, steps: 3 });
+    expect(r.truncated).toBeUndefined();
+  });
+});
+
 describe('report requests', () => {
   it('a full assessment or report on a company is a report request; a question is not', () => {
     expect(wantsReport('Full company assessment and report for Ridgeline Digital')).toBe(true);
@@ -363,7 +586,7 @@ describe('a failed research turn keeps its cost and its cause', () => {
     expect(d.class).toBe('credit_balance_too_low');
     expect(d.status).toBe(400);
     expect(d.message).toMatch(/credit balance is too low/);
-    expect(d.progress).toEqual({ usage: { input: 500, output: 40, cacheRead: 2000, cacheWrite: 100 }, steps: 1, calls: 1 });
+    expect(d.progress).toEqual({ usage: { input: 500, output: 40, cacheRead: 2000, cacheWrite: 100 }, requests: [{ input: 500, output: 40, cacheRead: 2000, cacheWrite: 100 }], steps: 1, calls: 1 });
   });
   it('credit exhaustion is provider_quota (runners stop on it); an outage or a bug is provider_error', () => {
     expect(researchFailureReason({ class: 'credit_balance_too_low', status: 400 })).toBe('provider_quota');

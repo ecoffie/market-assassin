@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Shift5 Inc. of Arlington, Virginia, won the Department of Defense (DoD) contract W9128Z26DA020, a firm-fixed-price, indefinite-delivery/indefinite-quantity contract worth up to $99 million [highergov.com](https://www.highergov.com/news/shift5-wins-up-to-99-million-army-commercial-offe-6492286/). The contract was awarded by the Army Contracting Command at Aberdeen Proving Ground, Maryland [highergov.com](https://www.highergov.com/news/shift5-wins-up-to-99-million-army-commercial-offe-6492286/). \n\nThe actual amount of the contract will be determined by individual orders placed by the Army, as the $99 million is a ceiling value [highergov.com](https://www.highergov.com/news/shift5-wins-up-to-99-million-army-commercial-offe-6492286/). The contract is related to the Next Generation Command and Control (NGC2) initiative, according to Shift5's announcement [govconfeed.com](https://govconfeed.com/article/shift5-army-99m-ngc2-idiq-october-2026). \n\nIt's worth noting that another company, Mente Systems Inc., was awarded a separate contract, W9128Z26DA021, also worth approximately $99 million, on September 29, 2026 [govcontractfinder.com](https://govcontractfinder.com/contracts/mente-systems-apps-enterprise-contract-w9128z26da021).",
+ "extracted": "Shift5 Inc. | $99 million | UNKNOWN | https://www.highergov.com/news/shift5-wins-up-to-99-million-army-commercial-offe-6492286/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0081082,
+ "seconds": 7.61,
+ "error": null
+}

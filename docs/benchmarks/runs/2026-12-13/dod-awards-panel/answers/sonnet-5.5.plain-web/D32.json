@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**Vigor Marine, LLC** of Portland, Oregon won contract N3220527C1207. It is an $18,083,104 firm-fixed-price contract for a 59-calendar day shipyard availability for the Mid-Term Availability of Military Sealift Command's hospital ship USNS Mercy (T-AH 19).\n\n- **Options:** The contract has a base work package and three unexercised options. If the Navy exercises them, the cumulative value rises to $20,945,615.72.\n- **Schedule:** The work will be done in Portland, Oregon. It starts Feb. 8, 2027, and is expected to finish by April 7, 2027.\n- **Competition:** The contract was competitively procured, and only one offer was received.\n- **Contracting activity:** Military Sealift Command in Norfolk, Virginia.\n\nThe award was announced in the Department of War's contract list for Nov. 5, 2026.",
+ "extracted": "Vigor Marine, LLC | $18,083,104 | 2026-11-05 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0397456,
+ "seconds": 4.832,
+ "error": null
+}

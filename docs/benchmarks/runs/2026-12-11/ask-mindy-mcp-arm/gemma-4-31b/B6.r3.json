@@ -1,0 +1,32 @@
+{
+ "id": "B6",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gemma-4-31b",
+ "model": "google/gemma-4-31b-it",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "The statutory government-wide goal for **SDVOSB (Service-Disabled Veteran-Owned Small Business)** contracting is **5%** starting in Fiscal Year 2025 (per Pub. L. 118-31). Prior to this, the goal was 3%.\n\n### Where should you start?\n\nSince you are near **Fort Liberty (Fort Bragg)**, you are in a high-demand hub for Army and DoD spending. To move from \"having the status\" to \"winning the work,\" you need to identify where your specific capabilities overlap with the Army's current and upcoming needs.\n\nThe first step is to run a \"Money Map\" to see exactly what is available now and what is coming up for recompete.\n\n**To do that for you, I need to know: what do you sell?**\n\n(For example: *Construction, Cybersecurity, Janitorial Services, Logistics, Staffing, etc.*) \n\nOnce you tell me your capabilities, I will find:\n1. **Open Now:** Live solicitations you can bid on today.\n2. **Coming Back:** Contracts currently held by others that are likely to recompete soon.\n3. **Coming Soon:** Forecasted demand the Army has planned for the future.",
+ "tool_calls": [
+  {
+   "tool": "get_sba_goaling_share",
+   "args": {
+    "agency": "Department of Defense"
+   },
+   "result_excerpt": "{\"agency\":\"Department of Defense\",\"fiscal_year\":2026,\"total_obligated\":455626446647.26,\"spending_scope\":\"REQUESTED\",\"recipient_small_business_share\":19.4,\"goals\":[{\"key\":\"small_business\",\"category\":\"Small Business (prime): combined set-aside-code share\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":23,\"actual_setaside_pct\":5.3,\"gap_pct\":-17.7,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 23% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"sdb_8a\",\"category\":\"8(a) / SDB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":1.2,\"gap_pct\":-3.8,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"sdvosb\",\"category\":\"SDVOSB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":0.2,\"gap_pct\":-4.8,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"wosb\",\"category\":\"WOSB / EDWOSB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":0.1,\"gap_pct\":-4.9,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"hubzone\",\"category\":\"HUBZone\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":3,\"actual_setaside_pct\":0.05,\"gap_pct\":-2.9,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 3% statutory goal (not SBA Scorecard achievement)\"}],\"_meta\":{\"grounded\":true,\"degraded\":false,\"fiscal_year\":2026,\"small_business_setaside_share\":5.3,\"recipient_small_business_share\":19.4,\"meets_small_business_goal\":false,\"basis\":\"SET-ASIDE INDICATOR: set-aside-CODE obligations (USASpending) vs. statutory government-wide goals — a FLOOR on true small-business achievement, NOT the official SBA Scorecard (small firms also win full-and-open dollars this does not count). The Small Business (prime) row is the COMBINED set-aside-code share (every set-aside program summed). recipient_small_business_share is a separate, broader read of who won (small-business recipients, set-aside or not). Neither share is the 23% goaling figure (different eligible-dollar base). toptier_code 097 on a Navy row is the DoD parent, not a claim the dollars are all of DoD.\",\"goal_source\":\"15 U.S.C. 644(g). The SDVOSB goal is 3% through FY2024 and 5% from FY2025 (Pub. L. 118-31, FY2024 NDAA, §863).\",\"result_state\":\"results\",\"ignored_args\":[]}}\nMindy credits: 77380 remaining · this call used 10 credits."
+  },
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Liberty"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 77365 remaining · this call used 5 credits."
+  }
+ ],
+ "rounds": 2,
+ "input_tokens": 74701,
+ "output_tokens": 2504,
+ "cost_usd": 0.008321460000000001,
+ "seconds": 70,
+ "error": null
+}

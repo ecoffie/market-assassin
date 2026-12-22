@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "I can try to help you with that. To get the most accurate information, I would recommend checking the official government contracting databases or websites such as the US Department of Defense's (DoD) Contracting website or the Federal Procurement Data System (FPDS).\n\nHowever, I can guide you on how to find this information. You can search for the contract W519TC27CA019 on the FPDS website (https://www.fpds.gov/) or the SAM.gov website (https://sam.gov/), which is the official government contracting database. \n\nIf you're still unable to find the information, please let me know and I can try to help you further.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003724,
+ "seconds": 4.347,
+ "error": null
+}

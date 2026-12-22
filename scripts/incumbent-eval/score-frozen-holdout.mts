@@ -16,11 +16,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { FollowOnCandidate, FollowOnParentRecord, matchFollowOn } from '../../src/lib/recompete/followon-match';
-import { scoreRows, type CaseResult } from './replay-followon-matcher.mjs';
+import { datasetBanner, hasFlag, perCaseOutputRefusal, readDatasetMeta, runTripwire } from '../../src/lib/evals/dataset-status';
+import { scoreRows, type CaseResult } from './score-rows.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
-const argsOf = (name: string) => argv.flatMap((a, i) => (a === `--${name}` ? [argv[i + 1]] : []));
+const argsOf = (name: string) => argv.flatMap((a, i) => (a === `--${name}` ? [argv[i + 1]] : a.startsWith(`--${name}=`) ? [a.slice(name.length + 3)] : []));
 const argOf = (name: string) => argsOf(name)[0];
 const readJson = (path: string) => JSON.parse(readFileSync(resolve(path), 'utf8'));
 
@@ -64,7 +65,14 @@ const toCandidate = (c: FrozenCandidate): FollowOnCandidate => ({
   psc_code: c.psc ?? null,
 });
 
-const labels: Record<string, { outcome: string; followon: string | null }> = readJson(argOf('labels')).labels;
+const labelsFile = argOf('labels');
+if (!labelsFile) { console.error('--labels <file> is required'); process.exit(2); }
+const labelsJson = readJson(labelsFile);
+// Harness rule 2, enforced against the file this run actually loads: a blind set never prints per-case output.
+const datasetMeta = readDatasetMeta(labelsJson, labelsFile);
+const perCaseRefusal = perCaseOutputRefusal(datasetMeta, labelsFile, argv);
+if (perCaseRefusal) { console.error(perCaseRefusal); process.exit(2); }
+const labels: Record<string, { outcome: string; followon: string | null }> = labelsJson.labels;
 const parents = new Map<string, FrozenParent>();
 for (const f of argsOf('parents')) for (const p of readJson(f).parents) parents.set(p.piid, p);
 const pools = new Map<string, FrozenCandidate[]>();
@@ -75,7 +83,10 @@ for (const f of argsOf('candidates')) {
 const baselineRef = argOf('baseline-ref') ?? '39723adf4';
 const oldFile = resolve(HERE, 'out', `followon-match.${baselineRef}.ts`);
 mkdirSync(dirname(oldFile), { recursive: true });
-writeFileSync(oldFile, execFileSync('git', ['show', `${baselineRef}:src/lib/recompete/followon-match.ts`], { encoding: 'utf8', cwd: resolve(HERE, '../..') }));
+// The copy lives in out/, so its relative imports are pointed back at src/lib/recompete (same as the replay script).
+const recompeteDir = resolve(HERE, '../../src/lib/recompete');
+writeFileSync(oldFile, execFileSync('git', ['show', `${baselineRef}:src/lib/recompete/followon-match.ts`], { encoding: 'utf8', cwd: resolve(HERE, '../..') })
+  .replace(/(from\s+['"])\.\/([^'"]+)(['"])/g, (_m, a, rel, b) => `${a}${recompeteDir}/${rel}${b}`));
 const variants: Array<[string, typeof matchFollowOn]> = [
   [`baseline (${baselineRef})`, (await import(pathToFileURL(oldFile).href)).matchFollowOn],
   ['working tree', (await import('../../src/lib/recompete/followon-match')).matchFollowOn],
@@ -107,10 +118,17 @@ for (const piid of argsOf('piid')) {
     console.log(`${piid} ${name}: label=${r?.label} -> ${r?.outcome} ${r?.found ?? '-'} | ${r?.reasons.join(' | ')}`);
   }
 }
-if (argv.includes('--detail')) {
+if (hasFlag(argv, '--detail')) {
   const [a, b] = Object.values(results);
   a.forEach((x, i) => {
     const y = b[i];
     if (x.outcome !== y.outcome || x.found !== y.found) console.log(`${x.piid} [${x.label}] baseline=${x.outcome}:${x.found ?? '-'} new=${y.outcome}:${y.found ?? '-'} label=${labels[x.piid].followon ?? '-'}`);
   });
+}
+const banner = datasetBanner(datasetMeta, labelsFile);
+if (banner) console.log(`\n${banner}`);
+// Harness rule 7: frozen inputs make no network calls, so only an empty scored set is a set-up failure here.
+for (const [name, rows] of Object.entries(results)) {
+  const trip = runTripwire({ total: rows.length, undecided: 0, allowHighUnknown: hasFlag(argv, '--allow-high-unknown') });
+  if (trip) { console.error(`TRIPWIRE ${name}: ${trip}`); process.exitCode = 1; }
 }

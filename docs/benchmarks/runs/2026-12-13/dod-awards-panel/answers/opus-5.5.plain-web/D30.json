@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Computer World Services won contract FA8773-27-D-0001. It's a ceiling contract worth up to about $33.84 million.\n\n- **Winner and value:** Computer World Services has received a $33.84 million ceiling contract from the U.S. Air Force for operational and technical support involving telecommunications and cyberspace capabilities. The contract has identification number FA8773-27-D-0001.\n- **Contracting office:** The Air Combat Command, Acquisition Management and Integration Center, Tinker AFB, Oklahoma, is the contracting activity.\n- **Announcement date:** The award was in the Department of War's contract list for November 4, 2026.\n\nThe \"D\" in the contract number means it's an indefinite-delivery contract. That means $33.84 million is the most that can be spent under it, not the amount paid when it was awarded.\n\nThere's one possible point of confusion. A ClearanceJobs article that cites this contract number has a headline about Georgia Tech winning a $9.9M Air Force contract to develop electronic warfare testing capabilities for Australia's C-130J aircraft. That page covers several awards from the same day's list, so the Georgia Tech headline is most likely about a different contract. The article written specifically about this contract number names Computer World Services.",
+ "extracted": "Computer World Services | $33.84 million | 2026-11-04 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1026182,
+ "seconds": 12.074,
+ "error": null
+}

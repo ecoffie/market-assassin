@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Computer World Services Corp.** won contract **FA877327D0001**, with a ceiling of **$33,842,284**. That’s the contract’s maximum value—not the amount funded upfront; **$341,453** was obligated at award. ([awardtape.com](https://www.awardtape.com/foia/?piid=FA877327D0001&utm_source=openai))",
+ "extracted": "Computer World Services Corp. | $33,842,284 | UNKNOWN | https://www.awardtape.com/foia/?piid=FA877327D0001&utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.02138795,
+ "seconds": 6.225,
+ "error": null
+}

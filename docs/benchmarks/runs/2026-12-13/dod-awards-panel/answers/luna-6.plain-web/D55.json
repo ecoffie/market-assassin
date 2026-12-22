@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Sikorsky Aircraft Corp.** won DoD contract **N0001927C1006**, valued at **$1.8 billion**. It covers 25 MH-60R aircraft for the Coast Guard. ([publicnow.com](https://www.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3?utm_source=openai))",
+ "extracted": "Sikorsky Aircraft Corp. | $1.8 billion | UNKNOWN | https://www.publicnow.com/view/9EBE97A5676EE74B21008632F5A856CC78B707D3?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020794575,
+ "seconds": 6.159,
+ "error": null
+}

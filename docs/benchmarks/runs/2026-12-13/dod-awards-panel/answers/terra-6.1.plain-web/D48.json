@@ -1,0 +1,13 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**L3 Technologies Inc.**, of Tempe, Arizona, won contract SPE4A7-27-D-0010 for night-vision image intensifier tubes. The Defense Department’s announcement lists a **maximum value of $47,062,133**. ([publicnow.com](https://www.publicnow.com/view/05CD06C1E3E9F5797EE43B1BCDB50C1705B25457?utm_source=openai))\n\nA SAM.gov award notice reports a different amount, **$47,975,910**; the available sources do not explain the discrepancy. ([govtribe.com](https://govtribe.com/opportunity/federal-contract-opportunity/image-intensifier-tube-night-vision-spe4a726r0675?utm_source=openai))",
+ "extracted": "L3 Technologies Inc. | $47,062,133 | UNKNOWN | https://www.publicnow.com/view/05CD06C1E3E9F5797EE43B1BCDB50C1705B25457?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0340882,
+ "seconds": 9.115,
+ "error": null
+}

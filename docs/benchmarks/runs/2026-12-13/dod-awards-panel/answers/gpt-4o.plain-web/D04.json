@@ -1,0 +1,13 @@
+{
+ "id": "D04",
+ "piid": "W9124D27CA001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "Choctaw Premier Services won the DoD contract W9124D27CA001 for $22.8 million. The contract is for Transition Assistance Program services in support of the Human Resources Command for the U.S. Army, with the work obligated as of October 1, 2026 and extending beyond that date ([awardtape.com](https://awardtape.com/contracts/2026-10-01/)).",
+ "extracted": "Choctaw Premier Services | $22.8 million | 2026-10-01 | https://awardtape.com/contracts/2026-10-01/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0120551,
+ "seconds": 2.758,
+ "error": null
+}

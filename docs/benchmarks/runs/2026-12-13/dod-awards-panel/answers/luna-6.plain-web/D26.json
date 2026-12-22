@@ -1,0 +1,13 @@
+{
+ "id": "D26",
+ "piid": "W912QR27FA007",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Butt Construction Company, Incorporated** won contract **W912QR27FA007** for **$23,424,500**, according to the SAM.gov award notice. It was for the Niagara Falls Air Reserve Station B317 project. ([sam.gov](https://sam.gov/workspace/contract/opp/9f870b28efef4c90a1cad6a6daa12d66/view?utm_source=openai))",
+ "extracted": "Butt Construction Company, Incorporated | $23,424,500 | UNKNOWN | https://sam.gov/workspace/contract/opp/9f870b28efef4c90a1cad6a6daa12d66/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.03157905,
+ "seconds": 12.433,
+ "error": null
+}

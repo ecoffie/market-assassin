@@ -8,6 +8,8 @@
  * from coming back.
  */
 
+import { allowedOrDefault } from './model-makers';
+
 /** Replacement for the retired llama-3.1-8b-instant: short, cheap classification and query generation. */
 export const GROQ_FAST_MODEL = 'openai/gpt-oss-20b';
 
@@ -37,11 +39,23 @@ export function groqChatParams(model: string, maxTokens: number): { max_tokens: 
 }
 
 /**
+ * Groq tokens-per-minute limit per model (console.groq.com/docs/rate-limits, read 2026-12-13: gpt-oss-120b and
+ * gpt-oss-20b are 8K TPM). One request larger than this is refused with 413 before it runs (daily briefings,
+ * 2026-12-11: ~21.8K tokens), so a caller skips Groq for it. A model not listed has no known limit: it is called.
+ */
+export const GROQ_TPM_LIMITS: Readonly<Record<string, number>> = {
+  [GROQ_LARGE_MODEL]: 8_000,
+  [GROQ_FAST_MODEL]: 8_000,
+};
+
+/**
  * An env override that still names a retired model is ignored (it would 404 on every call); the replacement is used
  * instead. Any other value is honored.
  */
 export function groqModelFromEnv(value: string | undefined, fallback: string): string {
   const v = value?.trim();
   if (!v) return fallback;
-  return RETIRED_GROQ_MODELS.includes(v) ? fallback : v;
+  if (RETIRED_GROQ_MODELS.includes(v)) return fallback;
+  // Allowed makers only (model-makers.ts): a Chinese-origin or unrecognized model on Groq is refused, fail closed.
+  return allowedOrDefault(v, fallback, 'Groq model override');
 }

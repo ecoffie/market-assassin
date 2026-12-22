@@ -1,0 +1,13 @@
+{
+ "id": "D42",
+ "piid": "W912CH27DA111",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "General Dynamics Land Systems Inc. | 332500000 | 2026-11-18 | https://www.awardtape.com/awards/w912ch27da111/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.021241075,
+ "seconds": 8.422,
+ "error": null
+}

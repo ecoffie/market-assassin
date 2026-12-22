@@ -1,0 +1,25 @@
+{
+ "id": "B6",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gemma-4-26b-a4b",
+ "model": "google/gemma-4-26b-a4b-it",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "The statutory goal for SDVOSBs is 5% starting in Fiscal Year 2025. \n\nFor the **Department of the Army** (the primary agency operating around Fort Bragg), the current set-aside indicator for SDVOSBs is 0.3%. It is important to note that this number is a \"floor\"—it only counts contracts specifically set aside for SDVOSBs. In reality, many more dollars flow to SDVOSBs through \"full and open\" competition where they compete against all other businesses.\n\nTo show you exactly where the money is for your specific business, what products or services do you provide?",
+ "tool_calls": [
+  {
+   "tool": "get_sba_goaling_share",
+   "args": {
+    "agency": "Department of the Army"
+   },
+   "result_excerpt": "{\"agency\":\"Department of the Army\",\"fiscal_year\":2026,\"total_obligated\":95826238073.55,\"spending_scope\":\"REQUESTED\",\"recipient_small_business_share\":22.2,\"goals\":[{\"key\":\"small_business\",\"category\":\"Small Business (prime): combined set-aside-code share\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":23,\"actual_setaside_pct\":8,\"gap_pct\":-15,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 23% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"sdb_8a\",\"category\":\"8(a) / SDB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":2.4,\"gap_pct\":-2.6,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"sdvosb\",\"category\":\"SDVOSB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":0.3,\"gap_pct\":-4.7,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"wosb\",\"category\":\"WOSB / EDWOSB\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":5,\"actual_setaside_pct\":0.2,\"gap_pct\":-4.8,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 5% statutory goal (not SBA Scorecard achievement)\"},{\"key\":\"hubzone\",\"category\":\"HUBZone\",\"measure\":\"set_aside_code_share\",\"indicator\":\"Set-aside indicator, not the SBA Scorecard\",\"goal_pct\":3,\"actual_setaside_pct\":0.1,\"gap_pct\":-2.9,\"meets_goal\":false,\"status_label\":\"Set-aside indicator below the 3% statutory goal (not SBA Scorecard achievement)\"}],\"_meta\":{\"grounded\":true,\"degraded\":false,\"fiscal_year\":2026,\"small_business_setaside_share\":8,\"recipient_small_business_share\":22.2,\"meets_small_business_goal\":false,\"basis\":\"SET-ASIDE INDICATOR: set-aside-CODE obligations (USASpending) vs. statutory government-wide goals — a FLOOR on true small-business achievement, NOT the official SBA Scorecard (small firms also win full-and-open dollars this does not count). The Small Business (prime) row is the COMBINED set-aside-code share (every set-aside program summed). recipient_small_business_share is a separate, broader read of who won (small-business recipients, set-aside or not). Neither share is the 23% goaling figure (different eligible-dollar base). toptier_code 097 on a Navy row is the DoD parent, not a claim the dollars are all of DoD.\",\"goal_source\":\"15 U.S.C. 644(g). The SDVOSB goal is 3% through FY2024 and 5% from FY2025 (Pub. L. 118-31, FY2024 NDAA, §863).\",\"result_state\":\"results\",\"ignored_args\":[]}}\nMindy credits: 76645 remaining · this call used 10 credits."
+  }
+ ],
+ "rounds": 1,
+ "input_tokens": 48587,
+ "output_tokens": 2162,
+ "cost_usd": 0.001858078972,
+ "seconds": 34,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "**Crowley Government Services Inc.** of Jacksonville, Florida, won contract N3220527C1202. It's worth **$270,425,765** (about $270.4 million). The award is a firm-fixed-price contract with pass-through elements.\n\n- **Customer:** The U.S. Navy's Military Sealift Command.\n- **What it covers:** Operating and maintaining six government-owned vessels that support ocean surveillance and missile-range instrumentation missions. These are the Navy's T-AGOS and T-AGM ships.\n- **Where the work happens:** At locations worldwide.\n- **When it was announced:** In the Department of War contract announcements for Nov. 20, 2026.",
+ "extracted": "Crowley Government Services Inc. | $270,425,765 | 2026-11-20 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0495559,
+ "seconds": 5.567,
+ "error": null
+}

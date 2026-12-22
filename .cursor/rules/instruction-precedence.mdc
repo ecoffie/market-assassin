@@ -23,7 +23,7 @@ Governing files (open on demand, do not copy into this rule):
 3. Current dated governing decisions in repo `CLAUDE.md` (the Aug 23 2026 priority block and anything newer that replaces it).
 4. This file and `ship-after-fix.mdc`.
 5. Repo `CLAUDE.md` body and `docs/strategy/MINDY-OPERATING-THESIS.md`.
-6. Pstack / poteto-mode, only after classifying the skill (below).
+6. Mindy principles (`docs/agents/principles.md`). Eric's Product, Engineering & Verification Principles (2026-12-21) are an owner decision: apply them as written, without classifying them. The classification below applies only to imported pstack skills and techniques, including the poteto-mode working style (`.claude/skills/poteto-mode/SKILL.md`).
 7. Older Markdown that calls itself canonical. `docs/ROADMAP.md`, `docs/strategy/CLAUDE.md`, `MEMORY.md` session notes, parent `Market Assasin/CLAUDE.md`, Navy/NAPEX PRDs, `mi-beta` TODOs.
 
 Repository-local instructions outrank the parent `Market Assasin/CLAUDE.md`. That parent file is always injected by Cursor and is stale (June 2026). Do not take its product list, pricing, or slash-command table as current.
@@ -57,7 +57,7 @@ Changing the gold master itself is allowed. Redesign that one master, then repli
 
 ## Pstack classification
 
-When a pstack principle or skill would change how you work here, classify it before applying:
+When an imported pstack skill or technique (not the Mindy principles file) would change how you work here, classify it before applying:
 
 - **ADOPT** — compatible with Market Assassin standards (prove-it-works, build-the-lever, encode-lessons-in-structure, laziness / smallest change, idempotent crons, filter-before-rank).
 - **ADAPT** — useful with a local override (prototype for empirical questions only; `architect`/`arena` only for novel subsystems with no sibling; TDD when a cheap local test exists, oracles for displayed numbers; keep incident-scar comments that name INT-### or PostgREST caps; cron `console.log` stays).

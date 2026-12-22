@@ -1,0 +1,17 @@
+{
+ "id": "B5",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gpt-oss-20b-high",
+ "model": "openai/gpt-oss-20b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**LARKSPUR FIELD SERVICES LLC**  \n*Capability Statement – Army Facilities Buyers*  \n(Prepared from the supplied company data – synthetic)\n\n---\n\n### 1. Company Overview  \n- **Founded:** 2017  \n- **Headquarters:** Fayetteville, North Carolina (within 60 mi of Fort Bragg, a major Army installation)  \n- **Employees:** 42 highly trained technicians and supervisors  \n- **Socio‑economic status:** Service‑Disabled Veteran‑Owned Small Business (SDVOSB) – eligible for Army set‑aside programs  \n\n### 2. Core Competencies  \n| Service Category | Capabilities |\n|------------------|--------------|\n| **Facilities Operations & Maintenance** | HVAC, electrical, plumbing – preventive and corrective service |\n| **Grounds Maintenance & Snow Removal** | Landscape upkeep, debris removal, winter‑time operations |\n| **Minor Construction & Renovation** | Projects under $2 M, including remodeling, trenching, and structural improvements |\n| **Emergency Response** | 24‑hour on‑site service within 60 mi of Fayetteville |\n\n### 3. Past Performance (Synthetic Examples)  \n- **County Government Facilities Maintenance** (2021‑2024) – $1.2 M in services, demonstrating sustained multi‑year performance.  \n- **Regional Hospital HVAC Replacement** (2023) – $640 k, delivering complex HVAC upgrades on schedule.  \n- **Subcontractor – Base Grounds Maintenance** (2022‑2023) – $310 k, supporting Army base grounds operations under a prime contractor.  \n\n> *Note:* All past performance listed is illustrative and derived from the provided text.\n\n### 4. Differentiators & Compliance  \n- **Rapid Response:** 24‑hour emergency service within a 60‑mile radius of Fayetteville, ensuring timely support for Army installations.  \n- **Safety‑First Team:** Supervisors hold OSHA 30 certification; strict adherence to Army safety standards and regulations.  \n- **Bonding Capacity:** Single $3 M / Aggregate $8 M, meeting the bonding requirements of most Army contracts.  \n- **DoD‑Ready:** Familiarity with DFARS and Army installation contracting procedures; ready to support prime contractors and direct Army bids.  \n\n### 5. NAICS Codes  \n- 561210 – Facilities Support Services  \n- 238220 – Plumbing, Heating & Air‑Conditioning Contractors  \n- 561730 – Landscaping Services  \n\n### 6. Contact & Availability  \n- **Address:** Fayetteville, North Carolina  \n- **Phone:** (Optional – add if available)  \n- **Email:** info@larkspur.example.com  \n- **Website:** (Optional – add if available)  \n\n---\n\n*Prepared for Army facilities buyers seeking a qualified, SDVOSB‑owned contractor with proven HVAC, plumbing, electrical, grounds, and minor construction capabilities.*",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19739,
+ "output_tokens": 1847,
+ "cost_usd": 0.00402055,
+ "seconds": 3,
+ "error": null
+}

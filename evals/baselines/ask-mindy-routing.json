@@ -1,8 +1,8 @@
 {
   "suite": "ask-mindy-routing",
   "config": null,
-  "sha": "dc015c2a6e4bb8f92c2334d379e92806d2151338",
-  "recorded_at": "2026-12-05T03:52:06.992Z",
+  "sha": "f5d76bcb3c8efb049abaccfc40a889461406d82b",
+  "recorded_at": "2026-12-12T23:19:33.299Z",
   "runs_per_case": 1,
   "cases": {
     "find-i-sell-to-buyer": {
@@ -76,12 +76,92 @@
       "held_out": false
     },
     "find-broad-where-do-i-start": {
-      "pass": false,
+      "pass": true,
       "blocker": false,
       "held_out": false
     },
     "find-who-buys": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "find-want-to-work-with-agency": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "find-help-me-find-federal-work": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "find-any-contracts-for": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "find-show-me-work-in-state": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "find-get-started-with-government": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "find-is-there-federal-work": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "other-work-with-you-on-proposal": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "other-help-me-write-capability-statement": {
+      "pass": true,
+      "blocker": false,
+      "held_out": false
+    },
+    "heldout2-find-clean-offices-government-georgia": {
       "pass": false,
+      "blocker": false,
+      "held_out": true
+    },
+    "heldout2-find-va-buying-help-desk": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "heldout2-find-janitorial-bids-near-base": {
+      "pass": false,
+      "blocker": false,
+      "held_out": true
+    },
+    "heldout2-find-electrical-break-into-federal": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "heldout2-find-air-force-drone-inspection": {
+      "pass": false,
+      "blocker": false,
+      "held_out": true
+    },
+    "heldout2-other-who-won-va-janitorial": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "heldout2-other-gsa-schedule-how-to": {
+      "pass": true,
+      "blocker": false,
+      "held_out": true
+    },
+    "heldout2-other-draft-capability-statement-navy": {
+      "pass": true,
       "blocker": false,
       "held_out": true
     }

@@ -1,0 +1,11 @@
+{
+ "id": "D48",
+ "piid": "SPE4A727D0010",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "L3 Technologies Inc. | $47,062,133 | 2026-11-23 | https://www.war.gov/News/Contracts/Contract/Article/4658409/contracts-for-nov-23-2026/",
+ "cost_usd": 0.04636425,
+ "seconds": 8.047,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "CAE USA Inc. | $14,800,647 | 2026-11-02 | https://awardtape.com/awards/fa862127cb001/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00997075,
+ "seconds": 4.279,
+ "error": null
+}

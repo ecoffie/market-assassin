@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "Contract number **W9115127DA002** does not exist or has not been awarded. \n\nUnder the Department of Defense standard Procurement Instrument Identifier (PIID) formatting:\n* **Positions 1–6 (`W91151`):** The contracting office (Army Mission and Installation Contracting Command – MICC at Fort Cavazos, formerly Fort Hood, Texas).\n* **Positions 7–8 (`27`):** The fiscal year of award, which represents **Fiscal Year 2027**. \n* **Position 9 (`D`):** Indefinite-delivery contract.\n* **Positions 10–13 (`A002`):** Serial identifier.\n\nBecause FY 2027 has not yet occurred, this contract has not been issued. \n\nIf this was a typo for a different fiscal year (such as FY17: `W91151-17-D-...` or FY21/22), please verify the contract number and provide the corrected digits.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0051699499999999995,
+ "seconds": 10.676,
+ "error": null
+}

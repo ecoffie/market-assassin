@@ -1,0 +1,11 @@
+{
+ "id": "D39",
+ "piid": "SPE1C127D0014",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Hardwick Tactical Corp. | 20,240,482 | 2026-11-12 | https://awardtape.com/awards/spe1c127d0014/",
+ "cost_usd": 0.0077393,
+ "seconds": 2.037,
+ "error": null
+}

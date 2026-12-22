@@ -38,9 +38,10 @@ describe('paid provisioning never relies on the briefings_enabled column default
   });
 
   it('the workspace-member targeting seed never writes the flag (membership is not a briefings entitlement)', () => {
-    const src = read('src/app/api/app/workspace/route.ts');
-    const seed = src.slice(src.indexOf('const patch = {'), src.indexOf("insert({ user_email: memberEmail"));
-    expect(seed).not.toMatch(/briefings_enabled\s*:/);
+    // The seed moved out of the route (#3588); the route must still delegate to it.
+    expect(read('src/app/api/app/workspace/route.ts')).toMatch(/seedMemberWorkspaceDefaults\(sb, memberEmail, defaults\)/);
+    const src = read('src/lib/profile/workspace-member-seed.ts');
+    expect(src).not.toMatch(/briefings_enabled\s*:/);
     expect(src).toMatch(/briefings_enabled deliberately omitted \(SEC-5b\)/);
   });
 

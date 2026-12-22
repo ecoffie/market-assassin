@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Deloitte Financial Advisory Services LLP won it, for $37.5 million. **Deloitte Financial Advisory Services LLP** of Arlington, Virginia, received a $37.5 million contract from the U.S. Army to provide litigation augmentation support to the headquarters of the Army Judge Advocate General's Corps. The contract number is W91CRB-27-D-A001, which is the same number you gave, just written with hyphens.\n\nOther details:\n- **Announced:** in the Defense Department's list of contracts for October 29, 2026. That list says Army Contracting Command, Aberdeen Proving Ground, Maryland, is the contracting activity (W91CRB-27-D-A001).\n- **Type:** an indefinite-delivery/indefinite-quantity (IDIQ) contract. It provides the Army with a multiyear vehicle to supplement litigation-related work.\n\nBecause it's an IDIQ, $37.5 million is probably the most the Army can spend through it, not money already paid out. A ClearanceJobs article from the same day about a $419 million Pegasystems award also shows this contract number. That's most likely because it covers the whole day's announcements. Sources that name the winner tie this number to Deloitte.",
+ "extracted": "Deloitte Financial Advisory Services LLP | $37.5 million | 2026-10-29 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.2542076,
+ "seconds": 14.039,
+ "error": null
+}

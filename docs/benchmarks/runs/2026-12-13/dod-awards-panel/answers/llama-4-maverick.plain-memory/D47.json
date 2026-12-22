@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-memory",
+ "answer": "To find the winner of a specific Department of Defense (DoD) contract, such as N3220527C1202, and the contract amount, one would typically need to search through official DoD contract databases or announcements. The most reliable sources for this information are usually the Federal Procurement Data System (FPDS) or the Defense Contract Management Agency's (DCMA) website, as well as official DoD or government contracting websites.\n\n1. **Checking FPDS**: The Federal Procurement Data System (FPDS) is a comprehensive database that contains information on federal contracting actions. You can search the FPDS database by contract number, agency, contractor name, or other criteria.\n\n2. **Using the Contracting Office's Website or Announcements**: Sometimes, the specific contracting office or department within the DoD will publish contract award announcements on their websites or through press releases.\n\n3. **SAM.gov (System for Award Management)**: SAM.gov is another critical resource where you can find contract opportunities, including awarded contracts. It integrates various government systems, including FPDS, to provide a single point of access for federal procurement data.\n\nTo directly answer your question without access to real-time data or specific details from these databases at this moment, I would recommend checking the FPDS or SAM.gov directly for the most accurate and up-to-date information on contract N3220527C1202.\n\n**Steps to check:**\n- Visit [SAM.gov](https://sam.gov) or [FPDS.gov](https://www.fpds.gov).\n- Use the search function to look up contract N3220527C1202.\n- Review the contract details for the awardee and the contract amount.\n\nPlease note that contract details can sometimes be redacted or not immediately available due to the sensitivity of the contract or the procurement process.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00057935,
+ "seconds": 8.573,
+ "error": null
+}

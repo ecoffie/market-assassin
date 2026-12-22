@@ -1,0 +1,17 @@
+{
+ "id": "B7",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gpt-oss-120b-high",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**Subject:** Introduction – Larkspur Field Services, SDVOSB, for Facilities & Grounds Support at Fort Bragg  \n\nDear Small Business Office,\n\nI’m reaching out on behalf of **Larkspur Field Services LLC**, a Service‑Disabled Veteran‑Owned Small Business (SDVOSB) based in Fayetteville, NC. We specialize in:\n\n- Facilities operations & maintenance (HVAC, electrical, plumbing) – NAICS 561210 / 238220  \n- Grounds upkeep and snow removal – NAICS 561730  \n- Minor construction/renovation projects up to $2 M  \n\nOur team of 42 employees is equipped for rapid response (24‑hour emergency service within 60 mi of Fayetteville) and we maintain OSHA‑30 certified supervisors. Recent work includes a $1.2 M county facilities maintenance contract, a $640 K hospital HVAC replacement, and a $310 K subcontract on base grounds maintenance.\n\nWe would welcome the opportunity to discuss how Larkspur can support Fort Bragg’s facility and grounds needs. Please find our capability statement attached for your reference.\n\nThank you for your consideration. I look forward to the possibility of partnering with the Fort Bragg Small Business Office.\n\nBest regards,\n\n**[Your Name]**  \nBusiness Development Manager  \nLarkspur Field Services LLC  \ninfo@larkspur.example.com  \n(Insert phone number)  \n\n*Attachment: Larkspur‑Capability‑Statement.txt*",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19346,
+ "output_tokens": 647,
+ "cost_usd": 0.0022581,
+ "seconds": 4,
+ "error": null
+}

@@ -148,6 +148,9 @@ interface ReportLike {
       note?: string | null;
     }[] | null;
     undercount_note?: string | null;
+    /** #3420: window + source of the agency and contractor tables (see section-window.ts). */
+    sections_window?: { label: string; source: string; scope: string | null } | null;
+    section_total_check?: { exceeds_total: boolean; note: string | null } | null;
     naics_count: number | null;
     top_psc: { code: string; name: string } | null;
     buying_agencies: number | null;
@@ -163,7 +166,7 @@ interface ReportLike {
     market_size: unknown;
     top_agencies: Array<{ name: string; amount: number }>;
     top_agencies_total?: number | null;
-    competition: { contractors: unknown[] };
+    competition: { contractors: unknown[]; masked_recipients?: { count: number; total_obligated: number | null; names: string[] } | null };
     recompetes: { contracts: unknown[] };
     forecasts: { forecasts: unknown[] };
     contacts?: {
@@ -264,7 +267,16 @@ export function provenanceRows(report: Pick<ReportLike, 'summary' | 'sections'>)
     if (source || window) rows.push({ section: 'Total market and market composition', source, window });
   }
   const basisTier = (report.summary.size_tiers ?? []).find((t) => t.role === 'sections_basis');
-  if (basisTier?.method) rows.push({ section: 'Who is buying · Competitive landscape', source: '', window: basisTier.method });
+  const sw = report.summary.sections_window;
+  if (sw) {
+    // #3420: every money section names its window and source (the agency + contractor tables share one query window).
+    const window = [sw.label, sw.scope].filter(Boolean).join(' · ');
+    const source = basisTier?.method ? `${sw.source} — ${basisTier.method}` : sw.source;
+    rows.push({ section: 'Who is buying', source, window });
+    rows.push({ section: 'Competitive landscape', source, window });
+  } else if (basisTier?.method) {
+    rows.push({ section: 'Who is buying · Competitive landscape', source: '', window: basisTier.method });
+  }
   const contacts = report.sections.contacts as { source_label?: unknown; as_of?: unknown; as_of_label?: unknown; people?: unknown[] } | null | undefined;
   if (contacts && contacts.people?.length) {
     const source = typeof contacts.source_label === 'string' ? contacts.source_label : '';
@@ -321,8 +333,17 @@ function table(headers: string[], rows: string[][], whenEmpty?: string, textCols
   return `<div class="tw"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
-function section(title: string, sub: string, inner: string): string {
-  return `<section class="sec"><h2>${esc(title)}</h2>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}${inner}</section>`;
+/** A subtitle the caller has already built as HTML, escaping every dynamic value itself. */
+type SubHtml = { html: string };
+const subHtml = (html: string): SubHtml => ({ html });
+
+/**
+ * `sub` is PLAIN TEXT (escaped here) unless wrapped with subHtml(). Never esc() a value inside a plain-text
+ * subtitle: it would be escaped twice ("AT&T" → "AT&amp;amp;T"), and markup in it shows as literal tags (#3497).
+ */
+function section(title: string, sub: string | SubHtml, inner: string): string {
+  const subOut = typeof sub === 'string' ? esc(sub) : sub.html;
+  return `<section class="sec"><h2>${esc(title)}</h2>${subOut ? `<p class="sub">${subOut}</p>` : ''}${inner}</section>`;
 }
 
 /**
@@ -344,6 +365,10 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
   // Every section states WHAT IT MEASURED. An unlabelled figure loses the "your data is
   // wrong" argument even when it's the more accurate one.
   const basisNote = report.basis?.label ? ` — ranked by ${report.basis.label}` : '';
+  // #3420: the agency + contractor tables name their window, and a row above the headline total is never silent.
+  const sw = summary.sections_window;
+  const sectionsWindowNote = sw ? `, ${sw.label}${sw.scope ? `, ${sw.scope}` : ''} (${sw.source})` : '';
+  const totalCheckNote = summary.section_total_check?.note ? `<p class="note">${esc(summary.section_total_check.note)}</p>` : '';
 
   /**
    * "How to reconcile this with a NAICS-based tool." Show THEIR number on OUR page and
@@ -401,6 +426,14 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
     money(c.total_obligated),
   ]);
 
+  // USAspending placeholders removed from the list (#3518): disclosed with their dollars, never dropped silently.
+  const masked = sections.competition.masked_recipients;
+  const maskedNote = masked && masked.count > 0
+    ? `<p class="note">Not listed: ${masked.total_obligated != null ? `${money(masked.total_obligated)} reported under ` : ''}${
+        masked.names.map((n) => `\u201c${esc(n)}\u201d`).join(', ')
+      }, a USAspending placeholder for undisclosed recipients. It is not a company, so it is not a competitor.</p>`
+    : '';
+
   // ---- Recompetes ----
   // The contract number + a line of its description are what tell two awards to the
   // same incumbent apart (Heritage-M2C1 holds FA500425F0093 AND FA500425F0094 — two
@@ -444,7 +477,7 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
     const sb = percentShare(ad.small_business_share, 1);
     agencyDetailHtml = section(
       'Agency deep-dive',
-      `${esc(ad.agency || 'Agency')}-wide, all NAICS, ${fy} — not limited to this market. `
+      `${ad.agency || 'Agency'}-wide, all NAICS, ${fy} — not limited to this market. `
         + `Total contract obligations ${money(ad.total_obligated)} (net of de-obligations) · set-aside-code share ${sb} `
         + `(dollars awarded under small-business set-aside codes; not the SBA goaling figure — small firms also win full-and-open work)`,
       `<div class="two"><div><h3>Top sub-agencies</h3>${
@@ -468,12 +501,13 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
   const contactsHtml = contacts && contacts.people.length
     ? section(
         'Who to call',
-        (contacts.basis === 'market_awarding_offices'
+        // HTML subtitle: the department_roster caveat is emphasised; every dynamic value is escaped exactly once.
+        subHtml((contacts.basis === 'market_awarding_offices'
           ? `Contracting staff at the offices that awarded this market's expiring contracts (office ${esc((contacts.office_codes || []).join(', '))}) — the people who post those offices' solicitations`
           : contacts.basis === 'department_roster'
             ? `General contacts at ${esc(contacts.agency)} — <strong>not specific to this market or location</strong>: no in-scope contract identified a contracting office to anchor on`
             : `Real points of contact at ${esc(contacts.agency)}${contacts.office ? ` · ${esc(contacts.office)}` : ''} — the buyer's small-business and contracting people`)
-          + (contacts.total > contacts.people.length ? `. Showing ${contacts.people.length} of ${num(contacts.total)}.` : '.'),
+          + (contacts.total > contacts.people.length ? `. Showing ${contacts.people.length} of ${esc(num(contacts.total))}.` : '.')),
         // The Office column is shown only when at least one person has an office: a column of dashes
         // tells the reader nothing (the section subtitle already names the offices).
         (() => {
@@ -620,7 +654,7 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
     reconcileHtml,
     section(
       'Who is buying',
-      `Top federal buying sub-agencies by obligated dollars${basisNote}.${
+      `Top federal buying sub-agencies by obligated dollars${basisNote}${sectionsWindowNote}.${
         isUnmeasuredStatus(st('top_agencies'))
           ? ''
           : ` Showing the top ${sections.top_agencies.length}${
@@ -629,11 +663,11 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
                 : ''
             }. Share is of the shown agencies, not of the whole market.`
       }`,
-      partialNote('top_agencies') + (agencyRows.length ? '' : phraseEmptyNote) + table(['Buying sub-agency', 'Obligated', 'Share of shown'], agencyRows, emptyText(st('top_agencies'), rsn('top_agencies')))
+      totalCheckNote + partialNote('top_agencies') + (agencyRows.length ? '' : phraseEmptyNote) + table(['Buying sub-agency', 'Obligated', 'Share of shown'], agencyRows, emptyText(st('top_agencies'), rsn('top_agencies')))
     ),
     contactsHtml,
-    section('Competitive landscape', `Leading contractors by obligated dollars${basisNote} — the incumbents you would be up against.${isUnmeasuredStatus(st('competition')) ? '' : ` Showing the top ${vendorRows.length}.`}`,
-      partialNote('competition') + (vendorRows.length ? '' : phraseEmptyNote) + table(['Contractor', 'UEI', 'Obligated'], vendorRows, emptyText(st('competition'), rsn('competition')))),
+    section('Competitive landscape', `Leading contractors by obligated dollars${basisNote}${sectionsWindowNote} — the incumbents you would be up against.${isUnmeasuredStatus(st('competition')) ? '' : ` Showing the top ${vendorRows.length}.`}`,
+      partialNote('competition') + (vendorRows.length ? '' : phraseEmptyNote) + table(['Contractor', 'UEI', 'Obligated'], vendorRows, emptyText(st('competition'), rsn('competition'))) + maskedNote),
     section('Recompetes on the horizon',
       `Contracts whose current period of performance ends soonest — soonest first. "Ends" is the period-of-performance end date.${
         summary.recompetes_total != null && summary.recompetes_total > recompeteRows.length

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aggregate, runSuite, summarize, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from './harness';
+import { aggregate, runSuite, runsPerCase, summarize, summaryMarkdown, summaryFileJson, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from './harness';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from './types';
 
 const ctx = (over: Partial<SuiteContext> = {}): SuiteContext => {
@@ -45,6 +45,24 @@ describe('runSuite', () => {
     expect(run.stopped).toMatch(/budget reached .* before a run 3/);
     expect(run.results).toHaveLength(1);
     expect(run.results[0].pass).toBeNull(); // 2 of 3 planned runs: not a pass
+  });
+  it('#3034 (1): a budget-stopped run gets a partial fingerprint (graded cases + runs), never the full run\'s id', async () => {
+    const { buildRunFingerprint } = await import('./fingerprint');
+    const fp = buildRunFingerprint({ git: { sha: 'abc', dirty: false }, suite: 't', config: null, staging: null, models: null, prompts: {}, tools: null, cases: ['a', 'b'] });
+    const full = await runSuite(suiteOf([{ id: 'a' }, { id: 'b' }], (x) => ({ id: x.id, pass: true, failures: [] }), 'model'), ctx(), { runs: 3, fingerprint: fp });
+    expect(full.fingerprint).toEqual(fp); // a complete run keeps the fingerprint it started with
+    const stopAt = (limit: number) => {
+      let spent = 0;
+      const c = ctx({ spentUsd: () => spent, addSpend: (u) => { spent += u ?? 0; }, overBudget: () => spent >= limit });
+      return runSuite(suiteOf([{ id: 'a' }, { id: 'b' }], (x) => { c.addSpend(0.03); return { id: x.id, pass: true, failures: [] }; }, 'model'), c, { runs: 3, fingerprint: fp });
+    };
+    const early = await stopAt(0.05); // a: 2 runs
+    const later = await stopAt(0.11); // a: 3 runs, b: 1 run
+    expect(early.fingerprint?.partial).toEqual({ graded: ['a:2'] });
+    expect(later.fingerprint?.partial).toEqual({ graded: ['a:3', 'b:1'] });
+    expect(new Set([fp.id, early.fingerprint?.id, later.fingerprint?.id]).size).toBe(3);
+    // Same stop point, same inputs: same partial id (a stopped run is still reproducible).
+    expect((await stopAt(0.05)).fingerprint?.id).toBe(early.fingerprint?.id);
   });
   it('--only limits the cases run', async () => {
     const run = await runSuite(suiteOf([{ id: 'a' }, { id: 'b' }], (x) => ({ id: x.id, pass: true, failures: [] })), ctx(), { only: new Set(['b']) });
@@ -93,6 +111,47 @@ describe('summary', () => {
     expect(s).toMatchObject({ cases: 2, passed: 1, pass_rate: 50, blockers: { cases: 1, passed: 1 }, held_out: { cases: 1, passed: 0 }, axes: { intent: { passed: 1, total: 2 } } });
     expect(s.cost.per_case_usd).toBe(0.01);
   });
+  it('principle 7 + 11: pass^k, pass@k and the per-run rate side by side; cost per SUCCESSFUL task', async () => {
+    // a passes 3/3, b passes 1/3 (flaky), c passes 0/3, d has an ungraded run (never a success).
+    const pattern: Record<string, Array<boolean | null>> = { a: [true, true, true], b: [false, true, false], c: [false, false, false], d: [true, null, true] };
+    const run = await runSuite(
+      suiteOf([{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }], (x, i) => ({ id: x.id, pass: pattern[x.id][i], failures: [], cost_usd: 0.02 }), 'model'),
+      ctx(), { runs: 3 },
+    );
+    const s = summarize(run);
+    expect(s.consistency).toEqual({
+      runs_per_case: 3,
+      pass_all_k: { passed: 1, cases: 4 },   // pass^k: only a
+      pass_any_k: { passed: 3, cases: 4 },   // pass@k: a, b, d
+      per_run: { passed: 6, runs: 12, rate: 50 }, // 3 + 1 + 0 + 2 of 12 runs; the ungraded run is not a success
+    });
+    // 12 measured runs x $0.02 = $0.24, one case fully passed: $0.24 per successful task (retries included).
+    expect(s.cost.per_success_usd).toBe(0.24);
+    const md = summaryMarkdown(s);
+    expect(md).toMatch(/pass\^3 1\/4 · pass@3 3\/4 · per-run 6\/12 \(50%\)/);
+    expect(md).toMatch(/cost\/successful task \$0\.24/);
+  });
+  it('no successful task: cost per success is unknown (null), not $0 or infinity', async () => {
+    const run = await runSuite(suiteOf([{ id: 'a' }], (x) => ({ id: x.id, pass: false, failures: [], cost_usd: 0.01 }), 'model'), ctx(), { runs: 1 });
+    expect(summarize(run).cost.per_success_usd).toBeNull();
+  });
+});
+
+describe('summary file (#3331 longest-output report)', () => {
+  it('without a suite extra the file is byte-identical to the old { ...summary, fingerprint }; an extra is appended after, never overriding', async () => {
+    const run = await runSuite(suiteOf([{ id: 'a', blocker: true }, { id: 'b' }], (c) => ({ id: c.id, pass: c.id === 'a', failures: [], cost_usd: 0.01 })), ctx());
+    const s = summarize(run);
+    const fp = { git: { sha: 'abc', dirty: false } } as unknown as Parameters<typeof summaryFileJson>[1];
+    const old = JSON.stringify({ ...s, fingerprint: fp }, null, 2);
+    expect(JSON.stringify(summaryFileJson(s, fp), null, 2)).toBe(old);
+    expect(JSON.stringify(summaryFileJson(s, fp, null), null, 2)).toBe(old);
+    expect(JSON.stringify(summaryFileJson(s, undefined), null, 2)).toBe(JSON.stringify({ ...s, fingerprint: undefined }, null, 2));
+    const withExtra = summaryFileJson(s, fp, { longest_output: { rows: [], untraced_turns: 0 }, passed: 999 });
+    // Every existing key keeps its value and position; the new key comes last.
+    expect(JSON.stringify(withExtra, null, 2).startsWith(old.slice(0, -2))).toBe(true);
+    expect(Object.keys(withExtra)).toEqual([...Object.keys(s), 'fingerprint', 'longest_output']);
+    expect(withExtra.passed).toBe(s.passed);
+  });
 });
 
 describe('spendTracker', () => {
@@ -140,5 +199,49 @@ describe('compareConfigs', () => {
   it('a stopped candidate → exit 1; a single config → exit 0', async () => {
     expect(compareConfigs([await runOf('current', {}), await runOf('x', {}, true)]).exit).toBe(1);
     expect(compareConfigs([await runOf('current', {})])).toEqual({ verdicts: [], exit: 0 });
+  });
+});
+
+describe('suiteRunFingerprint deployed commit (#3034 item 2)', () => {
+  it('records settings.deployed_sha when given (null = unknown), and a different served commit changes the id', async () => {
+    const { suiteRunFingerprint } = await import('./harness');
+    const s = suiteOf([{ id: 'a' }], (x) => ({ id: x.id, pass: true, failures: [] }), 'model');
+    const base = { git: { sha: 'abc', dirty: false }, budgetUsd: 1 };
+    const none = suiteRunFingerprint(s, ctx(), base);
+    const a = suiteRunFingerprint(s, ctx(), { ...base, deployedSha: 'a'.repeat(40) });
+    const b = suiteRunFingerprint(s, ctx(), { ...base, deployedSha: 'b'.repeat(40) });
+    const unknown = suiteRunFingerprint(s, ctx(), { ...base, deployedSha: null });
+    expect(none.settings).not.toHaveProperty('deployed_sha');
+    expect(a.settings?.deployed_sha).toBe('a'.repeat(40));
+    expect(unknown.settings?.deployed_sha).toBeNull();
+    expect(new Set([none.id, a.id, b.id, unknown.id]).size).toBe(4);
+  });
+});
+
+
+describe('runs per case (Data Core harness rule 7)', () => {
+  it('defaults: model 3, otherwise 1; a suite default wins over that', () => {
+    expect(runsPerCase({ kind: 'model' }, undefined)).toBe(3);
+    expect(runsPerCase({ kind: 'deterministic' }, undefined)).toBe(1);
+    expect(runsPerCase({ kind: 'deterministic', defaultRuns: 2 }, undefined)).toBe(2);
+  });
+  it('red check: NaN runs throw instead of running zero cases and passing', async () => {
+    expect(() => runsPerCase({ kind: 'deterministic' }, Number.NaN)).toThrow(/whole number/);
+    await expect(runSuite(suiteOf([{ id: 'a' }], (c) => ({ id: c.id, pass: true, failures: [] })), ctx(), { runs: Number.NaN })).rejects.toThrow(/whole number/);
+  });
+  it('a fractional run count throws', () => {
+    expect(() => runsPerCase({ kind: 'model' }, 2.5)).toThrow();
+  });
+});
+
+describe('undecided (n/a) checks are reported, never silent (Neon review 2026-12-13)', () => {
+  it('aggregate carries n/a details and runs; summary and markdown count them', () => {
+    const na = 'grounded_figures: n/a: tool evidence was cut, so 1 figure(s) cannot be checked: $2.5M';
+    const r = aggregate({ id: 'a' }, [{ id: 'a', pass: true, failures: [], not_applicable: [na] }, { id: 'a', pass: true, failures: [] }], 2);
+    expect(r).toMatchObject({ pass: true, not_applicable: [na], na_runs: 1 });
+    const s = summarize({ suite: 'ask-mindy', kind: 'model', config: 'standard', sha: null, at: '2020-01-15T00:00:00Z', runs_per_case: 2, results: [{ ...r, blocker: true, held_out: false }], stopped: null, fingerprint: null });
+    expect(s.not_applicable).toEqual({ cases: 1, runs: 1, passed_with_na: 1 });
+    expect(summaryMarkdown(s)).toMatch(/n\/a \(undecided checks.*1 case\(s\), 1 run\(s\)/);
+    expect(summaryMarkdown(s)).toMatch(/NOT excluded from the pass count above: 1 of the 1 passed case\(s\)/);
   });
 });

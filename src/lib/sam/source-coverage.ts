@@ -42,7 +42,7 @@ export function summarizeSourceCoverage(docs: SolicitationDocumentsResult): Sour
         gaps.push({ filename: d.filename, document_id: d.document_id, reason: d.text_availability });
         break;
       default:
-        // container_stub | unreadable_encoding | extraction_failed | file_unavailable
+        // container_stub | unreadable_encoding | no_text_layer | extraction_failed | file_unavailable
         unreadable++;
         gaps.push({ filename: d.filename, document_id: d.document_id, reason: d.text_availability });
     }

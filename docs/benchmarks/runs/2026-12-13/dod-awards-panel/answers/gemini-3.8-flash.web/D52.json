@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Carahsoft Technology Corp. | $413,793,192 | 2026-11-27 | https://awardtape.com/awards/n6600127d0009/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0105745,
+ "seconds": 5.083,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D09",
+ "piid": "W9128Z26DA020",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Shift5, a company based in Arlington, Virginia, won it. The contract has a ceiling of up to **$99 million**.\n\n- **What it is:** a U.S. Army indefinite-delivery/indefinite-quantity (IDIQ) contract with a $99 million ceiling for commercial offerings. It gives the Army a multiyear way to buy capabilities from the company. Because it's an IDIQ, $99 million is the most the Army can spend through it, not a guaranteed payment.\n- **Contract type:** Firm-fixed-price\n- **Contracting activity:** Army Contracting Command, Aberdeen Proving Ground, Maryland\n- **Announced:** in the Department of War's daily contract announcements for October 14, 2026\n- **Competition:** According to OrangeSlices AI, Shift5 beat out 8 other bidders for the award.",
+ "extracted": "Shift5 | $99 million | 2026-10-14 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0886406,
+ "seconds": 10.054,
+ "error": null
+}

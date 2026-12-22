@@ -31,6 +31,7 @@ import { SECTION_META } from '@/lib/proposal/sections';
 import type { SectionType } from '@/lib/proposal/types';
 import { archiveContent } from '@/lib/archive/persist';
 import type { ComplianceReq } from '@/lib/proposal/section-alignment';
+import { sanitizeUserSections } from '@/lib/proposal/user-sections';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { GROQ_LARGE_MODEL, groqModelFromEnv } from '@/lib/llm/groq-models';
@@ -65,6 +66,8 @@ interface RequestBody {
    * that opened the Workspace go on to draft, run compliance and export?
    */
   pipelineId?: string;
+  /** The user's edited text of OTHER sections — primary context for this draft. */
+  userSections?: unknown;
 }
 
 /** A pursuit id is a UUID. Anything else is a caller bug or an injection attempt — drop it
@@ -176,6 +179,7 @@ export async function POST(request: NextRequest) {
       requirements: Array.isArray(body.requirements)
         ? body.requirements.filter(r => r?.requirement).map(r => ({ id: r.id, requirement: r.requirement!, category: (r.category as ComplianceReq['category']) || 'other', section: r.section }))
         : undefined,
+      userSections: sanitizeUserSections(body.userSections),
     };
     // TIER 2 (gated off): when PROPOSAL_MULTIPASS=1, a requirement-heavy section is
     // drafted as a multi-pass volume; otherwise this is the normal single-pass draft.

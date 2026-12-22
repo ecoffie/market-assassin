@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or amount for **FA8307-26-F-B099** without access to current contract records. You can search the contract number on [USAspending.gov](https://www.usaspending.gov/) or share a record here and I’ll help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0012152999999999999,
+ "seconds": 4.769,
+ "error": null
+}

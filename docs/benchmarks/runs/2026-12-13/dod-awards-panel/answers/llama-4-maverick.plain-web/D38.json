@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "TKTMJ, Inc. won the Department of Defense contract W912P827CA003. The contract amount is reported to be either $42.4 million or $53,254,517, depending on the source. \n\nThe discrepancy in the contract amount is evident across different sources: \n- [highergov.com](https://www.highergov.com/news/tktmj-wins-42-million-army-corps-lake-pontchartra-6500195/) and [awardtape.com](https://awardtape.com/awards/w912p827ca003/) report the contract amount as $42.4 million.\n- [govcontractfinder.com](https://govcontractfinder.com/contracts/lake-pontchartrain-vicinity-lpv-foreshore-risk-reduction-rep-sam-opportunity-6675ac96b6864a77879696e4d22f1200), [avocolab.com](https://www.avocolab.com/government-contracts/7cd327e1ca7d4285be3c319d3ee4ddbd), and [sam.gov](https://sam.gov/workspace/contract/opp/7cd327e1ca7d4285be3c319d3ee4ddbd/view) report the contract amount as $53,254,517.\n\nThe contract is for foreshore risk reduction repairs along Lake Pontchartrain's south shoreline in Jefferson Parish, Louisiana [highergov.com](https://www.highergov.com/news/tktmj-wins-42-million-army-corps-lake-pontchartra-6500195/). The work includes construction access to the work site, demolition, clearing and grubbing, excavation and embankment placement, geotextile and stone placement, and turf establishment and maintenance [awardtape.com](https://awardtape.com/awards/w912p827ca003/). The estimated completion date is November 15, 2027 [awardtape.com](https://awardtape.com/awards/w912p827ca003/).",
+ "extracted": "TKTMJ, Inc. | $42.4 million or $53,254,517 | UNKNOWN | https://www.highergov.com/news/tktmj-wins-42-million-army-corps-lake-pontchartra-6500195/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0082395,
+ "seconds": 12.637,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D16",
+ "piid": "SPE1C127D0013",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "web",
+ "answer": "S by S Studio Inc. | $15,261,914 | 2026-10-29 | [awardtape.com](https://awardtape.com/awards/spe1c127d0013/)",
+ "cost_usd": 0.00729406,
+ "seconds": 2.646,
+ "error": null
+}

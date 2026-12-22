@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "SUSTECH LLC | $17,467,183 | 2026-10-16 | [avocolab.com](https://www.avocolab.com/government-contracts/3adde6af79594779981c5c9ed3d92de1)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.028891,
+ "seconds": 16.424,
+ "error": null
+}

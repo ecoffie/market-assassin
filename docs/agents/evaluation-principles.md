@@ -16,7 +16,7 @@ Eric, 2026-12-11: "we want to implement this as our overall goal." The target is
 | --- | --- | --- | --- |
 | 1. Golden set | Real past cases with answers verified by humans or against source records. Every human-caught mistake becomes a case; hard cases are never deleted | Regression set R1–R10, competition set, regression-300, Claude + MCP baseline prompts, frozen harness held-out set; `retired` keeps cases | Golden-case format with expected facts, source records and failure conditions; cases from the consulting library; production failures added automatically |
 | 2. Deterministic checks first | Code runs before any AI judge: schema, exact match, calculations, allowlists, source-record existence, valid JSON | Figure grounding, answer gates, result states, quote-in-evidence checks, tool-argument validity in the benchmark runner | Eligibility, vehicle membership, agency attribution and duplicate checks against records; a critical code failure fails the case outright |
-| 3. LLM judge from a different family | A separate model grades judgment calls with binary pass/fail assertions | Cross-family judge enforced in `benchmark-judge.ts`; Gemini judged T7 | Second judge on a sample, disagreements recorded; judge model and rubric version in every run record |
+| 3. LLM judge from a different family | A separate model grades judgment calls with binary pass/fail assertions | Same-family refusal in the quality-sample judge (`quality-sample-judge.ts`) and calibration (`calibration.ts`); Gemini judged T7 | Same-family and unidentified-model refusal in every judge path (see §4 Gap); second judge on a sample, disagreements recorded; judge model and rubric version in every run record |
 | 4. Human calibration | Experts spot-check the judge; high-impact actions keep a human gate; dismissed findings are stored | Release rules keep Eric's gate on HIGH changes | Calibration set, review packets and an override store with reasons |
 
 **Manifest and replay:**
@@ -26,7 +26,7 @@ Eric, 2026-12-11: "we want to implement this as our overall goal." The target is
 - **Replay:** every candidate runs against the frozen manifest with the same seed, tools and conditions. Met for search and recompete; missing for Ask Mindy.
 - **Regression:** every score drop is traced to the prompt, model or config change. The fingerprint exists; the regression-origin label is still to add.
 
-**Trajectory grading:** right first tool, correct arguments, recovery from errors, staying within the allowed actions, plus Mindy's evidence and thoroughness checks.
+**Trajectory grading:** the decision-critical evidence was found, tool arguments were valid, errors were recovered from, and the allowed actions were respected, plus Mindy's evidence and thoroughness checks. Any path that meets the evidence requirements passes. Tool order is graded only where it is a routing contract Eric set (the P2 first turn, solicitation-intent routing), and then it is a routing check, not a measure of intelligence.
 - **Met:** trajectory cases and the T7 thoroughness review.
 - **Missing:** both inside `npm run eval`, with the earliest-failure label.
 
@@ -71,7 +71,7 @@ Further rules:
 - contract vehicle membership;
 - citation validity;
 - duplicate records;
-- required document sections;
+- sections a solicitation explicitly requires (checked against the notice with Notice Verify), never the layout of an Ask Mindy answer;
 - tool argument validity;
 - unknown versus zero.
 
@@ -105,7 +105,7 @@ Never use an LLM to grade arithmetic or validate a fact that records or code can
 Identify the earliest material failure in the process. Reward meaningful evidence, never tool-call volume. Different research paths are acceptable when they meet the same evidence requirements.
 
 **Met today.**
-- Trajectory cases: tool order and count plus answer shape (`src/lib/evals/trajectory.ts`, `evals/cases/ask-mindy-trajectory.json`).
+- Trajectory cases: tool order and count plus answer shape (`src/lib/evals/trajectory.ts`, `evals/cases/ask-mindy-trajectory.json`). These check routing contracts (the P2 first turn, solicitation-intent routing), not research quality: passing them is no evidence that an answer is accurate, deep or useful.
 - The T7 thoroughness review covers material dimensions investigated, follow-up linkage, repeated calls, recovery after empty results, missed follow-ups, recommendations backed by quoted evidence, and premature stop.
 
 **Gap.**
@@ -115,14 +115,18 @@ Identify the earliest material failure in the process. Reward meaningful evidenc
 ## 4. Independent AI judges
 
 **Standard.** Use AI judges only where code cannot settle the question: strategic reasoning, recommendation quality, customer relevance, research thoroughness, actionability, interpretation of evidence.
-- The primary judge comes from a different model family than the model under test wherever practicable.
+- The judge comes from a different model family than every model under test. A grade from a same-family judge, or from a judge whose model cannot be established, is rejected.
 - A second independent judge scores a representative sample.
 - Disagreements are recorded, never averaged away.
 - The model that wrote an answer is never the sole authority on whether it is correct.
 
-**Met today.** The cross-family judge is enforced: it refuses a judge equal to the answering model. Gemini 4 Neon judged T7, which had no Gemini candidate.
+**Met today.** The quality-sample judge refuses a judge from the answering model's family (`judgeFor` in `src/lib/chat/eval/quality-sample-judge.ts`), and calibration refuses an answering model whose family is unknown (`src/lib/evals/calibration.ts`). Gemini 4 Neon judged T7, which had no Gemini candidate.
 
-**Gap.** The second-judge sample and the disagreement record are not built yet.
+**Gap.**
+- The benchmark judge (`judgeBenchmark` in `src/lib/chat/eval/benchmark-judge.ts`) refuses only a judge with the identical model id, not the same family.
+- `modelFamily` in `src/lib/chat/eval/eval-run.ts` maps every provider it does not list (Gemini, Grok, provider-prefixed ids such as `anthropic/…`) to `other`, so it can miss a same-family clash or report a false one.
+- The quality-sample judge does not refuse an answering model that cannot be identified.
+- The second-judge sample and the disagreement record are not built yet.
 
 ## 5. Human expert calibration
 
@@ -170,9 +174,7 @@ Prefer binary, evidence-backed assertions. A strong writing score never compensa
 
 For customer-facing intelligence, consistent correctness beats occasional brilliance. Failed calls, empty answers and timeouts count against task completion and are never silently dropped.
 
-**Met today.** Model suites run 3 times and a case passes only if all runs pass, which is pass^k. Ungraded is never a pass. T7 reports per-run spread and counts every failed answer.
-
-**Gap.** pass@k and the per-run rate are not reported next to pass^k yet.
+**Met today.** Model suites run 3 times and a case passes only if all runs pass, which is pass^k. Ungraded is never a pass. T7 reports per-run spread and counts every failed answer. `summarize()` in `src/lib/evals/harness.ts` reports pass^k, pass@k and the per-run rate side by side (`consistency`), and `consistencyLine()` prints them on one line of every run summary; an ungraded run, error or timeout is not a passing run.
 
 ## 8. Reproducible evaluation and regression attribution
 
@@ -250,15 +252,15 @@ Set thresholds before running. Never move a threshold afterwards to suit a prefe
 
 Measure total cost per successfully completed customer task, including retries, research, verification and escalation. A more expensive answer can be the better product decision when it delivers materially more valuable intelligence.
 
-**Met today.** Cost per answer is reported as billed, and unknown cost is never $0.
-
-**Gap.** Cost per *successfully completed* task, including retries and escalation, is not computed yet.
+**Met today.** Cost per answer is reported as billed, and unknown cost is never $0. Cost per *successfully completed* task, including retries and escalation, is `cost.per_success_usd` from `summarize()` in `src/lib/evals/harness.ts`: total cost of every run divided by the cases that passed every run. It is null, never $0 or infinity, when any run's cost is unmeasured or nothing passed.
 
 ## Order of work for the open gaps
 
 1. Golden-case schema (principle 1) and named blocker axes (principles 2 and 10) in the Ask Mindy suite.
-2. Report pass@k, pass^k and the per-run rate side by side (principle 7), and cost per successful task (principle 11).
+2. ~~Report pass@k, pass^k and the per-run rate side by side (principle 7), and cost per successful task (principle 11).~~ Met: `summarize()` and `consistencyLine()` in `src/lib/evals/harness.ts`.
 3. Second-judge sample with a disagreement record, and the human calibration and override store, seeded by the harness experiment's review packet (principles 4 and 5).
 4. Move the T7 runner and its thoroughness review into `npm run eval` as a suite (principle 3), adding the earliest-failure label and rubric and judge versions in the fingerprint (principle 8).
 5. Evidence snapshot and frozen replay for Ask Mindy runs (principle 8).
 6. Privacy-safe production trace review and failure taxonomy (principle 9).
+
+The sequenced plan for the remaining gaps is `tasks/data-loop-and-harness-plan-2026-12-13.md` (planned).

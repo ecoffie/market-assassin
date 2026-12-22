@@ -9,6 +9,7 @@
  * DELETE /api/pipeline - Remove from pipeline
  */
 
+import { readAllPipelinePages } from '@/lib/pipeline/read-all-pages';
 import { NextRequest, NextResponse, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
@@ -105,7 +106,7 @@ async function getHandler(request: NextRequest) {
     const buildQuery = (useWorkspace: boolean) => {
       let query = getSupabase()
         .from('user_pipeline')
-        .select('*');
+        .select('*', { count: 'exact' });
 
       query = asClient
         ? query.eq('workspace_id', workspaceId)
@@ -113,7 +114,8 @@ async function getHandler(request: NextRequest) {
           ? query.or(`workspace_id.eq.${workspaceId},user_email.eq.${normalizedEmail}`)
           : query.eq('user_email', normalizedEmail);
 
-      query = query.order('response_deadline', { ascending: true, nullsFirst: false });
+      // id breaks ties so the pages below are a total order (no overlap, no skip).
+      query = query.order('response_deadline', { ascending: true, nullsFirst: false }).order('id', { ascending: true });
 
       if (stage) {
         query = query.eq('stage', stage);
@@ -126,13 +128,19 @@ async function getHandler(request: NextRequest) {
       return query;
     };
 
-    let { data: opportunities, error } = await buildQuery(true);
+    // #3256: PostgREST caps every response at 1,000 rows with no signal, so read in pages (shared with stats).
+    const readAll = (useWorkspace: boolean) =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the untyped client's rows, as before (select('*'))
+      readAllPipelinePages<any>((from, to) => buildQuery(useWorkspace).range(from, to));
+    let read = await readAll(true);
 
-    if (error && (error.code === '42703' || error.message?.includes('workspace_id'))) {
-      const fallback = await buildQuery(false);
-      opportunities = fallback.data;
-      error = fallback.error;
+    if (!read.ok && (read.error.code === '42703' || read.error.message?.includes('workspace_id'))) {
+      read = await readAll(false);
     }
+    let opportunities = read.ok ? read.rows : null;
+    const error = read.ok ? null : read.error;
+    // false = more rows matched than were read: the list is partial and its totals are unknown (Rule 5).
+    const readComplete = read.ok ? read.complete : true;
 
     if (error) {
       // Table might not exist yet
@@ -266,13 +274,20 @@ async function getHandler(request: NextRequest) {
 
     const result: {
       opportunities: typeof opportunities;
-      stats?: ReturnType<typeof calculateStats>;
+      stats?: ReturnType<typeof calculateStats> | null;
+      complete?: false;
+      note?: string;
     } = {
       opportunities: opportunities || []
     };
 
+    if (!readComplete) {
+      result.complete = false;
+      result.note = 'More pursuits matched than could be read in one request; this list is partial and its totals are unknown.';
+    }
     if (includeStats) {
-      result.stats = calculateStats(opportunities || []);
+      // A partial read never yields totals presented as complete.
+      result.stats = readComplete ? calculateStats(opportunities || []) : null;
     }
 
     return NextResponse.json(result);

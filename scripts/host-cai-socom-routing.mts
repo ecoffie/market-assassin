@@ -77,7 +77,7 @@ async function main() {
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const resp = await client.messages.create({
-      model: 'claude-sonnet-4-5',
+      model: 'claude-sonnet-5-5',
       max_tokens: 4096,
       system,
       tools,

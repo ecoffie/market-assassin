@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Avum | $61,053,453 | 2026-11-04 | [awardtape.com](https://awardtape.com/awards/w519tc27ca019/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0258385,
+ "seconds": 13.505,
+ "error": null
+}

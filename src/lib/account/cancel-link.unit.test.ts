@@ -59,17 +59,17 @@ describe('/account/cancel', () => {
   });
 });
 
-describe('account menu: cancelling goes through Settings', () => {
-  // Owner, 2026-12-03: the account menu is exactly five items, so the separate "Manage or cancel
-  // subscription" row left it. Cancelling stays one stable address (/account/cancel, above) and the
-  // menu's Settings item opens the Settings panel, whose Billing card has "Manage / cancel".
+describe('account menu: a Cancel plan row goes to /account/cancel', () => {
+  // Owner, 2026-12-03 took the cancel row out of the menu; owner, 2026-12-20 put it back ("Cancel plan")
+  // after trial users told the help desk they could not find how to cancel. It links to the one stable
+  // address (/account/cancel, above), and Settings still opens the Settings panel.
   const rows = (html: string) => Array.from(html.matchAll(/<a href="([^"]+)"[^>]*role="menuitem"[^>]*>([\s\S]*?)<\/a>/g))
     .map((m) => ({ href: m[1], text: m[2].replace(/<[^>]+>/g, '').trim() }));
 
   for (const [name, html] of [['Map menu', ACCOUNT_MENU_HTML], ['signed-in /app menu', accountMenuHtml({ email: 'pat@example.com' })]] as const) {
-    it(`${name} has no separate cancel row, and Settings goes to the Settings panel`, () => {
-      expect(rows(html).filter((x) => x.text === 'Manage or cancel subscription')).toEqual([]);
-      expect(html).not.toContain('id="mindyAcctCancel"');
+    it(`${name} has one Cancel plan row to /account/cancel, and Settings goes to the Settings panel`, () => {
+      expect(rows(html).filter((x) => x.text === 'Cancel plan')).toEqual([{ href: '/account/cancel', text: 'Cancel plan' }]);
+      expect(html.match(/id="mindyAcctCancel"/g)?.length).toBe(1);
       expect(rows(html)).toContainEqual({ href: '/app?panel=settings', text: 'Settings' });
     });
   }

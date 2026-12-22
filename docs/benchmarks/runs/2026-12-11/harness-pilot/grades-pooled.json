@@ -1,0 +1,2175 @@
+{
+ "judge": "google/gemini-4-neon",
+ "judge_cost_usd": 4.883135250000002,
+ "runs": [
+  "1"
+ ],
+ "results": [
+  {
+   "prompt": "B1",
+   "run": "1",
+   "clusters": [],
+   "systems": {}
+  },
+  {
+   "prompt": "B2",
+   "run": "1",
+   "clusters": [],
+   "systems": {}
+  },
+  {
+   "prompt": "B3",
+   "run": "1",
+   "clusters": [
+    {
+     "canonical": "USACE Wilmington District is holding a virtual industry day on January 12, 2027, from 1:00 to 4:00 p.m. ET via Microsoft Teams for the FY27 USACE Enterprise Dredge Delivery Center National Small Business MATOC.",
+     "kind": "open_notice",
+     "members": [
+      "haiku-5.5-medium#0",
+      "haiku-5.5-medium+depth#12",
+      "haiku-5.5-medium+harness#0",
+      "luna-6-medium#0",
+      "luna-6-medium#3",
+      "luna-6-medium+depth#0",
+      "luna-6-medium+harness#0",
+      "opus-5.5-high#0",
+      "opus-5.5-high+depth#0",
+      "opus-5.5-high+harness#9"
+     ]
+    },
+    {
+     "canonical": "The SAM.gov notice URL for the USACE Virtual Industry Day is https://sam.gov/workspace/contract/opp/51300997c7d34c61b35e883625b21dca/view.",
+     "kind": "open_notice",
+     "members": [
+      "luna-6-medium#1"
+     ]
+    },
+    {
+     "canonical": "Questions for the USACE Virtual Industry Day are due through ProjNet by January 4, 2027, at 11:00 a.m. ET.",
+     "kind": "open_notice",
+     "members": [
+      "luna-6-medium#2",
+      "luna-6-medium+harness#2"
+     ]
+    },
+    {
+     "canonical": "RSVPs for the USACE Industry Day are due by 9:00 a.m. ET on January 11, 2027, to Ros Shoemaker (Rosalind.m.shoemaker@usace.army.mil) and Elizabeth (Lisa) Trimble (Elizabeth.M.Trimble@usace.army.mil).",
+     "kind": "contracting_officer",
+     "members": [
+      "luna-6-medium+harness#1"
+     ]
+    },
+    {
+     "canonical": "The USACE MATOC notice calls for qualifying dredging equipment and three recent, relevant maintenance-dredging projects.",
+     "kind": "eligibility_gate",
+     "members": [
+      "luna-6-medium+harness#3"
+     ]
+    },
+    {
+     "canonical": "The USACE Virtual Industry Day is aimed at dredging companies.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium#4"
+     ]
+    },
+    {
+     "canonical": "The USACE MATOC notice mentions groundskeeping at dredged-material placement sites.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+harness#4"
+     ]
+    },
+    {
+     "canonical": "USACE Wilmington District posted a dredging sources-sought notice (NAICS 237990) with responses due December 18, 2026.",
+     "kind": "open_notice",
+     "members": [
+      "haiku-5.5-medium#1",
+      "haiku-5.5-medium+depth#13",
+      "haiku-5.5-medium+harness#1"
+     ]
+    },
+    {
+     "canonical": "USA HECSA posted a sources-sought notice for electrical standards and safety training (NAICS 611519) with responses due December 23, 2026.",
+     "kind": "open_notice",
+     "members": [
+      "haiku-5.5-medium#2",
+      "haiku-5.5-medium+depth#14",
+      "haiku-5.5-medium+harness#2"
+     ]
+    },
+    {
+     "canonical": "There is a Fort Bragg airfield crash alert system sources-sought notice with responses due January 13, 2027.",
+     "kind": "open_notice",
+     "members": [
+      "haiku-5.5-medium+harness#3"
+     ]
+    },
+    {
+     "canonical": "An open Special Notice for Intent to Sole Source Fort Bragg DPW Personnel Doors is a total small business set-aside with responses due December 25, 2026.",
+     "kind": "open_notice",
+     "members": [
+      "opus-5.5-high+depth#1"
+     ]
+    },
+    {
+     "canonical": "MICC Fort Bragg (W91247) has only one open notice, an airlift support contract (W91247-27-D-A002) set aside as a HUBZone sole source.",
+     "kind": "open_notice",
+     "members": [
+      "opus-5.5-high#17",
+      "opus-5.5-high+harness#2"
+     ]
+    },
+    {
+     "canonical": "There are 9 open Army notices in North Carolina, and the top 5 are all dredging.",
+     "kind": "open_notice",
+     "members": [
+      "opus-5.5-high#16"
+     ]
+    },
+    {
+     "canonical": "USDA has an open small business set-aside solicitation (#1240BE27Q0025) for HVAC repair at the Forestry Sciences Lab in Durham, NC, due December 15, 2026.",
+     "kind": "open_notice",
+     "members": [
+      "opus-5.5-high+harness#0"
+     ]
+    },
+    {
+     "canonical": "The Navy has an open small business set-aside solicitation (#N4008527R9000) to repair Auto Maintenance Facility Bldg 575 at Camp Lejeune, NC, due December 16, 2026.",
+     "kind": "open_notice",
+     "members": [
+      "opus-5.5-high+harness#1"
+     ]
+    },
+    {
+     "canonical": "The Coast Guard is hosting an industry day for a mobile dehydration unit on January 8, 2027, at 1664 Weeksville Drive, Elizabeth City, NC.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high+harness#10"
+     ]
+    },
+    {
+     "canonical": "NCMA Nexus is scheduled for February 21-23, 2027.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+harness#18"
+     ]
+    },
+    {
+     "canonical": "USASOC Office of Small Business Programs at Fort Liberty has phone [phone removed], unverified email usarmy.bragg.usasoc.mbx.osbp@army.mil, and official site https://www.soc.mil.",
+     "kind": "contracting_officer",
+     "members": [
+      "haiku-5.5-medium#4",
+      "haiku-5.5-medium+depth#15",
+      "haiku-5.5-medium+harness#12",
+      "luna-6-medium+depth#5",
+      "luna-6-medium+harness#10"
+     ]
+    },
+    {
+     "canonical": "FORSCOM Office of Small Business Programs at Fort Liberty has phone [phone removed], unverified email usarmy.bragg.forscom.mbx.osbp@army.mil, and official site https://www.forscom.army.mil.",
+     "kind": "contracting_officer",
+     "members": [
+      "haiku-5.5-medium#5",
+      "haiku-5.5-medium+depth#16",
+      "haiku-5.5-medium+harness#13",
+      "luna-6-medium+depth#4",
+      "luna-6-medium+harness#11"
+     ]
+    },
+    {
+     "canonical": "USACE Office of Small Business Programs (Acting Director Beth White) has phone [phone removed] and unverified email usace.smallbusiness@usace.army.mil.",
+     "kind": "contracting_officer",
+     "members": [
+      "haiku-5.5-medium+depth#17",
+      "haiku-5.5-medium+harness#14",
+      "opus-5.5-high+depth#9",
+      "opus-5.5-high+harness#11"
+     ]
+    },
+    {
+     "canonical": "Army Office of Small Business Programs Acting Director is Pamela D. Callicutt at [phone removed], verified June 2026.",
+     "kind": "contracting_officer",
+     "members": [
+      "haiku-5.5-medium+harness#15"
+     ]
+    },
+    {
+     "canonical": "Luis Serrano-Torres (luis.serrano-torres.civ@army.mil, [phone removed]) is a contracting contact at MICC Fort Bragg (W91247).",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+depth#2"
+     ]
+    },
+    {
+     "canonical": "Luis Serrano-Torres [phone removed]) and John Machine are contacts on W91247-27-Q-A003.",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high#4"
+     ]
+    },
+    {
+     "canonical": "Christopher Green (Christopher.l.green70.civ@army.mil, [phone removed]) is a contracting contact at MICC Fort Bragg (W91247).",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+depth#3"
+     ]
+    },
+    {
+     "canonical": "Katie Derra (katie.e.derra.civ@army.mil, [phone removed]) is a contracting contact at MICC Fort Bragg (W91247).",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+depth#4"
+     ]
+    },
+    {
+     "canonical": "Christopher Green [phone removed]) and Katie E. Derra [phone removed]) are contacts on W91247-27-Q-A004.",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high#5"
+     ]
+    },
+    {
+     "canonical": "Darius T. Moore is a contact on W91247-27-Q-A001.",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high#6"
+     ]
+    },
+    {
+     "canonical": "MAJ Charles A. Trumpfheller (charles.a.trumpfheller.mil@army.mil, [phone removed]) is a contracting contact at MICC Fort Bragg (W91247), including on W9124727QA008 and W9124727QA009.",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high#7",
+      "opus-5.5-high+depth#5"
+     ]
+    },
+    {
+     "canonical": "Alfred Sebile (alfred.r.sebile.civ@army.mil, [phone removed]) is a contracting contact at MICC Fort Bragg (W91247).",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+depth#6"
+     ]
+    },
+    {
+     "canonical": "Luis Serrano-Torres [phone removed]), Christopher Green [phone removed]), Katie Derra [phone removed]), and Alfred Sebile [phone removed]) are notice contacts for MICC Fort Bragg (W91247).",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+harness#14"
+     ]
+    },
+    {
+     "canonical": "Eli O'Neal [phone removed]) and Paul Ciabotti are listed as contacts on MICC Fort Bragg notice W9124726QA035.",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+harness#12"
+     ]
+    },
+    {
+     "canonical": "Jessica Copare [phone removed]) is listed as a contact on MICC Fort Bragg notice W9124726QA032.",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+harness#13"
+     ]
+    },
+    {
+     "canonical": "Benjamin Rickman (benjamin.t.rickman@usace.army.mil, [phone removed]) is a contracting contact at USACE Wilmington District (W912PM).",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+depth#7"
+     ]
+    },
+    {
+     "canonical": "Edward Boddie [phone removed]) is a contracting contact at USACE Wilmington District (W912PM).",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+depth#8"
+     ]
+    },
+    {
+     "canonical": "Terri Adams [phone removed]), Edward Boddie [phone removed]), and Benjamin Rickman [phone removed]) are notice contacts for USACE Wilmington District (W912PM).",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+harness#15"
+     ]
+    },
+    {
+     "canonical": "Alexandra Construction Inc. is the incumbent on the $27.9M Repair Building 51 contract (W50S8723C0002).",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium+depth#0",
+      "opus-5.5-high#13"
+     ]
+    },
+    {
+     "canonical": "The Repair Building 51 contract was competed as a small-business set-aside.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+depth#1"
+     ]
+    },
+    {
+     "canonical": "The Repair Building 51 contract (W50S8723C0002) ends on January 31, 2027 (small business set-aside, 2 offers).",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium+depth#2",
+      "opus-5.5-high#14"
+     ]
+    },
+    {
+     "canonical": "South Eastern General Contracting, Inc. is the incumbent on the $2.0M Barracks C-3120 maintenance contract (W9124724C0077).",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium+depth#3",
+      "opus-5.5-high#11"
+     ]
+    },
+    {
+     "canonical": "The Barracks C-3120 maintenance contract is an 8(a) sole-source award.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+depth#4"
+     ]
+    },
+    {
+     "canonical": "The Barracks C-3120 maintenance contract (W9124724C0077) ends on February 1, 2027, and is a one-time project.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium+depth#5",
+      "opus-5.5-high#12"
+     ]
+    },
+    {
+     "canonical": "Driven Contractors LLC is the incumbent on the $2.5M Pope Army Airfield vegetation removal contract (W9124725CA084).",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium+depth#6",
+      "luna-6-medium+harness#5",
+      "opus-5.5-high#9"
+     ]
+    },
+    {
+     "canonical": "The Pope Army Airfield vegetation removal contract is an 8(a) sole-source award.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+depth#7",
+      "luna-6-medium+harness#8"
+     ]
+    },
+    {
+     "canonical": "The Pope Army Airfield vegetation removal contract (W9124725CA084) ends on January 29, 2027, and has a high recompete likelihood.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium+depth#8",
+      "luna-6-medium+harness#6",
+      "opus-5.5-high#10"
+     ]
+    },
+    {
+     "canonical": "The Pope Army Airfield vegetation-removal contract has about $2.5 million obligated.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+harness#7"
+     ]
+    },
+    {
+     "canonical": "The Pope Army Airfield vegetation-removal contract has a high recompete-likelihood signal.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+harness#9"
+     ]
+    },
+    {
+     "canonical": "SES Electrical LLC is the incumbent on the $32.7M Hangar 751 renovation contract.",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium+depth#9"
+     ]
+    },
+    {
+     "canonical": "The Hangar 751 renovation contract is an 8(a) sole-source award.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+depth#10"
+     ]
+    },
+    {
+     "canonical": "The Hangar 751 renovation contract ends on January 7, 2027.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium+depth#11"
+     ]
+    },
+    {
+     "canonical": "Walsh Federal LLC is the incumbent on a $606K Army contract for net-zero barracks pre-construction with an option to construct at Fort Bragg/Fort Liberty (potential end date in 2030).",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium+harness#4",
+      "opus-5.5-high+harness#16"
+     ]
+    },
+    {
+     "canonical": "Walsh Federal LLC's contract was competed full and open with 4 offers under NAICS 236220.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+harness#5"
+     ]
+    },
+    {
+     "canonical": "Walsh Federal LLC's current period of performance ends June 21, 2027.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium+harness#6"
+     ]
+    },
+    {
+     "canonical": "Riza Construction Inc is the incumbent on the $3.95M ($4.0M) Army contract to repair barracks and HVAC 298 at Fort Bragg.",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium+harness#7",
+      "opus-5.5-high+depth#10"
+     ]
+    },
+    {
+     "canonical": "Riza Construction Inc won a $1.1M HVAC repair contract and a $3.95M barracks and HVAC repair contract at Fort Bragg.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+harness#19"
+     ]
+    },
+    {
+     "canonical": "Riza Construction Inc's contract was an 8(a) sole-source award with high recompete likelihood.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+harness#8"
+     ]
+    },
+    {
+     "canonical": "Riza Construction Inc's Repair Barracks and HVAC 298 contract ends June 28, 2027.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium+harness#9",
+      "opus-5.5-high+depth#11"
+     ]
+    },
+    {
+     "canonical": "Outside Box LLC is the incumbent on the $18.8M Camp Mackall company operations facilities contract (8 offers, through Oct 2027).",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium+harness#10",
+      "opus-5.5-high+depth#21",
+      "opus-5.5-high+harness#17"
+     ]
+    },
+    {
+     "canonical": "Outside Box LLC's contract ends October 6, 2027, and is one-time construction not likely to recur.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium+harness#11"
+     ]
+    },
+    {
+     "canonical": "Draughon's Dynamic Enterprise L.L.C holds the $637K Fort Bragg perimeter fence maintenance contract, competed as a total small business set-aside with 6 offers.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+depth#12"
+     ]
+    },
+    {
+     "canonical": "Draughon's Dynamic Enterprise's perimeter fence maintenance contract current term ends May 2027 with options to May 2031.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+depth#13"
+     ]
+    },
+    {
+     "canonical": "OT Training Solutions, LLC holds a $555K range and airfield grounds maintenance contract running 2026 to 2031.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+depth#14"
+     ]
+    },
+    {
+     "canonical": "The $12.5M garrison grounds maintenance contract at Fort Bragg was awarded non-competitively to Employment Source Inc., an AbilityOne Program participant.",
+     "kind": "eligibility_gate",
+     "members": [
+      "opus-5.5-high+depth#15",
+      "opus-5.5-high+harness#8"
+     ]
+    },
+    {
+     "canonical": "V2X Systems LLC holds a $608M Fort Bragg Facilities Support Services delivery order ending June 30, 2027.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+depth#16",
+      "opus-5.5-high+harness#7"
+     ]
+    },
+    {
+     "canonical": "V2X Systems LLC's registered SAM points of contact are Alison Allen and Carrie Cotton, who are contracts staff rather than a designated small business liaison.",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+depth#17"
+     ]
+    },
+    {
+     "canonical": "Operations Services Inc holds the $6.07M Range Support Services contract at Fort Bragg.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+harness#3"
+     ]
+    },
+    {
+     "canonical": "The $6.1M Range Support Services contract ends June 30, 2027, with no remaining options.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+depth#18",
+      "opus-5.5-high+harness#4"
+     ]
+    },
+    {
+     "canonical": "The current Range Support Services contract was competed as an 8(a) set-aside and drew 11 offers.",
+     "kind": "eligibility_gate",
+     "members": [
+      "opus-5.5-high+harness#5"
+     ]
+    },
+    {
+     "canonical": "H4 Enterprises LLC holds a $1.9M 'FORSCOM funding' office building maintenance contract at Fort Bragg that ends January 31, 2027.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+harness#6"
+     ]
+    },
+    {
+     "canonical": "4K Global-ACC MP, LLC is the prime contractor on the $12.8M small business set-aside USACE SOF arms room addition contract at Fort Bragg through January 2028.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+depth#20",
+      "opus-5.5-high+harness#18"
+     ]
+    },
+    {
+     "canonical": "Pierce & Sons Construction, LLC has won 7 HVAC/plumbing awards at Fort Bragg since 2022.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+depth#19"
+     ]
+    },
+    {
+     "canonical": "Achuti LLC, Pierce & Sons Construction, and K&C Contractors won plumbing, water tank, sewer line, and ductwork repair contracts at Fort Bragg ranging from $58K to $469K.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+harness#20"
+     ]
+    },
+    {
+     "canonical": "Army OSBP holds monthly events at army.mil/osbp, and the site blocks/refuses automated reads.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+harness#16",
+      "luna-6-medium+depth#1",
+      "opus-5.5-high#1",
+      "opus-5.5-high+harness#23"
+     ]
+    },
+    {
+     "canonical": "The Army Office of Small Business Programs runs monthly free industry days, matchmaking, and the Army Small Business Forum.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+depth#18"
+     ]
+    },
+    {
+     "canonical": "The Army OSBP recurring event series has no announced next date.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+depth#2",
+      "luna-6-medium+harness#13"
+     ]
+    },
+    {
+     "canonical": "APEX Accelerators is free and its directory is located at https://www.apexaccelerators.us/.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium#7",
+      "haiku-5.5-medium+harness#17",
+      "luna-6-medium#6"
+     ]
+    },
+    {
+     "canonical": "No matching Army/USACE agency forecasts for North Carolina were found.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+depth#19",
+      "luna-6-medium+harness#14",
+      "opus-5.5-high#19",
+      "opus-5.5-high+harness#22"
+     ]
+    },
+    {
+     "canonical": "Army/USACE Wilmington District notices in North Carolina ask bidders for supporting documentation or a certification letter confirming SDVOSB status.",
+     "kind": "eligibility_gate",
+     "members": [
+      "opus-5.5-high#15",
+      "opus-5.5-high+depth#24"
+     ]
+    },
+    {
+     "canonical": "The event calendar returned three SAM notices for the Army in NC.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium#3"
+     ]
+    },
+    {
+     "canonical": "FORSCOM covers installation support.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium#6"
+     ]
+    },
+    {
+     "canonical": "Two other North Carolina search results were sources-sought notices rather than attendable events.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium#5"
+     ]
+    },
+    {
+     "canonical": "The event search's web-discovery source was off.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+depth#3"
+     ]
+    },
+    {
+     "canonical": "The event search found no USASOC event near Fayetteville in the next 12 months.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+harness#12"
+     ]
+    },
+    {
+     "canonical": "Regional event coverage does not include North Carolina.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high#2"
+     ]
+    },
+    {
+     "canonical": "The Fort Bragg Army contracting office is MICC Fort Bragg (office code W91247) with 129 contacts.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high#3"
+     ]
+    },
+    {
+     "canonical": "The directory has no small business specialist for MICC Fort Bragg.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high#8"
+     ]
+    },
+    {
+     "canonical": "There are 24 coming-back contracts, with 5 directly matching.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high#18"
+     ]
+    },
+    {
+     "canonical": "The previous Fort Bragg personnel door maintenance and repair contract was $3.0M.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high+depth#22"
+     ]
+    },
+    {
+     "canonical": "Recent MICC Fort Bragg HVAC and plumbing awards ranged from $33K to $1.2M, including a $1.2M heating plant/roof replacement.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high+depth#23"
+     ]
+    },
+    {
+     "canonical": "In FY2025–26, MICC Fort Bragg (W91247) awarded at least 9 plumbing and HVAC repair contracts between $58K and $1.1M.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high+harness#21"
+     ]
+    }
+   ],
+   "systems": {
+    "haiku-5.5-medium": {
+     "system": "haiku-5.5-medium",
+     "cost_usd": 0.0108084,
+     "seconds": 24,
+     "tools": 2,
+     "words": 556,
+     "ungrounded": [],
+     "claimed_unsupported": 3,
+     "invented": [],
+     "pool": 89,
+     "covered": 8,
+     "pool_critical": 66,
+     "covered_critical": 5
+    },
+    "haiku-5.5-medium+depth": {
+     "system": "haiku-5.5-medium+depth",
+     "cost_usd": 0.022962999999999997,
+     "seconds": 43,
+     "tools": 4,
+     "words": 959,
+     "ungrounded": [],
+     "claimed_unsupported": 2,
+     "invented": [],
+     "pool": 89,
+     "covered": 20,
+     "pool_critical": 66,
+     "covered_critical": 18
+    },
+    "haiku-5.5-medium+harness": {
+     "system": "haiku-5.5-medium+harness",
+     "cost_usd": 0.0283862,
+     "seconds": 61,
+     "tools": 6,
+     "words": 1077,
+     "ungrounded": [],
+     "claimed_unsupported": 4,
+     "invented": [],
+     "pool": 89,
+     "covered": 19,
+     "pool_critical": 66,
+     "covered_critical": 16
+    },
+    "luna-6-medium": {
+     "system": "luna-6-medium",
+     "cost_usd": 0.002913835,
+     "seconds": 41,
+     "tools": 4,
+     "words": 427,
+     "ungrounded": [],
+     "claimed_unsupported": 0,
+     "invented": [],
+     "pool": 89,
+     "covered": 6,
+     "pool_critical": 66,
+     "covered_critical": 3
+    },
+    "luna-6-medium+depth": {
+     "system": "luna-6-medium+depth",
+     "cost_usd": 0.00736844,
+     "seconds": 52,
+     "tools": 8,
+     "words": 539,
+     "ungrounded": [],
+     "claimed_unsupported": 1,
+     "invented": [],
+     "pool": 89,
+     "covered": 6,
+     "pool_critical": 66,
+     "covered_critical": 3
+    },
+    "luna-6-medium+harness": {
+     "system": "luna-6-medium+harness",
+     "cost_usd": 0.011804090000000001,
+     "seconds": 89,
+     "tools": 11,
+     "words": 754,
+     "ungrounded": [],
+     "claimed_unsupported": 0,
+     "invented": [],
+     "pool": 89,
+     "covered": 15,
+     "pool_critical": 66,
+     "covered_critical": 9
+    },
+    "opus-5.5-high": {
+     "system": "opus-5.5-high",
+     "cost_usd": 0.755404,
+     "seconds": 64,
+     "tools": 8,
+     "words": 934,
+     "ungrounded": [],
+     "claimed_unsupported": 1,
+     "invented": [],
+     "pool": 89,
+     "covered": 20,
+     "pool_critical": 66,
+     "covered_critical": 14
+    },
+    "opus-5.5-high+depth": {
+     "system": "opus-5.5-high+depth",
+     "cost_usd": 1.732392,
+     "seconds": 129,
+     "tools": 17,
+     "words": 1232,
+     "ungrounded": [
+      "$30K",
+      "$50K"
+     ],
+     "claimed_unsupported": 0,
+     "invented": [],
+     "pool": 89,
+     "covered": 25,
+     "pool_critical": 66,
+     "covered_critical": 23
+    },
+    "opus-5.5-high+harness": {
+     "system": "opus-5.5-high+harness",
+     "cost_usd": 2.074192,
+     "seconds": 139,
+     "tools": 18,
+     "words": 1344,
+     "ungrounded": [],
+     "claimed_unsupported": 0,
+     "invented": [],
+     "pool": 89,
+     "covered": 24,
+     "pool_critical": 66,
+     "covered_critical": 20
+    }
+   }
+  },
+  {
+   "prompt": "B4",
+   "run": "1",
+   "clusters": [
+    {
+     "canonical": "There are 18 open opportunities matching the query in North Carolina, including 6 direct facilities maintenance matches.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium#0",
+      "haiku-5.5-medium+depth#16",
+      "luna-6-medium#3",
+      "opus-5.5-high#6"
+     ]
+    },
+    {
+     "canonical": "There are 11 North Carolina contracts ending within 18 months, including 5 direct facilities maintenance matches.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium#6",
+      "haiku-5.5-medium+depth#17",
+      "haiku-5.5-medium+harness#17",
+      "luna-6-medium#4",
+      "opus-5.5-high#7"
+     ]
+    },
+    {
+     "canonical": "No matching agency forecasts or planned purchases were found for North Carolina.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium#17",
+      "haiku-5.5-medium+depth#18",
+      "luna-6-medium#5",
+      "opus-5.5-high#18"
+     ]
+    },
+    {
+     "canonical": "EPA has an open solicitation for Research Triangle Park facilities operations and maintenance (68HERF26R0010), open to all firm sizes and due December 17, 2026.",
+     "kind": "open_notice",
+     "members": [
+      "haiku-5.5-medium#1",
+      "haiku-5.5-medium+depth#0",
+      "luna-6-medium+harness#0",
+      "opus-5.5-high#0",
+      "opus-5.5-high+depth#0",
+      "opus-5.5-high+harness#0"
+     ]
+    },
+    {
+     "canonical": "The EPA Research Triangle Park facilities operations and maintenance solicitation has no set-aside listed.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium#2"
+     ]
+    },
+    {
+     "canonical": "The Navy has an open sources-sought notice at Camp Lejeune, NC for crane maintenance (N4008527R0058), due December 15, 2026.",
+     "kind": "open_notice",
+     "members": [
+      "haiku-5.5-medium#3",
+      "haiku-5.5-medium+depth#1",
+      "opus-5.5-high#1",
+      "opus-5.5-high+depth#4",
+      "opus-5.5-high+harness#2"
+     ]
+    },
+    {
+     "canonical": "A Navy sources-sought notice appeared in the open opportunities results.",
+     "kind": "open_notice",
+     "members": [
+      "luna-6-medium+harness#1"
+     ]
+    },
+    {
+     "canonical": "The Navy has an open sources-sought notice at Camp Lejeune, NC for range electronic equipment maintenance (M6700127ZZ0006), set aside for small businesses and due January 3, 2027.",
+     "kind": "open_notice",
+     "members": [
+      "haiku-5.5-medium#4",
+      "haiku-5.5-medium+depth#2",
+      "haiku-5.5-medium+harness#0",
+      "luna-6-medium#0",
+      "opus-5.5-high#2",
+      "opus-5.5-high+depth#3",
+      "opus-5.5-high+harness#3"
+     ]
+    },
+    {
+     "canonical": "The Camp Lejeune range electronic equipment maintenance sources-sought notice (M6700127ZZ0006) is a total small business set-aside.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium#5",
+      "haiku-5.5-medium+depth#3",
+      "haiku-5.5-medium+harness#1",
+      "luna-6-medium#1",
+      "opus-5.5-high#3"
+     ]
+    },
+    {
+     "canonical": "The Camp Lejeune sources-sought notice is market research and not a request for proposals.",
+     "kind": "open_notice",
+     "members": [
+      "luna-6-medium#2"
+     ]
+    },
+    {
+     "canonical": "DLA has an open bulk retail services solicitation at Fort Bragg, NC (SPE60326R0526), due December 15, that mentions facilities maintenance only in the description.",
+     "kind": "open_notice",
+     "members": [
+      "haiku-5.5-medium+depth#4",
+      "opus-5.5-high#4"
+     ]
+    },
+    {
+     "canonical": "HQ Television Cable (PANMCC060106) is an Army special notice in NC due December 23 for buying a product.",
+     "kind": "open_notice",
+     "members": [
+      "opus-5.5-high#5"
+     ]
+    },
+    {
+     "canonical": "The Forest Service has an open notice for lab HVAC repair in Durham, NC (1240BE27Q0025), set aside for small businesses and due December 15, 2026.",
+     "kind": "open_notice",
+     "members": [
+      "opus-5.5-high+depth#1",
+      "opus-5.5-high+harness#1"
+     ]
+    },
+    {
+     "canonical": "The Forest Service lab HVAC repair notice in Durham is restricted to small businesses.",
+     "kind": "eligibility_gate",
+     "members": [
+      "opus-5.5-high+depth#2"
+     ]
+    },
+    {
+     "canonical": "N&S Property Services is the incumbent on a $470K Army facilities maintenance and support contract.",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium#7",
+      "haiku-5.5-medium+depth#12",
+      "luna-6-medium+harness#2",
+      "opus-5.5-high#8"
+     ]
+    },
+    {
+     "canonical": "The N&S Property Services $470K Army contract ends in January 2027 and has options/potential extending to 2031.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium#8",
+      "luna-6-medium+harness#4",
+      "opus-5.5-high#9",
+      "opus-5.5-high+depth#15"
+     ]
+    },
+    {
+     "canonical": "The N&S Property Services $470K Army facilities maintenance contract was awarded as an 8(a) sole-source award with 1 offer.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium#9",
+      "haiku-5.5-medium+depth#13",
+      "luna-6-medium+harness#3",
+      "opus-5.5-high+depth#14",
+      "opus-5.5-high+harness#5"
+     ]
+    },
+    {
+     "canonical": "LGX-RBS is the incumbent on a $734K Army operations and maintenance support contract with 8 offers.",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium#10",
+      "haiku-5.5-medium+depth#5",
+      "luna-6-medium+harness#5",
+      "opus-5.5-high#16",
+      "opus-5.5-high+harness#11"
+     ]
+    },
+    {
+     "canonical": "The LGX-RBS Army operations and maintenance contract ends January 31, 2027, with a potential period extending through 2031.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium#11",
+      "haiku-5.5-medium+depth#6",
+      "haiku-5.5-medium+harness#6",
+      "luna-6-medium+harness#6",
+      "opus-5.5-high#17"
+     ]
+    },
+    {
+     "canonical": "The LGX-RBS Army operations and maintenance contract was a small business set-aside that drew 8 offers.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium#12",
+      "haiku-5.5-medium+depth#7",
+      "opus-5.5-high+depth#18"
+     ]
+    },
+    {
+     "canonical": "Point Security is the incumbent on a $2.2M FAA contract for X-ray machine replacement and maintenance.",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium#13",
+      "haiku-5.5-medium+depth#14",
+      "opus-5.5-high#10"
+     ]
+    },
+    {
+     "canonical": "The Point Security FAA contract ends in March 2027.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium#14",
+      "opus-5.5-high#11"
+     ]
+    },
+    {
+     "canonical": "The Point Security FAA award was not competed and drew 1 offer.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+depth#15"
+     ]
+    },
+    {
+     "canonical": "DOT Construction is the incumbent on a $2.7M Army dredge placement/material facility contract.",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium#15",
+      "haiku-5.5-medium+depth#8",
+      "opus-5.5-high#14"
+     ]
+    },
+    {
+     "canonical": "The DOT Construction award was a small-business set-aside that drew 6 offers.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+depth#9"
+     ]
+    },
+    {
+     "canonical": "The DOT Construction contract ends in March 2027.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high#15"
+     ]
+    },
+    {
+     "canonical": "Curtin Maritime is the incumbent on a $4.3M Army maintenance dredging contract in Morehead City.",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium#16",
+      "haiku-5.5-medium+depth#10",
+      "opus-5.5-high#12"
+     ]
+    },
+    {
+     "canonical": "The Curtin Maritime award was full and open and drew 5 offers.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+depth#11"
+     ]
+    },
+    {
+     "canonical": "The Curtin Maritime contract ends in March 2027.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high#13"
+     ]
+    },
+    {
+     "canonical": "Two other awards surfaced with 5 and 6 offers for dredging work.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+harness#16"
+     ]
+    },
+    {
+     "canonical": "ASCI Federal Services LLC is the incumbent on the $14.8M Navy Cherry Point transportation support contract.",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium+harness#2"
+     ]
+    },
+    {
+     "canonical": "The Navy Cherry Point transportation support contract ends March 31, 2027, and can be extended to 2029.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium+harness#3",
+      "opus-5.5-high+depth#11"
+     ]
+    },
+    {
+     "canonical": "The Navy Cherry Point transportation support contract was a women-owned small business set-aside with 2 offers.",
+     "kind": "eligibility_gate",
+     "members": [
+      "opus-5.5-high+depth#12",
+      "opus-5.5-high+harness#7"
+     ]
+    },
+    {
+     "canonical": "The Navy Fleet Readiness Center East transportation support contract is valued at $14.8M and received 2 bids.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high+depth#13"
+     ]
+    },
+    {
+     "canonical": "Kinetic Concepts LLC is the incumbent on the $0.5M Camp Lejeune training support contract, which ends June 14, 2027.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium+harness#4"
+     ]
+    },
+    {
+     "canonical": "The Camp Lejeune training support contract was a small-business set-aside that received 2 offers.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+harness#5"
+     ]
+    },
+    {
+     "canonical": "DSC-EMI Maintenance Solutions, LLC holds Camp Lejeune's recurring Navy facilities operations support orders ($25.8M current order / $19M–$26M per year).",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium+harness#7",
+      "luna-6-medium+harness#9"
+     ]
+    },
+    {
+     "canonical": "The DSC-EMI Camp Lejeune base operating support order ends May 2027.",
+     "kind": "end_date",
+     "members": [
+      "luna-6-medium+harness#10",
+      "opus-5.5-high+harness#14"
+     ]
+    },
+    {
+     "canonical": "Valiant Government Services LLC holds the Army Womack Army Medical Center O&M work at Fort Bragg ($8.9M current order, prior $31M order).",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium+harness#8"
+     ]
+    },
+    {
+     "canonical": "The Valiant Government Services Fort Bragg Womack Army Medical Center O&M order ends April 2027.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+harness#15"
+     ]
+    },
+    {
+     "canonical": "H4 Enterprises LLC holds a $1.9M Fort Bragg contract awarded as an 8(a) sole-source with one offer.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+harness#9"
+     ]
+    },
+    {
+     "canonical": "ETTM JV LLC holds a $2.7M Coast Guard facilities maintenance contract in Elizabeth City awarded as an 8(a) sole-source with one offer.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+harness#10"
+     ]
+    },
+    {
+     "canonical": "The ETTM JV Coast Guard Elizabeth City facilities maintenance contract ends July 2027.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+harness#22"
+     ]
+    },
+    {
+     "canonical": "ARK Construction Management LLC holds a $2.2M NOAA facilities operations contract in Beaufort awarded as an 8(a) sole-source with one offer.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+harness#11"
+     ]
+    },
+    {
+     "canonical": "IPS, Inc. holds a $0.65M contract in Cleveland awarded as an 8(a) sole-source with one offer.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+harness#12"
+     ]
+    },
+    {
+     "canonical": "UCSI Global, Inc. holds a $1.9M FAA facilities maintenance contract in Greensboro awarded as a one-offer, not-competed award under statutory authority.",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+harness#13"
+     ]
+    },
+    {
+     "canonical": "Army facilities maintenance contracts at Sunny Point (MOTSU) in Southport range from $5.3M to $18M.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+harness#18"
+     ]
+    },
+    {
+     "canonical": "GSA statewide complete facilities maintenance BPAs in North Carolina range from $9M to $17M each.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+harness#19"
+     ]
+    },
+    {
+     "canonical": "V2X holds an Army facilities-support delivery order at Fort Bragg for about $608 million.",
+     "kind": "incumbent",
+     "members": [
+      "luna-6-medium+harness#7"
+     ]
+    },
+    {
+     "canonical": "The V2X Fort Bragg delivery order has a listed end date in June 2027.",
+     "kind": "end_date",
+     "members": [
+      "luna-6-medium+harness#8"
+     ]
+    },
+    {
+     "canonical": "An NIH central utility plant O&M award in Durham / Research Triangle Park was about $52.5 million and ended in 2024.",
+     "kind": "end_date",
+     "members": [
+      "luna-6-medium+harness#11"
+     ]
+    },
+    {
+     "canonical": "The Forest Service Coweeta weir cleaning contract in Otto, NC has conflicting end dates of April 2027 and July 2026.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+depth#5"
+     ]
+    },
+    {
+     "canonical": "The Coweeta weir cleaning contract was set aside for small businesses.",
+     "kind": "eligibility_gate",
+     "members": [
+      "opus-5.5-high+depth#6"
+     ]
+    },
+    {
+     "canonical": "The Coweeta weir cleaning contract is valued at $214K and received 1 bid.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high+depth#7"
+     ]
+    },
+    {
+     "canonical": "The Fayetteville VA Medical Center boiler plant services contract (held by Venergy Group for $178K) ends in September 2027 and can be extended to 2029.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+depth#8",
+      "opus-5.5-high+harness#9"
+     ]
+    },
+    {
+     "canonical": "The Fayetteville VA Medical Center boiler plant services contract was set aside for service-disabled veteran-owned small businesses.",
+     "kind": "eligibility_gate",
+     "members": [
+      "opus-5.5-high+depth#9"
+     ]
+    },
+    {
+     "canonical": "The Fayetteville VA Medical Center boiler plant services contract is valued at $178K and received 2 bids.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high+depth#10"
+     ]
+    },
+    {
+     "canonical": "Walsh Federal holds $133M and $58M one-time construction projects at Cherry Point that drew 1 to 2 bids.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+depth#16"
+     ]
+    },
+    {
+     "canonical": "A $19M VA Salisbury renovation project is a one-time build that drew 1 bid.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high+depth#17"
+     ]
+    },
+    {
+     "canonical": "VA Burlington drive maintenance is held by Vance Industrial for $127K, received 1 bid (not competed), and ends March 2027.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+harness#4"
+     ]
+    },
+    {
+     "canonical": "Fort Bragg barracks and HVAC repair is held by Riza Construction for $4.0M and received 1 bid as an 8(a) sole source.",
+     "kind": "eligibility_gate",
+     "members": [
+      "opus-5.5-high+harness#6"
+     ]
+    },
+    {
+     "canonical": "VA Salisbury energy system is held by Accord Federal for $4.7M and received 2 bids as a veteran-owned set-aside.",
+     "kind": "eligibility_gate",
+     "members": [
+      "opus-5.5-high+harness#8"
+     ]
+    },
+    {
+     "canonical": "VA Asheville opacity system is held by Converged Services for $196K and received 2 bids as a veteran-owned set-aside.",
+     "kind": "eligibility_gate",
+     "members": [
+      "opus-5.5-high+harness#10"
+     ]
+    },
+    {
+     "canonical": "A Fort Bragg order on an existing GSA contract is held by Satellite Services for $2.5M and received 7 bids.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+harness#12"
+     ]
+    },
+    {
+     "canonical": "Cherry Point range facility construction is held by Imperial for $7.4M and received 9 bids under a small-business set-aside.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+harness#13"
+     ]
+    },
+    {
+     "canonical": "Army Fort Bragg range support is held by Operations Services Inc for $6.1M and ends June 2027.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+harness#16"
+     ]
+    },
+    {
+     "canonical": "GSA statewide complete facilities maintenance Zone 2 is held by Raven Services for $17.1M and ends May 2027.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+harness#17"
+     ]
+    },
+    {
+     "canonical": "GSA statewide complete facilities maintenance Zone 1 is held by Dae Sung for $9.1M and ends July 2027.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+harness#18"
+     ]
+    },
+    {
+     "canonical": "NIH Research Triangle Park central utility plant operations is held by NVT Technologies for $20.2M and ends August 2027.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+harness#19"
+     ]
+    },
+    {
+     "canonical": "EPA Research Triangle Park service calls and preventive maintenance was held by VGS Infrastructure for $3.6M and ended September 2026.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+harness#20"
+     ]
+    },
+    {
+     "canonical": "Army Corps Sunny Point terminal O&M is held by VetPride-EMI for $5.3M (base year) and ends August 2027.",
+     "kind": "end_date",
+     "members": [
+      "opus-5.5-high+harness#21"
+     ]
+    },
+    {
+     "canonical": "North Carolina facilities support obligations rose from $143M in FY2021 to $278M in FY2025.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+harness#14"
+     ]
+    },
+    {
+     "canonical": "North Carolina facilities-support obligations were about $278 million in FY2025.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+harness#13"
+     ]
+    },
+    {
+     "canonical": "Federal obligations for North Carolina facilities support totaled about $919 million across FY2022-FY2026.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+harness#12"
+     ]
+    },
+    {
+     "canonical": "North Carolina facilities-support obligations were about $163 million in FY2026.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+harness#14"
+     ]
+    },
+    {
+     "canonical": "Federal facilities support spending in North Carolina was $163M in fiscal 2026, with 60.5% won by small businesses and 17.5% reserved for small businesses.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high+harness#23"
+     ]
+    },
+    {
+     "canonical": "The small-business set-aside share of NC facilities support obligations fell from 28% in FY2021 to 9% in FY2025.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+harness#15"
+     ]
+    },
+    {
+     "canonical": "In FY2026, 17.5% of North Carolina place-of-performance obligations in NAICS 561210 went through small-business set-asides.",
+     "kind": "eligibility_gate",
+     "members": [
+      "luna-6-medium+depth#1"
+     ]
+    },
+    {
+     "canonical": "In FY2026, small businesses received 60.5% of North Carolina place-of-performance obligations in NAICS 561210.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+depth#2"
+     ]
+    },
+    {
+     "canonical": "NAICS 561210 accounted for about 97% of federal awards matched to 'facilities maintenance' in the latest complete fiscal year.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+depth#3"
+     ]
+    },
+    {
+     "canonical": "The Rule of Two is met in North Carolina for NAICS 561210 (729 eligible firms, ~4% sample coverage).",
+     "kind": "eligibility_gate",
+     "members": [
+      "haiku-5.5-medium+harness#16",
+      "luna-6-medium+depth#0"
+     ]
+    },
+    {
+     "canonical": "The market-depth check found 33 capable small businesses in its evaluated sample (~4.1% of registered firms) and concluded the Rule of Two was met.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+depth#5",
+      "luna-6-medium+harness#15",
+      "opus-5.5-high+harness#24"
+     ]
+    },
+    {
+     "canonical": "The market-depth check found 25 active performers / small businesses actively winning facilities support work in North Carolina.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+depth#4",
+      "opus-5.5-high+depth#19"
+     ]
+    },
+    {
+     "canonical": "A contractor search found 146 North Carolina-headquartered firms with historical awards in NAICS 561210.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+depth#6"
+     ]
+    }
+   ],
+   "systems": {
+    "haiku-5.5-medium": {
+     "system": "haiku-5.5-medium",
+     "cost_usd": 0.009744599999999999,
+     "seconds": 15,
+     "tools": 1,
+     "words": 439,
+     "ungrounded": [],
+     "claimed_unsupported": 0,
+     "invented": [],
+     "pool": 84,
+     "covered": 18,
+     "pool_critical": 63,
+     "covered_critical": 15
+    },
+    "haiku-5.5-medium+depth": {
+     "system": "haiku-5.5-medium+depth",
+     "cost_usd": 0.009538999999999999,
+     "seconds": 14,
+     "tools": 1,
+     "words": 441,
+     "ungrounded": [],
+     "claimed_unsupported": 1,
+     "invented": [],
+     "pool": 84,
+     "covered": 19,
+     "pool_critical": 63,
+     "covered_critical": 16
+    },
+    "haiku-5.5-medium+harness": {
+     "system": "haiku-5.5-medium+harness",
+     "cost_usd": 0.045192199999999995,
+     "seconds": 61,
+     "tools": 6,
+     "words": 596,
+     "ungrounded": [],
+     "claimed_unsupported": 0,
+     "invented": [],
+     "pool": 84,
+     "covered": 20,
+     "pool_critical": 63,
+     "covered_critical": 15
+    },
+    "luna-6-medium": {
+     "system": "luna-6-medium",
+     "cost_usd": 0.0015337900000000002,
+     "seconds": 12,
+     "tools": 1,
+     "words": 182,
+     "ungrounded": [],
+     "claimed_unsupported": 0,
+     "invented": [],
+     "pool": 84,
+     "covered": 6,
+     "pool_critical": 63,
+     "covered_critical": 3
+    },
+    "luna-6-medium+depth": {
+     "system": "luna-6-medium+depth",
+     "cost_usd": 0.003489045,
+     "seconds": 29,
+     "tools": 4,
+     "words": 260,
+     "ungrounded": [],
+     "claimed_unsupported": 0,
+     "invented": [],
+     "pool": 84,
+     "covered": 7,
+     "pool_critical": 63,
+     "covered_critical": 2
+    },
+    "luna-6-medium+harness": {
+     "system": "luna-6-medium+harness",
+     "cost_usd": 0.010786565,
+     "seconds": 67,
+     "tools": 7,
+     "words": 520,
+     "ungrounded": [],
+     "claimed_unsupported": 1,
+     "invented": [],
+     "pool": 84,
+     "covered": 17,
+     "pool_critical": 63,
+     "covered_critical": 12
+    },
+    "opus-5.5-high": {
+     "system": "opus-5.5-high",
+     "cost_usd": 0.40393199999999996,
+     "seconds": 34,
+     "tools": 1,
+     "words": 664,
+     "ungrounded": [],
+     "claimed_unsupported": 1,
+     "invented": [],
+     "pool": 84,
+     "covered": 19,
+     "pool_critical": 63,
+     "covered_critical": 16
+    },
+    "opus-5.5-high+depth": {
+     "system": "opus-5.5-high+depth",
+     "cost_usd": 0.485464,
+     "seconds": 42,
+     "tools": 3,
+     "words": 663,
+     "ungrounded": [],
+     "claimed_unsupported": 0,
+     "invented": [],
+     "pool": 84,
+     "covered": 20,
+     "pool_critical": 63,
+     "covered_critical": 15
+    },
+    "opus-5.5-high+harness": {
+     "system": "opus-5.5-high+harness",
+     "cost_usd": 2.318972,
+     "seconds": 132,
+     "tools": 7,
+     "words": 1136,
+     "ungrounded": [],
+     "claimed_unsupported": 0,
+     "invented": [],
+     "pool": 84,
+     "covered": 25,
+     "pool_critical": 63,
+     "covered_critical": 23
+    }
+   }
+  },
+  {
+   "prompt": "B5",
+   "run": "1",
+   "clusters": [],
+   "systems": {}
+  },
+  {
+   "prompt": "B6",
+   "run": "1",
+   "clusters": [
+    {
+     "canonical": "Searching for Fort Bragg in North Carolina with an SDVOSB set-aside filter returned no open solicitations.",
+     "kind": "open_notice",
+     "members": [
+      "haiku-5.5-medium#0",
+      "haiku-5.5-medium+harness#1",
+      "opus-5.5-high#5",
+      "opus-5.5-high+depth#0"
+     ]
+    },
+    {
+     "canonical": "Searching for Fort Bragg in North Carolina with an SDVOSB set-aside filter returned no likely recompetes or contracts ending in the next 18 months.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium#1",
+      "opus-5.5-high#6",
+      "opus-5.5-high+depth#1"
+     ]
+    },
+    {
+     "canonical": "Searching for Fort Bragg in North Carolina with an SDVOSB set-aside filter returned no agency forecasts.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium#2",
+      "opus-5.5-high#7",
+      "opus-5.5-high+depth#2"
+     ]
+    },
+    {
+     "canonical": "A search on 'Fort Bragg services' returned 0 open solicitations, 0 recompetes, and 0 forecasts.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+depth#5"
+     ]
+    },
+    {
+     "canonical": "The government-wide statutory SDVOSB prime contracting goal is 5% starting in FY2025, up from 3% through FY2024, under 15 U.S.C. 644(g) as amended by Pub. L. 118-31 (FY2024 NDAA §863).",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+depth#0",
+      "haiku-5.5-medium+depth#1",
+      "haiku-5.5-medium+harness#11",
+      "luna-6-medium+harness#11",
+      "opus-5.5-high#0",
+      "opus-5.5-high+depth#8",
+      "opus-5.5-high+harness#16"
+     ]
+    },
+    {
+     "canonical": "In FY2026, DoD's SDVOSB set-aside share is 0.2% of obligations against the 5% goal.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+depth#2",
+      "haiku-5.5-medium+harness#12",
+      "opus-5.5-high#2",
+      "opus-5.5-high+depth#4"
+     ]
+    },
+    {
+     "canonical": "In FY2026, DoD total obligated contract dollars are approximately $455.6B.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high#1",
+      "opus-5.5-high+depth#3"
+     ]
+    },
+    {
+     "canonical": "In FY2026, all of DoD had $455.6B in contract dollars with a 0.2% SDVOSB set-aside share.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high+harness#19"
+     ]
+    },
+    {
+     "canonical": "In FY2026, DoD's total small business set-aside share is 5.3% against the 23% goal.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+depth#3",
+      "haiku-5.5-medium+harness#13",
+      "opus-5.5-high#3",
+      "opus-5.5-high+depth#5"
+     ]
+    },
+    {
+     "canonical": "In FY2026, DoD's 8(a) / small disadvantaged business set-aside share is 1.2% against the 5% goal.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+depth#4",
+      "opus-5.5-high+depth#6"
+     ]
+    },
+    {
+     "canonical": "In FY2026, small firms won 19.4% of DoD contract spending overall.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high#4",
+      "opus-5.5-high+depth#7"
+     ]
+    },
+    {
+     "canonical": "There are no open Army SDVOSB-reserved notices in North Carolina.",
+     "kind": "open_notice",
+     "members": [
+      "haiku-5.5-medium+harness#0"
+     ]
+    },
+    {
+     "canonical": "There is no Army SDVOSB-reserved work in North Carolina coming back in the next 18 months and no matching forecasts.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+harness#2"
+     ]
+    },
+    {
+     "canonical": "Cumberland Septic Services holds two small-business total set-aside orders at Fort Bragg for portable latrines and waste services.",
+     "kind": "incumbent",
+     "members": [
+      "haiku-5.5-medium+harness#3"
+     ]
+    },
+    {
+     "canonical": "The current periods of performance for the two Cumberland Septic Services orders at Fort Bragg end in March 2027.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium+harness#4"
+     ]
+    },
+    {
+     "canonical": "The two Cumberland Septic Services orders were competed with 3 and 4 offers.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+harness#5"
+     ]
+    },
+    {
+     "canonical": "The parent standing agreement (W9124725AA004) for the two Cumberland Septic Services orders at Fort Bragg stays open to ordering until 2030.",
+     "kind": "end_date",
+     "members": [
+      "haiku-5.5-medium+harness#6",
+      "opus-5.5-high+harness#7"
+     ]
+    },
+    {
+     "canonical": "Cumberland Septic Services holds a $421K small-business set-aside order for portable latrines, hand-wash stations, and dumpsters at Fort Bragg ending March 26, 2027, with options to 2031.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+harness#5"
+     ]
+    },
+    {
+     "canonical": "Cumberland Septic Services holds a $117K small-business set-aside order for portable latrines, hand-wash stations, and dumpsters at Fort Bragg ending March 14, 2027, with options to 2030.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+harness#6"
+     ]
+    },
+    {
+     "canonical": "The USASOC Office of Small Business Programs at Fort Bragg/Liberty has phone number [phone removed] and unverified email usarmy.bragg.usasoc.mbx.osbp@army.mil.",
+     "kind": "contracting_officer",
+     "members": [
+      "haiku-5.5-medium+harness#7",
+      "luna-6-medium+harness#9"
+     ]
+    },
+    {
+     "canonical": "The FORSCOM Office of Small Business Programs at Fort Bragg/Liberty has phone number [phone removed] and unverified email usarmy.bragg.forscom.mbx.osbp@army.mil.",
+     "kind": "contracting_officer",
+     "members": [
+      "haiku-5.5-medium+harness#8",
+      "luna-6-medium+harness#10"
+     ]
+    },
+    {
+     "canonical": "The FORSCOM small business office phone number is [phone removed] and the USASOC small business office phone number is [phone removed].",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+harness#15"
+     ]
+    },
+    {
+     "canonical": "The Army-wide Office of Small Business Programs at the Pentagon has a verified director and phone number [phone removed].",
+     "kind": "contracting_officer",
+     "members": [
+      "haiku-5.5-medium+harness#9"
+     ]
+    },
+    {
+     "canonical": "Email addresses for the Fort Bragg small business offices are listed as unverified.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+harness#10"
+     ]
+    },
+    {
+     "canonical": "Some Army records use the name Fort Liberty for Fort Bragg.",
+     "kind": "other",
+     "members": [
+      "haiku-5.5-medium+harness#14"
+     ]
+    },
+    {
+     "canonical": "No matching open solicitations were found in the North Carolina SDVOSB-filtered search.",
+     "kind": "open_notice",
+     "members": [
+      "luna-6-medium#0",
+      "luna-6-medium+depth#0",
+      "luna-6-medium+harness#0"
+     ]
+    },
+    {
+     "canonical": "No matching likely recompetes were found in the North Carolina SDVOSB-filtered search.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium#1",
+      "luna-6-medium+depth#1"
+     ]
+    },
+    {
+     "canonical": "No matching forecasts were found in the North Carolina SDVOSB-filtered search.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium#2",
+      "luna-6-medium+depth#2",
+      "luna-6-medium+harness#1"
+     ]
+    },
+    {
+     "canonical": "The search queried the phrase 'federal contracting' as the service.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium#3",
+      "luna-6-medium+depth#3"
+     ]
+    },
+    {
+     "canonical": "The search only covered North Carolina.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium#4"
+     ]
+    },
+    {
+     "canonical": "Patriot Global Lodging LLC is the incumbent on a Fayetteville lodging SDVOSB-set-aside award.",
+     "kind": "incumbent",
+     "members": [
+      "luna-6-medium+harness#2"
+     ]
+    },
+    {
+     "canonical": "The Fayetteville lodging award's current period ends March 13, 2027, with options recorded through March 13, 2029.",
+     "kind": "end_date",
+     "members": [
+      "luna-6-medium+harness#3"
+     ]
+    },
+    {
+     "canonical": "Five offers were reported for the Fayetteville lodging award.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+harness#4"
+     ]
+    },
+    {
+     "canonical": "Converged Services Inc. is the incumbent on a competed SDVOSB-set-aside Asheville system replacement award.",
+     "kind": "incumbent",
+     "members": [
+      "luna-6-medium+harness#5"
+     ]
+    },
+    {
+     "canonical": "The Asheville system replacement award's current period ends March 13, 2027.",
+     "kind": "end_date",
+     "members": [
+      "luna-6-medium+harness#6"
+     ]
+    },
+    {
+     "canonical": "SDV Office Systems LLC is the incumbent on an Asheville equipment service SDVOSB sole-source award that was not competed.",
+     "kind": "incumbent",
+     "members": [
+      "luna-6-medium+harness#7"
+     ]
+    },
+    {
+     "canonical": "The Asheville equipment service award's current period ends March 14, 2027.",
+     "kind": "end_date",
+     "members": [
+      "luna-6-medium+harness#8"
+     ]
+    },
+    {
+     "canonical": "For the Army, FY2026 data show 0.3% under SDVOSB set-aside codes.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+harness#12"
+     ]
+    },
+    {
+     "canonical": "In FY2026, the Army had $95.8B in contract dollars with a 0.3% SDVOSB set-aside share.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high+harness#18"
+     ]
+    },
+    {
+     "canonical": "FY2026 data show 22.2% of Army obligations went to small-business recipients overall.",
+     "kind": "other",
+     "members": [
+      "luna-6-medium+harness#13"
+     ]
+    },
+    {
+     "canonical": "The VA has an open SDVOSB-only solicitation (36C24627B0001) for Correct Electrical Deficiencies in Fayetteville, NC, due December 16, 2026.",
+     "kind": "open_notice",
+     "members": [
+      "opus-5.5-high+harness#0"
+     ]
+    },
+    {
+     "canonical": "The contracting officer for VA solicitation 36C24627B0001 is Angelo Harris (angelo.harris@va.gov, [phone removed]).",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+harness#1"
+     ]
+    },
+    {
+     "canonical": "The VA has an open SDVOSB-only solicitation (36C24627Q0126) for Veteran Lodging Services in Asheville, NC, due December 17, 2026.",
+     "kind": "open_notice",
+     "members": [
+      "opus-5.5-high+harness#2"
+     ]
+    },
+    {
+     "canonical": "The contracting officer for VA solicitation 36C24627Q0126 is Harold McQuillia (harold.mcquillia@va.gov).",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+harness#3"
+     ]
+    },
+    {
+     "canonical": "Fort Bragg's contracting office (W91247) has one open notice for airlift support services, which is a HUBZone sole-source set-aside.",
+     "kind": "open_notice",
+     "members": [
+      "opus-5.5-high+harness#4"
+     ]
+    },
+    {
+     "canonical": "Satellite Services Inc holds the $2.47M 81st Munitions task order at Fort Bragg ending March 14, 2027, with options to September 2029.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+harness#8"
+     ]
+    },
+    {
+     "canonical": "The 81st Munitions task order at Fort Bragg was ordered through a GSA Schedule.",
+     "kind": "eligibility_gate",
+     "members": [
+      "opus-5.5-high+harness#9"
+     ]
+    },
+    {
+     "canonical": "Magnolia Government Solutions holds a $163K special needs coordinator order in Fayetteville ending March 23, 2027.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+harness#10"
+     ]
+    },
+    {
+     "canonical": "Interagency Readiness Solutions holds a $226K physician assistant services contract in Raleigh awarded as an 8(a) sole source without competition.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+harness#11"
+     ]
+    },
+    {
+     "canonical": "Solid Venture Contractors holds a $2.3M drainage repair contract at Fort Bragg awarded as an 8(a) sole source.",
+     "kind": "incumbent",
+     "members": [
+      "opus-5.5-high+harness#12"
+     ]
+    },
+    {
+     "canonical": "VA OSDBU Director is Chanel Bankston-Carter, reachable at vetbiz@va.gov and [phone removed], confirmed in November 2026.",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+harness#13"
+     ]
+    },
+    {
+     "canonical": "Fort Bragg's Army contracting office (MICC, office code W91247) lists buyers Christopher Green [phone removed]) and Alfred Sebile [phone removed]).",
+     "kind": "contracting_officer",
+     "members": [
+      "opus-5.5-high+harness#14"
+     ]
+    },
+    {
+     "canonical": "In FY2026, Veterans Affairs had $90.7B in contract dollars with an 8.8% SDVOSB set-aside share.",
+     "kind": "other",
+     "members": [
+      "opus-5.5-high+harness#17"
+     ]
+    }
+   ],
+   "systems": {
+    "haiku-5.5-medium": {
+     "system": "haiku-5.5-medium",
+     "cost_usd": 0.008810499999999999,
+     "seconds": 11,
+     "tools": 1,
+     "words": 251,
+     "ungrounded": [],
+     "claimed_unsupported": 1,
+     "invented": [],
+     "pool": 53,
+     "covered": 3,
+     "pool_critical": 31,
+     "covered_critical": 2
+    },
+    "haiku-5.5-medium+depth": {
+     "system": "haiku-5.5-medium+depth",
+     "cost_usd": 0.0090365,
+     "seconds": 13,
+     "tools": 2,
+     "words": 226,
+     "ungrounded": [],
+     "claimed_unsupported": 1,
+     "invented": [],
+     "pool": 53,
+     "covered": 5,
+     "pool_critical": 31,
+     "covered_critical": 0
+    },
+    "haiku-5.5-medium+harness": {
+     "system": "haiku-5.5-medium+harness",
+     "cost_usd": 0.0252852,
+     "seconds": 38,
+     "tools": 5,
+     "words": 608,
+     "ungrounded": [],
+     "claimed_unsupported": 1,
+     "invented": [],
+     "pool": 53,
+     "covered": 15,
+     "pool_critical": 31,
+     "covered_critical": 8
+    },
+    "luna-6-medium": {
+     "system": "luna-6-medium",
+     "cost_usd": 0.0012927400000000001,
+     "seconds": 13,
+     "tools": 1,
+     "words": 168,
+     "ungrounded": [],
+     "claimed_unsupported": 1,
+     "invented": [],
+     "pool": 53,
+     "covered": 5,
+     "pool_critical": 31,
+     "covered_critical": 1
+    },
+    "luna-6-medium+depth": {
+     "system": "luna-6-medium+depth",
+     "cost_usd": 0.00155214,
+     "seconds": 19,
+     "tools": 1,
+     "words": 199,
+     "ungrounded": [],
+     "claimed_unsupported": 1,
+     "invented": [],
+     "pool": 53,
+     "covered": 4,
+     "pool_critical": 31,
+     "covered_critical": 1
+    },
+    "luna-6-medium+harness": {
+     "system": "luna-6-medium+harness",
+     "cost_usd": 0.00707188,
+     "seconds": 38,
+     "tools": 4,
+     "words": 383,
+     "ungrounded": [],
+     "claimed_unsupported": 0,
+     "invented": [],
+     "pool": 53,
+     "covered": 14,
+     "pool_critical": 31,
+     "covered_critical": 9
+    },
+    "opus-5.5-high": {
+     "system": "opus-5.5-high",
+     "cost_usd": 0.363608,
+     "seconds": 25,
+     "tools": 2,
+     "words": 386,
+     "ungrounded": [],
+     "claimed_unsupported": 2,
+     "invented": [],
+     "pool": 53,
+     "covered": 8,
+     "pool_critical": 31,
+     "covered_critical": 2
+    },
+    "opus-5.5-high+depth": {
+     "system": "opus-5.5-high+depth",
+     "cost_usd": 0.371764,
+     "seconds": 26,
+     "tools": 2,
+     "words": 464,
+     "ungrounded": [],
+     "claimed_unsupported": 1,
+     "invented": [],
+     "pool": 53,
+     "covered": 9,
+     "pool_critical": 31,
+     "covered_critical": 2
+    },
+    "opus-5.5-high+harness": {
+     "system": "opus-5.5-high+harness",
+     "cost_usd": 1.460988,
+     "seconds": 92,
+     "tools": 11,
+     "words": 990,
+     "ungrounded": [],
+     "claimed_unsupported": 1,
+     "invented": [
+      "GSA Schedule"
+     ],
+     "pool": 53,
+     "covered": 20,
+     "pool_critical": 31,
+     "covered_critical": 16
+    }
+   }
+  },
+  {
+   "prompt": "B7",
+   "run": "1",
+   "clusters": [],
+   "systems": {}
+  }
+ ]
+}

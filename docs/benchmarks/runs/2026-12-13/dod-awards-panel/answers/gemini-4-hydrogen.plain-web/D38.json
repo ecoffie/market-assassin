@@ -1,0 +1,13 @@
+{
+ "id": "D38",
+ "piid": "W912P827CA003",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "plain-web",
+ "answer": "DoD contract **W912P827CA003** (also formatted as **W912P8-27-C-A003**) was won by **TKTMJ, Inc.**, based in Natchitoches, Louisiana ([awardtape.com](https://awardtape.com/awards/w912p827ca003/), [highergov.com](https://www.highergov.com/news/tktmj-wins-42-million-army-corps-lake-pontchartra-6500195/)).\n\nDepending on whether options are included, two figures are reported for the award amount:\n* **$42,398,851** (approx. $42.4 million): The firm-fixed-price amount obligated at the time of the award on November 10, 2026, as reported in the Defense Department's daily contract announcement ([awardtape.com](https://awardtape.com/awards/w912p827ca003/), [highergov.com](https://www.highergov.com/news/tktmj-wins-42-million-army-corps-lake-pontchartra-6500195/)).\n* **$53,254,517**: The total contract value (base and all options) listed on the official SAM.gov award notice ([sam.gov](https://sam.gov/workspace/contract/opp/7cd327e1ca7d4285be3c319d3ee4ddbd/view), [govcontractfinder.com](https://govcontractfinder.com/contracts/lake-pontchartrain-vicinity-lpv-foreshore-risk-reduction-rep-sam-opportunity-6675ac96b6864a77879696e4d22f1200)).\n\nThe contract was issued by the U.S. Army Corps of Engineers (New Orleans District) for foreshore risk reduction repairs along Lake Pontchartrain in Jefferson Parish/Metairie, Louisiana ([sam.gov](https://sam.gov/workspace/contract/opp/7cd327e1ca7d4285be3c319d3ee4ddbd/view), [awardtape.com](https://awardtape.com/awards/w912p827ca003/)).",
+ "extracted": "TKTMJ, Inc. | $42,398,851 | 2026-11-10 | https://awardtape.com/awards/w912p827ca003/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0253399,
+ "seconds": 15.732,
+ "error": null
+}

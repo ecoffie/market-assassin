@@ -1,0 +1,13 @@
+{
+ "id": "D28",
+ "piid": "SPE8E327D0002",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "**SupplyCore** appears to have won it. According to a HigherGov news item, SupplyCore won an $80 million DLA North Central MRO (Maintenance, Repair and Operations) bridge contract, with further details to be posted under SPE8E327D0002 about 90 days after the contract is formally awarded.\n\n- The $80 million figure comes from the headline of that article. I couldn't open the full text, so I haven't confirmed whether it is a ceiling value or an obligated amount.\n- A procurement listing for the same number is titled \"MRO North Central Region J&A\". It's listed under the Department of Defense in Pennsylvania. That fits a Defense Logistics Agency (DLA) bridge contract, which is typically a short-term, sole-source award justified by a J&A (justification and approval).\n- The SAM.gov result I found is for a different MRO contract, in the CENTCOM region. Don't confuse the two.\n\nTo confirm the awardee and value, search the number on SAM.gov, USAspending.gov or HigherGov once the award record is posted.",
+ "extracted": "SupplyCore | $80 million | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0360957,
+ "seconds": 5.83,
+ "error": null
+}

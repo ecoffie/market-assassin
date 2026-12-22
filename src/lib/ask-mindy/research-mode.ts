@@ -10,8 +10,9 @@
 import { QUESTION_OVER_PROFILE, OUTREACH_AND_PLAN_RULES, ATTACHED_FACTS_SOURCED, DEFENSE_LAG_LINE } from './outreach-rules';
 import { HOW_THEY_BUY_NOW_RULES } from './how-they-buy-now';
 import type Anthropic from '@anthropic-ai/sdk';
+import type { TokenUsage } from '@/lib/llm/usage-normalize';
 import { MCP_CONNECTOR_INSTRUCTIONS } from '@/lib/mcp/schedule-discovery';
-import { ungroundedFiguresInText } from './figure-grounding';
+import { ungroundedFiguresInText, groundedFiguresInText, ungroundedContactsInText, redactUngroundedContacts } from './figure-grounding';
 import { DISCLOSED_LEAD } from './intelligence-gate';
 import { COMPETITION_AND_START_PLAYBOOK } from './competition-playbook';
 import { ANSWER_TRUST_RULES } from './answer-trust-rules';
@@ -103,7 +104,7 @@ export const RESEARCH_INSTRUCTIONS = [
   "- Mandatory sources: the AbilityOne Procurement List is a mandatory source. Work on it must be bought from AbilityOne, and a small-business set-aside does not override that. When it could apply, check abilityone.gov yourself (search_web, then read_web_page) and state what you found with the URL.",
   '',
   '5. FOLLOW THE TOOL HINTS: grounded / result_state ("unavailable is not zero": re-run a failed search, never report zero), lag notes, "capture start is not a recompete date", provenance labels (drop unsourced or legacy pain points; find a cited source instead), ELIGIBLE / NOT_ELIGIBLE / UNKNOWN (a not-eligible item can become a teaming route), claim hygiene (never sum horizon counts), and every do_not.',
-  '- The first-turn rule (value before qualification) applies to broad market questions. It does NOT apply when the customer asks for a full assessment or report on a NAMED company: go straight to identity and the full package.',
+  '- The first-turn rule (value before qualification) applies to broad market questions. It does NOT apply when the customer asks for a full assessment or report on a NAMED company: go straight to identity and the full package. Nor when the customer asks for a plan, first steps, next steps or what to do to win work: research and write the plan; the ONE FIND / WAIT lines in a find_opportunities result are for a first-value turn, not for a plan.',
   "- Buyer problems: cite the sourced GAO and IG findings that get_agency_intel and understand_customer return (claim, document, date, URL). A pain point marked LEGACY_MANUAL or unsourced is a hypothesis to verify, never evidence. Read strategic plans and budget justifications on the agency's own site (search_web, read_web_page) and cite the URL.",
   "- Company leadership: key_people from get_contractor_profile are officers as reported to USASpending; say so, and confirm current roles on the company's own site before naming anyone for outreach. none_reported does not mean the company has no leaders (only larger firms report them): find them on the company site. unavailable is not a finding.",
   '',
@@ -198,7 +199,7 @@ export function fullResult(content: string): { content: string; cut: number } {
 
 export interface ResearchCall { id: string; name: string; input: Record<string, unknown> }
 export interface ResearchCallResult { id: string; content: string; isError?: boolean }
-export type StopReason = 'done' | 'max_calls' | 'deadline' | 'max_steps' | 'no_answer';
+export type StopReason = 'done' | 'max_calls' | 'deadline' | 'max_steps' | 'no_answer' | 'cut_off';
 
 export interface LoopResult {
   text: string;
@@ -207,10 +208,19 @@ export interface LoopResult {
   steps: number;
   /** input = uncached input tokens; cacheRead / cacheWrite = prompt-cache reads and writes (billed 0.1x / 1.25x). */
   usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  /**
+   * Each model request's own usage, in order (null = that response reported none). Pricing needs it: a model with a
+   * long-context tier is billed per request, so the sum above cannot be priced as one request (Codex on #3372).
+   */
+  requests: Array<StepUsage | null>;
   /** Everything the answer may rest on: the conversation plus every tool result (full). */
   evidence: string[];
   resultsCut: Array<{ tool: string; chars: number }>;
+  /** The final step stopped at max_tokens: `text` is cut off and must not be shown as complete (#2970). */
+  truncated?: boolean;
 }
+
+export type StepUsage = { input: number; output: number; cacheRead: number; cacheWrite: number };
 
 type Msg = { role: 'user' | 'assistant'; content: string | Array<Record<string, unknown>> };
 
@@ -251,11 +261,60 @@ export function researchUsage(u: { input: number; output: number; cacheRead: num
   };
 }
 
+/**
+ * Preview benchmarks only: a staging config that names a STANDARD-path model (terra-low, haiku-5.5-medium, ...) must
+ * measure that model, so research mode is skipped for it even when the account is on the research allowlist.
+ * `research-*` configs and `current` (production's behaviour) keep research. Production never has a staging config.
+ */
+export function researchSkippedForStaging(stagingName: string | null | undefined): boolean {
+  return !!stagingName && stagingName !== 'current' && !stagingName.startsWith('research-');
+}
+
+/** Marks a research turn in its trace_usage notices, so an eval run can tell research mode actually ran. */
+export const RESEARCH_ENGINE_NOTICE = 'engine:research_mode';
+
+/**
+ * The trace_usage event for a research turn (sent only on traced turns: previews and trace accounts). The research
+ * model is reported as the answer step, with the summed usage of the loop and any rewrite calls, so an eval runner
+ * can price the turn and know which family answered. `requests` adds each model request's own usage (cost-log shape),
+ * which a runner needs for a model whose price depends on the request's size. `usage` undefined (nothing reported) leaves the step unpriced,
+ * which the runner counts as unmeasured, never $0. A `requests` list holding a null (a lost request) makes `usage` null
+ * too: the sum would understate the turn.
+ */
+export function researchTraceUsage(model: string, usage: TokenUsage | undefined, stop: string, notices: readonly string[], requests?: readonly (TokenUsage | null)[]) {
+  // Per-request usage (Codex on #3372): sent only when EVERY request this turn reported its usage, so a runner never
+  // prices an incomplete list as the whole turn. Omitted, the runner falls back to the sum (and to unknown where the
+  // sum crosses a price tier).
+  const complete = requests && requests.length && requests.every((r) => r !== null) ? (requests as TokenUsage[]) : null;
+  // A null request is one that timed out or was lost (possibly billed, usage unknown): the summed usage then covers only
+  // the other requests, so it is dropped (unpriced) rather than reported as the turn's lower-bound cost.
+  const incomplete = !!requests && requests.some((r) => r === null);
+  return {
+    type: 'trace_usage' as const,
+    planner: null,
+    answer: { provider: 'anthropic', model, usage: incomplete ? null : usage, fallback: false, finish_reason: stop, ...(complete ? { requests: complete } : {}) },
+    answer_attempts: [] as unknown[],
+    notices: [...notices, RESEARCH_ENGINE_NOTICE],
+  };
+}
+
 export function billedInputTokens(u: { input: number; cacheRead: number; cacheWrite: number }): number {
   return Math.round(u.input + u.cacheRead * 0.1 + u.cacheWrite * 1.25);
 }
 
 class StepDeadline extends Error {}
+const isTimeout = (err: unknown) => err instanceof StepDeadline || /timed? ?out/i.test(String((err as Error)?.message));
+
+/**
+ * Whether a model request that threw may still have been billed, so its unknown usage must mark the trace incomplete
+ * (a null per-request entry). A timed-out request reported no usage, yet it may be billed: within() and the SDK timeout
+ * stop waiting without cancelling the provider's work. So may a request lost without an HTTP response (connection
+ * reset). An HTTP error response (e.g. 400 credit_balance_too_low, 529 overloaded) is a refused request, not a billed
+ * one. Shared by the research loop and the route's figure / claim rewrites.
+ */
+export function failedRequestMayBeBilled(err: unknown): boolean {
+  return isTimeout(err) || typeof (err as { status?: unknown } | null)?.status !== 'number';
+}
 function within<T>(p: Promise<T>, ms: number): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([p, new Promise<T>((_, rej) => { t = setTimeout(() => rej(new StepDeadline(`step deadline ${ms}ms`)), ms); })]).finally(() => clearTimeout(t));
@@ -291,6 +350,15 @@ export async function runResearchLoop(a: {
   maxCalls?: number;
   now?: () => number;
   effort?: string;
+  /**
+   * Harness v2 (src/lib/ask-mindy/harness, ASK_MINDY_HARNESS, preview + allowlist only). When the model answers with no
+   * tool call, the harness may send it back (a continuation, the final step or a claim fix). Absent = unchanged loop.
+   */
+  harness?: {
+    onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }>): string | null;
+    /** A header shown in front of a large tool result (harness feature `digest`); the raw result stays the evidence. */
+    digest?(tool: string, content: string): string | null;
+  };
 }): Promise<LoopResult> {
   const now = a.now ?? Date.now;
   const t0 = now();
@@ -306,18 +374,29 @@ export async function runResearchLoop(a: {
   const evidence: string[] = a.conversation.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)));
   const resultsCut: LoopResult['resultsCut'] = [];
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  const requests: Array<StepUsage | null> = [];
   let calls = 0;
   let steps = 0;
   let forced: StopReason | null = null;
+  /** Harness only: a step cut off at max_tokens with no text gets one final step instead of no answer (re-run 3, r10:R1). */
+  let cutOffRetry = false;
+  /** Any research turn: an answer cut off at max_tokens is written once more, whole, with the larger budget (unseen-12 AP-H5/AP-U2). */
+  let rewrite = false;
+  /** The cut answer a rewrite replaces: returned, marked truncated, if the rewrite fails or writes nothing (Codex on #3605). */
+  let cutText: string | null = null;
+  /** The turn's tool calls and results, for the harness evidence check (collected only when a harness is set). */
+  const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }> = [];
 
   while (true) {
     if (!forced) {
-      if (calls >= synthesisAt) forced = 'max_calls';
+      if (cutOffRetry) forced = 'cut_off';
+      else if (calls >= synthesisAt) forced = 'max_calls';
       else if (steps >= MAX_STEPS) forced = 'max_steps';
       else if (now() >= writingFrom || left() < FINAL_RESERVE_MS) forced = 'deadline';
       if (forced) {
         a.onFinalStep?.(forced);
-        const writeReport = !!a.reportTool && !reportDone;
+        // A rewrite of a cut-off answer only writes the answer again: it never asks for the report tool (Reviewer B on #3605).
+        const writeReport = !!a.reportTool && !reportDone && !rewrite;
         const note = {
           type: 'text',
           text: [
@@ -332,7 +411,7 @@ export async function runResearchLoop(a: {
       }
     }
     // When research stopped before the report was written: one step that asks for the report tool (and only it).
-    const forceReport = !!forced && !!a.reportTool && !reportDone && !reportForced;
+    const forceReport = !!forced && !!a.reportTool && !reportDone && !reportForced && !rewrite;
     if (forceReport) {
       const ask = { type: 'text', text: `[Call ${a.reportTool} now, once, with the full report. Call no other tool.]` };
       const last = msgs[msgs.length - 1];
@@ -344,7 +423,9 @@ export async function runResearchLoop(a: {
     try {
       res = await within(a.client.messages.create({
         model: a.model,
-        max_tokens: forceReport ? REPORT_STEP_MAX_TOKENS : STEP_MAX_TOKENS,
+        // A retry after a cut-off step (a rewrite in any research turn, the no-text retry with the harness) writes with the report budget: thinking counts against max_tokens, and at
+        // 16K Haiku's answer was cut at 1,105 characters (unseen-12 AP-H5, 2026-12-21).
+        max_tokens: forceReport || rewrite || (a.harness && cutOffRetry) ? REPORT_STEP_MAX_TOKENS : STEP_MAX_TOKENS,
         // Prompt caching: the system prompt and the tool definitions are the same every step, and the conversation only
         // grows, so each step re-reads the cached prefix (0.1x) instead of paying for it again.
         system: [
@@ -361,17 +442,27 @@ export async function runResearchLoop(a: {
         ...(a.effort ? { output_config: { effort: a.effort } } : {}),
       } as unknown as Anthropic.MessageCreateParamsNonStreaming, { timeout: stepMs, maxRetries: 0 }), stepMs);
     } catch (err) {
-      const timedOut = err instanceof StepDeadline || /timed? ?out/i.test(String((err as Error)?.message));
+      const timedOut = isTimeout(err);
+      // A null marks the per-request list incomplete, so the trace never prices the turn as if it were whole (Codex on #3384).
+      if (failedRequestMayBeBilled(err)) requests.push(null);
       if (timedOut && !forced) { forced = 'deadline'; continue; }
-      if (timedOut) return { text: '', stop: forced ?? 'deadline', calls, steps, usage, evidence, resultsCut };
+      if (timedOut) return { text: cutText ?? '', stop: forced ?? 'deadline', calls, steps, usage, requests, evidence, resultsCut, ...(cutText ? { truncated: true } : {}) };
+      // A failed rewrite keeps the answer it was replacing rather than failing the turn.
+      if (cutText) return { text: cutText, stop: forced ?? 'cut_off', calls, steps, usage, requests, evidence, resultsCut, truncated: true };
       // A provider failure still carries what the turn cost so far and how far it got (logged and traced by the caller).
-      throw Object.assign(err instanceof Error ? err : new Error(String(err)), { researchProgress: { usage: { ...usage }, steps, calls } });
+      throw Object.assign(err instanceof Error ? err : new Error(String(err)), { researchProgress: { usage: { ...usage }, requests: [...requests], steps, calls } });
     }
     steps++;
     usage.input += res.usage?.input_tokens ?? 0;
     usage.output += res.usage?.output_tokens ?? 0;
     usage.cacheRead += (res.usage as { cache_read_input_tokens?: number | null } | undefined)?.cache_read_input_tokens ?? 0;
     usage.cacheWrite += (res.usage as { cache_creation_input_tokens?: number | null } | undefined)?.cache_creation_input_tokens ?? 0;
+    requests.push(res.usage ? {
+      input: res.usage.input_tokens ?? 0,
+      output: res.usage.output_tokens ?? 0,
+      cacheRead: (res.usage as { cache_read_input_tokens?: number | null }).cache_read_input_tokens ?? 0,
+      cacheWrite: (res.usage as { cache_creation_input_tokens?: number | null }).cache_creation_input_tokens ?? 0,
+    } : null);
     const uses = (res.content as Array<{ type: string; id?: string; name?: string; input?: unknown }>).filter((b) => b.type === 'tool_use');
     if (forceReport) reportForced = true;
     if (res.stop_reason === 'tool_use' && uses.length && (!forced || forceReport)) {
@@ -388,9 +479,12 @@ export async function runResearchLoop(a: {
       calls += run.length;
       if (a.reportTool && run.some((c) => c.name === a.reportTool)) reportDone = true;
       const blocks: Array<Record<string, unknown>> = results.map((r) => {
-        const f = fullResult(r.content);
+        const head = !r.isError && a.harness?.digest ? a.harness.digest(run.find((c) => c.id === r.id)?.name ?? '', r.content) : null;
+        const f = fullResult(head ? `${head}\n${r.content}` : r.content);
         if (f.cut) resultsCut.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', chars: f.cut });
-        evidence.push(r.content);
+        // A failed call is never evidence: its text must not ground a figure or a contact (review of #3353).
+        if (!r.isError) evidence.push(r.content);
+        if (a.harness) { const call = run.find((c) => c.id === r.id); harnessCalls.push({ tool: call?.name ?? '', result_excerpt: r.content, args: call?.input, ...(r.isError ? { is_error: true } : {}) }); }
         return { type: 'tool_result', tool_use_id: r.id, content: f.content, ...(r.isError ? { is_error: true } : {}) };
       });
       for (const u of over) blocks.push({ type: 'tool_result', tool_use_id: String(u.id), content: 'Not run: the tool-call limit for this answer was reached. Answer from what you have.', is_error: true });
@@ -398,12 +492,46 @@ export async function runResearchLoop(a: {
       continue;
     }
     const text = textOf(res.content as Array<{ type: string; text?: string }>);
-    return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, evidence, resultsCut };
+    // Harness v2: Mindy checks the answer in code; it may send the model back once more. Never after a forced stop (a
+    // limit or the deadline), never on a cut-off step, and never without time left for another step.
+    if (a.harness && text && !forced && res.stop_reason !== 'max_tokens' && left() > FINAL_RESERVE_MS) {
+      const next = a.harness.onAnswer(text, harnessCalls);
+      if (next) {
+        msgs.push({ role: 'assistant', content: res.content as unknown as Array<Record<string, unknown>> });
+        msgs.push({ role: 'user', content: [{ type: 'text', text: next }] });
+        continue;
+      }
+    }
+    // Harness v2: a research step that hit max_tokens with no answer text (its output went to a long tool call or to
+    // reasoning) used to end the turn as no_answer, 84 s in with 5 results gathered (re-run 3, r10:R1 run 3). With time
+    // left, it gets one final step with tools off, from what was gathered. The cut-off content is not kept.
+    // Only once something was gathered: a first step cut off with no tool results would be written from nothing.
+    if (a.harness && !text && res.stop_reason === 'max_tokens' && !forced && !cutOffRetry && calls > 0 && left() > FINAL_RESERVE_MS) {
+      cutOffRetry = true;
+      continue;
+    }
+    // Any model, harness or not: an answer cut off at max_tokens (unseen-12 2026-12-21: AP-H5 at 1,105 characters scored 6 of 12, AP-U2
+    // lost its table and email) is written once more from what was gathered, tools off, with the larger budget. The
+    // cut text is not kept. One extra step per turn at most, and only with time left for it.
+    if (text && res.stop_reason === 'max_tokens' && !cutOffRetry && !rewrite && calls > 0 && left() > FINAL_RESERVE_MS) {
+      rewrite = true;
+      cutText = text;
+      if (!forced) cutOffRetry = true;
+      const again = { type: 'text', text: '[Your answer was cut off at the length limit. Write the whole answer again from what you have gathered, complete and shorter.]' };
+      const last = msgs[msgs.length - 1];
+      if (last?.role === 'user' && Array.isArray(last.content)) last.content.push(again);
+      else msgs.push({ role: 'user', content: [again] });
+      continue;
+    }
+    // A step cut off at max_tokens never runs its (partial) tool call: stop_reason is not 'tool_use'. Its text, if any,
+    // is returned marked truncated so the caller does not present it as complete.
+    if (!text && cutText) return { text: cutText, stop: forced ?? 'cut_off', calls, steps, usage, requests, evidence, resultsCut, truncated: true };
+    return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, requests, evidence, resultsCut, ...(res.stop_reason === 'max_tokens' ? { truncated: true } : {}) };
   }
 }
 
 /** What a failed research turn had used and done before the error (attached to the thrown error by the loop). */
-export interface ResearchProgress { usage: LoopResult['usage']; steps: number; calls: number }
+export interface ResearchProgress { usage: LoopResult['usage']; requests?: LoopResult['requests']; steps: number; calls: number }
 
 /**
  * The error, classified for the trace: the provider's error type when it gives one (for example
@@ -444,6 +572,16 @@ export function progressLine(label: string): string {
   return `Checking ${label.replace(/\s*\([^)]*\)\s*$/, '').toLowerCase()}.`;
 }
 
+/** What the customer reads when the research model failed (a provider error other than billing). */
+export const RESEARCH_FAILED_MESSAGE = 'I could not finish this research because a service did not respond. Please try again in a moment.';
+
+/**
+ * What the customer reads when the provider refused for billing (researchFailureReason === 'provider_quota'). The old
+ * text ("a service did not respond ... try again in a moment") was wrong for this case: every retry fails the same way
+ * until credit is added (2026-12-04/05). No billing detail is shown to the customer; ops are alerted instead.
+ */
+export const RESEARCH_UNAVAILABLE_MESSAGE = 'Research mode is unavailable right now because of a problem on our side, so I could not run this research. We have been alerted. Please try again later.';
+
 /** What the customer reads when research could not produce an answer in time. */
 export const RESEARCH_NO_ANSWER = 'This research is taking longer than I can wait, so I stopped before writing a recommendation. That says nothing about the market or the company. Please ask again, or narrow the question.';
 
@@ -455,14 +593,33 @@ export async function groundAnswer(a: {
   text: string;
   evidence: string[];
   revise: (note: string) => Promise<string | null>;
-}): Promise<{ text: string; untraceable: string[]; revised: boolean; disclosed: boolean }> {
+}): Promise<{ text: string; untraceable: string[]; revised: boolean; disclosed: boolean; contacts_redacted?: string[] }> {
   const ev = a.evidence.join('\n');
   const first = ungroundedFiguresInText(a.text, ev);
-  if (!first.length) return { text: a.text, untraceable: [], revised: false, disclosed: false };
-  const revisedText = await a.revise(`These figures in your answer could not be traced to any tool result, page, attached file or customer message: ${first.join(', ')}. Rewrite the answer: keep a figure only if you can point to the result or attached file it came from (a figure an attached file states stays, attributed to the company's file), otherwise remove it or say it is not established. Do not call tools.`).catch(() => null);
-  const candidate = revisedText && revisedText.trim() ? revisedText : a.text;
+  const firstContacts = ungroundedContactsInText(a.text, ev);
+  if (!first.length && !firstContacts.length) return { text: a.text, untraceable: [], revised: false, disclosed: false };
+  const notes = [
+    first.length ? `These figures in your answer could not be traced to any tool result, page, attached file or customer message: ${first.join(', ')}.` : '',
+    firstContacts.length ? `These phone numbers or email addresses in your answer are in no tool result, page, attached file or customer message: ${firstContacts.join(', ')}. Remove each one.` : '',
+  ].filter(Boolean).join(' ');
+  // The flagged values were already checked against every tool result and attached file in code, so the rewrite
+  // needs no evidence: its only job is to take those values out. (Asking it to "point to the result" without the
+  // results made it wipe every figure: in-app gate run 2026-12-13, r10:R7, both arms.)
+  const revisedText = await a.revise(`${notes} Rewrite the answer: remove each value listed above, or say it is not established. Change nothing else: every other figure, date, name, contact and citation marker [n] was checked against the tool results and stays exactly as written. Do not comment on what you can or cannot see. Do not call tools.`).catch(() => null);
+  // A rewrite that drops checked figures, or answers with a refusal about missing tool output, is refused: the
+  // original is kept (contacts are still redacted below, untraceable figures disclosed). Kept is matched by value.
+  const checked = groundedFiguresInText(a.text, ev);
+  const dropped = revisedText ? checked.filter((f) => ungroundedFiguresInText(f, revisedText).length > 0) : [];
+  const refusal = !!revisedText && /\b(no tool (output|results?)|tool (output|results?) (isn't|aren't|is not|are not) (visible|available|shown)|cannot see|can't see|can not see)\b/i.test(revisedText);
+  const wiped = refusal || (checked.length > 0 && (dropped.length >= checked.length || dropped.length > Math.max(2, first.length)));
+  const used = !!revisedText && !!revisedText.trim() && !wiped;
+  let candidate = used ? revisedText! : a.text;
+  // A contact that survives the rewrite is redacted, never disclosed: the disclosure would still show the wrong number.
+  const { text: redactedText, redacted: stillContacts } = redactUngroundedContacts(candidate, ev);
+  candidate = redactedText;
+  const redacted = stillContacts.length ? { contacts_redacted: stillContacts } : {};
   const still = ungroundedFiguresInText(candidate, ev);
-  if (!still.length) return { text: candidate, untraceable: first, revised: true, disclosed: false };
+  if (!still.length) return { text: candidate, untraceable: first, revised: used, disclosed: false, ...redacted };
   const lead = [DISCLOSED_LEAD, `- These figures could not be traced to the data: ${still.join(', ')}.`, ''].join('\n');
-  return { text: `${lead}\n${candidate}`, untraceable: still, revised: !!revisedText, disclosed: true };
+  return { text: `${lead}\n${candidate}`, untraceable: still, revised: used, disclosed: true, ...redacted };
 }

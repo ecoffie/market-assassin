@@ -1,0 +1,10 @@
+{
+  "note": "Controlled provider comparison (Eric 2026-12-11): the same model, gpt-oss-120b, pinned to Groq or to Amazon Bedrock through OpenRouter (allow_fallbacks false), at low and high reasoning effort, plus GPT-6 Luna as a control (Haiku 5.5 and Terra are already run). Same prompts, tools, runner and grader as T7. usage.cost (actual billed) is recorded.",
+  "systems": [
+    { "id": "oss120-groq-high", "model": "openai/gpt-oss-120b", "extra_body": { "reasoning": { "effort": "high" }, "provider": { "order": ["groq"], "allow_fallbacks": false } } },
+    { "id": "oss120-groq-low", "model": "openai/gpt-oss-120b", "extra_body": { "reasoning": { "effort": "low" }, "provider": { "order": ["groq"], "allow_fallbacks": false } } },
+    { "id": "oss120-bedrock-high", "model": "openai/gpt-oss-120b", "extra_body": { "reasoning": { "effort": "high" }, "provider": { "order": ["amazon-bedrock"], "allow_fallbacks": false } } },
+    { "id": "oss120-bedrock-low", "model": "openai/gpt-oss-120b", "extra_body": { "reasoning": { "effort": "low" }, "provider": { "order": ["amazon-bedrock"], "allow_fallbacks": false } } },
+    { "id": "luna-6-medium", "model": "openai/gpt-6-luna", "extra_body": { "reasoning": { "effort": "medium" } } }
+  ]
+}

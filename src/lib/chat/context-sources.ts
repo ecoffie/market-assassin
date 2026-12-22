@@ -112,6 +112,7 @@ const TOOL_LABELS: Record<string, string> = {
   get_expiring_contracts: 'Expiring contracts (USASpending via Mindy recompete data)',
   search_past_contracts: 'Past contract awards (USASpending)',
   get_buying_offices: 'Buying offices (USASpending)',
+  get_district_contracting_profile: 'Congressional district contracting (USASpending via Mindy warehouse)',
   get_pricing_intel: 'Labor rates (GSA CALC)',
   derive_company_keywords: 'Company keywords',
   get_vehicle_spend_mix: 'Contract vehicle spend mix (USASpending)',

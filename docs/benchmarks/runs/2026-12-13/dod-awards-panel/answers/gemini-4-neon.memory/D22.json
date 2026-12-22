@@ -1,0 +1,11 @@
+{
+ "id": "D22",
+ "piid": "W5168W27CA001",
+ "model": "google/gemini-4-neon",
+ "served_model": "google/gemini-4-neon",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.00582,
+ "seconds": 4.846,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D27",
+ "piid": "FA862127CB001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "CAE USA Inc. won contract FA8621-27-C-B001 for about $14.8 million. CAE is a defense training and simulation company based in Arlington, Texas. The U.S. Air Force awarded it the contract to provide contractor logistics support for the mission training centers used by Taiwan's F-16 fighter aircraft.\n\n**Details:**\n- **Award date:** October 28, 2026\n- **Funding:** $2,234,180 in Foreign Military Sales (FMS) funds was obligated when the contract was awarded. The rest of the $14.8 million will be funded later.\n- **Where the work happens:** at facilities in Taiwan and at a base in Arizona\n- **Completion date:** January 30, 2032\n- **Contracting office:** The Air Force Life Cycle Management Center at Wright-Patterson Air Force Base, Ohio\n\nThe contract was listed in the Pentagon's announcements for Nov. 2, 2026. A much bigger award, $310.5 million to Phoenix Defense Ventures for HH-60W helicopter training, was announced the same day, and some news coverage of it shows the FA8621-27-C-B001 number. That's a different contract. The Phoenix award's number is FA8692-27-F-B002.",
+ "extracted": "CAE USA Inc. | $14.8 million | 2026-10-28 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.260576,
+ "seconds": 17.005,
+ "error": null
+}

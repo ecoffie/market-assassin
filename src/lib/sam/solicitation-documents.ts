@@ -26,7 +26,7 @@ import { createClient } from '@supabase/supabase-js';
 import { getCached, setCached } from '@/lib/mcp/external-cache';
 import { fetchAndExtractNoticeFiles, normalizeNoticeId, MAX_EXTRACTED_TEXT_CHARS } from '@/lib/sam/fetch-pursuit-docs';
 import { classifyExtraction, readableRatio, type ExtractionQuality } from '@/lib/sam/extraction-quality';
-import { isNoticeUuid, resolveCanonicalSolicitation } from '@/lib/sam/resolve-solicitation';
+import { isNoticeUuid, resolveSolicitation } from '@/lib/sam/resolve-solicitation';
 import {
   assembleNoticeSourceText,
   attachmentLocationNote,
@@ -60,7 +60,8 @@ const CACHE_TEXT_CAP = MAX_EXTRACTED_TEXT_CHARS;
 
 /**
  * Read-only mode for verification runs. `SAM_DOCS_READONLY=on` suppresses every
- * write this module can perform — description persistence and Storage upload —
+ * write this module can perform — description persistence, Storage upload and the
+ * mcp_external_cache row for a cold fetch —
  * so an acceptance script cannot mutate production while exercising the real
  * code path. Retrieval is unaffected; only persistence is skipped.
  *
@@ -83,7 +84,9 @@ export type TextAvailability =
   | 'file_unavailable'
   | 'extraction_capped'
   | 'container_stub'
-  | 'unreadable_encoding';
+  | 'unreadable_encoding'
+  /** We hold the PDF but it has (almost) no text layer: a scan or image-only file. Only download_url has it. */
+  | 'no_text_layer';
 
 export interface TextWindow {
   offset: number;
@@ -168,6 +171,25 @@ export interface SolicitationDocumentsResult {
   piee_links: string[];
   /** Null when no external-host limitation applies. */
   retrieval_limitation: string | null;
+  /**
+   * Set when the id given is NOT a stored notice and only appears in these notices' text (or is
+   * claimed by several solicitations). No documents are returned for it: these are other notices.
+   */
+  mentioned_in?: MentionedNotice[];
+}
+
+export interface MentionedNotice {
+  notice_id: string;
+  solicitation_number: string | null;
+  title: string | null;
+  matched_by: 'description_mention' | 'description_identifier';
+}
+
+export function mentionOnlyLimitation(id: string, mentions: MentionedNotice[]): string {
+  const allMentions = mentions.every((m) => m.matched_by === 'description_mention');
+  return allMentions
+    ? `${id} is not stored as its own notice in Mindy. It is only mentioned in the text of ${mentions.length} other notice(s), listed in mentioned_in. Those are different notices: their documents are not ${id}'s. Pass one of their notice_ids to read its documents.`
+    : `${id} is used by more than one solicitation (listed in mentioned_in), so Mindy will not pick one. Pass the notice_id of the one you mean.`;
 }
 
 interface CachedDocMeta {
@@ -222,13 +244,22 @@ function windowText(
 
   let availability: TextAvailability;
   if (total === 0) {
-    availability = opts.extractionFailed ? 'extraction_failed' : 'file_unavailable';
+    availability = opts.extractionFailed
+      ? 'extraction_failed'
+      : opts.quality === 'no_text_layer'
+        ? 'no_text_layer'
+        : 'file_unavailable';
+  } else if (opts.quality === 'no_text_layer') {
+    // A scan's stored text is page markers and stray header lines, whatever the
+    // window size. Paging it reads nothing, so it is never 'partial' (production,
+    // 2026-12-21: a 32-page scan read with text_limit 400 came back 'partial').
+    availability = 'no_text_layer';
   } else if (hasMore) {
-    // "More text exists" outranks a quality verdict, so next_offset stays visible
-    // and one document isn't counted as both unavailable and with-more-text.
+    // "More text exists" outranks the other quality verdicts, so next_offset stays
+    // visible and one document isn't counted as both unavailable and with-more-text.
     availability = 'partial';
   } else if (opts.quality !== 'ok') {
-    availability = opts.quality === 'container_stub' ? 'container_stub' : 'unreadable_encoding';
+    availability = opts.quality;
   } else if (opts.extractionCapped) {
     availability = 'extraction_capped';
   } else {
@@ -255,13 +286,14 @@ function summarize(
   documents: SolicitationDocument[],
   totalOnNotice: number,
 ): SolicitationDocumentsResult['coverage'] {
-  const withMore = documents.filter((d) => d.text_window.has_more).length;
+  const withMore = documents.filter((d) => d.text_window.has_more && d.text_availability !== 'no_text_layer').length;
   const unavailable = documents.filter(
     (d) =>
       d.text_availability === 'file_unavailable' ||
       d.text_availability === 'extraction_failed' ||
       d.text_availability === 'container_stub' ||
-      d.text_availability === 'unreadable_encoding',
+      d.text_availability === 'unreadable_encoding' ||
+      d.text_availability === 'no_text_layer',
   ).length;
   const capped = documents.filter((d) => d.text_availability === 'extraction_capped').length;
   const complete = documents.filter((d) => d.text_availability === 'complete').length;
@@ -327,7 +359,9 @@ async function toOutputDocs(
       // means the stored copy is a truncated remnant.
       const cacheTruncated = (m.charCount ?? full.length) > full.length;
 
-      const quality = classifyExtraction(full);
+      // Page count only for PDFs: it is what separates a scan from a short DOCX/XLSX.
+      const isPdf = /pdf/i.test(m.mime || '') || /\.pdf$/i.test(m.filename || '');
+      const quality = classifyExtraction(full, isPdf ? m.pageCount : null);
       const extractionCapped = full.length >= MAX_EXTRACTED_TEXT_CHARS || cacheTruncated;
 
       // textMode:'full' (main's behaviour for internal consumers) = one unbounded
@@ -543,8 +577,20 @@ export async function getSolicitationDocuments(
 
   // Known-ID: solicitation number or description-held identifier → latest stored version.
   // Record UUID stays exact (do not upgrade an older amendment pin).
+  // A notice that only MENTIONS the id is never adopted as it: list the mentions, return no documents.
   if (!opp && !isNoticeUuid(noticeId)) {
-    const canonical = await resolveCanonicalSolicitation(input.noticeId, { client: supabase });
+    const { canonical, candidates } = await resolveSolicitation(input.noticeId, { client: supabase });
+    if (!canonical && candidates.length) {
+      const mentions: MentionedNotice[] = candidates.map((c) => ({
+        notice_id: c.notice.notice_id,
+        solicitation_number: c.notice.solicitation_number,
+        title: c.notice.title,
+        matched_by: c.matched_by === 'description_mention' ? 'description_mention' : 'description_identifier',
+      }));
+      base.mentioned_in = mentions;
+      base.retrieval_limitation = mentionOnlyLimitation(noticeId, mentions);
+      return base;
+    }
     if (canonical) {
       const { data: latest, error: latestError } = await supabase
         .from('sam_opportunities')
@@ -748,7 +794,9 @@ export async function getSolicitationDocuments(
   }
 
   const cacheMetas = metas.map((m) => ({ ...m, extractedText: m.extractedText.slice(0, CACHE_TEXT_CAP) }));
-  await setCached('solicitation_docs', { noticeId: resolvedNoticeId }, cacheMetas, CACHE_TTL);
+  // Read-only runs (extraction-eval snapshots, acceptance scripts) never write the shared cache either (2026-12-13:
+  // a read-only snapshot wrote 3 rows here).
+  if (!isReadOnly()) await setCached('solicitation_docs', { noticeId: resolvedNoticeId }, cacheMetas, CACHE_TTL);
 
   base.documents = await toOutputDocs(supabase, metas, inlineCap, input);
   base.source = 'on_demand';

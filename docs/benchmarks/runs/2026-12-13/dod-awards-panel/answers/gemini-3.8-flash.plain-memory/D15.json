@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "As of now, DoD contract **W912HN27CA003** does not exist and has not been awarded. \n\nUnder the standard Department of Defense Procurement Instrument Identifier (PIID) numbering rules (DFARS 204.16):\n* **W912HN**: Identifies the contracting office (U.S. Army Corps of Engineers, Savannah District).\n* **27**: Identifies the **fiscal year** of the award (Fiscal Year 2027, which runs from October 1, 2026, to September 30, 2027).\n* **C**: Identifies it as a definitive contract.\n\nBecause Fiscal Year 2027 has not occurred yet, this contract cannot have been awarded. \n\nIf this was a typo for a different fiscal year (such as FY17, FY21, FY22, FY23, or FY24), please double-check the contract number.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00445615,
+ "seconds": 8.621,
+ "error": null
+}

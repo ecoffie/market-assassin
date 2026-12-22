@@ -104,7 +104,7 @@ describe('hierarchy contract — parent rolls up, child never inherits', () => {
     expect(expr('HHS')).toBe('source_agency.in.(HHS)');
   });
   it('the parent still resolves to its whole corpus (rollup preserved)', () => {
-    for (const p of ['DHS', 'HHS', 'DOI', 'USDA', 'GSA']) {
+    for (const p of ['DHS', 'HHS', 'DOI', 'USDA', 'GSA', 'DOJ', 'DOL', 'DOT', 'Treasury']) {
       expect(expr(p)).toBe(`source_agency.in.(${p})`);
     }
   });
@@ -116,7 +116,7 @@ describe('hierarchy contract — parent rolls up, child never inherits', () => {
 
 describe('sibling exclusivity is structural', () => {
   it('no two children of one parent share an anchor value', () => {
-    for (const p of ['NAVY', 'DHS', 'HHS', 'DOI', 'GSA']) {
+    for (const p of ['NAVY', 'DHS', 'HHS', 'DOI', 'GSA', 'USDA', 'DOJ', 'DOL', 'DOT', 'Treasury']) {
       const kids = childrenOfForecastParent(p);
       const seen = new Map<string, string>();
       for (const c of kids) {
@@ -155,10 +155,10 @@ describe('coverage honesty', () => {
     const codes = (child('NAVFAC').anchor as { codes: string[] }).codes;
     expect(codes).not.toContain('N44225');
   });
-  it('the 12 deterministic children are marked as such', () => {
+  it('the 37 deterministic children are marked as such', () => {
     const det = FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic');
-    expect(det).toHaveLength(12);
-    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(15);
+    expect(det).toHaveLength(37);
+    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(40);
   });
 });
 

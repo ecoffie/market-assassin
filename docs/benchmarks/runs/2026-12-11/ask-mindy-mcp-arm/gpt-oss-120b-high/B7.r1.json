@@ -1,0 +1,17 @@
+{
+ "id": "B7",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gpt-oss-120b-high",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**Subject:** Introduction – Larkspur Field Services, SDVOSB – Facilities Support Services\n\nDear Small‑Business Office,\n\nI hope this message finds you well. My name is **[Your Name]**, Business Development Lead for **Larkspur Field Services LLC**, a Service‑Disabled Veteran‑Owned Small Business located in Fayetteville, NC—just minutes from Fort Bragg.  \n\nWe specialize in facilities operations and maintenance (HVAC, electrical, plumbing), grounds maintenance and snow removal, and minor construction/renovation projects up to $2 M. Our team includes OSHA‑30‑certified supervisors and we provide 24‑hour emergency response within a 60‑mile radius of the installation. Recent work includes a $640 k HVAC replacement for a regional hospital and a $1.2 M facilities‑maintenance contract for a county government.\n\nWe would welcome the opportunity to discuss how Larkspur can support Fort Bragg’s small‑business procurement needs. I have attached our Capability Statement for your review. Please let me know a convenient time for a brief call or meeting.\n\nThank you for your consideration.\n\nBest regards,  \n[Your Full Name]  \nBusiness Development Lead, Larkspur Field Services LLC  \nPhone: [Your Phone]  \nEmail: info@larkspur.example.com  \nWebsite: [Your Website] (if applicable)  ",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19346,
+ "output_tokens": 787,
+ "cost_usd": 0.0023281,
+ "seconds": 3,
+ "error": null
+}

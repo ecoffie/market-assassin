@@ -1,0 +1,17 @@
+{
+ "id": "B3",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "llama-4-maverick",
+ "model": "meta-llama/llama-4-maverick",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "1. **Identify the Next Army Small Business Event Near Fort Bragg:**\n   - Use `search_federal_events` with `agency=\"Army\"` and `near=\"Fort Bragg, NC\"` to find the next relevant event.\n\n2. **Analyze the Event Details:**\n   - Once the event is identified, review its details to understand the type of event, date, location, and any specific requirements or focuses.\n\n3. **Prepare for the Event:**\n   - Review the capability statement of LARKSPUR FIELD SERVICES LLC to identify core competencies, company data, past performance, and differentiators.\n   - Ensure that the information is up-to-date and relevant to the Army's needs, especially in relation to facilities operations and maintenance, grounds maintenance, and minor construction.\n\n4. **Identify Key Individuals to Meet:**\n   - Use `search_federal_contacts` with `agency=\"Army\"` and `near=\"Fort Bragg, NC\"` or the specific DoDAAC for Fort Bragg to identify key Army personnel who might be attending the event or are relevant to LARKSPUR FIELD SERVICES LLC's areas of expertise.\n\n5. **Craft the Conversation Brief:**\n   - Based on the event type and the identified contacts, prepare a conversation brief that includes:\n     - Introduction to LARKSPUR FIELD SERVICES LLC.\n     - Key capabilities and differentiators relevant to the Army's needs.\n     - Questions to ask the Army personnel about their current needs and future projects.\n\n6. **Execute the Plan:**\n   - Attend the event.\n   - Meet with the identified personnel.\n   - Engage in conversations using the prepared brief, highlighting LARKSPUR FIELD SERVICES LLC's capabilities and expressing interest in potential opportunities.\n\nHere's the initial function call to identify the next Army small business event near Fort Bragg:\n\n[search_federal_events(agency=\"Army\", near=\"Fort Bragg, NC\")]",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 27518,
+ "output_tokens": 376,
+ "cost_usd": 0.0051113,
+ "seconds": 6,
+ "error": null
+}

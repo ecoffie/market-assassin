@@ -1,0 +1,27 @@
+{
+  "note": "Direct Amazon Bedrock arm (us-west-2 OpenAI-compatible endpoint, no OpenRouter), same prompts and settings as the OpenRouter-pinned Bedrock arms. Cost from token counts at Bedrock's list price for gpt-oss-120b as shown on OpenRouter's Bedrock endpoint (0.15 / 0.60 per 1M); verify against the AWS bill. Not yet run: the AWS account was still being verified on 2026-12-11.",
+  "systems": [
+    {
+      "id": "oss120-bedrockdirect-high",
+      "model": "openai.gpt-oss-120b-1:0",
+      "base_url": "https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1",
+      "price_in_per_m": 0.15,
+      "price_out_per_m": 0.6,
+      "extra_body": {
+        "reasoning_effort": "high"
+      },
+      "host": "amazon-bedrock-direct"
+    },
+    {
+      "id": "oss120-bedrockdirect-low",
+      "model": "openai.gpt-oss-120b-1:0",
+      "base_url": "https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1",
+      "price_in_per_m": 0.15,
+      "price_out_per_m": 0.6,
+      "extra_body": {
+        "reasoning_effort": "low"
+      },
+      "host": "amazon-bedrock-direct"
+    }
+  ]
+}

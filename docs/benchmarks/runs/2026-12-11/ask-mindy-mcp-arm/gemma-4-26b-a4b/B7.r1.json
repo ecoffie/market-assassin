@@ -1,0 +1,32 @@
+{
+ "id": "B7",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gemma-4-26b-a4b",
+ "model": "google/gemma-4-26b-a4b-it",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Since I could not locate a specific person's name in the OSBP directory for Fort Bragg/Fort Liberty, I have drafted a professional, high-impact email that targets the **Small Business Liaison Officer (SBLO)** or the **Office of Small Business Programs (OSBP)**. \n\nThis draft emphasizes your **SDVOSB status**, your **Fayetteville location** (proximity is a huge selling point for installations), and your **rapid response** capabilities.\n\n***\n\n**Subject:** Introduction: Larkspur Field Services LLC | SDVOSB | Facilities & Grounds Maintenance\n\n**Dear Small Business Liaison Officer,**\n\nI am writing to introduce Larkspur Field Services LLC, a Service-Disabled Veteran-Owned Small Business (SDVOSB) based in Fayetteville, NC, specializing in facilities operations, maintenance, and grounds management.\n\nGiven our proximity to the installation and our commitment to rapid-response service, we believe our capabilities align well with your facility management and maintenance needs. Our core competencies include:\n\n*   **Facilities Operations & Maintenance:** HVAC, electrical, and plumbing services.\n*   **Grounds Management:** Landscaping and snow removal.\n*   **Minor Construction:** Renovation and construction projects under $2 million.\n\nA key differentiator for our firm is our ability to provide **24-hour emergency response** within a 60-mile radius of Fayetteville, ensuring minimal downtime for critical facility functions. Our team includes OSHA 30 certified supervisors and a proven track record of supporting government and medical facilities in the region.\n\nI have attached our Capability Statement for your review. We would welcome the opportunity to learn more about your upcoming requirements or to discuss how we might support your mission as a reliable local partner.\n\nThank you for your time and for your support of veteran-owned small businesses.\n\nBest regards,\n\n**[Your Name]**\n[Your Title]\nLarkspur Field Services LLC\n[Your Phone Number]\n[Your Email Address]\n**UEI:** [Insert UEI] | **CAGE:** [Insert CAGE]\n\n***\n\n### Pro-Tips for your Outreach:\n1.  **The \"Local\" Advantage:** For installations like Fort Liberty (formerly Fort Bragg), being \"local\" isn't just about distance; it's about being able to respond to emergencies (like a broken HVAC or a sudden snow event) faster than a national prime. I highlighted this in the draft.\n2.  **Include your UEI/CAGE:** Even if they don't ask, having your UEI and CAGE code in the signature makes it much easier for them to look you up in SAM.gov immediately.\n3.  **Follow-up:** If you don't hear back in 10–14 days, a polite follow-up or a phone call to the OSBP to ask, *\"Are there any upcoming industry days or matchmaking events where we could present our capabilities?\"* is a standard and professional next step.",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 77250 remaining · this call used 5 credits."
+  },
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Liberty"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 77245 remaining · this call used 5 credits."
+  }
+ ],
+ "rounds": 2,
+ "input_tokens": 72690,
+ "output_tokens": 1873,
+ "cost_usd": 0.00489933,
+ "seconds": 15,
+ "error": null
+}

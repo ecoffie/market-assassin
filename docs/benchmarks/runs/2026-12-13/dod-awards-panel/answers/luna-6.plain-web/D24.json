@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Wright Tool Co. LLC** won DoD contract **W912CH26CA092** for **$9,718,553** (about **$9.72 million**). The contract is for Standard Automotive Tool Set Base in Mobile systems. ([awardtape.com](https://awardtape.com/contracts/2026-10-30?utm_source=openai))",
+ "extracted": "Wright Tool Co. LLC | 9718553 USD | UNKNOWN | https://awardtape.com/contracts/2026-10-30?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020776250000000003,
+ "seconds": 5.84,
+ "error": null
+}

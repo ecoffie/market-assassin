@@ -6,6 +6,7 @@
  * GET /api/pipeline/stats?email=user@example.com
  */
 
+import { readAllPipelinePages } from '@/lib/pipeline/read-all-pages';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -55,12 +56,16 @@ export async function GET(request: NextRequest) {
   const statsEmail = asClient ? clientNotificationEmail(workspaceId) : auth.email!;
 
   try {
-    const { data: opportunities, error } = await getSupabase()
+    // #3256: PostgREST caps every response at 1,000 rows with no signal, so read in pages (shared with GET /api/pipeline).
+    const read = await readAllPipelinePages<PipelineOpportunity & { id?: string }>((from, to) => getSupabase()
       .from('user_pipeline')
-      .select('stage, priority, value_estimate, response_deadline')
-      .eq('user_email', statsEmail);
+      .select('id, stage, priority, value_estimate, response_deadline', { count: 'exact' })
+      .eq('user_email', statsEmail)
+      .order('id', { ascending: true })
+      .range(from, to));
 
-    if (error) {
+    if (!read.ok) {
+      const error = read.error;
       // Table might not exist yet
       if (error.code === '42P01') {
         return NextResponse.json(getEmptyStats());
@@ -68,7 +73,18 @@ export async function GET(request: NextRequest) {
       throw error;
     }
 
-    const stats = calculateStats(opportunities || []);
+    if (!read.complete) {
+      // Rule 5: a partial read is never presented as the total.
+      return NextResponse.json({
+        ...unknownStats(),
+        complete: false,
+        rowsRead: read.rows.length,
+        exactCount: read.exactCount,
+        note: 'More pursuits matched than could be read in one request; pipeline totals are unknown.',
+      });
+    }
+
+    const stats = calculateStats(read.rows);
     return NextResponse.json(stats);
   } catch (error) {
     console.error('Pipeline stats error:', error);
@@ -182,6 +198,19 @@ function getEmptyStats() {
     totalValue: '$0',
     upcomingDeadlines: 0,
     winRate: 0
+  };
+}
+
+/** Totals that could not be measured (a partial read): every count is null = unknown, never 0. */
+function unknownStats() {
+  return {
+    totalCount: null,
+    activeCount: null,
+    byStage: null,
+    byPriority: null,
+    totalValue: null,
+    upcomingDeadlines: null,
+    winRate: null,
   };
 }
 

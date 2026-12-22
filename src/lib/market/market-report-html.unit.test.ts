@@ -212,3 +212,31 @@ describe('#3045: a count the source could not state is Unknown on the KPI card, 
     expect(card(html, 'Recompetes')).toBe('0');
   });
 });
+
+describe('market report — section subtitles are escaped exactly once (#3497)', () => {
+  const people = [{ name: 'Pat Buyer', role: 'Contracting Officer', office: null, email: 'pat@agency.gov' }];
+  const withContacts = (contacts: unknown, agency_detail: unknown = null) =>
+    ({ ...base, summary: summary(), sections: { ...base.sections, contacts, agency_detail } }) as never;
+
+  it('department_roster: the caveat renders as real emphasis, never as a literal escaped tag', () => {
+    const html = renderMarketReportHtml(withContacts({ basis: 'department_roster', agency: 'Department of Energy', office: null, total: 1, people }));
+    expect(html).not.toContain('&lt;strong&gt;');
+    expect(html).toContain('<strong>not specific to this market or location</strong>');
+  });
+
+  it('agency and office names stay escaped, once — markup in data never becomes HTML, & is not double-escaped', () => {
+    const html = renderMarketReportHtml(withContacts({ basis: 'department_roster', agency: 'AT&T <b>x</b>', office: null, total: 1, people }));
+    expect(html).toContain('AT&amp;T &lt;b&gt;x&lt;/b&gt;');
+    expect(html).not.toContain('<b>x</b>');
+    expect(html).not.toContain('&amp;amp;');
+    const office = renderMarketReportHtml(withContacts({ basis: 'agency', agency: 'R&D Agency', office: 'Lab <i>', total: 1, people }));
+    expect(office).toContain('R&amp;D Agency · Lab &lt;i&gt;');
+    expect(office).not.toContain('&amp;amp;');
+  });
+
+  it('agency deep-dive subtitle escapes the agency name once', () => {
+    const html = renderMarketReportHtml(withContacts(null, { agency: 'A&B Agency', fiscal_year: 2025, total_obligated: 1, sub_agencies: [], set_aside_breakdown: [] }));
+    expect(html).toContain('A&amp;B Agency-wide');
+    expect(html).not.toContain('&amp;amp;');
+  });
+});

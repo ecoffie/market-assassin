@@ -309,11 +309,17 @@ describe('Phase C — explicit agency accepts a list of distinct buyers (ORed)',
     expect(buyerMatches(p.buyers, ['AGRICULTURE, DEPARTMENT OF', 'FOREST SERVICE'])).toBe(true);
     expect(buyerMatches(p.buyers, ['VETERANS AFFAIRS, DEPARTMENT OF'])).toBe(true);
     expect(buyerMatches(p.buyers, ['DEPT OF THE NAVY'])).toBe(false);
-    // ONE or-op over the buyer columns carries both identities (OR), never two ANDed ops.
-    const single = (a: string) => buyerPredicate(planFor({ query: '', agency: a }).buyers, ['department', 'sub_tier'])!;
+    // ONE or-op over the buyer columns carries both identities (OR), never two ANDed ops. (Its text is no
+    // longer the two single predicates joined: department buyers share one shape clause per column, 2026-12-22.
+    // The OR meaning is checked above and on real Postgres in buyer.pglite.unit.test.ts.)
     const both = buyerPredicate(p.buyers, ['department', 'sub_tier'])!;
-    expect(both).toBe(`${single('USDA')},${single('VA')}`);
     expect(p.horizons.open.ops.filter((o) => o.op === 'or' && o.expr === both)).toHaveLength(1);
+    for (const a of ['USDA', 'VA']) {
+      const one = planFor({ query: '', agency: a }).buyers;
+      for (const t of [['AGRICULTURE, DEPARTMENT OF', 'FOREST SERVICE'], ['VETERANS AFFAIRS, DEPARTMENT OF']]) {
+        if (buyerMatches(one, t)) expect(buyerMatches(p.buyers, t)).toBe(true);
+      }
+    }
   });
   it('a pipe-joined string is NOT split — that is a surface adapter job, not a plan rule', () => {
     expect(planFor({ query: '', agency: 'USDA|VA' }).buyers).toHaveLength(1);

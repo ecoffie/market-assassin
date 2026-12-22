@@ -1,0 +1,13 @@
+{
+ "id": "D14",
+ "piid": "W9128Z27DA001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "Department of Defense contract **W9128Z27DA001** (titled the \"Shift5 Apps Enterprise Contract\") was awarded to **Shift5, Inc.** [sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view).\n\nThe contract is a single-award Indefinite Delivery, Indefinite Quantity (IDIQ) with a maximum value of **$99,000,000** [sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view). It was issued through the U.S. Army Contracting Command – Aberdeen Proving Ground (ACC-APG) to provide Shift5's software platforms and related support services [sam.gov](https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view).",
+ "extracted": "Shift5, Inc. | $99,000,000 | UNKNOWN | https://sam.gov/workspace/contract/opp/f3322af0f1db4760954b848609f1bf3d/view",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0103608,
+ "seconds": 6.612,
+ "error": null
+}

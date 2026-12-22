@@ -1,0 +1,13 @@
+{
+ "id": "D44",
+ "piid": "W912EP27FA003",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-web",
+ "answer": "I couldn't find any record of contract W912EP27FA003, so I can't say who won it or for how much.\n\nTwo searches turned up nothing that names this contract number. The results included an AECOM announcement of two Army Corps of Engineers Mobile District contracts, but its financial terms weren't disclosed, and nothing links those awards to this number, so I wouldn't assume they're the same contract.\n\nA possible reason you can't find it publicly: DoD award data can be withheld for a period after signing. According to SAM.gov, non-federal users have access to all award data except for the DoD Unrevealed (within the 90 days from the signed date) data. If this award is recent, it may not be visible yet.\n\nTo check it directly:\n- **SAM.gov Contract Awards** (sam.gov/contract-data): search by the contract number. Government users can request a contract data role for restricted DoD data.\n- **USAspending.gov**: search the PIID once the award is published.\n- **War.gov daily contract announcements**: these list awards of $7.5 million or more, though not every award appears there.\n\nThe \"W912\" prefix indicates an Army Corps of Engineers contracting activity, so the Corps may be a useful lead. If you can share the award date, the agency office, or a press release, I can search again with those details.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0236589,
+ "seconds": 8.722,
+ "error": null
+}

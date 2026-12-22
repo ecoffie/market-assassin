@@ -4,7 +4,7 @@
  * GET ?email=                  → list the user's conversations (newest first)
  * GET ?email=&sessionId=<uuid> → load one conversation's full messages
  * DELETE { email, sessionId }  → delete a conversation
- * PATCH { email, sessionId, pinned } → pin / unpin a conversation (pinned_at)
+ * PATCH { email, sessionId, pinned } → pin / unpin a conversation (pinned_at, guarded by pin_changed_at)
  *
  * The chat exchange itself is persisted by /api/app/chat (persistExchange),
  * which auto-creates a mindy_chat_sessions row + appends messages. This
@@ -215,12 +215,37 @@ const PINNING_UNAVAILABLE = {
 };
 
 /**
+ * True when the error says the pin_changed_at compare-and-set column does not exist yet (migration
+ * 20261211_mindy_chat_sessions_pin_changed_at not applied, or rolled back). Like isPinnedColumnMissing, the error must
+ * NAME the column, so an unrelated missing column is never mistaken for "no compare-and-set yet".
+ */
+function isPinChangedColumnMissing(err: { code?: string; message?: string; details?: string; hint?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const text = [err.message, err.details, err.hint].filter(Boolean).join(' ');
+  if (!/pin_changed_at/i.test(text)) return false;
+  return err.code === '42703' || err.code === 'PGRST204' || /(does not exist|could not find|schema cache)/i.test(text);
+}
+
+const PIN_COLUMNS = 'id, title, message_count, updated_at, pinned_at';
+const PIN_CONFLICT_MESSAGE = 'That pin change was superseded by a newer one. Reload to see the current state.';
+
+/**
  * PATCH { email, sessionId, pinned } — pin (pinned_at = now) or unpin (pinned_at = null) one conversation.
  * Verified identity + the same Ask Mindy entitlement as GET; the row must be the caller's (filtered like DELETE).
  * 404 when no row of theirs matched; 409 pin_limit at MAX_PINNED; 503 when the pin count can't be established;
- * 409 pinning_unavailable when the pinned_at column does not exist yet.
+ * 409 pinning_unavailable when the pinned_at column does not exist yet; 409 pin_conflict when a newer pin change
+ * already landed (see the compare-and-set below).
+ *
+ * Compare-and-set (#3025 P1-1). Aborting a client request does not cancel its Postgres statement, so an original
+ * pin that timed out at the gateway can still be queued when the retry and a later unpin have already committed;
+ * it would commit last and re-pin. Every PATCH is stamped with the time the server RECEIVED it, and the UPDATE only
+ * matches a row whose pin_changed_at is older than that stamp. Postgres evaluates that predicate when the statement
+ * actually runs (re-checking it after any row-lock wait), so a late statement carries its early stamp, loses to the
+ * newer change, and matches no row. The stamp is taken before any await, from one server clock, so the client needs
+ * no new field. When pin_changed_at does not exist yet the write falls back to the unguarded update.
  */
 export async function PATCH(request: NextRequest) {
+  const receivedAt = new Date().toISOString();
   let raw: unknown = null;
   try { raw = await request.json(); } catch { raw = null; }
   const parsed = parsePinBody(raw);
@@ -268,14 +293,30 @@ export async function PATCH(request: NextRequest) {
     }
   }
 
-  // Update only if owned (both filters on the same statement, like DELETE).
-  const { data, error, count } = await supabase
+  const pinnedAt = pinned ? receivedAt : null;
+  // Update only if owned (both filters on the same statement, like DELETE), and only if no NEWER pin change has
+  // landed (pin_changed_at is NULL for a never-changed row). Strict `<`: the same instant is not "newer".
+  let result = await supabase
     .from('mindy_chat_sessions')
-    .update({ pinned_at: pinned ? new Date().toISOString() : null }, { count: 'exact' })
+    .update({ pinned_at: pinnedAt, pin_changed_at: receivedAt }, { count: 'exact' })
     .eq('id', sessionId)
     .eq('user_email', userEmail)
+    .or(`pin_changed_at.is.null,pin_changed_at.lt.${receivedAt}`)
     // truncation-ok: keyed by the primary key `id`, so this returns at most one row.
-    .select('id, title, message_count, updated_at, pinned_at');
+    .select(PIN_COLUMNS);
+  let guarded = true;
+  if (result.error && isPinChangedColumnMissing(result.error)) {
+    // Migration 20261211 is not applied (or was rolled back): pin exactly as before, without the guard.
+    guarded = false;
+    result = await supabase
+      .from('mindy_chat_sessions')
+      .update({ pinned_at: pinnedAt }, { count: 'exact' })
+      .eq('id', sessionId)
+      .eq('user_email', userEmail)
+      // truncation-ok: keyed by the primary key `id`, so this returns at most one row.
+      .select(PIN_COLUMNS);
+  }
+  const { data, error, count } = result;
   if (error) {
     if (isPinnedColumnMissing(error)) return NextResponse.json(PINNING_UNAVAILABLE, { status: 409 });
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -286,7 +327,23 @@ export async function PATCH(request: NextRequest) {
     console.error('[chat-sessions] pin update count mismatch', { count, returned: rows.length });
   }
   if (rows.length === 0) {
-    return NextResponse.json({ error: 'conversation not found' }, { status: 404 });
+    // Not the caller's, or (guarded) a newer pin change won. Read the row again to tell which.
+    if (!guarded) return NextResponse.json({ error: 'conversation not found' }, { status: 404 });
+    const { data: current, error: currentErr } = await supabase
+      .from('mindy_chat_sessions')
+      // truncation-ok: keyed by the primary key `id`, so this returns at most one row.
+      .select(PIN_COLUMNS)
+      .eq('id', sessionId)
+      .eq('user_email', userEmail)
+      .limit(1);
+    if (currentErr) return NextResponse.json({ error: currentErr.message }, { status: 500 });
+    const row = Array.isArray(current) ? (current[0] as SessionRow | undefined) : undefined;
+    if (!row) return NextResponse.json({ error: 'conversation not found' }, { status: 404 });
+    // A superseded request whose outcome is already the current state (a retry that lost the race to its own
+    // original, a double click) is a success; the row is returned as it stands.
+    if (Boolean(row.pinned_at) === pinned) return NextResponse.json({ success: true, session: row });
+    console.warn('[chat-sessions] stale pin write refused (a newer pin change already landed)', { sessionId, pinned, receivedAt });
+    return NextResponse.json({ error: 'pin_conflict', message: PIN_CONFLICT_MESSAGE, session: row }, { status: 409 });
   }
   return NextResponse.json({ success: true, session: rows[0] });
 }

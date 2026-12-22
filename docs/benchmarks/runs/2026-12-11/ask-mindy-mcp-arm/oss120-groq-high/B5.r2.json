@@ -1,0 +1,22 @@
+{
+ "id": "B5",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-groq-high",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**LARKSPUR FIELD SERVICES LLC**  \n*Service‑Disabled Veteran‑Owned Small Business (SDVOSB)*  \nFayetteville, NC | info@larkspur.example.com  \n\n---\n\n### Company Overview\nFounded in 2017, Larkspur Field Services LLC delivers reliable, full‑service facilities support to government customers. With 42 skilled employees and a bonding capacity of **$3 M single‑limit / $8 M aggregate**, we provide the scale, agility, and compliance needed to sustain Army installations and forward operating bases.\n\n---\n\n### Core Competencies\n| Facility Services | Details |\n|-------------------|---------|\n| **Facilities Operations & Maintenance** | HVAC, electrical, plumbing, preventive maintenance, energy‑efficiency upgrades |\n| **Grounds Maintenance & Snow Removal** | Landscape upkeep, seasonal snow/ice control, vegetation management |\n| **Minor Construction & Renovation** | Design‑build projects up to **$2 M**, including interior remodels, conduit work, and small‑scale civil improvements |\n| **Emergency Response** | 24‑hour on‑call service within 60 mi of Fayetteville, ensuring rapid restoration of critical utilities and building systems |\n\n---\n\n### Relevant Past Performance (Synthetic Illustrations)\n| Customer | Scope | Period | Value |\n|----------|-------|--------|-------|\n| County Government – Facility Maintenance | Comprehensive MRO for multiple municipal buildings | 2021‑2024 | **$1.2 M** |\n| Regional Hospital – HVAC Replacement | Full‑system upgrade of critical HVAC plant | 2023 | **$640 K** |\n| Prime Contractor – Base Grounds Maintenance (Subcontract) | Landscape and snow‑removal services on a military installation | 2022‑2023 | **$310 K** |\n\n*These contracts demonstrate successful delivery on government‑owned facilities, compliance with stringent safety standards, and the ability to coordinate with prime contractors on base‑level projects.*\n\n---\n\n### Differentiators for Army Facilities\n- **Service‑Disabled Veteran Ownership** – Aligns with DoD small‑business goals and provides a direct link to the veteran community.  \n- **OSHA‑30 Certified Supervisors** – Ensures adherence to the highest occupational‑safety standards on all work sites.  \n- **Rapid 24‑Hour Emergency Response** – Guarantees critical system restoration within 24 hours, minimizing mission‑impact downtime.  \n- **Proximity to Major Army Installations** – Fayetteville location provides immediate access to Fort Bragg, Fort Gordon, and surrounding Army posts.  \n- **Full Bonding Capacity** – Meets typical Army contract thresholds for small‑business contracts.  \n\n---\n\n### Socio‑Economic & Compliance Credentials\n- **SDVOSB (Service‑Disabled Veteran‑Owned Small Business)** – Eligible for set‑aside opportunities across the Department of Defense.  \n- **NAICS Codes** – 561210 (Facilities Support Services), 238220 (Plumbing, Heating & Air‑Conditioning Contractors), 561730 (Landscaping Services).  \n- **Bonding** – $3 M single‑limit / $8 M aggregate.  \n\n---\n\n### Contact for Army Procurement\n**Larkspur Field Services LLC**  \n*Primary Point of Contact:*  \n**Email:** info@larkspur.example.com  \n\nWe welcome the opportunity to partner with Army facilities managers to sustain mission‑critical infrastructure, reduce lifecycle costs, and ensure a safe, functional environment for soldiers and staff.",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Groq"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19739,
+ "output_tokens": 1255,
+ "cost_usd": 0.00433292,
+ "seconds": 10,
+ "error": null
+}

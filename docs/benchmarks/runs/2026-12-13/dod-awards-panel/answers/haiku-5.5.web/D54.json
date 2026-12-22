@@ -1,0 +1,11 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "LIBURDI TURBINE SERVICES, LLC | 9300000 | 2026-12-08 | https://www.hillsignal.com/sam-notice/ae842447-3200-42f4-80a4-3805c03397a8",
+ "cost_usd": 0.0118097,
+ "seconds": 6.858,
+ "error": null
+}

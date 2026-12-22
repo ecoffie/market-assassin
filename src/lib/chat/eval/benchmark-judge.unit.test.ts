@@ -82,3 +82,77 @@ describe('mergeJudge', () => {
     expect(mergeJudge(det, judge({}), ['missed_facts']).hard.missed_facts.verdict).toBe('not_graded');
   });
 });
+
+describe('judgeRubricSha256: a hash of exactly what the judge is sent (W0-2a)', () => {
+  it('equals the hash of the system prompts and schemas judgeBenchmark actually sends', async () => {
+    const { judgeRubricSha256 } = await import('./benchmark-judge');
+    const client = fakeClient([{ facts: [] }, { checks: [], invented_entities: [] }]);
+    await judgeBenchmark({ ask: { answer: 'a', evidence: 'e' }, baseline: { answer: 'b', evidence: 'f' } }, { client, model: 'judge-x' });
+    expect(client.calls).toHaveLength(2);
+    const sent = client.calls.map((c) => ({ system: c.system as string, schema: (c.output_config as { format: { schema: unknown } }).format.schema }));
+    expect(judgeRubricSha256({ extract: sent[0], check: sent[1], max_tokens: client.calls[0].max_tokens as number })).toBe(judgeRubricSha256());
+  });
+
+  it('sends the judge output ceiling on every call, high enough for a reasoning judge (Dec 16 truncations at 6,000)', async () => {
+    const { JUDGE_MAX_TOKENS } = await import('./benchmark-judge');
+    const client = fakeClient([{ facts: [] }, { checks: [], invented_entities: [] }]);
+    await judgeBenchmark({ ask: { answer: 'a', evidence: 'e' }, baseline: { answer: 'b', evidence: 'f' } }, { client, model: 'judge-x' });
+    expect(client.calls.map((c) => c.max_tokens)).toEqual([JUDGE_MAX_TOKENS, JUDGE_MAX_TOKENS]);
+    expect(JUDGE_MAX_TOKENS).toBeGreaterThanOrEqual(32000);
+  });
+
+  it('changes when any rubric text or schema changes', async () => {
+    const { judgeRubricSha256, JUDGE_RUBRIC } = await import('./benchmark-judge');
+    const r = JSON.parse(JSON.stringify(JUDGE_RUBRIC)) as typeof JUDGE_RUBRIC;
+    const base = judgeRubricSha256(r);
+    expect(base).toMatch(/^[0-9a-f]{64}$/);
+    expect(judgeRubricSha256({ ...r, extract: { ...r.extract, system: `${r.extract.system} ` } })).not.toBe(base);
+    expect(judgeRubricSha256({ ...r, check: { ...r.check, system: `${r.check.system}.` } })).not.toBe(base);
+    expect(judgeRubricSha256({ ...r, check: { ...r.check, schema: { ...r.check.schema, required: ['checks'] } } })).not.toBe(base);
+    expect(judgeRubricSha256({ ...r, max_tokens: 6000 })).not.toBe(base);
+  });
+});
+
+describe('direct Anthropic judge client sends a 32k-ceiling call (Neon on #3590)', () => {
+  const stub = (sent: string[]) => (async (url: RequestInfo | URL) => {
+    sent.push(String(url));
+    return new Response(JSON.stringify({
+      id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5',
+      content: [{ type: 'text', text: JSON.stringify({ checks: [], invented_entities: [] }) }],
+      stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 },
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+
+  it('a bare SDK client refuses the judge call before sending (the trap)', async () => {
+    const Anthropic = (await import('@anthropic-ai/sdk')).default;
+    const sent: string[] = [];
+    const client = new Anthropic({ apiKey: 'test', fetch: stub(sent), maxRetries: 0 }) as unknown as Parameters<typeof judgeBenchmark>[1]['client'];
+    await expect(judgeBenchmark({ ask: { answer: 'a', evidence: 'e' }, baseline: null }, { client, model: 'claude-sonnet-5-5' })).rejects.toThrow(/Streaming is required/);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('judgeAnthropicClient() sends it and the grade comes back', async () => {
+    const { judgeAnthropicClient } = await import('./benchmark-judge');
+    const sent: string[] = [];
+    const client = judgeAnthropicClient({ apiKey: 'test', fetch: stub(sent), maxRetries: 0 }) as Parameters<typeof judgeBenchmark>[1]['client'];
+    const r = await judgeBenchmark({ ask: { answer: 'a', evidence: 'e' }, baseline: null }, { client, model: 'claude-sonnet-5-5' });
+    expect(sent).toHaveLength(1);
+    expect(r.invented_entities).toEqual([]);
+  });
+
+  it('judgeBenchmark with no injected client builds one that sends (the default wiring, not just the helper)', async () => {
+    const sent: string[] = [];
+    const prevKey = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = 'test';
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = stub(sent);
+    try {
+      const r = await judgeBenchmark({ ask: { answer: 'a', evidence: 'e' }, baseline: null }, { model: 'claude-sonnet-5-5' });
+      expect(r.invented_entities).toEqual([]);
+    } finally {
+      globalThis.fetch = realFetch;
+      if (prevKey === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = prevKey;
+    }
+    expect(sent).toHaveLength(1);
+  });
+});

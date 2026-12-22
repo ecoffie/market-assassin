@@ -1,0 +1,25 @@
+{
+ "id": "B7",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gemma-4-26b-a4b",
+ "model": "google/gemma-4-26b-a4b-it",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Since Fort Bragg has been officially renamed **Fort Liberty**, I have used the current name in the draft to ensure your company appears current and professional. I have also highlighted your **SDVOSB** status and your **local presence in Fayetteville**, as these are high-value signals for an OSBP (Office of Small Business Programs).\n\n***\n\n**Subject:** Introduction: Larkspur Field Services LLC | SDVOSB | Facilities & Grounds Maintenance (Fayetteville, NC)\n\n**To the Fort Liberty Office of Small Business Programs,**\n\nMy name is [Your Name] and I am with **Larkspur Field Services LLC**, a Service-Disabled Veteran-Owned Small Business (SDVOSB) based right here in Fayetteville, NC.\n\nWe specialize in supporting facility operations and maintenance, with a focus on:\n*   **Facilities O&M:** HVAC, electrical, and plumbing services.\n*   **Grounds Maintenance:** Year-round landscaping and snow removal.\n*   **Minor Construction:** Renovations and repairs (under $2M).\n\nWe are deeply familiar with the requirements of military installations, having previously served as a subcontractor for grounds maintenance work on-base. Our team is built for rapid response, offering 24-hour emergency services within 60 miles of Fayetteville, and our supervisors are all OSHA 30 certified.\n\nI have attached our **Capability Statement** to this email, which includes our NAICS codes (561210, 238220, 561730) and further details on our past performance in government and medical facility maintenance.\n\nWe would welcome the opportunity to be considered for any upcoming requirements or to be added to your vendor list for facility and grounds support. Please let us know if there is a specific portal or process we should follow to complete our registration with Fort Liberty.\n\nThank you for your time and for supporting veteran-owned businesses.\n\nBest regards,\n\n**[Your Name]**\n[Your Title]\nLarkspur Field Services LLC\n[Your Phone Number]\n[Your Email Address]\n*Fayetteville, NC*",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Liberty"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 76630 remaining · this call used 5 credits."
+  }
+ ],
+ "rounds": 1,
+ "input_tokens": 47977,
+ "output_tokens": 1469,
+ "cost_usd": 0.00365472,
+ "seconds": 9,
+ "error": null
+}

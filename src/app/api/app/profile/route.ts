@@ -23,6 +23,8 @@ import { validateMarketCodesInput } from '@/lib/codes/validate-market-codes';
 import { freeNotificationSettingsInsert } from '@/lib/onboarding/free-notification-defaults';
 import { buildBusinessProfileInsert, buildBusinessProfileUpdate } from '@/lib/profile/business-profile-patch';
 import { naicsSourceForUserWrite } from '@/lib/profile/naics-provenance';
+import { agenciesSourceForUserWrite } from '@/lib/profile/agencies-provenance';
+import { isConfirmedMissingOnWrite, writeAutomaticAgencies } from '@/lib/profile/agencies-write-guard';
 
 /**
  * MI Beta Profile API
@@ -40,6 +42,7 @@ export async function POST(request: NextRequest) {
       setAsides,
       businessType,
       targetAgencies,
+      agenciesSource: requestedAgenciesSource,
       locationState,
       locationStates,
       locationZip,
@@ -245,6 +248,33 @@ export async function POST(request: NextRequest) {
       const naicsSource = naicsSourceForUserWrite(updateData.naics_codes as string[], existingSettings?.naics_codes as string[] | undefined);
       if (naicsSource !== undefined) updateData.naics_source = naicsSource;
     }
+    let automaticAgencies: { agencies: string[]; agencies_source?: 'auto_seeded' | null } | null = null;
+    if (Array.isArray(targetAgencies)) {
+      // Only 'auto_seeded' is accepted from the client (onboarding confirmAuto posts
+      // Mindy-derived agencies with no selection controls). The server NEVER accepts
+      // 'user_confirmed' from the client body; user-initiated provenance is determined
+      // strictly by set-diff against the stored list.
+      if (requestedAgenciesSource === 'auto_seeded') {
+        if (safeAgencies.length > 0) {
+          updateData.agencies_source = 'auto_seeded';
+        } else if (!existingSettingsErr && Array.isArray(existingSettings?.agencies) && existingSettings.agencies.length > 0) {
+          updateData.agencies_source = null;
+        }
+        // An automatic list never replaces a confirmed one: on an existing row it is
+        // written after the save, with the guard in the write (agencies-write-guard.ts).
+        if (existingSettings) {
+          automaticAgencies = {
+            agencies: safeAgencies,
+            ...('agencies_source' in updateData ? { agencies_source: updateData.agencies_source as 'auto_seeded' | null } : {}),
+          };
+          delete updateData.agencies;
+          delete updateData.agencies_source;
+        }
+      } else if (!existingSettingsErr) {
+        const agenciesSource = agenciesSourceForUserWrite(safeAgencies, existingSettings?.agencies as string[] | undefined);
+        if (agenciesSource !== undefined) updateData.agencies_source = agenciesSource;
+      }
+    }
 
     // Only an explicit instruction changes alerts_enabled: a submitted boolean,
     // choosing Paused (keeps the daily-alerts cron from emailing a user who paused),
@@ -275,14 +305,22 @@ export async function POST(request: NextRequest) {
     const hasSignal = effectiveKeywords.length > 0 || effectiveNaics.length > 0;
     const callerSetAgencies = Array.isArray(targetAgencies);
     const existingAgencies = Array.isArray(existingSettings?.agencies) ? (existingSettings!.agencies as string[]) : [];
-    if (hasSignal && !callerSetAgencies && existingAgencies.length === 0) {
+    // A failed read is UNKNOWN, not empty: never seed against it.
+    if (hasSignal && !callerSetAgencies && existingAgencies.length === 0 && !existingSettingsErr) {
       try {
         const { deriveAgenciesFromProfile } = await import('@/lib/app/derive-agencies-from-naics');
         const base = new URL(request.url).origin;
         const seeded = await deriveAgenciesFromProfile(
           { keywords: effectiveKeywords, naics: effectiveNaics }, base, 10,
         );
-        if (seeded.length > 0) updateData.agencies = seeded;
+        if (seeded.length > 0) {
+          if (existingSettings) {
+            automaticAgencies = { agencies: seeded, agencies_source: 'auto_seeded' };
+          } else {
+            updateData.agencies = seeded;
+            updateData.agencies_source = 'auto_seeded';
+          }
+        }
       } catch (e) {
         console.warn('[app/profile] agency auto-seed skipped:', (e as Error).message);
       }
@@ -348,13 +386,30 @@ export async function POST(request: NextRequest) {
       ? supabase.from('user_notification_settings').update(payload).eq('user_email', rowEmail)
       : supabase.from('user_notification_settings').insert({ ...baseInsert, ...payload });
 
-    let { error: updateError } = await runWrite(updateData);
-    // Column-guard: if psc_codes doesn't exist yet, retry without it so the rest
-    // of the profile still saves (PSC starts working once the migration is run).
-    if (updateError && /psc_codes/.test(updateError.message)) {
-      const { psc_codes: _drop, ...withoutPsc } = updateData;
-      void _drop;
-      ({ error: updateError } = await runWrite(withoutPsc));
+    let writePayload: Record<string, unknown> = updateData;
+    let { error: updateError } = await runWrite(writePayload);
+    // Column-guard: if psc_codes or agencies_source doesn't exist yet, retry without
+    // the missing column(s) so the rest of the profile still saves until migration runs.
+    if (updateError && /psc_codes/.test(updateError.message || '')) {
+      const { psc_codes: _dropPsc, ...withoutPsc } = writePayload;
+      void _dropPsc;
+      writePayload = withoutPsc;
+      ({ error: updateError } = await runWrite(writePayload));
+    }
+    // agencies_source is dropped only when Postgres proves the column is absent; a stale
+    // schema cache or any other error fails the write (user_confirmed is never dropped).
+    if (updateError && 'agencies_source' in writePayload && (await isConfirmedMissingOnWrite(supabase, updateError))) {
+      const { agencies_source: _dropSource, ...withoutSource } = writePayload;
+      void _dropSource;
+      writePayload = withoutSource;
+      ({ error: updateError } = await runWrite(writePayload));
+    }
+
+    // An automatic agency list on an existing row (onboarding auto-confirm or the
+    // auto-seed): guarded in the write, never over a customer-confirmed list.
+    if (!updateError && automaticAgencies) {
+      const outcome = await writeAutomaticAgencies(supabase, rowEmail, automaticAgencies);
+      if (outcome === 'failed') console.error('[app/profile] automatic agencies write failed');
     }
 
     // Fill auto-derived keywords ONLY if the user has none (never clobber tuned).

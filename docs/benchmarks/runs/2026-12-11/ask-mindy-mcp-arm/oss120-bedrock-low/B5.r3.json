@@ -1,0 +1,22 @@
+{
+ "id": "B5",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**LARKSPUR FIELD SERVICES, LLC**  \n*Service‑Disabled Veteran‑Owned Small Business (SDVOSB)*  \nFayetteville, North Carolina | 42 Employees | info@larkspur.example.com  \n\n---\n\n### Core Competencies  \n\n| Facility Services | Grounds & Landscaping | Minor Construction |\n|-------------------|----------------------|--------------------|\n| • HVAC, electrical, plumbing installation, repair, and preventive maintenance  | • Comprehensive grounds upkeep, snow & ice removal, landscape design | • Renovations, build‑outs, and upgrades up to **$2 M** |\n| • Energy‑efficiency retro‑fits and system upgrades | • Sustainable, low‑maintenance landscaping solutions | • Fast‑track change orders to keep missions on schedule |\n| • 24‑hour emergency response within a 60‑mile radius of Fayetteville | • Coordination with base security & environmental offices | • Full compliance with Army Construction & Facilities Standards (AR 420‑1, AR 70‑1) |\n\n---\n\n### Past Performance (Synthetic – Representative Examples)\n\n| Customer | Period | Scope | Value |\n|----------|--------|-------|-------|\n| **County Government – Facility Maintenance** | 2021‑2024 | Ongoing HVAC, electrical, plumbing, and grounds services across multiple civic buildings | **$1.2 M** |\n| **Regional Hospital – HVAC Replacement** | 2023 | Full replacement of HVAC systems, including design, procurement, installation, testing, and commissioning | **$640 K** |\n| **Prime Contractor – Base Grounds Maintenance (Sub‑contractor)** | 2022‑2023 | Routine landscaping, snow removal, and pest control for Army installation grounds | **$310 K** |\n\n*All projects delivered on time, within budget, and with zero safety incidents.*\n\n---\n\n### Differentiators for Army Facilities  \n\n| Differentiator | Benefit to the Army |\n|----------------|---------------------|\n| **Service‑Disabled Veteran‑Owned Small Business** – qualifies for set‑aside opportunities and brings a mission‑focused culture. |\n| **24‑Hour Emergency Response** – rapid mobilization within 60 mi of Fayetteville ensures minimal downtime for critical Army installations. |\n| **OSHA‑30 Certified Supervisors** – guarantees that all work meets the highest safety standards, protecting soldiers and civilian staff. |\n| **Bonding Capacity** – Single‑limit **$3 M**, aggregate **$8 M** – sufficient for most Army facility contracts up to $2 M. |\n| **Integrated Facility & Grounds Expertise** – ability to manage both building systems and exterior sites under a single contract, reducing administrative overhead. |\n| **Proven Track Record** – successful delivery on multi‑year, multi‑site contracts in the public sector demonstrates reliability and scalability. |\n\n---\n\n### NAICS Codes  \n\n- **561210** – Facilities Support Services  \n- **238220** – Plumbing, Heating, and Air‑Conditioning Contractors  \n- **561730** – Landscaping Services  \n\nThese codes align directly with Army facilities requirements for operations, maintenance, and base‑wide grounds management.\n\n---\n\n### Contact Information  \n\n**Larkspur Field Services, LLC**  \n55 Oak Ridge Road, Fayetteville, NC 28301  \nPhone: (555) 123‑4567  \nEmail: **info@larkspur.example.com**  \n\n*We stand ready to partner with the Army to keep your installations safe, functional, and mission‑ready.*",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19340,
+ "output_tokens": 746,
+ "cost_usd": 0.0033486,
+ "seconds": 13,
+ "error": null
+}

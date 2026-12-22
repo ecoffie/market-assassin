@@ -60,6 +60,8 @@ const MODEL_PRICES: Price[] = [
   { match: /text-embedding-3-large/i,    in: 0.13, cachedIn: 0.13,  out: 0 },
   { match: /llama.*70b|groq.*70/i,       in: 0.59, cachedIn: 0.59,  out: 0.79 },
   { match: /llama.*8b|groq.*8/i,         in: 0.05, cachedIn: 0.05,  out: 0.08 },
+  // grok-4.3, prompts up to 200K tokens (docs.x.ai/developers/models, checked 2026-12-12).
+  { match: /grok-4\.3/i,                 in: 1.25, cachedIn: 0.20,  out: 2.50 },
   { match: /grok/i,                      in: 2.00, cachedIn: 2.00,  out: 10.0 },
 ];
 
@@ -112,17 +114,38 @@ export function costOf(model: string | undefined, usage: TokenUsage | undefined)
   return Number((pIn + pOut).toFixed(5));
 }
 
+/** True when the usage reports at least one prompt or completion token. Zero tokens means nothing was measured. */
+export function hasTokens(u: TokenUsage | undefined): u is TokenUsage {
+  return !!u && ((u.prompt_tokens || 0) + (u.completion_tokens || 0)) > 0;
+}
+
 function sb() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+}
+
+/**
+ * One row that sums several model requests (a research loop) is priced request by request when every request's usage
+ * is known: a long-context tier (Haiku 5.5 above 100,000 prompt tokens) bills each request by its own size, so pricing
+ * the sum as one request overcharged a loop of mid-sized requests (2 x 60k prompts logged at the 120k long rate, 5x).
+ * Undefined (the summed price is used, as before) when the list is missing or empty, or any entry is null, empty or
+ * unrecognised (no tokens).
+ */
+function perRequestCost(model: string, requests: RecordLlmUsageParams['requests']): number | undefined {
+  if (!requests || !requests.length) return undefined;
+  // Normalize first: an empty or unrecognised entry has no tokens, which is unknown usage, never a $0 request.
+  const us = requests.map((r) => (r ? normalizeUsage(r) ?? undefined : undefined));
+  if (!us.every((u) => hasTokens(u))) return undefined;
+  return Number(us.reduce((sum, u) => sum + costOf(model, u), 0).toFixed(5));
 }
 
 /** The usage row, legacy columns first. Exported for tests. */
 export function usageRow(params: RecordLlmUsageParams): { legacy: Record<string, unknown>; extended: Record<string, unknown> } {
   // Normalized here too, so a caller that passes a provider's raw usage object still logs it correctly.
   const u = normalizeUsage(params.usage);
-  // A provider-reported or per-unit cost wins; else the token price; an unpriced model is NULL (unknown), never $0.
-  const cost = params.costUsd != null && Number.isFinite(params.costUsd) ? Number(params.costUsd.toFixed(5))
-    : isPriced(params.model) ? costOf(params.model, u) : null;
+  // A provider-reported or per-unit cost wins; else the token price. Unknown is NULL, never $0: an unpriced model,
+  // missing usage, and a zero-token usage object all log NULL because nothing was measured.
+  const cost = params.costUsd != null && Number.isFinite(params.costUsd) && params.costUsd >= 0 ? Number(params.costUsd.toFixed(5))
+    : isPriced(params.model) && hasTokens(u) ? (perRequestCost(params.model!, params.requests) ?? costOf(params.model, u)) : null;
   const legacy = {
     user_email: params.userEmail || null,
     tool: params.tool,
@@ -134,7 +157,7 @@ export function usageRow(params: RecordLlmUsageParams): { legacy: Record<string,
     cost_usd: cost,
   };
   // New columns (20261204_llm_usage_cache_reasoning_tokens.sql). null = the provider did not report it.
-  const extended = {
+  const extended: Record<string, unknown> = {
     ...legacy,
     cached_input_tokens: u?.cached_input_tokens ?? null,
     cache_write_tokens: u?.cache_write_tokens ?? null,
@@ -142,6 +165,12 @@ export function usageRow(params: RecordLlmUsageParams): { legacy: Record<string,
     billed_units: params.billedUnits ?? null,
     billed_unit: params.billedUnit ?? null,
   };
+  // Eval columns (20261220_llm_usage_eval_fixture.sql): only included on eval calls so normal chat rows never hit
+  // missing-column fallback before the migration is applied.
+  if (params.fixtureId !== undefined || params.evalPass !== undefined) {
+    extended.fixture_id = params.fixtureId ?? null;
+    extended.eval_pass = params.evalPass ?? null;
+  }
   return { legacy, extended };
 }
 
@@ -155,9 +184,15 @@ export type RecordLlmUsageParams = {
   usage?: TokenUsage | object;
   /** For calls not billed per token (Whisper per minute, Perplexity per request): the computed $ cost. */
   costUsd?: number;
+  /** When `usage` sums several model requests: each request's own usage (null = unknown), priced one by one. */
+  requests?: ReadonlyArray<TokenUsage | object | null>;
   /** The non-token billing quantity and its unit, e.g. 42.5 'audio_second' or 1 'request'. */
   billedUnits?: number;
   billedUnit?: string;
+  /** Frozen eval fixture id (notice_verify, etc.), stored on the same llm_usage_log row as cost_usd. */
+  fixtureId?: string | null;
+  /** Deterministic checker pass/fail for an eval call, stored on the same llm_usage_log row. */
+  evalPass?: boolean | null;
 };
 
 /** A PostgREST error that means "this column is not in the table yet" (the migration is not applied). */
@@ -176,7 +211,17 @@ export async function recordLlmUsage(params: RecordLlmUsageParams, db: () => Ret
     const { legacy, extended } = usageRow(params);
     const client = db();
     const r = await client.from('llm_usage_log').insert(extended);
-    if (r?.error && isMissingColumn(r.error)) await client.from('llm_usage_log').insert(legacy);
+    if (r?.error && isMissingColumn(r.error)) {
+      if ('fixture_id' in extended || 'eval_pass' in extended) {
+        const withoutEval = { ...extended };
+        delete withoutEval.fixture_id;
+        delete withoutEval.eval_pass;
+        const r2 = await client.from('llm_usage_log').insert(withoutEval);
+        if (r2?.error && isMissingColumn(r2.error)) await client.from('llm_usage_log').insert(legacy);
+      } else {
+        await client.from('llm_usage_log').insert(legacy);
+      }
+    }
   } catch { /* telemetry must never break the request */ }
 }
 

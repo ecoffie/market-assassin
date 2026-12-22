@@ -71,6 +71,21 @@ vi.mock('@/lib/events/event-currency-live', () => ({
   },
 }));
 
+// #1850: the stored /forecasts summary. Default: built an hour ago (healthy).
+const fsum = vi.hoisted(() => ({ value: undefined as unknown, throws: false }));
+vi.mock('@vercel/kv', () => ({
+  kv: {
+    get: async () => {
+      if (fsum.throws) throw new Error('KV down');
+      return fsum.value !== undefined ? fsum.value : forecastSummary(3_600_000);
+    },
+  },
+}));
+function forecastSummary(ageMs: number, extra: Record<string, unknown> = {}) {
+  return { version: 'v1', builtAt: new Date(Date.now() - ageMs).toISOString(), total: 36000, truncated: false,
+    agencies: [], naics: [], fiscalYears: [], setAsides: [], sources: [], lastSynced: null, ...extra };
+}
+
 const { GET } = await import('./route');
 const call = (qs: string) => GET(new NextRequest(`https://getmindy.ai/api/cron/check-data-freshness?password=pw&notify=false&${qs}`));
 
@@ -82,6 +97,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-17T13:05:00Z'));
   drift.value = null;
+  fsum.value = undefined;
+  fsum.throws = false;
 });
 
 describe('?stamp= cannot advance a freshness stamp without evidence', () => {
@@ -170,5 +187,34 @@ describe('sam_entities freshness is judged by coverage across both writers (fals
     const row = body.stale.find((s: { key: string; cadence?: string }) => s.key === 'sam_entities_registrations');
     expect(row?.cadence).toBe('coverage');
     expect(row?.refreshWith).toMatch(/12 of 966,321 rows/);
+  });
+});
+
+describe('/forecasts summary watchdog (#1850)', () => {
+  const findings = async () => {
+    const body = await (await call('')).json();
+    return { status: body.forecastSummary, rows: (body.stale as Array<{ key: string; name: string; ageDays: number }>).filter((x) => x.key === 'seo_forecast_summary') };
+  };
+  it('a summary built an hour ago raises nothing', async () => {
+    expect(await findings()).toEqual({ status: 'ok', rows: [] });
+  });
+  it('a summary artificially aged past 3 days alerts, 11 days before the noindex cutoff', async () => {
+    fsum.value = forecastSummary(3 * 86_400_000 + 60_000);
+    const f = await findings();
+    expect(f.status).toBe('problem');
+    expect(f.rows).toHaveLength(1);
+    expect(f.rows[0]).toMatchObject({ ageDays: 3 });
+    expect(f.rows[0].name).toMatch(/3\.0 days old/);
+  });
+  it('missing, truncated, or unreadable all alert (unknown is never fresh)', async () => {
+    fsum.value = null;
+    expect((await findings()).rows[0].name).toMatch(/missing/);
+    fsum.value = forecastSummary(60_000, { truncated: true });
+    expect((await findings()).rows[0].name).toMatch(/truncated/);
+    fsum.value = undefined;
+    fsum.throws = true;
+    const f = await findings();
+    expect(f.status).toBe('unreadable');
+    expect(f.rows[0].name).toMatch(/could not be read/);
   });
 });

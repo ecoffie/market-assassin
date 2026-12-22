@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Deloitte Financial Advisory Services LLP | 37490565 | 2026-10-29 | https://awardtape.com/awards/w91crb27da001/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00766245,
+ "seconds": 2.307,
+ "error": null
+}

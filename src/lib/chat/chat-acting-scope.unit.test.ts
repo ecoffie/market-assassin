@@ -53,6 +53,7 @@ function stubDb(captured: { filters: Array<[string, string]> }, rows: unknown[] 
   chain.eq = (col: string, val: string) => { captured.filters.push([col, val]); return chain; };
   chain.order = () => chain;
   chain.limit = async () => ({ data: rows, error: null });
+  chain.range = async (from: number, to: number) => ({ data: rows.slice(from, to + 1), error: null, count: rows.length });
   return { from: () => ({ select: () => chain }) } as unknown as Tier0Db;
 }
 

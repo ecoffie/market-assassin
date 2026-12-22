@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Liburdi Turbine Services, LLC | $9,267,777.23 | 2026-12-08 | [matchawards.com](https://matchawards.com/dept_of_defense/posts/117754707192531198)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0210445,
+ "seconds": 11.649,
+ "error": null
+}

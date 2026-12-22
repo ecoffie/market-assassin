@@ -1,0 +1,13 @@
+{
+ "id": "D19",
+ "piid": "W91CRB27DA001",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Deloitte Financial Advisory Services LLP | $37,490,565 | 2026-10-29 | [awardtape.com](https://awardtape.com/awards/w91crb27da001/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0221665,
+ "seconds": 12.076,
+ "error": null
+}

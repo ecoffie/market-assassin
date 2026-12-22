@@ -1,0 +1,13 @@
+{
+ "id": "D20",
+ "piid": "FA825227DB001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Pratt & Whitney | 25,193,724 USD | 2026-10-30 | [awardtape.com](https://awardtape.com/awards/fa825227db001/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01248,
+ "seconds": 1.746,
+ "error": null
+}

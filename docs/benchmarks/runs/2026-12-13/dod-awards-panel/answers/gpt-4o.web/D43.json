@@ -1,0 +1,11 @@
+{
+ "id": "D43",
+ "piid": "HTC71127DE117",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "web",
+ "answer": "Mehrs Global LLC | 26,975,174 | 2026-11-19 | [envzone.com](https://envzone.com/award-record/mehrs-global-wins-27m-transcom-contract-for-guam-stevedoring-and-terminal-services/)",
+ "cost_usd": 0.01348,
+ "seconds": 1.921,
+ "error": null
+}

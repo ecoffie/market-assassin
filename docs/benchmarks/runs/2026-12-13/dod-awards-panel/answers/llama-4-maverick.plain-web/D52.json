@@ -1,0 +1,13 @@
+{
+ "id": "D52",
+ "piid": "N6600127D0009",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Carahsoft Technology Corp. won the Department of the Navy contract N6600127D0009 for $413,793,192. This contract is a firm-fixed-price, single-award, indefinite-delivery/indefinite-quantity contract for Salesforce Inc. delivery and task orders for commercial products and services [clearancejobs.com](https://news.clearancejobs.com/2026/11/29/navy-awards-carahsoft-414m-for-enterprise-wide-salesforce-software-and-services/).",
+ "extracted": "Carahsoft Technology Corp. | $413,793,192 | UNKNOWN | https://news.clearancejobs.com/2026/11/29/navy-awards-carahsoft-414m-for-enterprise-wide-salesforce-software-and-services/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.007887100000000001,
+ "seconds": 4.768,
+ "error": null
+}

@@ -1,0 +1,55 @@
+search_sam_opportunities: ADVANCED / Open-only: search LIVE SAM
+get_market_vocabulary: Return the distinctive buyer words and phrases that appear in winning contracts for one or more NAICS codes — the language the government actually uses in this 
+get_contractor_profile: Look up one federal contractor by company name
+find_capable_contractors: Find federal contractors who have won work in a given NAICS or PSC (product/service) code — useful for finding teaming partners, subcontractors, or scouting the
+get_pricing_intel: Price-to-win labor-rate intelligence from the GSA CALC+ API (~240K awarded labor categories, daily refresh)
+get_legislation_status: Status of federal LEGISLATION from Mindy's stored Congress record
+get_award_detail: Full USASpending detail for one federal award: obligated→ceiling (the real prize size), the parent IDV/vehicle you must hold to compete, period of performance (
+find_predecessor_award: The LIKELY incumbent contract behind an open opportunity, inferred as the largest recent award matching the NAICS + agency (+ title)
+get_solicitation_incumbent: PRIMARY tool when the user pastes a SAM solicitation number (e
+lookup_sam_entity: Live SAM
+search_contractors: The competitive landscape for a market: top federal contractors by total obligated dollars for a keyword / NAICS / state, with award count and how many distinct
+get_agency_intel: Target-research read on a federal agency: resolves it by name / abbreviation / CGAC code, then returns identity + hierarchy, pain points, and priorities
+search_grants: Federal GRANT opportunities from Grants
+search_govcon_jobs: Federal CONTRACTING job openings from USAJobs (default occupational series 1102 Contracting: contract specialists, contracting officers, procurement analysts) p
+get_agency_forecasts: Upcoming federal procurement FORECASTS — planned buys, often months before a solicitation posts (the "get in early" signal, ~33,000 records across 21 agencies a
+find_opportunities: PRIMARY market FIND — the Opportunity Map mental model
+lookup_solicitation: Look up a specific solicitation by known id OR historical context — closed/archived notices included
+get_current_acquisition_intelligence: CURRENT INTELLIGENCE — after FIND, answers what CHANGED about how this buyer is buying for a capability and what to do differently (cited OBSERVED_CHANGE + CURR
+match_company_to_pathways: PATHWAY FIT — after CURRENT INTELLIGENCE, match a company’s stranger-verifiable public record (UEI awards + SAM certs) to buyer-side acquisition doors from the 
+understand_customer: UNDERSTAND journey after a specific FIND hit
+get_expiring_contracts: Federal contracts EXPIRING soon — recompete targets ("who is about to lose their contract so I can pursue it")
+get_keyword_coverage: Market coverage for a PRODUCT/SERVICE keyword (e
+search_idv_contracts: Indefinite-Delivery Vehicles (IDIQ / GWAC / BPA) and the task orders flowing through them
+search_past_contracts: Search AWARDED federal prime contracts (past/historical, from USASpending) BY LOCATION plus NAICS / PSC / agency / recipient / value / date
+get_recipient_annual_obligations: A company's federal prime-contract obligations PER FISCAL YEAR (Oct 1 - Sep 30) - for revenue-share, segment-reporting (ASC 280) and customer-concentration work
+get_naics_spending_by_year: An INDUSTRY's (NAICS) federal contract spending PER FISCAL YEAR, with the dollars and % SMALL BUSINESSES won and the dollars and % that went through small-busin
+generate_market_report: ONE-SHOT full market report
+capability_market_match: COMBINATION — 'where do I fit?' in one call
+build_pursuit_dossier: COMBINATION — the capture package on ONE opportunity
+schedule_market_search: Create a recurring procurement-market watch from Opportunity Map filters — the SAME saved_searches rows the Map uses (daily/weekly cadence)
+list_market_schedules: List the authenticated user's market watches / scheduled searches (same rows as the Map Watchlist)
+get_company_profile: What Mindy knows about the caller's OWN company: name, UEI, NAICS, certifications, saved past performance (title, customer, role, period, value, scope), and cou
+save_past_performance: Save ONE real project to the caller's own company record so proposal and capability-statement drafts can cite it
+update_market_schedule: Update cadence, pause/resume, or rename an existing market watch / schedule
+delete_market_schedule: Permanently delete a market watch / schedule (destructive)
+get_contractor_award_history: A contractor's federal prime-award history
+assess_market_depth: Rule-of-Two market-depth determination for a NAICS (+ optional set-aside / state): how many CAPABLE small businesses exist, whether the Rule of Two is met (≥2 c
+get_solicitation_documents: Get the FULL text + downloadable raw files for a SAM solicitation by notice_id — the SOW/PWS, the notice body, and every attachment
+search_federal_events: Upcoming federal-contracting EVENTS for an agency — industry days, matchmaking, sources-sought, and association conferences
+scan_proposal_compliance: Pre-submit disqualification check: given the RFP requirements + a proposal draft, flag what could get the bid THROWN OUT — missed deadline (the #1 DQ), ineligib
+evaluate_bid_decision: GovCon Giants' bid / no-bid framework
+lookup_federal_osbp: The Office of Small Business Programs (OSBP/OSDBU) — the small-business front door — for a federal command or agency
+search_agency_opps_by_office: Open SAM
+get_sblo_contact: The Small Business Liaison Officer (SBLO) at a prime contractor — WHO to call to team on a subcontract
+search_federal_contacts: The named PEOPLE at a federal buying office — contracting officers, contract specialists, small-business POCs — anchored on the office's 6-char DoDAAC so a DoD 
+derive_company_keywords: Turn a company's OWN words (what they do + past performance) into the search keywords buyers actually use, ranked by MEANING
+get_agency_spending_detail: "Who inside this department buys, and can a small business win here
+extract_compliance_matrix: Extract a SOURCE-VERIFIED compliance matrix from a federal solicitation: the shall/must/required obligations, instructions to offerors and evaluation factors, w
+referee_proposal_compliance: The CLOSING step of a proposal: run an assembled draft past an INDEPENDENT compliance referee (a fresh model that did NOT write the draft) and get a per-require
+match_recompete_sow: Given an EXPIRING contract's scope, find the open solicitation that is likely its recompete — by semantic SOW similarity over Mindy's embedded sam_opportunities
+get_federal_event_series: The curated calendar of RECURRING federal-contracting event series (AFCEA, NDIA, SAME, APEX Accelerators, GSA…) plus major annual conferences — "where do contra
+get_sba_goaling_share: The "is this a good small-business market?" read: the STATUTORY government-wide small-business goals (15 U
+draft_proposal: Draft a FULL multi-section federal proposal response from a solicitation — the writing step after extract_compliance_matrix / build_proposal_structure
+draft_proposal_section: Draft ONE section of a federal proposal, vault+RAG grounded — for iterating on a single volume without re-running the whole proposal
+get_balance: Return the caller's current Mindy MCP credit balance and the signed-in Mindy account (email) the connector is using

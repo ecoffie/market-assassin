@@ -8,7 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import TabAskBox from './TabAskBox';
 import { forecastsAskAdapter, type ForecastsAskParams } from '@/lib/app/tab-ask-adapters/forecasts';
-import { CHAT_SEED_KEY, TAB_ASK_CHAT_EVENT, type TabAskCount } from '@/lib/app/tab-ask';
+import { CHAT_SEED_KEY, TAB_ASK_CHAT_EVENT, TAB_ASK_TOGGLE_EVENT, type TabAskCount } from '@/lib/app/tab-ask';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -97,5 +97,20 @@ describe('TabAskBox', () => {
     expect(sessionStorage.getItem(CHAT_SEED_KEY)).toBe('cloud, cyber at DHS');
     expect(heard).toHaveBeenCalledTimes(1);
     window.removeEventListener(TAB_ASK_CHAT_EVENT, heard);
+  });
+
+  it('stage the focus: dims the page while the question is being written, and lifts the dim once Mindy answers', async () => {
+    mount();
+    expect($('tab-ask-dim')?.getAttribute('data-on')).toBe('false'); // closed: no dim
+    act(() => { window.dispatchEvent(new Event(TAB_ASK_TOGGLE_EVENT)); });
+    const dim = $('tab-ask-dim')!;
+    expect(dim.getAttribute('data-on')).toBe('true');
+    expect(dim.className).toContain('pointer-events-none'); // the page stays usable behind it
+    type('Navy cybersecurity');
+    await submit();
+    expect($('tab-ask-summary')).not.toBeNull();
+    expect($('tab-ask-dim')?.getAttribute('data-on')).toBe('false'); // the answer fills the page, undimmed
+    act(() => { ($('tab-ask-close') as HTMLButtonElement).click(); });
+    expect($('tab-ask-dim')?.getAttribute('data-on')).toBe('false');
   });
 });

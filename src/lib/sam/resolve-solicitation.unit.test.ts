@@ -315,7 +315,7 @@ describe('shared readers no longer unordered-limit solicitation_number', () => {
   for (const file of files) {
     it(`${file.split('/src/').pop()} has no unordered solicitation_number limit(1)`, () => {
       const src = readFileSync(file, 'utf8');
-      expect(src).toContain('resolveCanonicalSolicitation');
+      expect(src).toMatch(/resolveCanonicalSolicitation|resolveSolicitation\(/);
       expect(src).not.toMatch(/ilike\('solicitation_number'[\s\S]{0,160}?\.limit\(1\)/);
       expect(src).not.toMatch(/from\('sam_opportunities'\)[\s\S]{0,280}?eq\('solicitation_number'[\s\S]{0,160}?\.limit\(1\)/);
     });

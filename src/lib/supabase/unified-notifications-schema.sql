@@ -226,8 +226,11 @@ BEGIN
       THEN COALESCE(v_naics, '{}')
       ELSE user_notification_settings.naics_codes
     END,
+    -- Never fill a list the customer confirmed, even an empty one (agencies_source,
+    -- migration 20261216_agencies_source_provenance.sql; #3588).
     agencies = CASE
       WHEN array_length(user_notification_settings.agencies, 1) IS NULL
+        AND user_notification_settings.agencies_source IS DISTINCT FROM 'user_confirmed'
       THEN COALESCE(v_agencies, '{}')
       ELSE user_notification_settings.agencies
     END,

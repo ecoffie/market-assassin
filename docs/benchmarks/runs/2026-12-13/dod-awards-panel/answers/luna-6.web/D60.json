@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "SO-PAK-CO, INC | 65541000 | 2026-12-04 | https://www.govtribe.com/opportunity/federal-contract-opportunity/meal-cold-weather-spe3s125r00110005",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.021055875,
+ "seconds": 4.776,
+ "error": null
+}

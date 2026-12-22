@@ -18,6 +18,8 @@ import { fetchMultisiteForUser, MultisiteOpportunity, ScoredMultisiteOpportunity
 import { extractAndParseJSON, generateBriefingJson } from './llm-router';
 import { extractAnglesFromBriefing, persistAngles, getRecentAngles, formatAnglesForPrompt } from '../angle-history';
 import { pickBriefingLenses, formatLensesForPrompt, seedFromString } from '../lenses';
+import { profileTargetAgencies } from '@/lib/profile/agencies-provenance';
+import { readSettingsWithAgenciesSource } from '@/lib/profile/agencies-write-guard';
 
 // Types for AI-generated briefings
 export interface AIBriefingOpportunity {
@@ -56,7 +58,14 @@ export interface AIGeneratedBriefing {
   processingTimeMs: number;
 }
 
-const SYSTEM_PROMPT = `You are a senior GovCon capture strategist writing a daily market intelligence briefing for federal contractors. Your job is to analyze raw contract data and produce actionable competitive intelligence.
+/**
+ * The daily briefing's answer budget (generateBriefingJson's maxTokens). The router doubles it for a reasoning-family
+ * OpenAI model and for Claude 5.x. Exported, with SYSTEM_PROMPT and buildUserPrompt, so scripts/eval-briefing-daily.ts
+ * measures the production prompt and ceiling.
+ */
+export const DAILY_BRIEFING_MAX_TOKENS = 4000;
+
+export const SYSTEM_PROMPT = `You are a senior GovCon capture strategist writing a daily market intelligence briefing for federal contractors. Your job is to analyze raw contract data and produce actionable competitive intelligence.
 
 MARKET RESEARCH CONTEXT (GAO-15-8):
 Federal agencies conduct market research in 3 phases:
@@ -188,11 +197,11 @@ export async function generateAIBriefing(
   try {
     // Step 1: Get user profile from unified table
     let stepStart = Date.now();
-    const { data: profileData, error: profileErr } = await supabase
-      .from('user_notification_settings')
-      .select('aggregated_profile, naics_codes, agencies, keywords, primary_industry')
-      .eq('user_email', userEmail)
-      .maybeSingle();
+    const { data: profileData, error: profileErr } = await readSettingsWithAgenciesSource(
+      supabase,
+      userEmail,
+      'aggregated_profile, naics_codes, agencies, keywords, primary_industry',
+    );
     if (profileErr) console.error(`[AIBriefingGen] profile query error for ${userEmail}:`, profileErr.message);
     timings.profileFetch = Date.now() - stepStart;
 
@@ -384,7 +393,7 @@ export async function generateAIBriefing(
       'daily',
       SYSTEM_PROMPT,
       userPrompt,
-      4000
+      DAILY_BRIEFING_MAX_TOKENS
     );
 
     // Step 5: Parse and validate response (with robust JSON extraction)
@@ -445,7 +454,7 @@ export async function generateAIBriefing(
 /**
  * Build user prompt with profile and data
  */
-function buildUserPrompt(
+export function buildUserPrompt(
   profile: {
     naics_codes: string[];
     agencies: string[];
@@ -560,7 +569,8 @@ function buildProfile(profileData: Record<string, unknown>): {
 
   return {
     naics_codes: extractArray(aggregated?.naics_codes || profileData.naics_codes),
-    agencies: extractArray(aggregated?.agencies || profileData.agencies),
+    // A confirmed list wins over search-derived agencies (#3588).
+    agencies: profileTargetAgencies(profileData),
     keywords: extractArray(aggregated?.keywords || profileData.keywords),
     business_description: typeof profileData.business_description === 'string' ? profileData.business_description : null,
     watched_companies: extractArray(aggregated?.watched_companies || profileData.watched_companies),

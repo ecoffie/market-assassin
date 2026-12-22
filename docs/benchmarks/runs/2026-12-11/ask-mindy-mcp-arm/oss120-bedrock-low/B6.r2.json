@@ -1,0 +1,22 @@
+{
+ "id": "B6",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**How much of the federal market is set aside for SDVOSBs?**  \n\n- **Fiscal‑Year 2024 (and earlier)** – the government‑wide goal for Service‑Disabled Veteran‑Owned Small Businesses (SDVOSBs) is **3 % of total contract dollars**.  \n- **Fiscal‑Year 2025 onward** – the goal rises to **5 % of total contract dollars**.  \n\nThese percentages are the statutory goals that agencies are required to meet (15 U.S.C. 644 (g)). Individual agencies may be above or below the goal in a given year, but the overall target for the whole Federal procurement system is as shown above.\n\n---\n\n### Where to start getting SDVOSB work\n\n1. **Look for current and upcoming opportunities** that match your capabilities and location (Fort Bragg – North Carolina).  \n2. **Focus on the “Open Now” and “Coming Soon” horizons** – these are the solicitations that are live on SAM.gov or are forecasted by agencies, and they can be delivered to you by email.  \n3. **Target agencies that have a higher SDVOSB set‑aside usage** (e.g., Department of Defense, Department of Veterans Affairs, and agencies with large logistics or construction spend).  \n\n**Next step – a quick market‑hunt:**  \nI can run a single, all‑horizon search for opportunities that fit an SDVOSB near Fort Bragg (North Carolina) and give you the first set of open‑now, recompete‑back, and forecasted opportunities.  \n\n**Which of the following best describes what you’re looking to sell?**  \n- Construction / facility‑maintenance services  \n- Logistics / supply‑chain support  \n- Information‑technology or cybersecurity services  \n- Other (please describe)\n\n*Your answer will let me fine‑tune the opportunity search for you.*",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19093,
+ "output_tokens": 607,
+ "cost_usd": 0.00322815,
+ "seconds": 3,
+ "error": null
+}

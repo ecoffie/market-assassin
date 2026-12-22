@@ -9,7 +9,12 @@
 import { logToolError, ToolNames, ErrorTypes, type ErrorType, type AIProvider } from '@/lib/tool-errors';
 import { sendOpsAlert } from '@/lib/ops-alert';
 
-export type ProviderEventKind = 'planner_failure' | 'planner_fallback' | 'planner_unavailable' | 'answer_failure' | 'answer_fallback';
+/**
+ * research_failure / research_quota: a Research Mode turn failed at the model provider. They had no event before
+ * 2026-12-11, so 782 failed turns on 2026-12-04/05 (credit_balance_too_low) were found days later in llm_usage_log.
+ * research_quota (billing refusal) has its own alert key, so a credit outage always alerts on its own subject line.
+ */
+export type ProviderEventKind = 'planner_failure' | 'planner_fallback' | 'planner_unavailable' | 'answer_failure' | 'answer_fallback' | 'research_failure' | 'research_quota';
 
 const ALERT_COOLDOWN_MS = 15 * 60 * 1000;
 const lastAlertAt = new Map<string, number>();
@@ -61,7 +66,7 @@ export async function recordProviderEvent(e: {
   lastAlertAt.set(key, now);
   try {
     await sendOpsAlert({
-      subject: `Ask Mindy ${e.kind.replace('_', ' ')}: ${e.provider}:${e.model}`,
+      subject: `Ask Mindy ${e.kind.replace('_', ' ')}${e.kind === 'research_quota' ? ' (provider credit/billing refusal: research mode is down until it is fixed)' : ''}: ${e.provider}:${e.model}`,
       html: `<p><b>${e.kind}</b> on ${e.provider}:${e.model}${e.status ? ` (HTTP ${e.status})` : ''}${e.next ? `, continued on ${e.next}` : ''}.</p><p>${detail.replace(/</g, '&lt;')}</p>`,
     });
   } catch (err) {

@@ -1,0 +1,12 @@
+b_number,contract,verdict,decision_is_about,contract_is_about
+"B-412960,B-412960.2",VA52815J0970,wrong,"VA clinic, Beaver County, Pennsylvania (RFP VA244-14-R-0109)","VA clinic, Kingston, New York"
+B-417133,W912LN17C0003,wrong,"Defense Human Resources Agency, personnel support (RFP H9821018R0024)","Vermont Army National Guard, call center"
+"B-421164,B-421164.2",70Z02322F34100007,wrong,"FEMA, guards at Anniston, Alabama (RFP 70FA2022R00000002)","Coast Guard, guard services"
+"B-412938,B-412938.2",IND12PD01407,wrong,"Audit of the National Science Foundation (RFQ D16PS00035)","Audit of the Nuclear Regulatory Commission"
+"B-416834,B-416834.2,B-416834.3",HSHQDC17J00467,wrong,"Naval Sea Systems Command, IT support (RFP N00174-17-R-3024)","Homeland Security, customer relationship system"
+B-422270,19FR6323F0893,wrong,"French classes, US Embassy Rabat (RFQ 19M05523Q0006)","French classes, US Embassy Paris"
+B-418005,75FCMC19C0015,wrong,"CMS kidney disease quality program (RFP 75FCMC19R0037)","CMS medical record reviews, risk adjustment"
+B-420604,M6739921F0346,doubtful,"Marine Corps protective equipment lease (RFQ M0068122Q0004)","Flash suits lease, Twentynine Palms, another buying office"
+"B-422694,B-422694.2",1305M219CNWWM0023,doubtful,"NOAA security assessments (RFQ 1305M2-23-Q-NAAA0226)","Weather Service technical support"
+B-416382,FA862918F0007,doubtful,"Air Force tactical recovery kits (RFP FA8629-17-R-5003)","Replacement parts and a training class"
+"B-409217,B-409217.2",NNC08TA05T,doubtful,"NASA Glenn facilities contract (RFP NNC13ZFD017J)","One task under the incumbent contract"

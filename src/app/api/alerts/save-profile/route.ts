@@ -24,6 +24,7 @@ import { defaultAlertModeForNewUser, mergeAlertModeIntoAggregated } from '@/lib/
 import { validateMarketCodesInput } from '@/lib/codes/validate-market-codes';
 import { saveProfileAlertDeliveryPatch } from '@/lib/alerts/paused-delivery';
 import { buildSaveProfileTargetingPatch } from '@/lib/alerts/save-profile-patch';
+import { isConfirmedMissingOnWrite } from '@/lib/profile/agencies-write-guard';
 
 // Lazy initialization to avoid build-time errors
 function getSupabase() {
@@ -220,7 +221,7 @@ export async function POST(request: NextRequest) {
 
     const { data: existingSave, error: existingSaveErr } = await getSupabase()
       .from('user_notification_settings')
-      .select('user_email, alerts_enabled, alert_frequency, is_active, briefings_enabled')
+      .select('user_email, alerts_enabled, alert_frequency, is_active, briefings_enabled, agencies')
       .eq('user_email', verifiedEmail)
       .maybeSingle();
     if (existingSaveErr) {
@@ -249,6 +250,7 @@ export async function POST(request: NextRequest) {
       user_email: verifiedEmail,
       ...buildSaveProfileTargetingPatch({
         rowExists: !!existingSave,
+        existingAgencies: existingSave ? (existingSave.agencies ?? []) : undefined,
         expandedNaics,
         businessType,
         targetAgencies,
@@ -329,30 +331,39 @@ export async function POST(request: NextRequest) {
 
     // Existing row → UPDATE only the submitted columns (an upsert's insert tuple
     // would need every NOT NULL column). New row → upsert with defaults.
-    const { data, error } = existingSave
-      ? await getSupabase()
-          .from('user_notification_settings')
-          // truncation-ok: eq on the unique user_email — this update cannot return 1,000 rows
-          .update(upsertPayload)
-          .eq('user_email', verifiedEmail)
-          .select()
-          .single()
-      : anonymous
-        // Anonymous → pure INSERT: if a row appeared since the read (a race), the unique
-        // user_email constraint refuses it instead of overwriting someone's state.
-        ? await getSupabase()
+    const persistSave = async (payload: Record<string, unknown>) =>
+      existingSave
+        ? getSupabase()
             .from('user_notification_settings')
-            .insert(upsertPayload)
+            // truncation-ok: eq on the unique user_email — this update cannot return 1,000 rows
+            .update(payload)
+            .eq('user_email', verifiedEmail)
             .select()
             .single()
-        : await getSupabase()
-            .from('user_notification_settings')
-            // truncation-ok: one user_email conflict target — this upsert cannot return 1,000 rows
-            .upsert(upsertPayload, {
-              onConflict: 'user_email',
-            })
-            .select()
-            .single();
+        : anonymous
+          // Anonymous → pure INSERT: if a row appeared since the read (a race), the unique
+          // user_email constraint refuses it instead of overwriting someone's state.
+          ? getSupabase()
+              .from('user_notification_settings')
+              .insert(payload)
+              .select()
+              .single()
+          : getSupabase()
+              .from('user_notification_settings')
+              // truncation-ok: one user_email conflict target — this upsert cannot return 1,000 rows
+              .upsert(payload, {
+                onConflict: 'user_email',
+              })
+              .select()
+              .single();
+
+    let { data, error } = await persistSave(upsertPayload);
+    // Column-guard: if agencies_source migration has not been applied yet, retry without it.
+    if (await isConfirmedMissingOnWrite(getSupabase(), error)) {
+      const { agencies_source: _drop, ...withoutAgenciesSource } = upsertPayload;
+      void _drop;
+      ({ data, error } = await persistSave(withoutAgenciesSource));
+    }
 
     if (error && anonymous && (error as { code?: string }).code === '23505') {
       logSignupFailed(source || 'unknown', new Error(SIGN_IN_REQUIRED.code), email).catch(() => {});

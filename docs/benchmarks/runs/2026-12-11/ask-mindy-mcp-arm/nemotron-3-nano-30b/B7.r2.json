@@ -1,0 +1,17 @@
+{
+ "id": "B7",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "nemotron-3-nano-30b",
+ "model": "nvidia/nemotron-3-nano-30b-a3b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**Subject:** Introducing Larkspur Field Services LLC – SDVOSB Facility Services Provider  \n\n---\n\nDear Small Business Office Team,\n\nI hope this message finds you well. My name is **[Your Name]**, Business Development Manager at **Larkspur Field Services LLC**. We are a **Service‑Disabled Veteran‑Owned Small Business (SDVOSB)** headquartered in **Fayetteville, North Carolina**, and we specialize in supporting federal and local government facilities.\n\n**Core competencies**  \n- Facilities operations and maintenance (HVAC, electrical, plumbing)  \n- Grounds maintenance and snow removal  \n- Minor construction and renovation projects up to **$2 million**\n\n**Recent past performance (synthetic)**  \n- $1.2 M county government facilities‑maintenance contract (2021‑2024)  \n- $640 K hospital HVAC replacement (2023)  \n- $310 K subcontract for base grounds maintenance (2022‑2023)  \n\n**Differentiators**  \n- 24‑hour emergency response within **60 miles of Fayetteville**  \n- OSHA 30‑certified supervisors  \n\nWe believe our capabilities could complement Fort Bragg’s facility‑management needs, and we would welcome the opportunity to discuss potential collaboration. Please let me know a convenient time for a brief call or meeting.\n\nThank you for your consideration.\n\nSincerely,  \n**[Your Name]**  \nBusiness Development Manager  \nLarkspur Field Services LLC  \nPhone: **[Your Phone]**  \nEmail: **info@larkspur.example.com**",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 28948,
+ "output_tokens": 1236,
+ "cost_usd": 0.000817008,
+ "seconds": 5,
+ "error": null
+}

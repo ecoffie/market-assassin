@@ -202,16 +202,26 @@ export async function getContentUsage(email: string): Promise<{ used: number | n
   const key = `rl:${contentKey(email)}`;
   const limit = CONTENT_LIMIT;
   let count: number;
+  let ttl: number | null;
+  // #3119: read the count and its TTL in ONE pipeline, so both come from the same window. Read separately, a window
+  // that expired between the two reads (and a new one another tab started) showed "none left" with the NEW window's
+  // reset time. If the pipeline itself fails, fall back to two reads so a TTL failure still leaves the count known.
   try {
-    count = (await kv.get<number>(key)) ?? 0;
-  } catch (error) {
-    console.warn(`[RateLimit] Could not read content usage for ${key}`, error);
-    return { used: null, limit, remaining: null, resetAt: null };
+    const [c, t] = await kv.pipeline().get<number>(key).ttl(key).exec<[number | null, number]>();
+    count = c ?? 0;
+    ttl = typeof t === 'number' ? t : null;
+  } catch {
+    try {
+      count = (await kv.get<number>(key)) ?? 0;
+    } catch (error) {
+      console.warn(`[RateLimit] Could not read content usage for ${key}`, error);
+      return { used: null, limit, remaining: null, resetAt: null };
+    }
+    ttl = await kv.ttl(key).catch((error: unknown) => {
+      console.warn(`[RateLimit] Could not read content window for ${key}`, error);
+      return null;
+    });
   }
-  const ttl = await kv.ttl(key).catch((error: unknown) => {
-    console.warn(`[RateLimit] Could not read content window for ${key}`, error);
-    return null;
-  });
   const resetAt = typeof ttl === 'number' && ttl > 0 ? Math.floor(Date.now() / 1000) + ttl : null;
   return { used: Math.min(count, limit), limit, remaining: Math.max(0, limit - count), resetAt };
 }

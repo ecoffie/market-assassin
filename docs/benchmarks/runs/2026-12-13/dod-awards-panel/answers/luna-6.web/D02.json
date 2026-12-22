@@ -1,0 +1,13 @@
+{
+ "id": "D02",
+ "piid": "M6785426D5110",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "web",
+ "answer": "Keysight Technologies Inc. | $11,376,546 | 2026-10-01 | https://ebs.publicnow.com/view/305B5B861727292F57039D1149EDFAB4A0E333F2",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0212438,
+ "seconds": 4.232,
+ "error": null
+}

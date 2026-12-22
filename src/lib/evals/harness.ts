@@ -7,14 +7,25 @@
  * `--strict`, which model-config comparisons use: #2970's "no regression on any scenario").
  */
 import type { Baseline, CaseOutcome, CaseResult, EvalCase, Suite, SuiteContext, SuiteRun } from './types';
-import { buildRunFingerprint, canonicalJson, type RunFingerprint } from './fingerprint';
+import { buildRunFingerprint, canonicalJson, markPartial, type RunFingerprint } from './fingerprint';
 
 /**
  * Q13: the run fingerprint for one suite × config, built BEFORE any case runs from the frozen case list. Every case's
  * input is hashed (`case:<id>`, its canonical JSON); the suite adds system prompts, tools, models and staging config.
  */
+
+/**
+ * Runs per case. A non-finite or non-integer value throws instead of running zero cases: `Math.max(1, NaN)` is NaN,
+ * and a `for (r < NaN)` loop runs nothing and the suite "passes" (2026-12-12, Data Core harness plan rule 7).
+ */
+export function runsPerCase(suite: Pick<Suite, 'kind' | 'defaultRuns'>, requested: number | undefined): number {
+  const n = requested ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1);
+  if (!Number.isFinite(n) || !Number.isInteger(n)) throw new Error(`runs per case must be a whole number (got ${String(n)})`);
+  return Math.max(1, n);
+}
+
 export function suiteRunFingerprint<C extends EvalCase>(
-  suite: Suite<C>, ctx: SuiteContext, opts: { git: { sha: string | null; dirty: boolean | null }; only?: ReadonlySet<string> | null; runs?: number; budgetUsd?: number },
+  suite: Suite<C>, ctx: SuiteContext, opts: { git: { sha: string | null; dirty: boolean | null }; only?: ReadonlySet<string> | null; runs?: number; budgetUsd?: number; deployedSha?: string | null },
 ): RunFingerprint {
   const cases = suite.cases().filter((c) => !c.retired && (!opts.only || opts.only.has(c.id)));
   const extra = suite.fingerprintInputs?.(ctx) ?? {};
@@ -26,10 +37,12 @@ export function suiteRunFingerprint<C extends EvalCase>(
     prompts, tools: extra.tools === undefined ? null : extra.tools, cases: cases.map((c) => c.id),
     // Runs per case changes a k-of-n verdict; the suite adds its own (host, judge, …).
     settings: {
-      runs_per_case: Math.max(1, opts.runs ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1)),
+      runs_per_case: runsPerCase(suite, opts.runs),
       // A budget can stop a run early; a stopped run must not share an id with a completed one.
       ...(suite.kind === 'model' && opts.budgetUsd !== undefined ? { budget_usd: opts.budgetUsd } : {}),
       ...(extra.settings ?? {}),
+      // The commit the target deployment serves (deployed-sha.ts), when the run targets a host: null = unknown.
+      ...(opts.deployedSha !== undefined ? { deployed_sha: opts.deployedSha } : {}),
     },
   });
 }
@@ -44,7 +57,7 @@ export async function runSuite<C extends EvalCase>(
   ctx: SuiteContext,
   opts: { runs?: number; only?: ReadonlySet<string> | null; sha?: string | null; now?: () => Date; fingerprint?: RunFingerprint | null } = {},
 ): Promise<SuiteRun> {
-  const runs = Math.max(1, opts.runs ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1));
+  const runs = runsPerCase(suite, opts.runs);
   const results: CaseResult[] = [];
   let stopped: string | null = null;
   for (const c of suite.cases()) {
@@ -62,7 +75,9 @@ export async function runSuite<C extends EvalCase>(
     if (outs.length) results.push(aggregate(c, outs, runs));
     if (stopped) break;
   }
-  return { suite: suite.name, kind: suite.kind, config: ctx.config, sha: opts.sha ?? null, at: (opts.now?.() ?? new Date()).toISOString(), runs_per_case: runs, results, stopped, fingerprint: opts.fingerprint ?? null };
+  // A stopped run graded only part of the frozen case list: its fingerprint says which (#3034 item 1).
+  const fingerprint = opts.fingerprint && stopped ? markPartial(opts.fingerprint, results.map((r) => ({ id: r.id, runs: r.runs }))) : opts.fingerprint ?? null;
+  return { suite: suite.name, kind: suite.kind, config: ctx.config, sha: opts.sha ?? null, at: (opts.now?.() ?? new Date()).toISOString(), runs_per_case: runs, results, stopped, fingerprint };
 }
 
 /**
@@ -103,6 +118,8 @@ export function aggregate(c: EvalCase, outs: CaseOutcome[], plannedRuns: number)
     // An axis passes only if it passed in EVERY run that reported it (not just the worst run's axes).
     ...(outs.some((o) => o.axes) ? { axes: outs.reduce<Record<string, boolean>>((acc, o) => { for (const [k, v] of Object.entries(o.axes ?? {})) acc[k] = (acc[k] ?? true) && v === true; return acc; }, {}) } : {}),
     failures: [...new Set(outs.flatMap((o) => o.failures))],
+    ...(outs.some((o) => o.not_applicable?.length) ? { not_applicable: [...new Set(outs.flatMap((o) => o.not_applicable ?? []))], na_runs: outs.filter((o) => o.not_applicable?.length).length } : {}),
+    ...(outs.some((o) => o.truncated) ? { truncated_runs: outs.filter((o) => o.truncated).length } : {}),
     cost_usd: costs.length ? Number((mean(costs) as number).toFixed(6)) : null,
     cost_total_usd: costs.length ? Number(costs.reduce((a, b) => a + b, 0).toFixed(6)) : null,
     cost_unmeasured_runs: outs.length - costs.length,
@@ -128,9 +145,34 @@ export interface RunSummary {
   pass_rate: number | null;
   held_out: { cases: number; passed: number };
   blockers: { cases: number; passed: number };
-  cost: { total_usd: number | null; per_case_usd: number | null; unmeasured: number };
+  /**
+   * per_success_usd: total cost / cases that passed every run (retries and escalation included), i.e. what one
+   * successfully completed task costs (evaluation principle 11). null when no case passed or any run's cost is
+   * unmeasured (a partial total would understate it); never $0 and never infinity.
+   */
+  cost: { total_usd: number | null; per_case_usd: number | null; unmeasured: number; per_success_usd: number | null };
   ttft_ms: { p50: number | null; p95: number | null };
   axes: Record<string, { passed: number; total: number }>;
+  /**
+   * Checks that could not be decided (e.g. figures behind cut evidence): cases and runs that had one. An n/a check is
+   * not a pass, but it does not fail the case either, so a case whose decided checks all passed still counts in
+   * `passed`, pass^k and `score`. `passed_with_na` is how many of those passed cases carry an undecided check.
+   */
+  not_applicable: { cases: number; runs: number; passed_with_na: number };
+  /** Runs whose answer hit its token limit (finish_reason 'length'), summed over cases. */
+  truncated_runs: number;
+  /**
+   * Consistency across repeated runs (evaluation principle 7), side by side:
+   *   pass_all_k  pass^k: every run of the case passed (the case's `pass`; this stays the release verdict);
+   *   pass_any_k  pass@k: at least one run passed;
+   *   per_run     passing runs / runs completed (an ungraded run, error or timeout is not a success).
+   */
+  consistency: {
+    runs_per_case: number;
+    pass_all_k: { passed: number; cases: number };
+    pass_any_k: { passed: number; cases: number };
+    per_run: { passed: number; runs: number; rate: number | null };
+  };
 }
 
 export function summarize(run: SuiteRun): RunSummary {
@@ -144,15 +186,31 @@ export function summarize(run: SuiteRun): RunSummary {
   const axes: RunSummary['axes'] = {};
   for (const x of r) for (const [k, v] of Object.entries(x.axes ?? {})) { axes[k] ??= { passed: 0, total: 0 }; axes[k].total++; if (v) axes[k].passed++; }
   const passed = r.filter((x) => x.pass === true).length;
+  const unmeasured = r.reduce((n, x) => n + (x.cost_unmeasured_runs !== undefined ? x.cost_unmeasured_runs : typeof x.cost_usd === 'number' ? 0 : 1), 0);
+  const runPasses = r.reduce((n, x) => n + (x.passes ?? 0), 0);
+  const runsDone = r.reduce((n, x) => n + (x.runs ?? 0), 0);
   return {
     suite: run.suite, config: run.config, cases: r.length, passed,
     failed: r.filter((x) => x.pass === false).length, ungraded: r.filter((x) => x.pass === null).length,
     pass_rate: r.length ? Number(((100 * passed) / r.length).toFixed(1)) : null,
     held_out: { cases: r.filter((x) => x.held_out).length, passed: r.filter((x) => x.held_out && x.pass === true).length },
     blockers: { cases: r.filter((x) => x.blocker).length, passed: r.filter((x) => x.blocker && x.pass === true).length },
-    cost: { total_usd: total === null ? null : Number(total.toFixed(4)), per_case_usd: meanTotal === null || !costs.length ? null : Number((meanTotal / costs.length).toFixed(5)), unmeasured: r.reduce((n, x) => n + (x.cost_unmeasured_runs !== undefined ? x.cost_unmeasured_runs : typeof x.cost_usd === 'number' ? 0 : 1), 0) },
+    cost: {
+      total_usd: total === null ? null : Number(total.toFixed(4)),
+      per_case_usd: meanTotal === null || !costs.length ? null : Number((meanTotal / costs.length).toFixed(5)),
+      unmeasured,
+      per_success_usd: total === null || passed === 0 || unmeasured > 0 ? null : Number((total / passed).toFixed(5)),
+    },
     ttft_ms: { p50: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.5), p95: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.95) },
     axes,
+    not_applicable: { cases: r.filter((x) => x.not_applicable?.length).length, runs: r.reduce((n, x) => n + (x.na_runs ?? 0), 0), passed_with_na: r.filter((x) => x.pass === true && x.not_applicable?.length).length },
+    truncated_runs: r.reduce((n, x) => n + (x.truncated_runs ?? 0), 0),
+    consistency: {
+      runs_per_case: run.runs_per_case,
+      pass_all_k: { passed, cases: r.length },
+      pass_any_k: { passed: r.filter((x) => (x.passes ?? 0) > 0).length, cases: r.length },
+      per_run: { passed: runPasses, runs: runsDone, rate: runsDone ? Number(((100 * runPasses) / runsDone).toFixed(1)) : null },
+    },
   };
 }
 
@@ -210,12 +268,35 @@ export function compareExitCode(c: Comparison, strict: boolean): 0 | 1 {
 
 const fmt = (v: number | null, unit = '') => (v === null ? '–' : `${v}${unit}`);
 
+/** pass^k · pass@k · per-run rate · cost per successful task, on one line (principles 7 and 11). */
+function consistencyLine(s: RunSummary): string {
+  const c = s.consistency;
+  const k = c.runs_per_case;
+  const rate = c.per_run.rate !== null ? ` (${c.per_run.rate}%)` : '';
+  const perSuccess = s.cost.per_success_usd === null ? '–' : `$${s.cost.per_success_usd}`;
+  return `consistency pass^${k} ${c.pass_all_k.passed}/${c.pass_all_k.cases} · pass@${k} ${c.pass_any_k.passed}/${c.pass_any_k.cases} · per-run ${c.per_run.passed}/${c.per_run.runs}${rate} · cost/successful task ${perSuccess}`;
+}
+
+/**
+ * The summary-<config>.json body: the summary and fingerprint exactly as before, then a suite's extra report keys
+ * (Suite.runReport) appended after them, never overriding one. No extra = byte-identical to the summary alone.
+ */
+export function summaryFileJson(s: RunSummary, fp: RunFingerprint | null | undefined, extra?: Record<string, unknown> | null): Record<string, unknown> {
+  const base: Record<string, unknown> = { ...s, fingerprint: fp };
+  for (const [k, v] of Object.entries(extra ?? {})) if (!(k in base)) base[k] = v;
+  return base;
+}
+
 export function summaryMarkdown(s: RunSummary, fp?: RunFingerprint | null): string {
   const axes = Object.entries(s.axes).map(([k, v]) => `${k} ${v.passed}/${v.total}`).join(' · ');
   return [
     `**${s.suite}**${s.config ? ` · config \`${s.config}\`` : ''}: ${s.passed}/${s.cases} pass${s.pass_rate !== null ? ` (${s.pass_rate}%)` : ''}, ${s.failed} fail, ${s.ungraded} ungraded`,
     `blockers ${s.blockers.passed}/${s.blockers.cases} · held-out ${s.held_out.passed}/${s.held_out.cases}`,
     `cost/case ${s.cost.per_case_usd === null ? '–' : `$${s.cost.per_case_usd}`}${s.cost.unmeasured ? ` (${s.cost.unmeasured} unmeasured)` : ''} · TTFT p50/p95 ${fmt(s.ttft_ms.p50, ' ms')} / ${fmt(s.ttft_ms.p95, ' ms')}`,
+    consistencyLine(s),
+    ...(s.not_applicable?.cases ? [`n/a (undecided checks, e.g. figures behind cut evidence): ${s.not_applicable.cases} case(s), ${s.not_applicable.runs} run(s); NOT excluded from the pass count above: ${s.not_applicable.passed_with_na} of the ${s.passed} passed case(s) carry an undecided check (see each trace's verdict.not_applicable)`] : []),
+    ...(s.truncated_runs ? [`truncated (answer hit its token limit): ${s.truncated_runs} run(s)`] : []),
+    `cost total ${s.cost.total_usd === null ? '–' : `$${s.cost.total_usd}`}`,
     ...(axes ? [`axes: ${axes}`] : []),
     ...(fp ? [`fingerprint ${fp.id.slice(0, 12)} · sha ${fp.git_sha?.slice(0, 8) ?? 'unknown'}${fp.git_dirty === true ? ' (dirty)' : fp.git_dirty === null ? ' (dirty state unknown)' : ''} · models ${fp.models === null ? 'not recorded' : fp.models.join(', ') || 'none'} · tools ${fp.tools?.slice(0, 8) ?? '–'} · staging ${fp.staging_config.name ?? '–'}`] : []),
   ].join('\n');

@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const PAGE = readFileSync(path.join(process.cwd(), 'public/content-generator/index.html'), 'utf8');
 
@@ -36,7 +36,7 @@ function load(fetchResult: () => Promise<unknown>, storedToken: string | null = 
     return fetchResult();
   };
   const localStorage = { getItem: (k: string) => (k === 'mi_beta_auth_token' ? storedToken : null) };
-  const names = ['contentAiHeaders', 'usageHeaders', 'applyContentUsage', 'contentResetText', 'canGeneratePosts', 'recordPostGeneration', 'fetchUsageFromServer'];
+  const names = ['contentAiHeaders', 'usageHeaders', 'applyContentUsage', 'scheduleUsageRefreshAtReset', 'contentResetText', 'canGeneratePosts', 'recordPostGeneration', 'fetchUsageFromServer'];
   // Helpers absent from the page are skipped, so the same eval measures main's real behaviour (baseline).
   const present = (n: string) => new RegExp(`(?:async\\s+)?function ${n}\\(`).test(PAGE);
   const src = names.filter(present).map((n) => extractFunction(PAGE, n)).join('\n');
@@ -233,5 +233,39 @@ describe('#3082: the content quota is a 24-hour window from the first generation
     expect(known.message).toMatch(/resets [A-Z][a-z]{2}/); // e.g. "resets Sun 3:42 PM"
     const unknown = await load(respond(200, { success: true, canGenerate: false, remaining: 0, used: 10, limit: 10, resetDate: null })).canGeneratePosts(1);
     expect(unknown.message).toMatch(/24 hours after the first generation/);
+  });
+});
+
+describe('#3119: usage refreshes itself when the shown reset time passes', () => {
+  it('re-reads usage just after the reset time, once', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-12-12T10:00:00Z'));
+    try {
+      const reset = '2026-12-12T11:00:00.000Z';
+      const page = load(respond(200, { success: true, content: { used: 10, limit: 10, remaining: 0, resetDate: reset } }));
+      await page.fetchUsageFromServer();
+      expect(page.calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1000 - 1000);
+      expect(page.calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(page.calls).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a past or missing reset time schedules nothing (no refresh loop)', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-12-12T10:00:00Z'));
+    try {
+      for (const resetDate of ['2026-12-12T09:00:00.000Z', null]) {
+        const page = load(respond(200, { success: true, content: { used: 3, limit: 10, remaining: 7, resetDate } }));
+        await page.fetchUsageFromServer();
+        await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000);
+        expect(page.calls).toHaveLength(1);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

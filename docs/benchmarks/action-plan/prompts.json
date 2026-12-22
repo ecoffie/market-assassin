@@ -1,0 +1,55 @@
+{
+  "note": "Action-plan set (Eric 2026-12-15: can research mode on Haiku + harness write an action plan as good as Opus + Mindy tools?). Not part of the frozen golden set: a separate comparison. B3 is copied verbatim from tests/fixtures/claude-mcp-baseline/prompts.json (a unit test keeps it identical). AP1-AP8 are new; public federal buyers only, synthetic companies. Graded by scripts/eval/mcp-arm/grade-pooled.mts (facts, invented entities) and scripts/eval/app-arm/plan-judge.mts (blind pairwise plan rubric, src/lib/evals/action-plan.ts).",
+  "created": "2026-12-15",
+  "prompts": [
+    {
+      "id": "B3",
+      "prompt": "Make me an action plan for the next Army small business event near Fort Bragg: who to meet, what to bring, and what to say.",
+      "attachments": [
+        "files/larkspur-capability-statement.txt"
+      ]
+    },
+    {
+      "id": "AP1",
+      "prompt": "I run a 12-person HVAC maintenance company in San Antonio. Give me a 90-day action plan to win my first Air Force contract.",
+      "attachments": []
+    },
+    {
+      "id": "AP2",
+      "prompt": "The janitorial contract at the VA medical center in Tampa is coming up for recompete. Give me a step-by-step plan to compete for it.",
+      "attachments": []
+    },
+    {
+      "id": "AP3",
+      "prompt": "I own an 8(a) IT services firm. Make me an action plan to win work at the Department of Homeland Security this fiscal year.",
+      "attachments": []
+    },
+    {
+      "id": "AP4",
+      "prompt": "Make me a capture plan for Navy facilities maintenance work in Norfolk, Virginia: who buys it, who holds it now, when it comes back, and what I should do each month.",
+      "attachments": []
+    },
+    {
+      "id": "AP5",
+      "prompt": "We do environmental remediation. Build me an action plan to break into the Department of Energy: which offices to target, which primes to team with, and my first steps.",
+      "attachments": []
+    },
+    {
+      "id": "AP6",
+      "prompt": "I'm a service-disabled veteran-owned construction company near Fort Cavazos. What should I do this week, this month and this quarter to win Army work there?",
+      "attachments": []
+    },
+    {
+      "id": "AP7",
+      "prompt": "Give me an action plan for approaching NASA Kennedy Space Center about fire protection services: who to contact, what to send, and when.",
+      "attachments": []
+    },
+    {
+      "id": "AP8",
+      "prompt": "My capability statement is attached. Give me a 60-day action plan to find and win my first federal contract.",
+      "attachments": [
+        "files/larkspur-capability-statement.txt"
+      ]
+    }
+  ]
+}

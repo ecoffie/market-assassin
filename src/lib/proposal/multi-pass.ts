@@ -21,6 +21,7 @@
  *    section is materially more expensive than single-pass.
  */
 import { generateV2Draft, sectionAlignedReqs } from './v2';
+import type { UserSection } from './user-sections';
 import type { SectionType, DraftResult } from './types';
 import type { ComplianceReq } from './section-alignment';
 import type { NoticePocSet } from './notice-poc';
@@ -58,6 +59,7 @@ export interface MultiPassOpts {
   lensSeed?: number;
   noticePoc?: NoticePocSet | null;
   requirements?: ComplianceReq[];
+  userSections?: UserSection[];
 }
 
 /**

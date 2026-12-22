@@ -1,0 +1,13 @@
+{
+ "id": "D29",
+ "piid": "N3220527C1204",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Pacific Shipyards International won the contract. It got a $14.43 million Military Sealift Command contract for overhaul and dry dock work on the rescue and salvage vessel USNS Grasp. The award carries contract number N3220527C1204.\n\nIt's a firm-fixed-price contract (N3220527C1204) for a 75-calendar day shipyard availability for the regular overhaul and dry dock work on the ship. The award was part of the Department of War's contract announcements for November 3, 2026.",
+ "extracted": "Pacific Shipyards International | $14.43 million | 2026-11-03 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.051348399999999995,
+ "seconds": 5.481,
+ "error": null
+}

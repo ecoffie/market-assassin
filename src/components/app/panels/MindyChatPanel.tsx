@@ -42,6 +42,7 @@ import {
 import { ResearchProgressView } from '../chat/ResearchProgressView';
 import { researchTagFromEvent, cleanResearchLabel } from '@/lib/chat/research-mode-tag';
 import { addProgress, startProgress, type ResearchProgress } from '@/lib/chat/research-progress';
+import { pollForRecoveredAnswer } from '@/lib/chat/research-recovery';
 import { UpgradeModal } from '../UpgradeModal';
 import { renderSafeMarkdown } from '@/lib/chat/safe-markdown';
 import { startProposalFromNotice } from '@/lib/chat/start-proposal';
@@ -73,6 +74,9 @@ interface CitedSource {
   // the inline drawer instead of navigating to an external URL.
   document_id: string | null;
 }
+
+/** Pin results kept in the screen-reader log (#3025 P1-2). */
+const HISTORY_ANNOUNCE_KEEP = 5;
 
 /**
  * Where a citation chip goes. A Knowledge Base doc opens the KB; a SAM.gov notice (doc_type 'sam_notice') is
@@ -116,6 +120,34 @@ interface ChatMessage {
   progress?: ResearchProgress;
   /** When the answer started arriving: the research summary's elapsed time stops here. */
   progressDoneAt?: number;
+}
+
+type SavedSessionMessage = {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  cited_sources?: CitedSource[];
+  deliverables?: { files?: GeneratedDownloadFile[]; pdf_note?: string };
+  market_report?: { report_id?: unknown; title?: unknown };
+  research_mode?: { label?: unknown };
+};
+
+function mapSavedSessionMessage(m: SavedSessionMessage): ChatMessage {
+  const files = Array.isArray(m.deliverables?.files)
+    ? m.deliverables!.files!.filter((f) => f && typeof f.document_id === 'string' && typeof f.format === 'string')
+    : undefined;
+  return {
+    id: m.id,
+    role: m.role,
+    content: m.content,
+    citations: Array.isArray(m.cited_sources) ? m.cited_sources : undefined,
+    ...(files?.length ? { deliverables: files } : {}),
+    ...(typeof m.deliverables?.pdf_note === 'string' ? { deliverablePdfNote: m.deliverables.pdf_note } : {}),
+    ...(m.role === 'assistant' && validReportId(m.market_report?.report_id)
+      ? { savedReport: { id: m.market_report!.report_id as string, title: typeof m.market_report?.title === 'string' && m.market_report.title ? m.market_report.title.slice(0, 160) : 'Market report' } }
+      : {}),
+    ...(m.role === 'assistant' && m.research_mode ? { modeLabel: cleanResearchLabel(m.research_mode.label) } : {}),
+  };
 }
 
 
@@ -284,8 +316,18 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   const focusFollowRef = useRef<string | null>(null);
   const historyAsideRef = useRef<HTMLElement | null>(null);
   // Pin results for screen readers. Lives outside the rows, so it is announced even when the row's section is
-  // collapsed or the row moved; the inline per-row message is visual only (no second announcement).
-  const [historyStatus, setHistoryStatus] = useState('');
+  // collapsed or the row moved; the inline per-row message is visual only (no second announcement), so this region
+  // is the ONLY spoken channel. #3025 P1-2: it is an append-only log (role="log", aria-relevant="additions"), one
+  // entry per result. Replacing a single text could drop a result the screen reader had not spoken yet (B's
+  // failure overwritten by A's late success). A new entry is a DOM addition, so a repeated identical message is
+  // still announced. The last HISTORY_ANNOUNCE_KEEP entries are kept; removing older ones is not announced.
+  const [historyAnnouncements, setHistoryAnnouncements] = useState<Array<{ id: number; text: string }>>([]);
+  const historyAnnounceSeq = useRef(0);
+  const announceHistory = useCallback((text: string) => {
+    historyAnnounceSeq.current += 1;
+    const id = historyAnnounceSeq.current;
+    setHistoryAnnouncements(prev => [...prev, { id, text }].slice(-HISTORY_ANNOUNCE_KEEP));
+  }, []);
   const [loadingSession, setLoadingSession] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   // History delete is permanent, so the row asks first (same step as the Map's Ask Mindy history).
@@ -302,6 +344,21 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const recoveryAbortRef = useRef<AbortController | null>(null);
+  const userStoppedRef = useRef(false);
+  const turnSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+  const hasErroredMsgRef = useRef(false);
+  hasErroredMsgRef.current = messages.some(m => m.errored);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      recoveryAbortRef.current?.abort();
+      recoveryAbortRef.current = null;
+    };
+  }, []);
 
   // Auto-scroll on every render where messages or in-flight streaming changes
   useEffect(() => {
@@ -340,6 +397,11 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       .filter(m => !m.errored && !m.excludeFromHistory)
       .slice(-6)
       .map(m => ({ role: m.role, content: m.content, ...(m.role === 'assistant' && m.ledger ? { sources: m.ledger } : {}) }));
+    const priorAssistantCount = messages.filter(m => m.role === 'assistant' && !m.errored).length;
+    const turnToken = ++turnSeqRef.current;
+    userStoppedRef.current = false;
+    recoveryAbortRef.current?.abort();
+    recoveryAbortRef.current = null;
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -363,6 +425,29 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
 
     const controller = new AbortController();
     abortRef.current = controller;
+    let activeSessionId: string | null = sessionId || null;
+    let isResearchMode = false;
+    let finalContent = ''; // full answer text — used to fetch contextual follow-ups
+    // Follow-ups only after a real outcome: a downloadable/report, or a finished
+    // Q&A answer. Never invent "what next?" chips while the turn is still gathering.
+    let sawOutcome = false;
+    let sawDone = false;
+    let turnErrored = false;
+
+    const requestFollowups = (answerText: string) => {
+      authedFetch('/api/app/chat/suggestions', email, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        // The customer's earlier messages, so a next step never asks for something already said (2026-11-22).
+        body: JSON.stringify({ email, message: text, answer: answerText, earlier: historyForServer.filter((h) => h.role === 'user').slice(-6).map((h) => customerText(String(h.content || ''))) }),
+      })
+        .then(r => r.json())
+        .then(d => {
+          const s = Array.isArray(d?.suggestions) ? d.suggestions.filter((x: unknown): x is string => typeof x === 'string') : [];
+          if (s.length) setMessages(prev => prev.map(m => m.id === assistantMsg.id ? { ...m, followups: s } : m));
+        })
+        .catch(() => { /* no chips on failure */ });
+    };
 
     try {
       const res = await authedFetch('/api/app/chat', email, {
@@ -418,11 +503,6 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let leftover = '';
-      let finalContent = ''; // full answer text — used to fetch contextual follow-ups
-      // Follow-ups only after a real outcome: a downloadable/report, or a finished
-      // Q&A answer. Never invent "what next?" chips while the turn is still gathering.
-      let sawOutcome = false;
-      let turnErrored = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -439,8 +519,10 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
             const evt = JSON.parse(payload);
             if (evt.type === 'mode') {
               const label = researchTagFromEvent(evt);
+              if (evt.mode === 'research' || label) isResearchMode = true;
               if (label) setMessages(prev => prev.map(m => m.id === assistantMsg.id ? { ...m, modeLabel: label } : m));
             } else if (evt.type === 'session' && evt.sessionId) {
+              activeSessionId = evt.sessionId;
               setSessionId(evt.sessionId);
             } else if (evt.type === 'token' && typeof evt.content === 'string') {
               finalContent += evt.content;
@@ -532,10 +614,17 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               setMessages(prev => prev.map(m =>
                 m.id === assistantMsg.id
                   // B2: only messages from the fixed customer-safe table are displayed verbatim.
-                  ? { ...m, content: m.content || (CUSTOMER_ERROR_MESSAGES.includes(evt.message) ? evt.message : customerErrorMessage('answer_unavailable')), errored: true, isStreaming: false }
+                  ? {
+                      ...m,
+                      content: m.content || (CUSTOMER_ERROR_MESSAGES.includes(evt.message) ? evt.message : customerErrorMessage('answer_unavailable')),
+                      errored: true,
+                      isStreaming: false,
+                      ...(m.progress && !m.progressDoneAt ? { progressDoneAt: Date.now() } : {}),
+                    }
                   : m
               ));
             } else if (evt.type === 'done') {
+              sawDone = true;
               setMessages(prev => prev.map(m =>
                 m.id === assistantMsg.id ? { ...m, isStreaming: false } : m
               ));
@@ -546,28 +635,87 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
         }
       }
 
+      // If the proxy/browser closed the stream before emitting done/error/content, treat it as a stream drop
+      // so research-mode turns can recover the persisted answer from chat-sessions.
+      if (!sawDone && !turnErrored && !finalContent && !sawOutcome) {
+        throw new Error('stream_closed_without_done');
+      }
+      if (!sawDone && !turnErrored) {
+        setMessages(prev => prev.map(m =>
+          m.id === assistantMsg.id ? { ...m, isStreaming: false } : m
+        ));
+      }
+
       // Contextual "what next?" chips — only after an outcome lands (files, report,
       // citations, or a finished Q&A answer). Never while the turn failed or is empty.
       const answerOutcome = !turnErrored && finalContent.trim().length >= 80;
       if (sawOutcome || answerOutcome) {
-        authedFetch('/api/app/chat/suggestions', email, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          // The customer's earlier messages, so a next step never asks for something already said (2026-11-22).
-          body: JSON.stringify({ email, message: text, answer: finalContent, earlier: historyForServer.filter((h) => h.role === 'user').slice(-6).map((h) => customerText(String(h.content || ''))) }),
-        })
-          .then(r => r.json())
-          .then(d => {
-            const s = Array.isArray(d?.suggestions) ? d.suggestions.filter((x: unknown): x is string => typeof x === 'string') : [];
-            if (s.length) setMessages(prev => prev.map(m => m.id === assistantMsg.id ? { ...m, followups: s } : m));
-          })
-          .catch(() => { /* no chips on failure */ });
+        requestFollowups(finalContent);
       }
     } catch (err) {
       console.error('[MindyChat] stream failed', err);
+      // Research turns keep running on the server via Next.js after() and save to mindy_chat_sessions
+      // even if Safari/iPadOS or a proxy drops the open stream. Poll briefly to recover the saved answer
+      // before surfacing a connection error.
+      if (!userStoppedRef.current && !finalContent && isResearchMode && activeSessionId && mountedRef.current && turnSeqRef.current === turnToken) {
+        const checkAt = Date.now();
+        setMessages(prev => prev.map(m =>
+          m.id === assistantMsg.id && m.progress
+            ? { ...m, progress: addProgress(m.progress, { message: 'Connection interrupted — checking for your finished answer.', phase: 'checking' }, checkAt) }
+            : m
+        ));
+        const recoveryAbort = new AbortController();
+        recoveryAbortRef.current = recoveryAbort;
+        const sidToRecover = activeSessionId;
+        const recovered = await pollForRecoveredAnswer<SavedSessionMessage>({
+          priorAssistantCount,
+          signal: recoveryAbort.signal,
+          shouldStop: () => userStoppedRef.current || !mountedRef.current || turnSeqRef.current !== turnToken,
+          fetchMessages: async () => {
+            const r = await authedFetch(
+              `/api/app/chat-sessions?email=${encodeURIComponent(email)}&sessionId=${encodeURIComponent(sidToRecover)}`,
+              email,
+              { signal: recoveryAbort.signal },
+            );
+            const data = await r.json().catch(() => null);
+            return data?.success && Array.isArray(data.messages) ? (data.messages as SavedSessionMessage[]) : null;
+          },
+        });
+        if (recoveryAbortRef.current === recoveryAbort) recoveryAbortRef.current = null;
+        if (recovered && mountedRef.current && turnSeqRef.current === turnToken) {
+          const mapped = mapSavedSessionMessage(recovered);
+          setMessages(prev => prev.map(m =>
+            m.id === assistantMsg.id
+              ? {
+                  ...m,
+                  content: mapped.content,
+                  citations: mapped.citations,
+                  ...(mapped.deliverables ? { deliverables: mapped.deliverables } : {}),
+                  ...(mapped.deliverablePdfNote !== undefined ? { deliverablePdfNote: mapped.deliverablePdfNote } : {}),
+                  ...(mapped.savedReport ? { savedReport: mapped.savedReport } : {}),
+                  ...(mapped.modeLabel ? { modeLabel: mapped.modeLabel } : {}),
+                  ...(m.progress && !m.progressDoneAt ? { progressDoneAt: Date.now() } : {}),
+                  errored: false,
+                  isStreaming: false,
+                }
+              : m
+          ));
+          if (mapped.content.trim().length >= 80 || mapped.deliverables?.length || mapped.savedReport || mapped.citations?.length) {
+            requestFollowups(mapped.content);
+          }
+          return;
+        }
+      }
+      if (!mountedRef.current || turnSeqRef.current !== turnToken) return;
       setMessages(prev => prev.map(m =>
         m.id === assistantMsg.id
-          ? { ...m, content: m.content || customerErrorMessage('connection_failed'), errored: true, isStreaming: false }
+          ? {
+              ...m,
+              content: m.content || customerErrorMessage('connection_failed'),
+              errored: true,
+              isStreaming: false,
+              ...(m.progress && !m.progressDoneAt ? { progressDoneAt: Date.now() } : {}),
+            }
           : m
       ));
     } finally {
@@ -619,38 +767,19 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   }, [isStreaming, loadSessions]);
 
   // Open a past conversation: load its messages into the view.
+  // Allow re-opening the active session when a turn errored so clicking the saved row in Recents
+  // loads an answer that finished on the server after the stream dropped.
   const openSession = useCallback(async (sid: string) => {
-    if (!email || loadingSession || sid === sessionId) return;
+    if (!email || loadingSession || (sid === sessionId && !hasErroredMsgRef.current)) return;
+    turnSeqRef.current += 1;
+    recoveryAbortRef.current?.abort();
+    recoveryAbortRef.current = null;
     setLoadingSession(true);
     try {
       const res = await authedFetch(`/api/app/chat-sessions?email=${encodeURIComponent(email)}&sessionId=${encodeURIComponent(sid)}`, email);
       const data = await res.json().catch(() => null);
       if (data?.success) {
-        setMessages((data.messages || []).map((m: {
-          id: string;
-          role: 'user' | 'assistant';
-          content: string;
-          cited_sources?: CitedSource[];
-          deliverables?: { files?: GeneratedDownloadFile[]; pdf_note?: string };
-          market_report?: { report_id?: unknown; title?: unknown };
-          research_mode?: { label?: unknown };
-        }) => {
-          const files = Array.isArray(m.deliverables?.files)
-            ? m.deliverables!.files!.filter((f) => f && typeof f.document_id === 'string' && typeof f.format === 'string')
-            : undefined;
-          return {
-            id: m.id,
-            role: m.role,
-            content: m.content,
-            citations: Array.isArray(m.cited_sources) ? m.cited_sources : undefined,
-            ...(files?.length ? { deliverables: files } : {}),
-            ...(typeof m.deliverables?.pdf_note === 'string' ? { deliverablePdfNote: m.deliverables.pdf_note } : {}),
-            ...(m.role === 'assistant' && validReportId(m.market_report?.report_id)
-              ? { savedReport: { id: m.market_report!.report_id as string, title: typeof m.market_report?.title === 'string' && m.market_report.title ? m.market_report.title.slice(0, 160) : 'Market report' } }
-              : {}),
-            ...(m.role === 'assistant' && m.research_mode ? { modeLabel: cleanResearchLabel(m.research_mode.label) } : {}),
-          };
-        }));
+        setMessages((data.messages || []).map((m: SavedSessionMessage) => mapSavedSessionMessage(m)));
         setSessionId(sid);
         if (isPhoneWidth()) setSidebarOpen(false);
       }
@@ -666,6 +795,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
 
   // Start a fresh conversation.
   const startNewChat = useCallback(() => {
+    turnSeqRef.current += 1;
+    recoveryAbortRef.current?.abort();
+    recoveryAbortRef.current = null;
     setMessages([]);
     setSessionId(null);
     setAttachedOpp(null);
@@ -734,8 +866,6 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     pinPendingRef.current.add(sid);
     setPinPending(new Set(pinPendingRef.current));
     setPinError(null);
-    // Clear the live region first: an identical message twice in a row is no DOM change, so it is not re-announced.
-    setHistoryStatus('');
     const optimistic = pinned ? new Date().toISOString() : null;
     notePinChange(sid, optimistic, true);
     followFocus(sid);
@@ -779,7 +909,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     if (out.saved) {
       const serverPinnedAt = out.saved.pinned_at ?? null;
       settle(serverPinnedAt);
-      setHistoryStatus(serverPinnedAt ? `Pinned ${label}.` : `Unpinned ${label}.`);
+      announceHistory(serverPinnedAt ? `Pinned ${label}.` : `Unpinned ${label}.`);
       return;
     }
     settle(before);
@@ -788,7 +918,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     // Spoken message names the conversation, so overlapping failures on different rows never collapse into one
     // unchanged string. Still unknown after the retry: say so, and refresh the list to show what the server holds.
     if (unconfirmed) {
-      setHistoryStatus(`Couldn't confirm the change to ${label}. Try again.`);
+      announceHistory(`Couldn't confirm the change to ${label}. Try again.`);
       // When the refresh shows the requested state did land, drop the stale "couldn't confirm" so it does not
       // invite a click that undoes the change, and say what actually happened.
       void loadSessions({ beforeApply: () => followFocus(sid) }).then((fresh) => {
@@ -797,13 +927,13 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
         const row = fresh?.find(s => s.id === sid);
         if (row && !!row.pinned_at === pinned) {
           setPinError(prev => (prev?.id === sid ? null : prev));
-          setHistoryStatus(pinned ? `Pinned ${label}.` : `Unpinned ${label}.`);
+          announceHistory(pinned ? `Pinned ${label}.` : `Unpinned ${label}.`);
         }
       });
     } else {
-      setHistoryStatus(out.serverMessage ? `${out.serverMessage} (${label})` : `${pinned ? "Couldn't pin" : "Couldn't unpin"} ${label}. Try again.`);
+      announceHistory(out.serverMessage ? `${out.serverMessage} (${label})` : `${pinned ? "Couldn't pin" : "Couldn't unpin"} ${label}. Try again.`);
     }
-  }, [email, sessions, notePinChange, followFocus, loadSessions]);
+  }, [email, sessions, notePinChange, followFocus, loadSessions, announceHistory]);
 
   // After a pin/unpin render: put focus back on the moved row's pin control, or — when the row is not rendered
   // (its section is collapsed, or it sits past "Show more") — on its section header, never on <body>.
@@ -924,8 +1054,11 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   };
 
   const handleStop = () => {
+    userStoppedRef.current = true;
     abortRef.current?.abort();
     abortRef.current = null;
+    recoveryAbortRef.current?.abort();
+    recoveryAbortRef.current = null;
   };
 
   if (!email) {
@@ -950,7 +1083,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               + New chat
             </button>
           </div>
-          <div role="status" aria-live="polite" data-testid="chat-history-status" className="sr-only">{historyStatus}</div>
+          <div role="log" aria-live="polite" aria-relevant="additions" data-testid="chat-history-status" className="sr-only">
+            {historyAnnouncements.map(a => <p key={a.id} data-testid="chat-history-status-item">{a.text}</p>)}
+          </div>
           <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5">
             {sessions.length === 0 ? (
               <>

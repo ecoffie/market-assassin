@@ -1,0 +1,13 @@
+{
+ "id": "D31",
+ "piid": "W519TC27CA019",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Avum, a company based in Agoura Hills, California, won the Department of the Army contract W519TC27CA019 for $61,053,453. The contract is a firm-fixed-price contract for software sustainment, capability delivery, technical refactoring of the Virtual Contracting Enterprise business intelligence suite, and deployment of a secure contracting capability, as reported by [highergov.com](https://www.highergov.com/news/avum-wins-61-million-army-contract-writing-system-6497230/) and [awardtape.com](https://awardtape.com/awards/w519tc27ca019/).",
+ "extracted": "Avum | 61053453 | UNKNOWN | https://www.highergov.com/news/avum-wins-61-million-army-contract-writing-system-6497230/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.00789185,
+ "seconds": 5.531,
+ "error": null
+}

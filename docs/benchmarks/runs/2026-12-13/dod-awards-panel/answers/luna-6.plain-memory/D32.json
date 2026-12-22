@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "N32205-27-C-1207 appears to be a **Fiscal Year 2027** Military Sealift Command contract number. I can’t identify an awardee or amount from the number alone; it may be a planned or not-yet-awarded contract. If you share the notice or a link, I can help verify its status.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.000297,
+ "seconds": 6.527,
+ "error": null
+}

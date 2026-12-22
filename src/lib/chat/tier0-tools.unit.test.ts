@@ -6,7 +6,7 @@
  * reach another user's crown-jewel data — do not ship.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES, type Tier0Db } from './tier0-tools';
+import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES, PIPELINE_SCAN_CAP, type Tier0Db } from './tier0-tools';
 
 // Mock the Vault loader so searchMyVault tests don't hit the real DB. We capture
 // the email it was called with to prove the bound email flows through.
@@ -47,6 +47,7 @@ function stubDb(rows: unknown[], captured: { table?: string; cols?: string; filt
     };
     chain.order = () => chain;
     chain.limit = async () => ({ data: rows, error: null });
+    chain.range = async (from: number, to: number) => ({ data: rows.slice(from, Math.min(to + 1, from + 1000)), error: null, count: rows.length });
     return chain;
   };
   return {
@@ -225,9 +226,60 @@ describe('get_my_pipeline — counts match the Pipeline page (prod: 83 rows coun
     expect(r).toMatchObject({ total: 0, count: 0 });
   });
 
+  /**
+   * #3240: PostgREST returns at most 1,000 rows per response, so the old `.limit(2000)` + `length >= 2000` guard
+   * never fired, and an account past 1,000 pursuits got truncated totals presented as exact. This stub behaves like
+   * PostgREST: `.limit(n)` returns at most 1,000 rows; `.range()` returns the requested window (also capped at
+   * 1,000) with the exact count.
+   */
+  function cappedDb(rows: unknown[], opts: { count?: number | null; failAt?: number } = {}): Tier0Db & { ranges: Array<[number, number]> } {
+    const ranges: Array<[number, number]> = [];
+    const chain: Record<string, unknown> = {};
+    chain.eq = () => chain;
+    chain.order = () => chain;
+    chain.limit = async (n: number) => ({ data: rows.slice(0, Math.min(n, 1000)), error: null });
+    chain.range = async (from: number, to: number) => {
+      ranges.push([from, to]);
+      if (opts.failAt === from) return { data: null, error: { message: 'boom' }, count: null };
+      return { data: rows.slice(from, Math.min(to + 1, from + 1000)), error: null, count: opts.count === undefined ? rows.length : opts.count };
+    };
+    return { ranges, from: () => ({ select: () => chain }) } as unknown as Tier0Db & { ranges: Array<[number, number]> };
+  }
+  const tracked = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${String(i).padStart(5, '0')}`, notice_id: `n${i}`, title: `n${i}`, stage: 'tracking', user_email: 'o@x.com', created_at: '2026-01-01', is_archived: false, response_deadline: null }));
+
+  it('#3240 (1): 1,450 rows behind a 1,000-row response cap are all counted (paged), never 1,000 shown as exact', async () => {
+    const db = cappedDb(tracked(1450));
+    const r = await makeTier0Tools(db, 'o@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
+    expect(r).toMatchObject({ total: 1450, showing: 25, active_total: 1450 });
+    expect(db.ranges.every(([f, t]) => t - f + 1 < 1000)).toBe(true); // every page is under the response cap
+  });
+
+  it('#3240 (1b): when fewer rows arrive than the exact count, totals are unknown (null)', async () => {
+    const r = await makeTier0Tools(cappedDb(tracked(1000), { count: 1450 }), 'o@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
+    expect(r).toMatchObject({ total: null, stage_counts: null, active_total: null });
+    expect(String(r.count_note)).toMatch(/do not state a total/);
+  });
+
+  it('#3240 (2): a pursuit duplicated across a page boundary keeps its NEWEST copy', async () => {
+    const rows = tracked(1450);
+    // The same notice twice: an older live copy early (page 1), its newer ARCHIVED copy late (page 3).
+    rows[10] = { ...rows[10], notice_id: 'DUP', created_at: '2026-01-01', is_archived: false };
+    rows[1400] = { ...rows[1400], notice_id: 'DUP', created_at: '2026-03-01', is_archived: true };
+    const r = await makeTier0Tools(cappedDb(rows), 'o@x.com').execute('get_my_pipeline', {}) as Record<string, unknown> & { items: Array<{ notice_id: string }> };
+    // The archived newest copy hides the pursuit: 1,450 rows - 2 copies of DUP = 1,448 visible.
+    expect(r.total).toBe(1448);
+    expect(r.items.some((i) => i.notice_id === 'DUP')).toBe(false);
+  });
+
+  it('#3240: a failed page is a failure, not a partial list', async () => {
+    const r = await makeTier0Tools(cappedDb(tracked(1450), { failAt: 500 }), 'o@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
+    expect(r).toMatchObject({ ok: false, error: 'pipeline_unavailable' });
+  });
+
   it('a full scan page leaves the counts unknown (null), never a floor read as a total', async () => {
-    const many = Array.from({ length: 2000 }, (_, i) => ({ id: `r${i}`, notice_id: `n${i}`, title: `n${i}`, stage: 'tracking', user_email: 'o@x.com', created_at: '2026-01-01', is_archived: false }));
-    const r = await makeTier0Tools(stubDb(many, { filters: [] }), 'o@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
+    // More rows in scope than the scan reads (PIPELINE_SCAN_CAP): the count says so, the totals stay unknown.
+    const many = tracked(PIPELINE_SCAN_CAP + 1);
+    const r = await makeTier0Tools(cappedDb(many), 'o@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
     expect(r).toMatchObject({ total: null, showing: 25, stage_counts: null, active_total: null });
     expect(String(r.count_note)).toMatch(/do not state a total/);
   });

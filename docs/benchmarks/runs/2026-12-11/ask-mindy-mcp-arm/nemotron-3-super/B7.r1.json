@@ -1,0 +1,80 @@
+{
+ "id": "B7",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "nemotron-3-super",
+ "model": "nvidia/nemotron-3-super-120b-a12b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "\n\n**Subject:** Introduction – Larkspur Field Services LLC – SDVOSB Facilities Support  \n\nDear Small Business Office at Fort Bragg,\n\nMy name is **[Your Name]**, Owner/Operator of **Larkspur Field Services LLC**, a Service‑Disabled Veteran‑Owned Small Business (SDVOSB) headquartered in Fayetteville, North Carolina.  \n\n**Core competencies**  \n- Facilities operations and maintenance (HVAC, electrical, plumbing)  \n- Grounds maintenance and snow removal  \n- Minor construction and renovation under $2 million  \n\n**Company snapshot**  \n- Founded: 2017  \n- Employees: 42  \n- Headquarters: Fayetteville, NC  \n- Socioeconomic status: SDVOSB (self‑certified)  \n- NAICS: 561210 (Facilities Support Services); 238220 (Plumbing, Heating & Air‑Conditioning Contractors); 561730 (Landscaping Services)  \n- Bonding: single $3 million / aggregate $8 million  \n\n**Relevant past performance (synthetic)**  \n- County government facilities maintenance, 2021‑2024 – $1.2 M  \n- Regional hospital HVAC replacement, 2023 – $640 K  \n- Subcontractor to a prime on base grounds maintenance, 2022‑2023 – $310 K  \n\n**Differentiators**  \n- 24‑hour emergency response within 60 mi of Fayetteville  \n- OSHA‑30 certified supervisors  \n\nPlease find our capability statement attached for your review. We would welcome the opportunity to discuss how Larkspur can support Fort Bragg’s facility‑maintenance and small‑business goals.\n\nRespectfully,  \n\n**[Your Name]**  \nOwner/Operator  \nLarkspur Field Services LLC  \ninfo@larkspur.example.com  \n\n*(Attachment: larkspur-capability-statement.txt)*",
+ "tool_calls": [
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 80505 remaining · this call used 5 credits."
+  },
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "U.S. Army Garrison Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 80395 remaining · this call used 5 credits."
+  },
+  {
+   "tool": "lookup_federal_osbp",
+   "args": {
+    "agency": "US Army Fort Bragg"
+   },
+   "result_excerpt": "{\"office\":null,\"related_offices\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"match\":\"none\",\"office_count\":0,\"director_verified\":false,\"directors_verified\":0,\"directors_unverified\":0,\"emails_verified\":0,\"emails_unverified\":0,\"coverage\":\"not_in_directory\",\"email_domain_flag\":false,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 80365 remaining · this call used 5 credits."
+  },
+  {
+   "tool": "search_federal_contacts",
+   "args": {
+    "agency": "Fort Bragg",
+    "role": "small business",
+    "limit": 5
+   },
+   "result_excerpt": "{\"contacts\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"anchor\":\"department\",\"count\":0,\"emailable_count\":0,\"total\":0,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 80335 remaining · this call used 15 credits."
+  },
+  {
+   "tool": "search_federal_contacts",
+   "args": {
+    "agency": "U.S. Army",
+    "role": "small business",
+    "limit": 5
+   },
+   "result_excerpt": "{\"contacts\":[{\"contact_fullname\":\"SFC Kim, Eric\",\"contact_title\":\"Secondary Contact\",\"contact_email\":\"eric.k.kim.mil@army.mil\",\"contact_phone\":null,\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Secondary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"AQ HQ RCO-HI\",\"dodaac\":\"W912CN\",\"office_code\":\"W912CN\",\"notice_solicitation_number\":\"W912CN27QA018\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"},{\"contact_fullname\":\"Andrew Owens\",\"contact_title\":\"Primary Contact\",\"contact_email\":\"andrew.m.owens16.civ@army.mil\",\"contact_phone\":null,\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Primary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"ACC-RI\",\"dodaac\":\"W519TC\",\"office_code\":\"W519TC\",\"notice_solicitation_number\":\"W519TC-27-Q-A697\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"},{\"contact_fullname\":\"Deborah Belak\",\"contact_title\":\"Primary Contact\",\"contact_email\":\"deborah.belak.civ@army.mil\",\"contact_phone\":\"5706157579\",\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Primary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"ACC-APG CONT CT TYAD OFC\",\"dodaac\":\"W51AA1\",\"office_code\":\"W51AA1\",\"notice_solicitation_number\":\"W51AA127QA004\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"},{\"contact_fullname\":\"SSG Jessica Nowlin\",\"contact_title\":\"Primary Contact\",\"contact_email\":\"jessica.r.nowlin.mil@army.mil\",\"contact_phone\":null,\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Primary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"AQ HQ RCO-HI\",\"dodaac\":\"W912CN\",\"office_code\":\"W912CN\",\"notice_solicitation_number\":\"W912CN27QA018\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"},{\"contact_fullname\":\"Darryl Lesueur\",\"contact_title\":\"Primary Contact\",\"contact_email\":\"darryl.r.lesueur.mil@army.mil\",\"contact_phone\":null,\"department_ind_agency\":\"DEPT OF DEFENSE\",\"role\":null,\"role_category_label\":\"Contracting\",\"poc_label\":\"Primary\",\"sub_agency\":\"Army\",\"sub_agency_evidence\":\"both_agree\",\"sub_agency_uncertain\":false,\"derived_office\":\"USA HCA\",\"dodaac\":\"W81K04\",\"office_code\":\"W81K04\",\"notice_solicitation_number\":\"W81K0427QA002\",\"notice_posted_date\":\"2026-12-10\",\"buyer_type\":\"federal_government\"}],\"_meta\":{\"grounded\":true,\"degraded\":false,\"anchor\":\"agency-dodaac\",\"count\":5,\"emailable_count\":5,\"total\":6880,\"result_state\":\"results\",\"ignored_args\":[]}}\nMindy credits: 80300 remaining · this call used 15 credits."
+  },
+  {
+   "tool": "get_agency_intel",
+   "args": {
+    "agency": "Fort Bragg"
+   },
+   "result_excerpt": "{\"queried\":{\"agency\":\"Fort Bragg\"},\"requested_identity\":{\"command\":null,\"service\":null,\"parent\":null},\"command_spending\":{\"status\":\"NOT_APPLICABLE\"},\"agency\":null,\"spending\":null,\"legislation\":{\"requested\":\"Fort Bragg\",\"linked_agency\":null,\"grain\":null,\"vehicles\":[],\"other_measures\":[],\"status\":\"not_established\",\"coverage\":null,\"not_established\":[\"\\\"Fort Bragg\\\" is not linked to a department Mindy's legislative corpus is attributed to.\",\"Bill and committee-report TEXT is not held by Mindy — what any version provides, requires or directs is NOT_ESTABLISHED. Cite the version and link to its text.\"],\"host_rules\":[\"Only ENACTED_LAW is law. A reported or passed-chamber version is legislative activity, not law — say which chamber and stage.\",\"COMMITTEE_REPORT_LANGUAGE is report language, not statute. Errata are separate records.\",\"Name the bill and version for every statement (e.g. \\\"the House-passed H.R. 8800\\\"), never \\\"the NDAA requires\\\".\",\"Do not predict what Congress will do next; report the latest recorded action with its date.\"]},\"program_activity\":null,\"_meta\":{\"grounded\":false,\"degraded\":false,\"has_spending\":false,\"spending_scope\":\"NOT_ESTABLISHED\",\"sourced_pain_points\":0,\"legacy_pain_points\":0,\"withheld_unsourced_pain_points\":0,\"legislation_status\":\"not_established\",\"legislative_measures\":0,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 80290 remaining · this call used 5 credits."
+  },
+  {
+   "tool": "get_agency_intel",
+   "args": {
+    "agency": "U.S. Army Installation Management Command"
+   },
+   "result_excerpt": "{\"queried\":{\"agency\":\"U.S. Army Installation Management Command\"},\"requested_identity\":{\"command\":null,\"service\":null,\"parent\":null},\"command_spending\":{\"status\":\"NOT_APPLICABLE\"},\"agency\":null,\"spending\":null,\"legislation\":{\"requested\":\"U.S. Army Installation Management Command\",\"linked_agency\":null,\"grain\":null,\"vehicles\":[],\"other_measures\":[],\"status\":\"not_established\",\"coverage\":null,\"not_established\":[\"\\\"U.S. Army Installation Management Command\\\" is not linked to a department Mindy's legislative corpus is attributed to.\",\"Bill and committee-report TEXT is not held by Mindy — what any version provides, requires or directs is NOT_ESTABLISHED. Cite the version and link to its text.\"],\"host_rules\":[\"Only ENACTED_LAW is law. A reported or passed-chamber version is legislative activity, not law — say which chamber and stage.\",\"COMMITTEE_REPORT_LANGUAGE is report language, not statute. Errata are separate records.\",\"Name the bill and version for every statement (e.g. \\\"the House-passed H.R. 8800\\\"), never \\\"the NDAA requires\\\".\",\"Do not predict what Congress will do next; report the latest recorded action with its date.\"]},\"program_activity\":null,\"_meta\":{\"grounded\":false,\"degraded\":false,\"has_spending\":false,\"spending_scope\":\"NOT_ESTABLISHED\",\"sourced_pain_points\":0,\"legacy_pain_points\":0,\"withheld_unsourced_pain_points\":0,\"legislation_status\":\"not_established\",\"legislative_measures\":0,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 80275 remaining · this call used 5 credits."
+  },
+  {
+   "tool": "search_federal_contacts",
+   "args": {
+    "agency": "Fort Bragg",
+    "search": "small business",
+    "limit": 10
+   },
+   "result_excerpt": "{\"contacts\":[],\"_meta\":{\"grounded\":false,\"degraded\":false,\"anchor\":\"department\",\"count\":0,\"emailable_count\":0,\"total\":0,\"result_state\":\"none_found\",\"ignored_args\":[]}}\nMindy credits: 80240 remaining · this call used 15 credits."
+  }
+ ],
+ "rounds": 8,
+ "input_tokens": 273660,
+ "output_tokens": 1678,
+ "cost_usd": 0.021195699999999998,
+ "seconds": 31,
+ "error": null
+}

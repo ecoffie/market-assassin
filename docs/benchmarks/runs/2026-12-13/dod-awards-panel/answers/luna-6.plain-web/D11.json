@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "The contract was awarded to **The Boeing Company** for a total contract value of **$80 million**. It was for the MQ-25 Software IDIQ; the notice says funds would be obligated as individual orders are issued. ([sam.gov](https://sam.gov/opp/1606e29c27364b86956d88aab68b9104/view?utm_source=openai))",
+ "extracted": "The Boeing Company | $80 million | UNKNOWN | https://sam.gov/opp/1606e29c27364b86956d88aab68b9104/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010721675,
+ "seconds": 5.437,
+ "error": null
+}

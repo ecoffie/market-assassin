@@ -19,6 +19,7 @@ import {
   type ListedAttachment,
   type SolicitationDocumentsResult,
   type DocTextRequest,
+  type MentionedNotice,
 } from '@/lib/sam/solicitation-documents';
 import { mcpFlags } from '@/lib/mcp/flags';
 import { issueContinuation, verifyContinuation, MAX_FREE_CONTINUATIONS } from '@/lib/mcp/doc-continuation';
@@ -71,6 +72,8 @@ export interface SolicitationDocumentsToolResult {
   /** Whether the statement of work / PWS is in this package (see ScopeDocumentSignal). */
   scope_document: ScopeDocumentSignal;
   listed_attachments: ListedAttachment[];
+  /** The id given only appears in these notices' text (or several solicitations claim it): no documents are returned for it. */
+  mentioned_in?: MentionedNotice[];
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean;
@@ -117,7 +120,7 @@ export function scopeDocumentSignal(res: Pick<SolicitationDocumentsResult, 'sow_
     res.coverage.documents_unavailable === 0 &&
     res.attachments_with_text >= res.attachments_listed &&
     // documents_unavailable already counts file_unavailable / extraction_failed / container_stub /
-    // unreadable_encoding (summarize() in the lib). A file with no kind was never classified.
+    // unreadable_encoding / no_text_layer (summarize() in the lib). A file with no kind was never classified.
     res.documents.every((d) => d.doc_kind !== null);
   return everyFileRead
     ? { status: 'not_found', files: [], note: SCOPE_NOTE_NOT_FOUND }
@@ -154,7 +157,8 @@ export async function solicitationDocuments(
 
   // Hand back the EXACT continuation call rather than making the agent compute
   // offsets. Only documents with text still unread are listed.
-  const more = res.documents.filter((d) => d.text_window.has_more && d.text_window.next_offset !== null);
+  // A scan (no_text_layer) has nothing more to read, so it never gets a next page.
+  const more = res.documents.filter((d) => d.text_window.has_more && d.text_window.next_offset !== null && d.text_availability !== 'no_text_layer');
   const nextPageBase =
     more.length > 0
       ? {
@@ -200,6 +204,7 @@ export async function solicitationDocuments(
     next_page: nextPage,
     scope_document: scope,
     listed_attachments: res.listed_attachments,
+    ...(res.mentioned_in ? { mentioned_in: res.mentioned_in } : {}),
     _meta: {
       grounded,
       degraded: res.degraded,
@@ -227,7 +232,9 @@ export async function solicitationDocuments(
     // for 'sow' | 'pws', which never matched, so the hint never named the scope document.
     const sowDoc = res.documents.find((d) => d.doc_kind === 'sow_pws');
     result._ai_hint = {
-      summary: res.degraded
+      summary: res.mentioned_in?.length && res.retrieval_limitation
+        ? res.retrieval_limitation
+        : res.degraded
         ? 'Document fetch partially failed — some attachments could not be downloaded/extracted; retry before concluding there are no docs.'
         : grounded
         ? `${res.documents.length} document(s) for notice ${res.notice_id}${res.title ? ` — "${res.title}"` : ''}. ${sowDoc ? `Scope doc: ${sowDoc.filename}. ` : ''}${
@@ -237,7 +244,7 @@ export async function solicitationDocuments(
           }`
         : `No documents or text found for notice ${res.notice_id}. Verify the notice_id, or the notice may have no attachments.`,
       how_to_use: grounded
-        ? 'extracted_text is ONE WINDOW of each document. Page only when the question needs more of a specific document: re-call with the ready-made `next_page` (pass its document_ids, documents AND continuation unchanged); next_page=null is the end of the package, not coverage.complete. For a summary or overview, read the first window of each file and say which files still have unread text rather than paging through all of them. If scope_document.status is not_found, say the statement of work is not in these files instead of paging to look for it. `coverage` describes the CURRENT response only (coverage.scoped=true means it covered part of the notice). Do NOT conclude a clause is absent from a partial window. text_availability says why text is or is not here: complete | partial (page on) | extraction_failed | file_unavailable | extraction_capped (the file tail was never extracted — only download_url can reach it). download_url is a short-lived (~1h) link to the raw PDF/DOCX.'
+        ? 'extracted_text is ONE WINDOW of each document. Page only when the question needs more of a specific document: re-call with the ready-made `next_page` (pass its document_ids, documents AND continuation unchanged); next_page=null is the end of the package, not coverage.complete. For a summary or overview, read the first window of each file and say which files still have unread text rather than paging through all of them. If scope_document.status is not_found, say the statement of work is not in these files instead of paging to look for it. `coverage` describes the CURRENT response only (coverage.scoped=true means it covered part of the notice). Do NOT conclude a clause is absent from a partial window. text_availability says why text is or is not here: complete | partial (page on) | extraction_failed | file_unavailable | extraction_capped (the file tail was never extracted — only download_url can reach it) | container_stub | unreadable_encoding | no_text_layer (a scanned or image-only PDF: we hold the file but it has no readable text, so say its contents were not read). download_url is a short-lived (~1h) link to the raw PDF/DOCX.'
         : 'No grounded documents; tell the user none were found rather than inventing solicitation content.',
       key_caveats: [
         'next_page !== null means text is still unread — say so instead of implying you read the full package. coverage.complete describes THIS response, not everything you have read so far.',

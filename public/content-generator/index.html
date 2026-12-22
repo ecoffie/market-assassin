@@ -1902,7 +1902,23 @@
                 tier: cachedUsage.tier,
                 isUnlimited: false
             };
+            scheduleUsageRefreshAtReset(cachedUsage.resetDate);
             return true;
+        }
+
+        // #3119: a tab left open past the reset time kept showing 10/10 and a past reset time until the next action.
+        // Re-read usage just after the shown reset time. Only one timer at a time; a missing, past or far-off reset
+        // time schedules nothing (never a refresh loop).
+        function scheduleUsageRefreshAtReset(resetDate) {
+            if (scheduleUsageRefreshAtReset.timer) {
+                clearTimeout(scheduleUsageRefreshAtReset.timer);
+                scheduleUsageRefreshAtReset.timer = null;
+            }
+            const at = resetDate ? new Date(resetDate).getTime() : NaN;
+            if (!isFinite(at)) return;
+            const wait = at - Date.now();
+            if (wait <= 0 || wait > 25 * 60 * 60 * 1000) return;
+            scheduleUsageRefreshAtReset.timer = setTimeout(function () { fetchUsageFromServer(); }, wait + 2000);
         }
 
         // The content quota is a 24-hour window that starts at the first generation, not a calendar day. Name the real

@@ -1,0 +1,13 @@
+{
+ "id": "D54",
+ "piid": "FA812127DB001",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't look up federal contract records, so I can't tell you the winner or the amount for FA812127DB001 from memory. I'd be guessing if I tried.\n\nThe prefix \"FA\" indicates an Air Force contracting office, so the award should be in the federal procurement databases. You can find it here:\n\n- **USAspending.gov**: Search by the contract number to see the recipient, the obligated amount, the award dates, and the awarding office. This is usually the fastest route.\n- **FPDS.gov (Federal Procurement Data System)**: The official source for contract award data. It has the full award record, including any modifications.\n- **SAM.gov**: Useful if the contract was posted as a solicitation, since it shows the original notice and sometimes the award notice.\n- **GovTribe or HigherGov**: Third-party sites that index federal awards and may be easier to search.\n\nKeep in mind that the \"obligated amount\" is the money committed so far, which can differ from the total potential value if the contract has options or an IDIQ ceiling. Check both figures if you need them.\n\nIf you can paste the record from one of these sites, I can help you interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003953,
+ "seconds": 4.456,
+ "error": null
+}

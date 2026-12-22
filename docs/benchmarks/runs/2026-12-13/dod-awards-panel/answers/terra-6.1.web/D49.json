@@ -1,0 +1,11 @@
+{
+ "id": "D49",
+ "piid": "N6117726C2307",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "web",
+ "answer": "General Dynamics NASSCO-Norfolk | $20,971,962 | 2026-11-24 | https://ebs.publicnow.com/view/C8F5A67875540BFBC3B32F13C4488E5AFB8514B3 ([ebs.publicnow.com](https://ebs.publicnow.com/view/C8F5A67875540BFBC3B32F13C4488E5AFB8514B3?utm_source=openai))",
+ "cost_usd": 0.04424725,
+ "seconds": 9.974,
+ "error": null
+}

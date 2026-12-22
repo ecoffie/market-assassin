@@ -1,0 +1,13 @@
+{
+ "id": "D11",
+ "piid": "N0001927D1006",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't tell you who won N0001927D1006, and I don't want to guess. I have no reliable record of it, and I can't look up live contract databases.\n\nThe number's structure does tell us a few things (format N00019-27-D-1006):\n- **N00019** is the Naval Air Systems Command (NAVAIR) contracting office at Patuxent River, MD.\n- **27** would normally be the fiscal year of award. FY2027 starts October 2026, so this may be very recent, or it may be a typo, for example 17, 21, or 22.\n- **D** means an indefinite-delivery contract, such as an IDIQ.\n- **1006** is the sequence number.\n\nTo find the awardee and value, you can use:\n1. **USAspending.gov:** search the award ID (PIID) \"N0001927D1006\".\n2. **FPDS.gov** (Federal Procurement Data System): search by PIID for the full record, including the vendor, obligated amount, and ceiling.\n3. **War.gov/defense.gov daily contract announcements:** awards over $7.5 million are published there, and you can search by contract number.\n4. **SAM.gov:** contract data and, for some awards, the vendor entity details.\n\nKeep in mind that IDIQ announcements often list a ceiling value, which is different from the amount actually obligated. If the number isn't found, try variations in the fiscal-year digits.\n\nIf you paste the announcement text or other details, such as the company, aircraft program, or date, I can help interpret it.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0077874,
+ "seconds": 7.094,
+ "error": null
+}

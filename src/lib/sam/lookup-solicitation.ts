@@ -4,6 +4,7 @@
  * Closed ≠ gone. Does not scan sow_text. Does not call external APIs.
  * Reuses #1557 resolveCanonicalSolicitation for identifiers and family upgrade.
  */
+import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { canonicalListingKey } from '@/lib/opportunities/canonical-listing';
 import { isValidDodaac } from '@/lib/gov-contacts/agency-key';
@@ -21,11 +22,13 @@ import {
   type LotDeadline,
 } from '@/lib/sam/notice-identity';
 import {
+  classifyDescriptionHit,
   deriveSolicitationStatus,
   extractAmendmentLabel,
   isNoticeUuid,
   normalizeNoticeUuid,
   resolveCanonicalSolicitation,
+  resolveSolicitation,
   selectCanonicalVersion,
   type CanonicalSolicitation,
   type SolicitationStatus,
@@ -43,6 +46,8 @@ export type AwardStatus = 'AWARD_KNOWN' | 'AWARD_NOT_ESTABLISHED';
 export type WhyMatched =
   | 'user_pursuit'
   | 'exact_identifier'
+  /** The notice only MENTIONS the queried id (e.g. "previously provided by Notice ID X"). Never identity. */
+  | 'description_mention'
   | 'exact_title'
   | 'program_acronym'
   | 'buyer_capability_date'
@@ -91,6 +96,13 @@ export interface LookupItem {
   deadline_conflict: boolean;
   deadline_conflict_reasons: DeadlineConflictReason[];
   lot_deadlines: LotDeadline[];
+  /**
+   * #3279: set only when the user looked up an OLDER notice (by UUID or SAM.gov link) and a newer version of the same
+   * solicitation number exists. The item itself stays the exact record (#1557); this is a disclosure.
+   */
+  newer_version?: NewerVersion;
+  /** Plain-English disclosure to say when newer_version is set. */
+  newer_version_note?: string;
 }
 
 export interface LookupSolicitationResult {
@@ -245,7 +257,7 @@ function identifiersFor(query: string, row: LookupRow, extra: string[] = []): st
   add(row.notice_id);
   for (const x of extra) add(x);
   const rfp = row.description?.match(/\bN\d{5,}[A-Z0-9]*\b/i);
-  if (rfp) add(rfp[0]);
+  if (rfp && classifyDescriptionHit(row, rfp[0]) === 'alias') add(rfp[0]);
   return out.filter((id) => id !== query || extractIdentifierTokens(query).length > 0 || isNoticeUuid(query));
 }
 
@@ -339,6 +351,7 @@ export function whyMatchedFor(
 export function rankScore(why: WhyMatched[], posted: string | null, now: Date, buyerOrg = false): number {
   let score = 0;
   if (why.includes('exact_identifier')) score += 800;
+  if (why.includes('description_mention')) score += 100;
   if (why.includes('exact_title') || why.includes('program_acronym')) score += 600;
   if (why.includes('filename')) score += 550;
   if (why.includes('buyer_capability_date')) score += 400;
@@ -449,6 +462,8 @@ const HOST_RULES = [
   'After the user confirms ("yes, that\'s the one"), call lookup_solicitation with confirm_notice_id.',
   'Offer at most ONE next_prompt. Wait. Do not invent awards, debrief timing, or a post-award checklist. Do not auto-call paid tools.',
   'No web search for facts already returned.',
+  'why_matched description_mention means the notice only MENTIONS the id the user gave (it cites another notice). Never present it as that solicitation, and never read its documents as the cited notice\'s.',
+  'If an item has newer_version, it is an OLDER version: say newer_version_note plainly, never present its response_deadline as current, and offer to show the latest (lookup_solicitation with confirm_notice_id = newer_version.notice_id).',
 ];
 
 async function fetchByNoticeIds(sb: LookupDb, ids: string[]): Promise<LookupRow[]> {
@@ -587,6 +602,67 @@ function fromCanonical(c: CanonicalSolicitation, extra?: Partial<LookupRow>): Lo
   return { ...c.notice, ...extra };
 }
 
+/**
+ * Known id found only in other notices' text, or claimed as an alias by more than one solicitation.
+ * Candidates, one per solicitation number — never RESOLVED, never merged.
+ */
+async function mentionCandidates(
+  sb: LookupDb,
+  query: string,
+  token: string,
+  candidates: CanonicalSolicitation[],
+  now: Date,
+  t0: number,
+): Promise<LookupSolicitationResult> {
+  const enriched = await fetchByNoticeIds(sb, candidates.map((c) => c.notice.notice_id));
+  const byId = new Map(enriched.map((r) => [r.notice_id, r]));
+  const items = candidates.map((c) => {
+    const mention = c.matched_by === 'description_mention';
+    const item = toItem(
+      byId.get(c.notice.notice_id) ?? fromCanonical(c),
+      'MATCHED_CANDIDATE',
+      mention ? ['description_mention'] : ['exact_identifier'],
+      'sam_opportunities',
+      c.identifiers,
+      mention ? '' : token,
+      now,
+      c.version_count,
+      {
+        deadline_conflict: c.deadline_conflict,
+        deadline_conflict_reasons: c.deadline_conflict_reasons,
+        lot_deadlines: c.lot_deadlines,
+      },
+    );
+    item.status = c.status;
+    item.latest_amendment = c.amendment;
+    item.response_deadline = c.response_deadline;
+    item.not_biddable = c.status !== 'open';
+    return item;
+  });
+  const allMentions = candidates.every((c) => c.matched_by === 'description_mention');
+  const total = candidates.reduce((n, c) => n + c.version_count, 0);
+  return {
+    intent: 'KNOWN_ID',
+    query,
+    items,
+    next_prompt: allMentions
+      ? `${token} isn't stored as its own notice in Mindy. ${items.length === 1 ? 'This notice mentions' : 'These notices mention'} it. Want me to look at one of them?`
+      : 'More than one solicitation uses this number. Which one do you mean?',
+    host_rules: HOST_RULES,
+    _meta: {
+      grounded: true,
+      candidate_count: items.length,
+      collapsed_count: items.length,
+      history_matches: 0,
+      corpus_matches: total,
+      rows_before_collapse: total,
+      db_ms: Date.now() - t0,
+      sow_text_used: false,
+      external_api: false,
+    },
+  };
+}
+
 export async function lookupSolicitation(
   input: LookupSolicitationInput,
 ): Promise<LookupSolicitationResult> {
@@ -622,7 +698,11 @@ export async function lookupSolicitation(
   const confirm = String(input.confirm_notice_id || '').trim();
   const knownQuery = confirm || extractIdentifierTokens(query)[0] || '';
   if (confirm || intent === 'KNOWN_ID' || knownQuery) {
-    let resolved = await resolveCanonicalSolicitation(confirm || knownQuery || query, { client: sb, now });
+    const resolution = await resolveSolicitation(confirm || knownQuery || query, { client: sb, now });
+    let resolved = resolution.canonical;
+    if (!resolved && resolution.candidates.length) {
+      return mentionCandidates(sb, query || knownQuery, knownQuery, resolution.candidates, now, t0);
+    }
     if (!resolved) return empty({ db_ms: Date.now() - t0 });
     // Confirming a candidate upgrades the family to current truth. A UUID typed
     // as the query itself stays that exact record (#1557).
@@ -638,7 +718,8 @@ export async function lookupSolicitation(
       isNoticeUuid(confirm || knownQuery) ? ['exact_identifier'] : ['exact_identifier'],
       'sam_opportunities',
       resolved.identifiers,
-      query || resolved.queried,
+      // A confirmed notice is identified by the confirm, not by whatever id the user first typed.
+      confirm ? resolved.queried : (query || resolved.queried),
       now,
       resolved.version_count,
       {
@@ -651,6 +732,21 @@ export async function lookupSolicitation(
     item.latest_amendment = resolved.amendment;
     item.response_deadline = resolved.response_deadline;
     item.not_biddable = resolved.status !== 'open';
+    // #3279: an exact notice typed by the user (UUID or link — not a confirm, not a solicitation number) stays that
+    // record, but a newer version of the same solicitation number is DISCLOSED, with the family's version count and
+    // deadline conflict, so "1 version, deadline D1" is never shown when 8 versions exist and the current one is D2.
+    if (!confirm && isNoticeUuid(knownQuery)) {
+      const newer = await findNewerVersion(
+        { notice_id: resolved.notice.notice_id, solicitation_number: resolved.notice.solicitation_number, posted_date: resolved.notice.posted_date },
+        { client: sb, now },
+      );
+      if (newer) {
+        item.newer_version = newer;
+        item.newer_version_note = newerVersionNote(newer);
+        item.version_count = newer.family_version_count;
+        item.deadline_conflict = item.deadline_conflict || newer.family_deadline_conflict;
+      }
+    }
     return {
       intent: 'KNOWN_ID',
       query: query || resolved.queried,

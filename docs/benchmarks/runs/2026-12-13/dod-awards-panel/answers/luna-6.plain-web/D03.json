@@ -1,0 +1,13 @@
+{
+ "id": "D03",
+ "piid": "N4008526C0029",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Seaward Marine Corporation** won contract **N4008526C0029** for **$15,264,000**. The award was dated September 29, 2026. ([sam.gov](https://sam.gov/opp/428c1382f6e047c7aa68100f69bf6ef6/view?utm_source=openai))",
+ "extracted": "Seaward Marine Corporation | $15,264,000 | 2026-09-29 | https://sam.gov/opp/428c1382f6e047c7aa68100f69bf6ef6/view?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.010721874999999999,
+ "seconds": 5.351,
+ "error": null
+}

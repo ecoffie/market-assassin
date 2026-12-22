@@ -1,0 +1,13 @@
+{
+ "id": "D60",
+ "piid": "SPE3S127DZ100",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**SOPAKCO Inc.** of Mullins, South Carolina, won contract **SPE3S1-27-D-Z100** for a maximum of **$65,541,000**. The five-year contract is for cold-weather ration meals. ([awardtape.com](https://www.awardtape.com/awards/spe3s127dz100/?utm_source=openai))",
+ "extracted": "SOPAKCO Inc. | $65,541,000 | UNKNOWN | https://www.awardtape.com/awards/spe3s127dz100/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.04377125,
+ "seconds": 9.136,
+ "error": null
+}

@@ -4,6 +4,30 @@ Rules and patterns to prevent repeated mistakes.
 
 ---
 
+## Ambiguous decisions: confirm the meaning when the data points the other way (Dec 12, 2026)
+
+**Always confirm in one line what a decision word means ("close it as proven, or close it as dropped?") when it could mean either "done because it worked" or "dropped because it failed" and the results point one way, not act on the literal reading, because Eric's "close the harness" meant proven and ready for in-app testing, and the literal reading sent a day of work to the weaker method.** The harness had beaten plain Haiku 335 to 255 on decision-critical facts (Opus, one run: 93) and missed its pass rule on one invented name. The literal reading matched the rule's own fail outcome, which this session had written. Two habits follow. When reporting a gate, state the results before the pass/fail verdict. Make a fail outcome proportionate: a fault a code check can fix (one name not in the tool results) gets a fix and a re-test, not the end of the line of work.
+
+## Model decisions: read production before deciding (Dec 12, 2026)
+
+**Always read what production actually runs (the live settings and `llm_usage_log`) before any model decision or benchmark plan, not the code defaults, because the 2026-12-11 benchmark plan was built to "replace GPT-4o" while Ask Mindy had been running every research turn on Opus 5.5 since early December.** The usage log then showed Opus at $662 of $709 (93%) of 30 days' model spend, which moved the goal to a cheaper research model. A setting that can't be read (Vercel Sensitive) is reported as unknown; the served model per job comes from the log.
+
+## Credentialed steps: hand them to Eric's local session as a script, never skip them (Dec 12, 2026)
+
+**Always write any step that needs BigQuery, the production database, SAM or a provider key as a read-only script plus exact commands, mark it "BLOCKED: needs local run", and hand it to Eric's local session, not skip it or mark it done, because cloud sessions hold no credentials and a skipped step reads as finished.** Each hand-off names the read-only guard (`BEGIN TRANSACTION READ ONLY`, telemetry writes off) and asks for exact output, with no emails or secrets.
+
+## Evals with real accounts: govcongiants.com or support-test only, from a local file (Dec 12, 2026)
+
+**Always run evals that need real accounts on internal govcongiants.com accounts or support test accounts, read from an untracked file under `~/.config/mindy-evals/`, not on customer accounts or addresses typed into a chat, PR or log, because the #3278 re-run first stalled for lack of a recorded list and then received placeholder text.** `src/lib/evals/eval-accounts.ts` now refuses any other address and prints `account_<n>` only (Eric, 2026-12-12).
+
+## LLM output at the token ceiling: a cut-off answer is a failure, not an answer (Dec 12, 2026)
+
+**Always treat a response stopped at the token limit as a failed attempt with the reason "truncated" (log the cost, try the next provider), not parse it, because gpt-6-luna writes longer than gpt-4o-mini and produced 0/5 weekly briefings at the old 6,000-token ceiling, each a cut-off JSON array.** Fixed in #3278 (briefings) and #3291 (callLLM): reasoning-family models get double the ceiling and are told not to spend it reasoning. A model swap's eval must include the longest outputs the job produces, not only short ones.
+
+## Merges: a reviewer on a different LLM passes the exact head first (Dec 12, 2026)
+
+**Always get a pass at the exact head from a reviewer running a different LLM from the one that wrote the PR (Grok or Gemini for Claude-built PRs) before any merge, on every tier and route, not a same-family review alone, because a model tends to miss its own family's mistakes.** Eric, 2026-12-12: "before merge anything must pass by a reviewer from another llm". Being codified in #3280 (`CLAUDE.md`, `docs/agents/release-trains.md`, `nightly-team.md`); in force from that day.
+
 ## Repo state: compare against origin/main, after a fetch (Nov 30, 2026)
 
 **Always run `git fetch origin && git status -sb` first and compare against `origin/main` (merge-base checks, "is PR X merged", file exists on main), not local `main`, because local main goes stale while other sessions merge.** On 2026-11-29 a stale checkout made #2682 look unmerged and held a migration that was already cleared; overnight main moved 389 commits. When an expected commit looks "newer" or "older" than HEAD, read `git log origin/main` before concluding anything.

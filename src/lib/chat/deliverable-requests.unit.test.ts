@@ -116,6 +116,34 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
     // A non-report deliverable still fires.
     expect(detectDeliverableRequest('Write me a checklist for our pipeline as a PDF')).toMatchObject({ wantsFile: true });
   });
+  it('#3030 (1): a deliverable ABOUT market research still gets the note; producing market research itself does not', () => {
+    for (const t of [
+      'Make me a checklist for conducting market research',
+      'Write a plan for doing market research on the VA',
+      'Draft a 30-day plan to run market research with three agencies',
+    ]) {
+      expect(detectDeliverableRequest(t), t).not.toBeNull();
+      expect(deliverableNote(t, '2030-11-17') ?? '', t).toContain('DELIVERABLE REQUESTED');
+    }
+    for (const t of [
+      'Give me market research on HVAC in Texas',
+      'Give me a market analysis for cybersecurity at DHS',
+      'Make me a market study on drones',
+      'Build me a market research report on janitorial',
+    ]) {
+      expect(detectDeliverableRequest(t), t).toBeNull();
+    }
+  });
+  it('#3030 (2): a file-capable caller still gets the deliver-now rule for an in-chat deliverable, without the "cannot attach" line', () => {
+    const note = deliverableNote('Write me a 90-day plan', '2030-11-17', { fileCapable: true }) ?? '';
+    expect(note).toContain('DELIVERABLE REQUESTED');
+    expect(note).toContain('Write the complete deliverable now');
+    expect(note).not.toMatch(/cannot create or attach files/);
+    // A file the document tool can produce stays owned by the document flow (create_document): no note.
+    expect(deliverableNote('Give me a 90-day plan as a PDF', '2030-11-17', { fileCapable: true })).toBeNull();
+    // A caller without files is unchanged.
+    expect(deliverableNote('Give me a 90-day plan as a PDF', '2030-11-17') ?? '').toMatch(/cannot create or attach files/);
+  });
   it('negation ends at a colon too (Reviewer B fold-in): "Don\'t just outline it: write a 90-day plan"', () => {
     expect(detectDeliverableRequest("Don't just outline it: write a 90-day plan")).toMatchObject({ dayPlan: 90 });
   });

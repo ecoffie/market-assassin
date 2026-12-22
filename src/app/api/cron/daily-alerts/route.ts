@@ -17,6 +17,7 @@ import { searchGrantsByNAICS, scoreGrant, GrantOpportunity, GRANT_RELEVANCE_THRE
 import { expandNAICSCodes } from '@/lib/utils/naics-expansion';
 import { getPSCsForNAICS } from '@/lib/utils/psc-crosswalk';
 import Anthropic from '@anthropic-ai/sdk';
+import { CLAUDE_QUALITY_MODEL, claudeResponseText, claudeShortCallParams } from '@/lib/llm/claude-models';
 import { getCapabilityVector } from '@/lib/alerts/capability-vector';
 import { fetchHiddenMatchPool, findHiddenMatches, type HiddenMatch } from '@/lib/alerts/hidden-match';
 import {
@@ -35,6 +36,8 @@ import { isMailboxSuppressed } from '@/lib/email/suppression';
 import { getInsightForNoticeType, bucketNoticeType, renderInsightHtml } from '@/lib/briefings/mindy-insights';
 import { runwayRank } from '@/lib/opportunities/runway';
 import { applyOpenAlertMode, filterMarketToSavedIndustry, openMarketNote, preferDistinctiveInOpenMarket, OPEN_NOW_HEADING, OPEN_NOW_EXPLAIN, type OpenKeywordOutcome, type KeywordScanCoverage } from '@/lib/alerts/open-contract-d';
+import { filterByProfileAgencies } from '@/lib/alerts/agency-match';
+import type { AgenciesProvenance } from '@/lib/profile/agencies-provenance';
 import { renderMatchReason, renderStageLabel, OPEN_STILL_OPEN_EXPLAIN } from '@/lib/alerts/match-evidence-copy';
 import { alertModeFromAggregated } from '@/lib/alerts/alert-mode';
 import {
@@ -143,6 +146,7 @@ interface AlertUser {
   business_description?: string | null;
   set_aside_preferences?: string[] | null;
   agencies: string[];  // renamed from target_agencies
+  agencies_source?: AgenciesProvenance | string | null;
   location_state: string | null;
   location_states: string[] | null; // Multi-state support
   alert_frequency: string;
@@ -723,6 +727,8 @@ async function runDailyAlertJob(options?: {
           : user.location_state
             ? [user.location_state]
             : undefined;
+        const userAgencies = user.agencies || [];
+        const userAgenciesSource = user.agencies_source ?? null;
 
         // Fetch opportunities from Supabase cache (much faster, no rate limits)
         metrics.recordApiCall();
@@ -738,6 +744,8 @@ async function runDailyAlertJob(options?: {
         try {
           noticeSummary = await fetchSamOpportunityNoticeSummaryFromCache({
             naicsCodes: expandedNaics,
+            agencies: userAgencies.length > 0 ? userAgencies : undefined,
+            agenciesSource: userAgenciesSource,
             keywords: matchKeywords.length > 0 ? matchKeywords : undefined,
             setAsides,
             states: userStates,
@@ -757,6 +765,8 @@ async function runDailyAlertJob(options?: {
           const cacheResult = await fetchSamOpportunitiesFromCache({
             naicsCodes: expandedNaics,
             pscCodes: effectivePsc.length > 0 ? effectivePsc : undefined,
+            agencies: userAgencies.length > 0 ? userAgencies : undefined,
+            agenciesSource: userAgenciesSource,
             keywords: matchKeywords.length > 0 ? matchKeywords : undefined,
             setAsides,
             states: userStates,
@@ -832,8 +842,14 @@ async function runDailyAlertJob(options?: {
                 userNaics,
                 (opp) => opp.naicsCode,
               );
-              const livePreferred = preferDistinctiveInOpenMarket(
+              const liveAgency = filterByProfileAgencies(
                 liveIndustry.rows,
+                userAgencies,
+                (opp) => ({ department: opp.department, subTier: opp.subTier }),
+                { agenciesSource: userAgenciesSource, logContext: 'daily-alerts-live' },
+              );
+              const livePreferred = preferDistinctiveInOpenMarket(
+                liveAgency.rows,
                 userKeywords,
                 (opp) => `${opp.title} ${opp.description}`,
               );
@@ -939,7 +955,13 @@ async function runDailyAlertJob(options?: {
           });
 
           // Score and filter grants
-          scoredGrants = grantsResult.grants
+          const agencyGrants = filterByProfileAgencies(
+            grantsResult.grants,
+            userAgencies,
+            (g) => ({ department: g.agency }),
+            { agenciesSource: userAgenciesSource, logContext: 'daily-alerts-grants' },
+          ).rows;
+          scoredGrants = agencyGrants
             .filter(g => !recentlySentIds.has(g.oppNumber)) // Dedupe
             .map(g => ({
               ...g,
@@ -968,6 +990,8 @@ async function runDailyAlertJob(options?: {
             storedPsc: (user.psc_codes || []).filter(Boolean),
             naicsSource: user.naics_source ?? null,
             keywords: userKeywords,
+            agencies: userAgencies,
+            agenciesSource: userAgenciesSource,
             businessType: user.business_type,
             businessDescription: user.business_description ?? null,
             naicsPriorities: prioritiesFromAggregated(user.aggregated_profile),
@@ -1074,7 +1098,10 @@ async function runDailyAlertJob(options?: {
               const excluded = new Set<string>(recentlySentIds);
               for (const o of scoredOpps) if (o.noticeId) excluded.add(o.noticeId);
               for (const o of allActiveOpportunities) if (o.noticeId) excluded.add(o.noticeId);
-              hiddenMatches = findHiddenMatches(userVec, excluded, pool);
+              hiddenMatches = findHiddenMatches(userVec, excluded, pool, {
+                agencies: userAgencies,
+                agenciesSource: userAgenciesSource,
+              });
               if (hiddenMatches.length) {
                 console.log(`[hidden-match] ${user.user_email}: ${hiddenMatches.length} shown, top=${hiddenMatches[0].score}`);
               }
@@ -1519,8 +1546,8 @@ async function generateActionTips(
     }));
 
     const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 500,
+      model: CLAUDE_QUALITY_MODEL,
+      ...claudeShortCallParams(CLAUDE_QUALITY_MODEL, 500),
       messages: [{
         role: 'user',
         content: `Based on these federal opportunities, provide 2-3 brief, actionable tips for a ${userBusinessType || 'small business'} contractor:
@@ -1532,9 +1559,9 @@ Return ONLY a JSON array of strings, each tip under 100 characters:
       }],
     });
     // Cost attribution (#2970): this direct Claude call logged nothing.
-    void recordLlmUsage({ tool: 'daily_alerts', job: 'summary', provider: 'claude', model: 'claude-sonnet-4-20250514', usage: message.usage });
+    void recordLlmUsage({ tool: 'daily_alerts', job: 'summary', provider: 'claude', model: CLAUDE_QUALITY_MODEL, usage: message.usage });
 
-    const text = message.content[0].type === 'text' ? message.content[0].text : '';
+    const text = claudeResponseText(message.content);
     const jsonMatch = text.match(/\[[\s\S]*\]/);
     if (jsonMatch) {
       const tips = JSON.parse(jsonMatch[0]);

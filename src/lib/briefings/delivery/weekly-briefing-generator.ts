@@ -15,6 +15,7 @@ import { WebSignal } from '../web-intel/types';
 import { prioritizeNaicsByIndustry } from '@/lib/industry-presets';
 import { SAMNoticeSummary } from '../pipelines/sam-gov';
 import { extractAndParseJSON, generateBriefingJson } from './llm-router';
+import { dateKeys, groundBriefingDates } from './date-grounding';
 import { extractAnglesFromBriefing, persistAngles, getRecentAngles, formatAnglesForPrompt } from '../angle-history';
 import { pickBriefingLenses, formatLensesForPrompt, seedFromString } from '../lenses';
 import { calendarEntriesFromSources, verifiedSourcesFromContracts, verifiedSourcesFromWeeklyData } from '../calendar-sanitize';
@@ -25,6 +26,8 @@ import {
   sanitizeWeeklyOpportunities,
 } from '../opportunity-sanitize';
 import type { WeeklyContract } from '../weekly-contracts';
+import { profileTargetAgencies } from '@/lib/profile/agencies-provenance';
+import { readSettingsWithAgenciesSource } from '@/lib/profile/agencies-write-guard';
 
 export interface WeeklyOpportunityAnalysis {
   rank: number;
@@ -100,6 +103,7 @@ export interface PrecomputedWeeklyBriefing {
     status: string;
     marketMatchReason: string;
     agency: string;
+    subAgency?: string;
     incumbent: string;
     value: number;
     window: string;
@@ -208,9 +212,8 @@ OUTPUT FORMAT (JSON):
       "window": "timeline details + market research phase",
       "displacementAngle": "strategic insight - why winnable",
       "keyDates": [
-        { "label": "Sources Sought Response", "date": "March 30, 2026" },
-        { "label": "Expected Industry Day", "date": "April 15, 2026" },
-        { "label": "Expected Solicitation", "date": "Q2 2026" }
+        { "label": "Contract End", "date": "<a date copied exactly from the data you are given>" },
+        { "label": "Response Deadline", "date": "<a date copied exactly from the data you are given>" }
       ],
       "competitiveLandscape": [
         "Current holders have 5+ years incumbency",
@@ -253,13 +256,13 @@ OUTPUT FORMAT (JSON):
   ],
   "calendar": [
     {
-      "date": "March 30, 2026",
+      "date": "<a date copied exactly from the data you are given>",
       "event": "NIWC Cyber RFI Response Due",
       "type": "rfi_due",
       "priority": "high"
     },
     {
-      "date": "April 15, 2026",
+      "date": "<a date copied exactly from the data you are given>",
       "event": "DLA Industry Day - IT Modernization",
       "type": "industry_day",
       "priority": "high"
@@ -316,11 +319,11 @@ export async function generateWeeklyBriefing(
     // Get user profile from unified table. maybeSingle + surface { error }: a
     // column drift here nulls the whole query → silent FALLBACK_NAICS generic
     // weekly for every user (swallowed-error class).
-    const { data: profileData, error: profileErr } = await supabase
-      .from('user_notification_settings')
-      .select('aggregated_profile, naics_codes, agencies, keywords, primary_industry')
-      .eq('user_email', userEmail)
-      .maybeSingle();
+    const { data: profileData, error: profileErr } = await readSettingsWithAgenciesSource(
+      supabase,
+      userEmail,
+      'aggregated_profile, naics_codes, agencies, keywords, primary_industry',
+    );
     if (profileErr) console.error(`[WeeklyBriefingGen] profile query error for ${userEmail}:`, profileErr.message);
 
     // Use fallback if no profile
@@ -413,6 +416,17 @@ export async function generateWeeklyBriefing(
       marketSignals?: WeeklyMarketSignal[];
       calendar?: WeeklyCalendarItem[];
     }>(responseText);
+
+    // Every date the model writes must be in the data it was given (the #3278 eval caught invented dates).
+    const grounded = groundBriefingDates(
+      { opportunities: aiResponse.opportunities, teamingPlays: aiResponse.teamingPlays, marketSignals: aiResponse.marketSignals },
+      userPrompt,
+      [...dateKeys(weekOf), ...dateKeys(today.toISOString())],
+    );
+    if (grounded.dropped || grounded.redacted) {
+      console.warn(`[WeeklyBriefing] date grounding: dropped ${grounded.dropped} key dates, redacted ${grounded.redacted} dates not in the source data (${provider}/${model})`);
+    }
+    Object.assign(aiResponse, grounded.briefing);
 
     const maxOpps = options.maxOpportunities || 10;
     const maxPlays = options.maxTeamingPlays || 3;
@@ -582,6 +596,16 @@ Return ONLY valid JSON.`;
         teamingPlays?: WeeklyTeamingPlay[];
         marketSignals?: WeeklyMarketSignal[];
       }>(generated.text);
+      // Every date the model writes must be in the records it was given (the #3278 eval caught invented dates).
+      const dated = groundBriefingDates(
+        { opportunities: data.opportunities, teamingPlays: data.teamingPlays, marketSignals: data.marketSignals },
+        prompt,
+        [...dateKeys(weekOfDate), ...dateKeys(new Date().toISOString())],
+      );
+      if (dated.dropped || dated.redacted) {
+        console.warn(`[WeeklyBriefingGen] date grounding: dropped ${dated.dropped} key dates, redacted ${dated.redacted} dates not in the source data (${provider}/${model})`);
+      }
+      Object.assign(data, dated.briefing);
       analyzed = overlayOpportunityAnalysis(
         grounded,
         Array.isArray(data.opportunities) ? data.opportunities : [],
@@ -601,6 +625,7 @@ Return ONLY valid JSON.`;
     status: String(row.status),
     marketMatchReason: String(row.marketMatchReason),
     agency: String(row.agency || ''),
+    ...(row.subAgency ? { subAgency: String(row.subAgency) } : {}),
     incumbent: String(row.incumbent || ''),
     value: Number(row.value) || 0,
     window: String(row.window || row.status),
@@ -648,7 +673,8 @@ function buildProfile(profileData: Record<string, unknown>) {
   const aggregated = profileData.aggregated_profile as Record<string, unknown> | null;
   return {
     naics_codes: extractArray(aggregated?.naics_codes || profileData.naics_codes),
-    agencies: extractArray(aggregated?.agencies || profileData.agencies),
+    // A confirmed list wins over search-derived agencies (#3588).
+    agencies: profileTargetAgencies(profileData),
     keywords: extractArray(aggregated?.keywords || profileData.keywords),
     business_description: typeof profileData.business_description === 'string' ? profileData.business_description : null,
     watched_companies: extractArray(aggregated?.watched_companies || profileData.watched_companies),

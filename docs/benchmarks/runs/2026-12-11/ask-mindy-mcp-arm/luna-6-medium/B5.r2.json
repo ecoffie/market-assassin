@@ -1,0 +1,22 @@
+{
+ "id": "B5",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "luna-6-medium",
+ "model": "openai/gpt-6-luna",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "# LARKSPUR FIELD SERVICES LLC  \n**Facilities Operations, Maintenance & Grounds Services**  \n*Draft for Army facilities buyers — based only on the supplied file*\n\n## Core Capabilities\n- Facilities operations and maintenance, including HVAC, electrical, and plumbing\n- Grounds maintenance and snow removal\n- Minor construction and renovation projects under $2 million\n- 24-hour emergency response within 60 miles of Fayetteville, North Carolina\n\n## Relevant Experience\n- **County government facilities maintenance** | 2021–2024 | **$1.2 million**  \n  Facilities maintenance services for a county government customer.\n- **Regional hospital HVAC replacement** | 2023 | **$640,000**  \n  HVAC replacement project for a regional hospital.\n- **Base grounds maintenance subcontract** | 2022–2023 | **$310,000**  \n  Grounds maintenance delivered as a subcontractor to a prime contractor.\n\n## Differentiators\n- 24-hour emergency response within a 60-mile radius of Fayetteville\n- Supervisors with OSHA 30 training, as reported by the company\n- Reported bonding capacity of **$3 million single / $8 million aggregate**\n\n## Company Information\n- **Business:** Larkspur Field Services LLC\n- **Headquarters:** Fayetteville, North Carolina\n- **Founded:** 2017\n- **Employees:** 42\n- **NAICS:** 561210 — Facilities Support Services; 238220 — Plumbing, Heating, and Air-Conditioning Contractors; 561730 — Landscaping Services\n- **Socioeconomic status:** SDVOSB, as stated in the supplied file\n\n## Contact\n**Email:** info@larkspur.example.com\n\n**Before using this with Army buyers:** The supplied file identifies the company and past-performance examples as synthetic, so this is a sample draft—not a representation of a real contractor or verified performance. Replace or validate all details before use. In particular, verify current SDVOSB status and SAM registration, confirm the project descriptions and bonding figures, and replace the placeholder email. The file does not identify the base customer as Army, so the grounds-maintenance example is not described here as Army past performance.",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "OpenAI"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19589,
+ "output_tokens": 758,
+ "cost_usd": 0.00057516,
+ "seconds": 6,
+ "error": null
+}

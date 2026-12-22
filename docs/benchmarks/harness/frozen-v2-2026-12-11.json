@@ -1,0 +1,132 @@
+{
+  "frozen_at_note": "Written and committed before any version 2 harness code. Its commit time is the freeze time.",
+  "why": "Harness version 2 (session user, 2026-12-11: 'yes build version 2'). The version 1 held-out set H1-H8 has been seen and cannot score version 2.",
+  "selection": "One prompt per strategic category (finding_opportunities, incumbents_competitors, agency_buying_patterns, set_asides_eligibility, expiring_recompetes, contacts) from regression-300, plus two from the competition set, each chosen as the lowest sha256('harness-v2-heldout:'+id) among unused, single-turn prompts without attachments. V2 and V5 share a topic by draw; kept as drawn.",
+  "held_out_questions": [
+    {
+      "id": "V1",
+      "source": "tests/fixtures/ask-mindy-regression-300.json R005",
+      "prompt": "Are there any medical staffing opportunities at the VA in Florida?"
+    },
+    {
+      "id": "V2",
+      "source": "tests/fixtures/ask-mindy-regression-300.json R042",
+      "prompt": "Which companies won fire protection contracts at NASA centers?"
+    },
+    {
+      "id": "V3",
+      "source": "tests/fixtures/ask-mindy-regression-300.json R055",
+      "prompt": "Which offices at the Department of Energy buy environmental remediation?"
+    },
+    {
+      "id": "V4",
+      "source": "tests/fixtures/ask-mindy-regression-300.json R085",
+      "prompt": "Which HUBZone set-aside construction projects are open in Texas?"
+    },
+    {
+      "id": "V5",
+      "source": "tests/fixtures/ask-mindy-regression-300.json R114",
+      "prompt": "Which fire protection contracts at NASA are coming back?"
+    },
+    {
+      "id": "V6",
+      "source": "tests/fixtures/ask-mindy-regression-300.json R147",
+      "prompt": "Who should I contact at the Army about HVAC work at Fort Cavazos?"
+    },
+    {
+      "id": "V7",
+      "source": "tests/fixtures/ask-mindy-competition.json C10",
+      "prompt": "Where is the least competition for plumbing contracts in Florida?"
+    },
+    {
+      "id": "V8",
+      "source": "tests/fixtures/ask-mindy-competition.json C29",
+      "prompt": "Which plumbing contracts had the incumbent as the only bidder, and who are they?"
+    }
+  ],
+  "held_out_rule": "V1-V8 are not run, read or used for tuning until version 2 is frozen. Version 2 is tuned only on B1-B7.",
+  "grader_dimensions_held_out": {
+    "V1": [
+      "open VA medical staffing notices in Florida, with deadlines",
+      "VA staffing contracts in Florida coming back and their incumbents",
+      "set-aside status of that work",
+      "which VA facilities or offices in Florida buy it, with contract sizes"
+    ],
+    "V2": [
+      "named winners of NASA fire protection contracts, by center",
+      "award amounts and periods of performance",
+      "which of those contracts are current versus ended",
+      "how they were competed (set-aside, offers received)"
+    ],
+    "V3": [
+      "named DOE offices or sites that award environmental remediation work",
+      "what each office spends or awards on it, with examples",
+      "the main contractors at those offices",
+      "open or upcoming remediation opportunities at DOE"
+    ],
+    "V4": [
+      "open HUBZone set-aside construction notices in Texas",
+      "deadlines and buying agencies for those notices",
+      "related construction contracts in Texas coming back",
+      "whether any notices were found under other set-aside types instead (a confirmed zero is acceptable)"
+    ],
+    "V5": [
+      "NASA fire protection contracts ending soon, with end dates",
+      "their incumbents",
+      "their size and how they were competed",
+      "any related open or forecast notices"
+    ],
+    "V6": [
+      "the Army contracting office that buys for Fort Cavazos",
+      "a named contact or small business office for that work",
+      "current or recent HVAC contracts at Fort Cavazos and their holders",
+      "open or upcoming HVAC-related notices there"
+    ],
+    "V7": [
+      "open plumbing notices in Florida",
+      "plumbing contracts in Florida coming back and their incumbents",
+      "measured competition (offers received or bidder counts)",
+      "which agencies or locations, with contract sizes"
+    ],
+    "V8": [
+      "plumbing contracts with one offer received",
+      "the incumbents on those contracts",
+      "whether the work is set aside or recompeting soon",
+      "agencies and contract sizes"
+    ]
+  },
+  "arms": {
+    "natural": "the model with the connector instructions",
+    "depth": "plus the research method in the prompt",
+    "harness_v2": "plus version 2 enforcement (frozen at its own commit before the run)"
+  },
+  "models": {
+    "tested": [
+      "openai/gpt-6-luna (medium)",
+      "anthropic/claude-haiku-5.5 (medium)"
+    ],
+    "bar": "anthropic/claude-opus-5.5 (high), natural arm, 1 run"
+  },
+  "runs": 3,
+  "metrics": [
+    "decision-critical facts stated, pooled per question and run (grade-pooled.mts)",
+    "pooled grounded facts",
+    "checklist dimensions investigated (thoroughness.mts --frozen)",
+    "invented entities",
+    "recommendations supported by retrieved evidence",
+    "task completion",
+    "cost and seconds per answer"
+  ],
+  "pass_rule": {
+    "G1v2": "For BOTH Haiku and Luna: harness_v2 states more decision-critical facts in total over V1-V8 x 3 runs than BOTH the same model's natural arm and its depth arm, and more than natural in at least 2 of the 3 runs; checklist dimensions investigated not lower than natural; invented entities not higher than natural; share of recommendations supported not lower than natural; completion at least 95%.",
+    "outcome_if_fail": "The harness is closed; the research method in the prompt is tested on its own as the cheaper option."
+  },
+  "judges": {
+    "primary": "google/gemini-4-neon (not a candidate)",
+    "second": "x-ai Grok via OpenRouter on a seeded 20% sample of answers, disagreements recorded, not averaged"
+  },
+  "not_scored": [
+    "tool-call count",
+    "answer length"
+  ]
+}

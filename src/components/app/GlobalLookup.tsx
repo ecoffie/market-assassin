@@ -7,6 +7,7 @@
 import { useState, useEffect } from 'react';
 import { Search, X, Building2, BarChart3, ChevronRight } from 'lucide-react';
 import AwardDetailDrawer from './awards/AwardDetailDrawer';
+import { isAwardChoice } from './awards/AwardCandidateChooser';
 import {
   looksLikeUei,
   looksLikePiid,
@@ -109,9 +110,12 @@ export default function GlobalLookup({ email }: { email: string | null }) {
       setResolving(true);
       setHint(null);
       try {
-        const awardRes = await fetch(`/api/app/award-detail?piid=${encodeURIComponent(q)}`);
+        // announced=1: a DoD-announced award USASpending has not published yet still opens the award drawer.
+        const awardRes = await fetch(`/api/app/award-detail?piid=${encodeURIComponent(q)}&announced=1`);
         const awardData = await awardRes.json().catch(() => null);
-        if (awardData?.success && awardData?.detail) {
+        // #3465: a contract number shared by several awards (409 with candidates) IS an award number: open the drawer,
+        // which lists the awards to choose from, instead of treating it as a miss and trying the solicitation lookup.
+        if ((awardData?.success && (awardData?.detail || awardData?.announced?.award)) || isAwardChoice(awardData)) {
           setOpenPiid(q.toUpperCase());
           return;
         }

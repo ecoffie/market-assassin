@@ -8,6 +8,7 @@ import { isCardChatEnabled } from '@/lib/chat/card-chat';
 import { SAFE_MARKDOWN_SCRIPT } from '@/lib/chat/safe-markdown';
 import { NextRequest, NextResponse } from 'next/server';
 import { LEAFLET_JS_TAG } from './leaflet-assets';
+import { AGENCY_PRESETS } from './agency-presets';
 import { PLAYERS_HEADER_TEXT_JS, PROVEN_PLAYERS_LABEL, PROVEN_PLAYERS_DESCRIPTION } from '@/lib/players/copy';
 import { getMapOpportunities, SET_GROUPS, LEGACY_SET_ALIASES } from '@/lib/opportunities/map-data';
 import { STATE_CENTROIDS } from '@/lib/geo/state-centroids';
@@ -88,29 +89,6 @@ const SETASIDE_CHECKS = SET_GROUPS
   .join('')
   // Full & Open (no set-aside) — same distinct 'OPEN' value as the top-bar dropdown → &fullOpen=1.
   + `<label class="mf-chk"><input type="checkbox" class="mf-set" value="OPEN"><i style="background:#94a3b8"></i>Full &amp; Open (no set-aside)</label>`;
-// Curated top-agency list for the Agency dropdown pill. `name` = clean display; `match` = the
-// substring the ilike filter uses (department/awarding_agency/department_ind_agency vary in casing +
-// formatting — "DEPT OF DEFENSE", "VETERANS AFFAIRS, DEPARTMENT OF" — so we match a stable keyword).
-// Ranked by real opp volume (measured on sam_opportunities 2026-07-27). The Filters-panel free-text
-// Agency input covers anything not in this list (long tail).
-const AGENCY_PRESETS: { name: string; match: string }[] = [
-  { name: 'Department of Defense', match: 'DEFENSE' },
-  { name: 'Department of Veterans Affairs', match: 'VETERANS AFFAIRS' },
-  { name: 'Department of the Interior', match: 'INTERIOR' },
-  { name: 'Department of Homeland Security', match: 'HOMELAND SECURITY' },
-  { name: 'Department of Agriculture', match: 'AGRICULTURE' },
-  { name: 'Health & Human Services', match: 'HEALTH AND HUMAN SERVICES' },
-  { name: 'Department of State', match: 'STATE, DEPARTMENT' },
-  { name: 'Department of Justice', match: 'JUSTICE' },
-  { name: 'Department of Commerce', match: 'COMMERCE' },
-  { name: 'NASA', match: 'NATIONAL AERONAUTICS' },
-  { name: 'General Services Administration', match: 'GENERAL SERVICES' },
-  { name: 'Department of Energy', match: 'ENERGY' },
-  { name: 'Department of Transportation', match: 'TRANSPORTATION' },
-  { name: 'Department of Labor', match: 'LABOR' },
-  { name: 'Environmental Protection Agency', match: 'ENVIRONMENTAL PROTECTION' },
-  { name: 'Department of the Treasury', match: 'TREASURY' },
-];
 // FSC (Federal Supply Class) presets for the DLA-map dropdown — DLA's REAL taxonomy (DIBBS is
 // FSC/NSN-coded, not NAICS). The top classes by live dibbs_rfqs volume (measured 2026-07-31 over
 // all 7,411 open RFQs), titled via the FSC table so the dropdown reads "5330 · Seals & Gaskets",
@@ -2366,7 +2344,7 @@ const VIEWPORT_JS = `<script>
     var _hl2=(window.__mapMode!=='dla'&&window.__hierarchyLimit)?window.__hierarchyLimit(FILT):null;
     if(_hl2){ hz=hz.filter(function(h){ return _hl2.supported.indexOf(h)>-1; }); }
     var c0=map.getCenter(), z0=map.getZoom(), sig0=window.__mapIntentSig?window.__mapIntentSig():null;
-    Promise.all(hz.map(function(h){ return fetch(_buildOppUrl(h,WORLD_BOX)).then(function(r){ return r.ok?r.json():null; }).catch(function(){ return null; }); }))
+    Promise.all(hz.map(function(h){ return (function(u){ return fetch(u,_profileAuthInit(u)); })(_buildOppUrl(h,WORLD_BOX)).then(function(r){ return r.ok?r.json():null; }).catch(function(){ return null; }); }))
       .then(function(rs){
         if(opts.deadline&&Date.now()>opts.deadline)return done({ok:false,reason:'timeout'});
         if(opts.unlessMoved){
@@ -2719,7 +2697,9 @@ const VIEWPORT_JS = `<script>
   // Market truth of one COUNTED response — everything in it the bbox never enters.
   function _truthOf(d){
     return { discovery:d.discovery, totalForFilters:d.totalForFilters, unmappedForFilters:d.unmappedForFilters,
-      marketTotalForFilters:d.marketTotalForFilters, unplaced:d.unplaced||[], unplacedTotal:d.unplacedTotal||0 };
+      marketTotalForFilters:d.marketTotalForFilters, unplaced:d.unplaced||[],
+      // null = the unplaced COUNT failed (unknown) — keep it null so the client never subtracts a fake 0 (#1701).
+      unplacedTotal:(typeof d.unplacedTotal==='number'?d.unplacedTotal:(d.unplacedTotal===null?null:0)) };
   }
   // Build a horizon part from a pins response + its market truth. Built fresh every paint (toRow is
   // cheap), so cached objects are never mutated by render().
@@ -2734,7 +2714,21 @@ const VIEWPORT_JS = `<script>
     // Pass the horizon m into toRow so recompete pins get the recompete shape (toRow cannot
     // read the global MODE during a merge, it is always open). open/forecast/grants key off p.src.
     var hc=horizonCount(d);
-    return {m:m,pins:(d.pins||[]).map(function(p){return toRow(p,m);}),total:hc.total,count:hc,capped:!!d.capped,inview:d.totalInView||0,unplaced:(d.unplaced||[]).map(unplacedToRow),unplacedTotal:d.unplacedTotal||0,unmappedTotal:(typeof d.unmappedForFilters==='number'?d.unmappedForFilters:(d.unmappedForFilters===null?null:0))};
+    return {m:m,pins:(d.pins||[]).map(function(p){return toRow(p,m);}),total:hc.total,count:hc,capped:!!d.capped,inview:(typeof d.totalInView==='number'?d.totalInView:(d.pins||[]).length),unplaced:(d.unplaced||[]).map(unplacedToRow),unplacedTotal:(typeof d.unplacedTotal==='number'?d.unplacedTotal:(d.unplacedTotal===null?null:0)),unmappedTotal:(typeof d.unmappedForFilters==='number'?d.unmappedForFilters:(d.unmappedForFilters===null?null:0))};
+  }
+  // Shown when the API refuses "Matched to my profile" for lack of the owner's session (same look as the
+  // players-gate notice). The horizon itself still reads "couldn't load", never 0.
+  function _profileSignInNotice(){
+    try{
+      var el=document.getElementById('profileSignInNotice');
+      if(!el){
+        el=document.createElement('div'); el.id='profileSignInNotice'; el.setAttribute('role','status');
+        el.style.cssText='position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:3400;background:#0b1220;color:#fff;padding:12px 18px;border-radius:11px;font:600 13.5px Inter,system-ui,sans-serif;box-shadow:0 10px 30px -8px rgba(8,15,26,.5);max-width:92vw';
+        document.body.appendChild(el);
+      }
+      el.textContent='Sign in to see opportunities matched to your profile.'; el.style.transition=''; el.style.opacity='1';
+      clearTimeout(el._t); el._t=setTimeout(function(){ el.style.transition='opacity .4s'; el.style.opacity='0'; }, 8000);
+    }catch(e){}
   }
   // Load ONE horizon for this round: cache → join an identical in-flight request → network.
   // Resolves {d, t, src} on success, {failed:true} on error, {aborted:true} when superseded.
@@ -2749,8 +2743,8 @@ const VIEWPORT_JS = `<script>
     // Market truth already held for this exact intent → ask for the viewport pins only.
     var reqUrl=url+(truth?'&counts=0':'');
     try{ window.__btrace&&window.__btrace('request',{m:m,counts:!truth}); }catch(e){}
-    var pr=fetch(reqUrl,ctrl?{signal:ctrl.signal}:undefined).then(function(r){return r.json();}).then(function(d){
-      if(!d||!d.success)return {failed:true};
+    var pr=fetch(reqUrl,_profileAuthInit(reqUrl,ctrl?{signal:ctrl.signal}:undefined)).then(function(r){return r.json();}).then(function(d){
+      if(!d||!d.success)return {failed:true,signIn:!!(d&&d.signInRequired)};
       var t=(truth&&d.countsSkipped)?truth.t:_truthOf(d);
       // An UNKNOWN count (the count query failed → null) is not market truth: caching it would send counts=0 on
       // every pan for HZ_TTL_MS and freeze the header at "unknown". Leave it uncached so the next round re-asks.
@@ -2801,6 +2795,17 @@ const VIEWPORT_JS = `<script>
   // filter and a world-wide box. Same builder, so the two can never disagree about the filters.
   // box: an optional bbox string; omitted = the viewport (bbox()), as every round uses it.
   function _merge(a,b){ return [a,b].filter(Boolean).join(','); }
+  // PROFILE SCOPE REQUIRES THE SIGNED-IN OWNER (the API refuses scope=profile without the owner's session):
+  // a request that carries scope=profile sends this page's Mindy session token. Every other request is unchanged.
+  function _profileAuthInit(url,init){
+    if(String(url).indexOf('scope=profile')<0)return init;
+    var t=''; try{ t=localStorage.getItem('mi_beta_auth_token')||''; }catch(e){}
+    if(!t)return init;
+    var o={}; if(init){ for(var k in init)o[k]=init[k]; }
+    var h={}; if(o.headers){ for(var k2 in o.headers)h[k2]=o.headers[k2]; }
+    h['x-mi-auth-token']=t; o.headers=h;
+    return o;
+  }
   // Build the fetch URL for ONE opportunity horizon (mode = open|recompete|forecast|grants).
   // Parameterized on m so the same builder serves every horizon (was hardcoded to global MODE).
   function _buildOppUrl(m,box){
@@ -2818,7 +2823,9 @@ const VIEWPORT_JS = `<script>
     if(FILT.agency)url+='&agency='+encodeURIComponent(FILT.agency);
     if(m==='open'){
       if(FILT.fullOpen)url+='&fullOpen=1';
-      if(FILT.scope==='profile'){ var _pe=_uemail(); if(_pe)url+='&scope=profile&email='+encodeURIComponent(_pe); }
+      // Always send scope=profile when it is chosen: with no stored email the API answers "sign in" (401),
+      // never the whole market. Dropping it here silently showed a signed-out visitor every opportunity.
+      if(FILT.scope==='profile'){ var _pe=_uemail(); url+='&scope=profile'+(_pe?'&email='+encodeURIComponent(_pe):''); }
       var _nt=_merge(FILT.noticeType, FILT.noticeMulti);
       if(_nt)url+='&noticeType='+encodeURIComponent(_nt);
       if(FILT.state)url+='&state='+encodeURIComponent(FILT.state);
@@ -3057,6 +3064,8 @@ const VIEWPORT_JS = `<script>
         if(gen!==_fetchGen)return;            // superseded — an older action never paints
         if(!r||r.aborted)return;
         round.parts[m]=r.failed?{m:m,pins:[],total:0,capped:false,inview:0,unplaced:[],unplacedTotal:0,unmappedTotal:0,failed:true}:_partFrom(m,r.d,r.t);
+        // "Matched to my profile" without the owner's session: say so plainly (the horizon itself reads "couldn't load").
+        if(r.signIn)_profileSignInNotice();
         if(!r.failed)_lastPainted[m]={sig:round.sigs[m],d:r.d,t:r.t};
         // Scope banner from THIS round's answer — cached, joined or network alike (the pins cache key is
         // the full URL, scope included, so a cached entry can only describe its own scope).
@@ -3143,12 +3152,13 @@ const VIEWPORT_JS = `<script>
       // map" would double-count the same rows. Only the ones we did NOT surface are hidden.
       if(!p.failed){
         if(p.unmappedTotal===null)unmappedUnknown=true;
-        else unmappedTot+=Math.max(0,(p.unmappedTotal||0)-(p.unplacedTotal||0));
+        // #1701: an unknown unplaced total (null) subtracts only the rows actually listed, so none is double-counted.
+        else unmappedTot+=Math.max(0,(p.unmappedTotal||0)-(typeof p.unplacedTotal==='number'?p.unplacedTotal:(p.unplaced?p.unplaced.length:0)));
       }
       // Only a SUCCESSFUL part writes its horizon total — a failed part preserves the
       // prior value (never overwrites a real count with 0).
       if(p.m && !p.failed)window.__horizonTotals[p.m]=p.total;
-      if(p.unplaced&&p.unplaced.length){ unplacedRows=unplacedRows.concat(p.unplaced); unplacedTot+=(p.unplacedTotal||p.unplaced.length); } });
+      if(p.unplaced&&p.unplaced.length){ unplacedRows=unplacedRows.concat(p.unplaced); unplacedTot+=(typeof p.unplacedTotal==='number'&&p.unplacedTotal?p.unplacedTotal:p.unplaced.length); } });
     // Location-less forecast rows go at the END of the list (they can't be a pin, so map-first
     // users see the mappable results first; the searcher still finds them below). They count
     // toward the headline total so "N results" is honest about what the search returned.

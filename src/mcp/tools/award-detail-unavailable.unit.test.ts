@@ -17,11 +17,11 @@ const DETAIL = json(200, { piid: PIID, recipient: { recipient_name: 'CITADEL FED
 describe('resolvePiidToIdChecked — a miss is confirmed only when every query answered', () => {
   it('found in the contracts group', async () => {
     const f = vi.fn(async () => hit) as unknown as typeof fetch;
-    expect(await resolvePiidToIdChecked(PIID, f)).toEqual({ state: 'found', value: GID });
+    expect(await resolvePiidToIdChecked(PIID, f)).toMatchObject({ state: 'found', value: GID });
   });
   it('both groups answered with no match → not_found', async () => {
     const f = vi.fn(async () => empty) as unknown as typeof fetch;
-    expect(await resolvePiidToIdChecked(PIID, f)).toEqual({ state: 'not_found' });
+    expect(await resolvePiidToIdChecked(PIID, f)).toEqual({ state: 'not_found', matched: 0 });
   });
   it('the contracts group failed (HTTP 503) and IDVs had no match → unavailable, never not_found', async () => {
     const f = vi.fn().mockResolvedValueOnce(json(503, {})).mockResolvedValueOnce(empty) as unknown as typeof fetch;
@@ -31,9 +31,13 @@ describe('resolvePiidToIdChecked — a miss is confirmed only when every query a
     const f = vi.fn(async () => { throw new Error('fetch failed'); }) as unknown as typeof fetch;
     expect(await resolvePiidToIdChecked(PIID, f)).toMatchObject({ state: 'unavailable', reason: expect.stringContaining('fetch failed') });
   });
-  it('a hit in one group wins even if the other group failed', async () => {
+  // #3465 Spec v2 (changed on purpose): a failed group could hold a SECOND award with this PIID, so a hit in the other
+  // group can no longer be called the one award. Before, this returned found.
+  it('a hit in one group with the other group failed is unavailable, never found', async () => {
     const f = vi.fn().mockResolvedValueOnce(json(500, {})).mockResolvedValueOnce(hit) as unknown as typeof fetch;
-    expect(await resolvePiidToIdChecked(PIID, f)).toEqual({ state: 'found', value: GID });
+    expect((await resolvePiidToIdChecked(PIID, f)).state).toBe('unavailable');
+    const g = vi.fn().mockResolvedValueOnce(hit).mockResolvedValueOnce(json(500, {})) as unknown as typeof fetch;
+    expect((await resolvePiidToIdChecked(PIID, g)).state).toBe('unavailable');
   });
   it('the search sends a User-Agent (USASpending drops UA-less requests from cloud IPs)', async () => {
     const f = vi.fn(async () => hit);

@@ -1,0 +1,13 @@
+{
+ "id": "D15",
+ "piid": "W912HN27CA003",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-web",
+ "answer": "**Advon Corp.**, of Tallahassee, Florida, won contract **W912HN-27-C-A003** for **$22,301,940**. The firm-fixed-price contract is for a new air traffic control tower at Robins Air Force Base, Georgia. ([awardtape.com](https://www.awardtape.com/foia/?piid=W912HN27CA003&utm_source=openai))",
+ "extracted": "Advon Corp. | $22,301,940 | UNKNOWN | https://www.awardtape.com/foia/?piid=W912HN27CA003&utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.04391495,
+ "seconds": 7.402,
+ "error": null
+}

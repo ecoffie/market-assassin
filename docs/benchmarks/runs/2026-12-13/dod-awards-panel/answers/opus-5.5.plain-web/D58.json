@@ -1,0 +1,13 @@
+{
+ "id": "D58",
+ "piid": "FA701427D0001",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "The RAND Corporation won contract FA7014-27-D-0001, which is worth about **$345.5 million**. The Air Force District of Washington, Joint Base Andrews, Maryland, is the contracting activity (FA7014-27-D-0001).\n\n- **What it's for:** It's an indefinite-delivery/indefinite-quantity (IDIQ) contract for RAND's Project Air Force. Project Air Force is the Department of the Air Force's federally funded research and development center (FFRDC) for studies and analyses, supporting both the United States Air Force and the United States Space Force.\n- **When:** The Pentagon announced it in its contract list for December 2, 2026.\n- **Background:** It looks like the follow-on to RAND's last Project Air Force contract. RAND's recent reports say their research was prepared under contract FA7014-22-D-0001.\n\nMy search results didn't include the full text of the announcement. For details like the ordering period or how much money was committed at award, check the official December 2, 2026 contracts release on War.gov.",
+ "extracted": "RAND Corporation | $345.5 million | 2026-12-02 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1537366,
+ "seconds": 12.056,
+ "error": null
+}

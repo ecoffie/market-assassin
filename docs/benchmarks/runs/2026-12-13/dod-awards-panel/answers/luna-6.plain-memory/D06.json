@@ -1,0 +1,13 @@
+{
+ "id": "D06",
+ "piid": "FA830726FB099",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the awardee or amount for **FA8307-26-F-B099** from the information available here, and I don’t want to guess. Search the exact award ID on [USAspending.gov](https://www.usaspending.gov/) to see the recipient and award details. Note that the **total award value** and the **amount obligated to date** can differ.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | https://www.usaspending.gov/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0003501,
+ "seconds": 6.803,
+ "error": null
+}

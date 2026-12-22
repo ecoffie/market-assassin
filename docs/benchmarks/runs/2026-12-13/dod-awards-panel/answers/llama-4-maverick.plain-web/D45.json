@@ -1,0 +1,13 @@
+{
+ "id": "D45",
+ "piid": "FA238427CB002",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "plain-web",
+ "answer": "Applied Research Associates, based in Albuquerque, New Mexico, won the Department of Defense contract FA238427CB002, also known as FA2384-27-C-B002, for $65,514,830. The contract is for \"optical radiation bioeffects and safety II\" and involves research on directed energy-based devices and systems [awardtape.com](https://awardtape.com/awards/fa238427cb002/).",
+ "extracted": "Applied Research Associates | $65,514,830 | UNKNOWN | https://awardtape.com/awards/fa238427cb002/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0077605,
+ "seconds": 3.545,
+ "error": null
+}

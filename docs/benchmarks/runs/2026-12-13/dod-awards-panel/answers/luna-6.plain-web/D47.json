@@ -1,0 +1,13 @@
+{
+ "id": "D47",
+ "piid": "N3220527C1202",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Crowley Government Services, Inc.** won DoD contract **N3220527C1202** for **$270,425,765**. It was awarded on **November 20, 2026**, for operation and maintenance of T-AGOS and T-AGM vessels. ([stratvocate.com](https://www.stratvocate.com/index.php/grow/find-opportunities/view-opportunity?noticeid=2913071&solnbr=N3220527C1202&utm_source=openai))",
+ "extracted": "Crowley Government Services, Inc. | $270,425,765 | 2026-11-20 | https://www.stratvocate.com/index.php/grow/find-opportunities/view-opportunity?noticeid=2913071&solnbr=N3220527C1202&utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020799575,
+ "seconds": 6.04,
+ "error": null
+}

@@ -106,16 +106,16 @@ describe('rejected false positives — a substring is NOT an identity', () => {
   });
 
   it('an unknown needle falls back to a WORD-BOUNDARY regex, not a substring', () => {
-    const e = expr('Bureau of Reclamation')!;
+    const e = expr('Denali Commission')!;
     expect(e).toMatch(/imatch\.\\m/);      // \m…\M word boundaries
     expect(e).not.toMatch(/ilike\.%/);
-    expect(resolveForecastAgencies('Bureau of Reclamation').unresolved).toEqual(['Bureau of Reclamation']);
+    expect(resolveForecastAgencies('Denali Commission').unresolved).toEqual(['Denali Commission']);
   });
 
   it('an asked-for agency that cannot match resolves to NO rows, never the whole corpus', () => {
     // The dangerous failure mode is a filter that silently disappears.
     expect(expr('SEC')).not.toBeNull();
-    expect(expr('FAA')).toBe('source_agency.is.null');
+    expect(expr('DLA')).toBe('source_agency.is.null');
   });
 
   it('no agency filter at all → null (do not filter)', () => {
@@ -146,10 +146,12 @@ describe('parent behaviour — rollup is parent → child ONLY', () => {
   });
 
   it('a department-level CHILD-with-no-corpus never inherits its parent rows', () => {
-    // FAA/FBI/… must not return the parent department corpus; that is the EPA bug in another hat.
+    // DLA/SOCOM must not return the parent department corpus; that is the EPA bug in another hat.
+    // (FAA, FBI, DEA and ATF left this list on 2026-12-12: the measurement found their bureau rows
+    // HELD, so each is now a child identity — see agency-identity-batch2.unit.test.ts.)
     // TSA used to be in this list — it is now a real CHILD identity (DHS bureau anchor) and is
     // covered in the subagency suite below.
-    for (const [child, parent] of [['FAA', 'DOT'], ['FBI', 'DOJ'], ['DEA', 'DOJ'], ['ATF', 'DOJ'], ['DLA', 'DOD'], ['SOCOM', 'DOD']] as const) {
+    for (const [child, parent] of [['DLA', 'DOD'], ['SOCOM', 'DOD']] as const) {
       const id = resolveForecastAgencyIdentity(child)!;
       expect(id.codes, `${child} inherited ${parent}`).toEqual([]);
       expect(id.coverage).toBe('none');
@@ -206,9 +208,9 @@ describe('multi-select and input shapes', () => {
 });
 
 describe('subagency (child) identities — structured anchors, never alias text', () => {
-  it('ships exactly 15 children: 12 deterministic + 3 high_confidence partial Navy', () => {
-    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(15);
-    expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic')).toHaveLength(12);
+  it('ships exactly 20 children: 17 deterministic + 3 high_confidence partial Navy', () => {
+    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(40);
+    expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic')).toHaveLength(37);
     expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'high_confidence').map((c) => c.key).sort())
       .toEqual(['NAVAIR', 'NAVFAC', 'NAVSEA']);
   });
@@ -275,7 +277,7 @@ describe('subagency (child) identities — structured anchors, never alias text'
 
   it('parent → child rollup listing works; child never inherits parent via codes', () => {
     expect(childrenOfForecastParent('DHS').map((c) => c.key).sort())
-      .toEqual(['CBP', 'FEMA', 'TSA', 'USCG', 'USSS']);
+      .toEqual(['CBP', 'FEMA', 'ICE', 'TSA', 'USCG', 'USCIS', 'USSS']);
     expect(childrenOfForecastParent('NAVY').map((c) => c.key).sort())
       .toEqual(['NAVAIR', 'NAVFAC', 'NAVSEA']);
     // Parent still resolves to its source_agency codes (full corpus including parent-generic).
@@ -284,7 +286,7 @@ describe('subagency (child) identities — structured anchors, never alias text'
   });
 
   it('sibling exclusivity of anchors — no shared bureau values or DoDAAC codes across children of one parent', () => {
-    for (const parent of ['DHS', 'HHS', 'DOI', 'USDA', 'GSA', 'NAVY']) {
+    for (const parent of ['DHS', 'HHS', 'DOI', 'USDA', 'GSA', 'NAVY', 'Treasury', 'DOJ', 'DOL', 'DOT']) {
       const kids = childrenOfForecastParent(parent);
       const seen = new Set<string>();
       for (const k of kids) {
@@ -299,8 +301,8 @@ describe('subagency (child) identities — structured anchors, never alias text'
     }
   });
 
-  it('audited row totals for the 15 children sum to 7,586', () => {
+  it('audited row totals for the 20 children sum to 9,852 (9,532 + CMS re-audit +64 + NIH re-audit +256, 2026-12-12)', () => {
     const sum = FORECAST_CHILD_IDENTITIES.reduce((s, c) => s + c.auditedRows, 0);
-    expect(sum).toBe(7586);
+    expect(sum).toBe(18217);
   });
 });

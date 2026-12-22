@@ -7,6 +7,7 @@
  * Pure. No I/O. Host instructions must obey this classifier.
  */
 import { isNoticeUuid, isSolicitationIdentifier } from '@/lib/sam/resolve-solicitation';
+import { noticeIdFromSamLink } from '@/lib/sam/sam-link';
 
 export type SolicitationIntent = 'KNOWN_ID' | 'HISTORICAL' | 'CURRENT_FIND';
 
@@ -51,6 +52,12 @@ const CURRENT_FIND_RE = [
 
 export function extractIdentifierTokens(raw: string): string[] {
   const out: string[] = [];
+  // A pasted SAM.gov link (https://sam.gov/opp/<id>/view, /workspace/contract/opp/<id>/view) carries the notice
+  // id. The split below breaks a URL on ':', so read links first with the shared parser (#3262; app twin #3261).
+  for (const word of String(raw || '').split(/\s+/)) {
+    const id = noticeIdFromSamLink(word.replace(/[),.;!?]+$/g, ''));
+    if (id && !isNoticeUuid(word) && !out.includes(id)) out.push(id);
+  }
   for (const tok of String(raw || '').split(/[\s,;:()]+/)) {
     const t = tok.trim().replace(/[.,!?]+$/g, '');
     if (!t) continue;

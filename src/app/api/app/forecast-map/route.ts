@@ -10,6 +10,7 @@
  * Mirrors recompete-map's response contract exactly so the client's toRow renders it with no
  * branching: { success, mode, totalForFilters, totalInView, capped, pins }.
  */
+import { logCoverageGaps, marketWideMatches } from '@/lib/coverage/log-gap';
 import { NextRequest, NextResponse } from 'next/server';
 import { getForecastViewportPins, getUnplacedForecastRows } from '@/lib/opportunities/map-data';
 import { mapsForecastRequest, mapsForecastDiscoveryMeta, forecastCoverageUnavailable } from '@/lib/opportunities/maps-forecast-discovery';
@@ -47,6 +48,8 @@ export async function GET(request: NextRequest) {
   // reads ONLY the viewport pins.
   const withCounts = wantsMarketCounts(p);
   const hasSearchKey = !!(p.get('q') || p.get('naics') || p.get('agency'));
+  // Whether the location-less ROWS are fetched for the list (the unmapped COUNT is never gated on this).
+  const unplacedRequested = withCounts && hasSearchKey && p.get('includeUnplaced') === '1';
 
   try {
     // ⚡ The reads below are INDEPENDENT (same plan, different predicates). They used to be awaited
@@ -88,7 +91,7 @@ export async function GET(request: NextRequest) {
     // unmapped count only when the list rows were really fetched, exactly as before.
     type UnplacedRows = Awaited<ReturnType<typeof getUnplacedForecastRows>>;
     const unplacedP: Promise<{ ok: boolean; rows: UnplacedRows }> =
-      withCounts && hasSearchKey && p.get('includeUnplaced') === '1'
+      unplacedRequested
         ? getUnplacedForecastRows(150, undefined, applyPlan).then(
             (rows) => ({ ok: true, rows }),
             (ue: Error) => {
@@ -102,7 +105,8 @@ export async function GET(request: NextRequest) {
       totalP, unmappedP, unplacedP,
     ]);
 
-    let totalForFilters = pins.length;
+    // #1701: a count that failed or did not come back is UNKNOWN (null), never the number of pins returned.
+    let totalForFilters: number | null = null;
     if (totalRes) {
       if (totalRes.error) console.error('[forecast-map] totalForFilters count failed:', totalRes.error.message);
       else if (totalRes.count != null) totalForFilters = totalRes.count;
@@ -113,7 +117,11 @@ export async function GET(request: NextRequest) {
       else unmappedForFilters = unmappedRes.count ?? null;
     }
     const unplaced = unplacedRes.rows;
-    const unplacedTotal = unplacedRes.ok ? (unmappedForFilters ?? 0) : 0;
+    // #1701: not requested → 0 (no location-less rows are listed; all of them are in the "not shown on map" count).
+    // Requested → the unmapped count, but only when both the unplaced read and that count succeeded; otherwise
+    // UNKNOWN (null), never 0. The client then counts only the rows it actually listed.
+    const unplacedTotal = !unplacedRequested ? 0
+      : unplacedRes.ok && typeof unmappedForFilters === 'number' ? unmappedForFilters : null;
 
     if (!withCounts) {
       return NextResponse.json({
@@ -127,6 +135,12 @@ export async function GET(request: NextRequest) {
         pins,
       });
     }
+
+    // Demand for forecast data we do not hold (docs/PLAN-data-coverage-loop.md). Only on the counted response — one per
+    // search intent — never on counts=0 pans, which would turn one search into dozens of hits. Fire-and-forget.
+    // Served = market-wide matches for this search: pins (any viewport) + location-less rows served in `unplaced`.
+    // An unknown count stays unknown.
+    void logCoverageGaps('forecast', 'maps', forecastReq.plan.horizons.forecast.coverageGaps, undefined, noCoverage ? 0 : marketWideMatches(totalForFilters, unmappedForFilters));
 
     return NextResponse.json({
       success: true,

@@ -1,0 +1,22 @@
+{
+ "id": "B5",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-groq-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**LARKSPUR FIELD SERVICES, LLC**  \n*Service‑Disabled Veteran‑Owned Small Business (SDVOSB)*  \nFayetteville, North NC | info@larkspur.example.com  \n\n---\n\n### **Core Competencies for Army Facilities Buyers**\n\n| **Facility Operations & Maintenance** | **Grounds & Landscape Services** | **Minor Construction & Renovation** |\n|---|---|---|\n| • HVAC system repair, replacement, and preventive maintenance  <br>• Electrical distribution and lighting upgrades  <br>• Plumbing repairs, water‑distribution upgrades, and fixture replacement | • Comprehensive grounds upkeep, turf management, and seasonal landscaping  <br>• Snow and ice removal across all weather conditions  <br>• Emergency site clearing and debris removal | • Small‑scale construction, remodeling, and renovation projects up to $2 M  <br>• Interior and exterior finish work, ADA‑compliant upgrades, and building envelope repairs  <br>• Rapid mobilization for time‑critical repairs |\n\n---\n\n### **Company Snapshot**\n\n| **Founded** | **Employees** | **Headquarters** | **Bonding** |\n|---|---|---|---|\n| 2017 | 42 | Fayetteville, NC | Single‑project $3 M / Aggregate $8 M |\n\n**NAICS Codes**  \n- 561210 – Facilities Support Services  \n- 238220 – Plumbing, Heating & Air‑Conditioning Contractors  \n- 561730 – Landscaping Services  \n\n---\n\n### **Past Performance (Synthetic Examples)**  \n\n| **Customer** | **Scope** | **Period** | **Value** |\n|---|---|---|---|\n| County Government (Multiple Facilities) | Ongoing facilities operations & maintenance (HVAC, electrical, plumbing, grounds) | 2021‑2024 | $1.2 M |\n| Regional Hospital | Full‑facility HVAC replacement, commissioning, and training | 2023 | $640 K |\n| Prime Contractor (DoD Base) | Sub‑contractor for base grounds maintenance (lawn care, snow removal, emergency response) | 2022‑2023 | $310 K |\n\n*All work performed to stringent safety, quality, and schedule requirements, with documented customer satisfaction.*\n\n---\n\n### **Differentiators for Army Installations**\n\n| **What Sets Larkspur Apart** |\n|---|\n| **24‑Hour Emergency Response** – Deployable within 60 mi of Fayetteville, ensuring rapid repair of critical systems on any Army installation. |\n| **OSHA‑30 Certified Supervisors** – Guarantees compliance with the highest occupational safety standards on every job site. |\n| **SDVOSB Status** – Provides the Army with a qualified, service‑disabled veteran‑owned small business that satisfies small‑business set‑aside goals. |\n| **Local Presence & Familiarity** – Proximity to Fort Bragg, Fort Bragg Army Airfield, and surrounding Army installations enables frequent site visits, quick issue resolution, and strong relationships with installation personnel. |\n| **Integrated Service Offering** – One‑stop capabilities across HVAC, electrical, plumbing, grounds, and minor construction reduce the need for multiple contractors, simplifying contract administration and oversight. |\n| **Robust Bonding Capacity** – Single‑project bonding of $3 M and aggregate bonding of $8 M meet or exceed most Army contract requirements. |\n\n---\n\n### **Why Larkspur Is the Right Partner for the Army**\n\n1. **Mission‑Critical Reliability** – Our 24‑hour response model aligns with Army readiness requirements; we can restore essential services before they impact operations.  \n2. **Safety‑First Culture** – OSHA‑30 certified leadership and strict safety protocols protect personnel and equipment, mitigating risk for the Army.  \n3. **Small‑Business Commitment** – As an SDVOSB, we help the Army meet statutory small‑business participation goals while delivering high‑quality, cost‑effective services.  \n\n---\n\n### **Contact Information**\n\n**Larkspur Field Services, LLC**  \n*Primary Point of Contact:* info@larkspur.example.com  \n\nWe welcome the opportunity to discuss how our capabilities can support your installation’s facilities needs and to provide any additional documentation (e.g., past‑performance references, bonding certificates, or SBA certifications).",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Groq"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19739,
+ "output_tokens": 923,
+ "cost_usd": 0.0071692,
+ "seconds": 3,
+ "error": null
+}

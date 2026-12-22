@@ -1,0 +1,13 @@
+{
+ "id": "D01",
+ "piid": "FA282327D0002",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "I found where FA2823-27-D-0002 was announced, but I couldn't confirm who won it or how much it's worth.\n\n**What I could confirm:**\n- It was in the Department of War's (formerly DoD) contract announcements for October 1, 2026, which list awards of $7.5 million or more. The Air Force Test Center, Eglin Air Force Base, Florida, is the contracting activity (FA2823-27-D-0002).\n- The \"D\" in the number means it's an indefinite-delivery contract, so its value is probably stated as a ceiling (a maximum), not a fixed price.\n\n**Possible winner (not confirmed):**\nA Japanese defense news roundup lists Air Force Test Center, Eglin AFB, FL (FA2823-27-D-0002) Lockheed Martin Rotary Mission Systems… But the text is cut off right there, so it could be naming the next award instead. Treat Lockheed Martin as a lead to check, not an answer.\n\n**Don't mix it up with these:**\n- **FA2823-27-D-0001:** Announced in the same batch. It went to C C Distributors Inc., Corpus Christi, Texas, which has been awarded a firm-fixed-price, ceiling $45,000,000, indefinite-delivery/indefinite-quantity contract for Contractor Operated Civil Engineer Supply Store.\n- **FA2823-27-C-0002:** A different contract that day from the same Eglin office (FA2823-27-C-0002). The search results don't show the winner for this one either.\n\nTo get the winner and amount, open the full October 1, 2026 contracts page on war.gov (Article 4616977) and find the paragraph ending in FA2823-27-D-0002. You can also search the number without hyphens (FA282327D0002) on USAspending.gov or FPDS, which show the winner, ceiling and amount committed so far.",
+ "extracted": "UNKNOWN | UNKNOWN | 2026-10-01 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.8601753,
+ "seconds": 26.993,
+ "error": null
+}

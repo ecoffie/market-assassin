@@ -1,0 +1,13 @@
+{
+ "id": "D10",
+ "piid": "N0018927DW001",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The DoD contract N0018927DW001 was awarded to Core Services Group Inc. for a total amount of $263,855,666. The contract is related to providing \"R425 - OPTEVFOR/VX-1 Technical and Analytical Support Services\" to the Department of Defense, specifically the Naval Supply Systems Command [avocolab.com](https://www.avocolab.com/government-contracts/3725c76d9dca43d3b0a68ced239fe8d1) [hillsignal.com](https://www.hillsignal.com/sam-notice/59d7204d-a310-43c5-9295-846048bfbac7).",
+ "extracted": "Core Services Group Inc. | $263,855,666 | UNKNOWN | https://www.avocolab.com/government-contracts/3725c76d9dca43d3b0a68ced239fe8d1",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0127663,
+ "seconds": 3.647,
+ "error": null
+}

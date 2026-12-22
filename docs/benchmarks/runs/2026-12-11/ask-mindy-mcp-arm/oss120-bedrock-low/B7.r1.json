@@ -1,0 +1,22 @@
+{
+ "id": "B7",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "oss120-bedrock-low",
+ "model": "openai/gpt-oss-120b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "Subject: Introduction – Larkspur Field Services, SDVOSB – Facilities & Grounds Support for Fort Bragg  \n\nDear Small Business Office,  \n\nI hope you are well. My name is **[Your Name]**, Business Development Manager for **Larkspur Field Services, LLC**. We are a **Service‑Disabled Veteran‑Owned Small Business (SDVOSB)** based in Fayetteville, North Carolina, and we specialize in providing reliable facilities operations, grounds maintenance, and minor construction services to government installations.  \n\n**Why Larkspur?**  \n\n| Core Capability | Relevant Experience |\n|-----------------|----------------------|\n| **Facilities Operations & Maintenance** (HVAC, electrical, plumbing) | Regional hospital HVAC replacement ($640 K, 2023) |\n| **Grounds Maintenance & Snow Removal** | Sub‑contractor on base grounds maintenance ($310 K, 2022‑23) |\n| **Minor Construction & Renovation** (projects ≤ $2 M) | County government facilities maintenance ($1.2 M, 2021‑24) |\n\n*Key differentiators* – 24‑hour emergency response within a 60‑mile radius of Fayetteville, and OSHA‑30 certified supervisors ensure rapid, compliant service on‑site. Our bonding capacity is **$3 M single, $8 M aggregate**, providing the financial assurance required for Department of Defense contracts.  \n\nWe would welcome the opportunity to discuss how Larkspur can support Fort Bragg’s facilities and grounds needs, and to learn more about upcoming opportunities where a SDVOSB partner could add value. Please feel free to contact me at **[Your Phone]** or **info@larkspur.example.com** to arrange a brief call or meeting at your convenience.  \n\nThank you for considering Larkspur Field Services. I look forward to the possibility of supporting the mission at Fort Bragg.  \n\nRespectfully,  \n\n**[Your Name]**  \nBusiness Development Manager  \nLarkspur Field Services, LLC  \ninfo@larkspur.example.com  \n[Your Phone]  \n[Company Website – if applicable]  ",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "Amazon Bedrock"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19340,
+ "output_tokens": 486,
+ "cost_usd": 0.0031926,
+ "seconds": 5,
+ "error": null
+}

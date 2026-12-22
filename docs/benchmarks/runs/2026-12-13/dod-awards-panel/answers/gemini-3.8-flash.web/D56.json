@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "web",
+ "answer": "Training, Rehabilitation & Development Institute Inc. | $19,829,957 | 2026-11-30 | https://awardtape.com/awards/w9115127da002/",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.01025725,
+ "seconds": 4.279,
+ "error": null
+}

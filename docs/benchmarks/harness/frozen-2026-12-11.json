@@ -1,0 +1,36 @@
+{
+  "frozen_at": "2026-12-11T18:10:00Z",
+  "why": "Eric's revision 9 to the Mindy Agent Harness proposal: freeze the held-out questions and grading criteria before implementation. Nothing in this file may change after the harness work starts; a change needs a new dated file and a note in docs/benchmarks/GOVCON-BENCH-LEDGER.md.",
+  "primary_questions": "tests/fixtures/claude-mcp-baseline/prompts.json B1-B7 (already run without a harness in T7)",
+  "held_out_questions": [
+    { "id": "H1", "source": "tests/fixtures/ask-mindy-regression-300.json R015", "prompt": "I'm new to government contracting and I do painting. Where do I start?" },
+    { "id": "H2", "source": "tests/fixtures/ask-mindy-competition.json C19", "prompt": "I'm an SDVOSB plumber in Ohio. Where is the least competition?" },
+    { "id": "H3", "source": "tests/fixtures/ask-mindy-regression-300.json R053", "prompt": "How does the Navy buy cybersecurity: open competition, set-asides or vehicles?" },
+    { "id": "H4", "source": "tests/fixtures/ask-mindy-regression-300.json R121", "prompt": "Which expiring logistics contracts might I compete for as a small business?" },
+    { "id": "H5", "source": "tests/fixtures/ask-mindy-regression-300.json R028", "prompt": "Who are the top competitors for HVAC maintenance at Army installations in Texas?" },
+    { "id": "H6", "source": "tests/fixtures/ask-mindy-competition.json C8", "prompt": "Which plumbing contracts were sole source or had one bidder last time, and which of those can a small business compete for?" },
+    { "id": "H7", "source": "tests/fixtures/ask-mindy-regression-300.json R157", "prompt": "Who should I call about the Coast Guard IT help desk recompete?" },
+    { "id": "H8", "source": "tests/fixtures/ask-mindy-regression-300.json R041", "prompt": "Who are the main competitors for cloud migration work at HHS?" }
+  ],
+  "held_out_rule": "H1-H8 are not run, read or used for tuning until the harness pilot is complete and its code frozen for the full experiment.",
+  "grader_dimensions_held_out": {
+    "H1": ["painting work the government buys now (open notices)", "painting contracts coming up for recompete", "which agencies or offices buy painting and how much", "set-aside paths open to a new small business", "first concrete steps (registration, codes) tied to retrieved evidence"],
+    "H2": ["open SDVOSB or small business plumbing notices in Ohio", "plumbing recompetes in Ohio and their incumbents", "measured competition (offers received or bidder counts)", "which agencies or locations, with contract sizes", "the SDVOSB set-aside share or path relevant to Ohio buyers"],
+    "H3": ["Navy cybersecurity spending or award volume", "share awarded by full and open competition vs set-asides", "vehicles or IDVs the Navy uses for cybersecurity", "named Navy buying offices", "current open notices or recompetes as examples"],
+    "H4": ["logistics contracts expiring soon", "which of them were small business set-asides or small-business eligible", "incumbents and contract values", "measured competition on those contracts", "agencies or offices to approach"],
+    "H5": ["named top competitors with their award counts or dollars", "the Army installations or offices in Texas buying HVAC maintenance", "contract sizes and timing (current or expiring)", "set-aside status of the work", "evidence source for the ranking (awards data)"],
+    "H6": ["plumbing contracts with one offer or sole source", "their incumbents", "which are small-business eligible or set aside", "when they come back (end dates)", "agencies and values"],
+    "H7": ["the Coast Guard IT help desk contract and its incumbent", "when it ends or recompetes", "the contracting office and named contracting officer or contact", "the small business office contact", "any open or forecast notice for the recompete"],
+    "H8": ["named competitors with HHS cloud migration awards", "their award values or counts", "the HHS components or offices buying it", "vehicles used (for example GSA schedules or GWACs)", "current or expiring opportunities"]
+  },
+  "grader_dimensions_primary": "scripts in the T7 thoroughness review (DIMENSIONS, B1-B7), unchanged",
+  "metrics": ["pooled grounded facts stated (T7 grade-pooled)", "decision-critical facts stated", "invented entities", "ungrounded figures or contacts", "recommendations supported by retrieved evidence", "material dimensions investigated", "premature stop", "task completion", "seconds per answer", "actual billed cost per answer"],
+  "not_scored": ["tool-call count", "answer length"],
+  "judges": { "primary": "google/gemini-4-neon (not a candidate)", "independent": "a second judge from another family not under test (xAI Grok via OpenRouter) on a random 20% sample, plus a human review packet of 10 answers for Eric or Max" },
+  "criteria": {
+    "intelligence": "harness or depth arm beats the same model's natural arm on pooled facts, decision-critical facts and dimensions investigated, with no rise in invented entities or unsupported recommendations, on primary and held-out sets",
+    "frontier_bar": "a cheaper model with the harness reaching Opus-high natural within 3 points on pooled and decision-critical facts is a strong result; Opus with the harness beating Opus natural is also a success",
+    "economics": "25% of Opus-high natural cost per answer is a target, not a pass/fail gate; report cost and seconds per answer for every arm",
+    "completion": "task completion of at least 95%"
+  }
+}

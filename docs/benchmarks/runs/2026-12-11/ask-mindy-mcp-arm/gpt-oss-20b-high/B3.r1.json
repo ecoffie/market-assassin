@@ -1,0 +1,17 @@
+{
+ "id": "B3",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gpt-oss-20b-high",
+ "model": "openai/gpt-oss-20b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 24878,
+ "output_tokens": 3282,
+ "cost_usd": 0,
+ "seconds": 4,
+ "error": "no final answer after 0 rounds"
+}

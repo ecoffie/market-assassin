@@ -13,7 +13,8 @@
  *     alone strains it), so it is no longer used for the tool round.
  *   - Every planner failure and every fallback is recorded (tool_errors + ops alert).
  */
-import { ASK_MINDY_SLOTS, resolveSlot } from '@/lib/llm/model-table';
+import { ASK_MINDY_SLOTS, RETIRING_MODELS, resolveSlot } from '@/lib/llm/model-table';
+import { refusalReason } from '@/lib/llm/model-makers';
 
 export type PlannerProvider = 'openai' | 'anthropic';
 
@@ -47,7 +48,15 @@ function parseTargets(raw: string | undefined): PlannerTarget[] {
       const i = s.indexOf(':');
       return i > 0 ? { provider: s.slice(0, i) as PlannerProvider, model: s.slice(i + 1) } : null;
     })
-    .filter((t): t is PlannerTarget => !!t && (t.provider === 'openai' || t.provider === 'anthropic'));
+    .filter((t): t is PlannerTarget => !!t && (t.provider === 'openai' || t.provider === 'anthropic'))
+    .filter((t) => allowedFallback(t, 'CHAT_PLANNER_FALLBACKS'));
+}
+
+/** Allowed makers only (model-makers.ts): a refused fallback is logged and dropped, never called. */
+function allowedFallback(t: { provider: string; model: string }, source: string): boolean {
+  const reason = refusalReason(t.model);
+  if (reason) console.warn(`[model-guard] refused ${source} entry ${t.provider}:${t.model} (${reason}); dropped`);
+  return !reason;
 }
 
 /**
@@ -80,6 +89,15 @@ export function resolveChatModel(env: Env, downgrade: boolean): string {
   return resolveSlot(downgrade ? ASK_MINDY_SLOTS.downgrade : ASK_MINDY_SLOTS.chat, env);
 }
 
+/**
+ * The Anthropic planner's `system` text: every system message in order (the base prompt and each turn note: round-1
+ * results, the alert note, ledger, card context), so a Claude planner sees what an OpenAI planner sees. Before this,
+ * only the first system message was sent (Neon review 2026-12-13).
+ */
+export function anthropicSystemText(messages: ReadonlyArray<{ role: string; content: string }>): string {
+  return messages.filter((m) => m.role === 'system').map((m) => m.content).filter(Boolean).join('\n\n');
+}
+
 export function resolvePlannerChain(env: Env, opts: { overBudget: boolean }): PlannerTarget[] {
   const downgrade = budgetDowngradeActive(env, opts.overBudget);
   const openaiPrimary: PlannerTarget = { provider: 'openai', model: resolveChatModel(env, downgrade) };
@@ -103,7 +121,7 @@ export function resolvePlannerChain(env: Env, opts: { overBudget: boolean }): Pl
 
 /** Newer Claude models reject forced tool choice ({type:'any'}) with a 400. */
 export function anthropicSupportsForcedToolChoice(model: string): boolean {
-  return !/(sonnet-5-5|opus-5-5|fable-5-1|mythos-5-1)/i.test(model);
+  return !/(sonnet-5-5|opus-5-5|fable-5-[12]|mythos-5-[12])/i.test(model);
 }
 
 /**
@@ -127,14 +145,8 @@ export interface AnswerTarget { provider: AnswerProvider; model: string }
 /** A3: the answer fallback when CHAT_ANSWER_FALLBACKS is unset. */
 export const DEFAULT_ANSWER_FALLBACK: AnswerTarget = { provider: 'openai', model: ASK_MINDY_SLOTS.answerFallback.default };
 
-/**
- * OpenAI models with an announced shutdown (OpenAI deprecations page; tasks/gpt-4o-retirement-dependencies-2026-11-15.md).
- * Data, not a switch: nothing here changes routing.
- */
-export const RETIRING_MODELS: Readonly<Record<string, { shutdown: string }>> = {
-  'gpt-4o': { shutdown: '2027-01-14' },
-  'gpt-4o-mini': { shutdown: '2027-01-14' },
-};
+/** Models with an announced shutdown: one list, kept in model-table.ts (retiringModelReport checks every slot). */
+export { RETIRING_MODELS } from '@/lib/llm/model-table';
 
 export interface RetiringDefault { row: 'A1' | 'A2' | 'A3'; name: string; model: string; shutdown: string }
 
@@ -167,6 +179,7 @@ export function resolveAnswerChain(env: Env, opts: { primaryModel: string; prima
         const i = s.indexOf(':');
         return i > 0 ? { provider: s.slice(0, i) as AnswerProvider, model: s.slice(i + 1) } : null;
       }).filter((t): t is AnswerTarget => !!t && (t.provider === 'openai' || t.provider === 'groq') && !!t.model)
+        .filter((t) => allowedFallback(t, 'CHAT_ANSWER_FALLBACKS'))
       : [DEFAULT_ANSWER_FALLBACK];
   const seen = new Set<string>();
   return [{ provider: opts.primaryProvider ?? 'openai', model: opts.primaryModel }, ...fallbacks].filter((t) => {
@@ -198,8 +211,20 @@ export type ReasoningEffort = 'none' | 'low' | 'medium';
  * call sends no tools, so the gpt-6-luna function-calling limit above does not apply to it. The planner always sends
  * 'none'.
  */
+/**
+ * Reasoning tokens count against max_completion_tokens, so an answer at effort 'low'/'medium' gets this much headroom
+ * above the visible-text budget (Neon re-review 2026-12-14: luna-medium had 2048 for thinking AND text, Claude arms get
+ * 2048 + CLAUDE_THINKING_HEADROOM). Same size as the Claude headroom so the arms are compared on equal room.
+ */
+export const OPENAI_REASONING_HEADROOM = 16_000;
+
+/** max_completion_tokens an OpenAI reasoning-family call sends: the text budget, plus headroom when effort is on. */
+export function openAiCompletionBudget(model: string, maxTokens: number, reasoningEffort?: ReasoningEffort): number {
+  return isReasoningFamily(model) && reasoningEffort && reasoningEffort !== 'none' ? maxTokens + OPENAI_REASONING_HEADROOM : maxTokens;
+}
+
 export function openAiChatParams(model: string, opts: { temperature: number; maxTokens: number; reasoningEffort?: ReasoningEffort }): Record<string, unknown> {
-  if (isReasoningFamily(model)) return { max_completion_tokens: opts.maxTokens, reasoning_effort: opts.reasoningEffort ?? 'none' };
+  if (isReasoningFamily(model)) return { max_completion_tokens: openAiCompletionBudget(model, opts.maxTokens, opts.reasoningEffort), reasoning_effort: opts.reasoningEffort ?? 'none' };
   return { temperature: opts.temperature, max_tokens: opts.maxTokens };
 }
 

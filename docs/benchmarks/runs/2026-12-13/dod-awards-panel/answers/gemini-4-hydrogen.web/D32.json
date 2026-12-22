@@ -1,0 +1,13 @@
+{
+ "id": "D32",
+ "piid": "N3220527C1207",
+ "model": "google/gemini-4-hydrogen",
+ "served_model": "google/gemini-4-hydrogen",
+ "arm": "web",
+ "answer": "Vigor Marine, LLC | $18,083,104 | 2026-11-05 | [awardtape.com](https://awardtape.com/awards/n3220527c1207/)",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.0280825,
+ "seconds": 16.221,
+ "error": null
+}

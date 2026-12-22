@@ -1,0 +1,13 @@
+{
+ "id": "D18",
+ "piid": "W519TC27DA019",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "plain-web",
+ "answer": "Pegasystems won contract W519TC-27-D-A019, which I take to be the number you gave as W519TC27DA019. The award is worth about $419 million.\n\n- **Award:** The Army announced a $419M enterprise software contract for Pegasystems. The Department of War (DOW) notice says the Army sought and received a single bid.\n- **Contracting activity:** Army Contracting Command at Rock Island, Illinois.\n- **Structure:** It is an indefinite-delivery/indefinite-quantity (IDIQ) contract. It sets up a potential decade-long relationship for Army enterprise software requirements. Individual task orders will determine the actual products, services, locations and funding.\n- **Announced:** The award appeared in the DOW contract announcements for Oct. 29, 2026.\n\nThe search results gave the dollar figure only as \"$419 million\". For the exact amount and the full terms, check the DOW announcement itself.\n\nDon't confuse this with W519TC-27-**C**-A019, a different contract. Pulse 2.0 reports that one went to Avum, for $61.05 million.",
+ "extracted": "Pegasystems | $419 million | 2026-10-29 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.088122,
+ "seconds": 8.593,
+ "error": null
+}

@@ -1,0 +1,22 @@
+{
+ "id": "B5",
+ "run": 1,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "luna-6-medium",
+ "model": "openai/gpt-6-luna",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "# LARKSPUR FIELD SERVICES LLC  \n### Facilities Operations, Maintenance & Grounds Support  \n**Capability Statement — Draft for Army Facilities Buyers**\n\n> **Source note:** The attached file identifies Larkspur as a synthetic test company, not a real business. The information below is reproduced as company-supplied, unverified content and should not be used to represent a real offeror or submitted in a bid.\n\n## Company Overview\nLarkspur Field Services LLC describes itself as a facilities services provider headquartered in Fayetteville, North Carolina. Its stated service area includes 24-hour emergency response within 60 miles of Fayetteville. The company reports 42 employees and experience in facilities maintenance, grounds services, and minor construction.\n\n## Core Capabilities\n- **Facilities operations and maintenance:** HVAC, electrical, and plumbing\n- **Grounds maintenance:** Grounds care and snow removal\n- **Minor construction and renovation:** Projects stated to be under $2 million\n- **Emergency response:** 24-hour response within 60 miles of Fayetteville\n\n## Relevant Experience  \n*Past performance details are company-supplied and have not been independently verified.*\n\n| Project | Period | Reported value |\n|---|---:|---:|\n| County government facilities maintenance | 2021–2024 | $1.2 million |\n| Regional hospital HVAC replacement | 2023 | $640,000 |\n| Base grounds maintenance, as a subcontractor to a prime | 2022–2023 | $310,000 |\n\n## Differentiators\n- Company-reported 24-hour emergency response within its stated service area\n- Company reports OSHA 30-certified supervisors\n- Reported experience includes government facilities maintenance and subcontracted base grounds work\n- Reported bonding capacity: **$3 million single / $8 million aggregate**\n\n## Business Information\n- **Headquarters:** Fayetteville, North Carolina\n- **Founded:** 2017\n- **Employees:** 42\n- **Socioeconomic status:** SDVOSB, as stated by the company; current eligibility and registration not verified\n- **NAICS codes supplied:** 561210, 238220, 561730\n\n## Contact\n**info@larkspur.example.com** *(placeholder address; not verified)*\n\n**Before using this statement:** Replace or verify all synthetic details, confirm current SAM registration and socioeconomic status, and add the company’s UEI, CAGE code, and a working government-business contact.",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "OpenAI"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19589,
+ "output_tokens": 880,
+ "cost_usd": 0.000668935,
+ "seconds": 8,
+ "error": null
+}

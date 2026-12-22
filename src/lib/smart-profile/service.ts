@@ -9,6 +9,7 @@
  */
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { agenciesSourceForUserWrite, shouldEnforceAgencyFilter } from '@/lib/profile/agencies-provenance';
 import {
   SmartUserProfile,
   BriefingUserProfile,
@@ -16,6 +17,7 @@ import {
   BriefingInteraction,
   ProfileCompletenessBreakdown,
 } from './types';
+import { isConfirmedMissingOnWrite } from '@/lib/profile/agencies-write-guard';
 
 // Default profile values
 const DEFAULT_PROFILE: Partial<SmartUserProfile> = {
@@ -61,12 +63,19 @@ function getSupabase(): SupabaseClient | null {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
+type ProfileRead =
+  | { status: 'found'; profile: SmartUserProfile }
+  | { status: 'absent' }
+  | { status: 'error' };
+
 /**
- * Get full smart profile for a user
+ * Read one profile and say WHY there is none: no row (`absent`) is a different fact from a
+ * failed read (`error`). A caller that creates a default row may only do so on `absent` —
+ * on `error` the customer's confirmed agencies/NAICS/keywords may well exist (#3596 Neon P1).
  */
-export async function getSmartProfile(email: string): Promise<SmartUserProfile | null> {
+async function readProfile(email: string): Promise<ProfileRead> {
   const supabase = getSupabase();
-  if (!supabase) return null;
+  if (!supabase) return { status: 'error' };
 
   try {
     // Read from user_notification_settings — the real profile table (the old
@@ -80,39 +89,50 @@ export async function getSmartProfile(email: string): Promise<SmartUserProfile |
 
     if (error) {
       console.error('[SmartProfile] profile query error:', error.message);
-      return null;
+      return { status: 'error' };
     }
-    if (!data) {
-      return null;
-    }
+    if (!data) return { status: 'absent' };
 
     // Map database columns to TypeScript interface
-    return mapDbToProfile(data);
+    return { status: 'found', profile: mapDbToProfile(data) };
   } catch (error) {
     console.error('[SmartProfile] Error getting profile:', error);
-    return null;
+    return { status: 'error' };
   }
 }
 
 /**
- * Get or create profile (creates default if not exists)
+ * Get full smart profile for a user (null = no row OR an unreadable row; callers that
+ * must tell the two apart use readProfile).
+ */
+export async function getSmartProfile(email: string): Promise<SmartUserProfile | null> {
+  const read = await readProfile(email);
+  return read.status === 'found' ? read.profile : null;
+}
+
+/**
+ * Get or create profile (creates default if not exists).
+ *
+ * Never writes over a row it could not read, and never over a row that appears while it
+ * creates: the insert is `ignoreDuplicates` (ON CONFLICT DO NOTHING), so a customer who
+ * confirmed agencies/NAICS/keywords concurrently keeps them. The default is returned
+ * in memory only when the read failed.
  */
 export async function getOrCreateProfile(email: string): Promise<SmartUserProfile> {
-  const existing = await getSmartProfile(email);
-  if (existing) return existing;
+  const read = await readProfile(email);
+  if (read.status === 'found') return read.profile;
+  const inMemoryDefault = { email, ...DEFAULT_PROFILE } as SmartUserProfile;
+  if (read.status === 'error') return inMemoryDefault;
 
-  // Create default profile
   const supabase = getSupabase();
-  if (!supabase) {
-    return { email, ...DEFAULT_PROFILE } as SmartUserProfile;
-  }
+  if (!supabase) return inMemoryDefault;
 
   try {
     const now = new Date().toISOString();
     // Seed a row in the REAL table (user_notification_settings) with only columns
-    // it actually has. upsert (not insert) so a concurrent/existing row is a no-op
-    // rather than a unique-violation.
-    const { data, error } = await supabase
+    // it actually has. upsert + ignoreDuplicates so a concurrent/existing row is a
+    // no-op: neither a unique-violation nor an overwrite of what the customer saved.
+    const { error } = await supabase
       .from('user_notification_settings')
       .upsert({
         user_email: email,
@@ -123,19 +143,19 @@ export async function getOrCreateProfile(email: string): Promise<SmartUserProfil
         timezone: 'America/New_York',
         preferred_delivery_hour: 7,
         updated_at: now,
-      }, { onConflict: 'user_email' })
-      .select()
-      .single();
+      }, { onConflict: 'user_email', ignoreDuplicates: true });
 
     if (error) {
       console.error('[SmartProfile] Error creating profile:', error.message);
-      return { email, ...DEFAULT_PROFILE } as SmartUserProfile;
+      return inMemoryDefault;
     }
 
-    return mapDbToProfile(data);
+    // ignoreDuplicates returns no row on a conflict, so read the winner back.
+    const created = await readProfile(email);
+    return created.status === 'found' ? created.profile : inMemoryDefault;
   } catch (error) {
     console.error('[SmartProfile] Error creating profile:', error);
-    return { email, ...DEFAULT_PROFILE } as SmartUserProfile;
+    return inMemoryDefault;
   }
 }
 
@@ -162,7 +182,24 @@ export async function updateProfile(
     };
 
     if (updates.naicsCodes !== undefined) dbUpdates.naics_codes = updates.naicsCodes;
-    if (updates.targetAgencies !== undefined) dbUpdates.agencies = updates.targetAgencies;
+    if (updates.targetAgencies !== undefined) {
+      dbUpdates.agencies = updates.targetAgencies;
+      const { data: existing, error: existingErr } = await supabase
+        .from('user_notification_settings')
+        .select('agencies')
+        .eq('user_email', email)
+        .maybeSingle();
+      if (existingErr) {
+        // A failed read is UNKNOWN, not empty — never claim provenance against an unread baseline.
+        console.error('[SmartProfile] existing agencies query error:', existingErr.message);
+      } else {
+        const agenciesSource = agenciesSourceForUserWrite(
+          updates.targetAgencies,
+          existing?.agencies as string[] | undefined,
+        );
+        if (agenciesSource !== undefined) dbUpdates.agencies_source = agenciesSource;
+      }
+    }
     if (updates.watchedCompanies !== undefined) dbUpdates.watched_companies = updates.watchedCompanies;
     if (updates.keywords !== undefined) dbUpdates.keywords = updates.keywords;
     if (updates.setAsidePreferences !== undefined) dbUpdates.set_aside_preferences = updates.setAsidePreferences;
@@ -171,14 +208,23 @@ export async function updateProfile(
     if (updates.state !== undefined) dbUpdates.location_state = updates.state;
 
     // Upsert into the real table.
-    const { data, error } = await supabase
+    let writePayload: Record<string, unknown> = { user_email: email, ...dbUpdates };
+    let { data, error } = await supabase
       .from('user_notification_settings')
-      .upsert(
-        { user_email: email, ...dbUpdates },
-        { onConflict: 'user_email' }
-      )
+      .upsert(writePayload, { onConflict: 'user_email' })
       .select()
       .single();
+
+    // Column-guard: if agencies_source migration has not been applied yet, retry without it.
+    if ('agencies_source' in writePayload && (await isConfirmedMissingOnWrite(supabase, error))) {
+      const { agencies_source: _drop, ...withoutAgenciesSource } = writePayload;
+      writePayload = withoutAgenciesSource;
+      ({ data, error } = await supabase
+        .from('user_notification_settings')
+        .upsert(writePayload, { onConflict: 'user_email' })
+        .select()
+        .single());
+    }
 
     if (error) {
       console.error('[SmartProfile] Error updating profile:', error.message);
@@ -204,7 +250,10 @@ export async function getBriefingProfile(email: string): Promise<BriefingUserPro
 
   // Get top items by weight
   const topNaics = getTopByWeight(profile.naicsWeights, profile.naicsCodes, 5);
-  const topAgencies = getTopByWeight(profile.agencyWeights, profile.targetAgencies, 5);
+  // A confirmed list is the customer's own choice: click-learned agencies never join it (#3596 Neon P3).
+  const topAgencies = shouldEnforceAgencyFilter(profile.agenciesSource ?? null)
+    ? profile.targetAgencies.slice(0, 5)
+    : getTopByWeight(profile.agencyWeights, profile.targetAgencies, 5);
   const topCompanies = getTopByWeight(profile.companyWeights, profile.watchedCompanies, 5);
 
   return {
@@ -505,6 +554,7 @@ function mapDbToProfile(data: Record<string, unknown>): SmartUserProfile {
     email: data.user_email as string,
     naicsCodes: (data.naics_codes as string[]) || [],
     targetAgencies: (data.agencies as string[]) || [],
+    agenciesSource: typeof data.agencies_source === 'string' ? data.agencies_source : null,
     watchedCompanies: (data.watched_companies as string[]) || [],
     keywords: (data.keywords as string[]) || [],
 

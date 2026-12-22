@@ -13,13 +13,22 @@ How an assignment becomes a pull request. This page names the loop. The rules st
 - Branch, push, preview, and stopping at the PR: `.cursor/rules/ship-after-fix.mdc`.
 - A repeated mistake becomes a test, lint, or rule: `.cursor/skills/encode-post-fix-lesson`.
 
-`.cursor/skills/mindy-verification` is not in this tree. Proof recipes are `docs/agents/verification.md`.
+Standing principles (outcomes not methods, proof, failures become safeguards, diagnose before prescribing, customer intent, independent workstreams, what to report): `docs/agents/principles.md`. `AGENTS.md` and `CLAUDE.md` both route every agent there, so this page points to it and does not restate it.
+
+Two canonical standards of proof, and no third framework:
+
+- **Mindy Verification** (`.cursor/skills/mindy-verification/SKILL.md`) proves customer behavior and engineering changes. `/verify-mindy` is only the Claude Code command that opens it.
+- **Notice Verify** traces every stated claim to its source. It is the repo skill `.cursor/skills/notice-verify/SKILL.md`. For solicitations and notices, its deterministic checker and frozen fixtures are in `docs/benchmarks/notice-verify/README.md`.
+
+Both are model-invocable: invoke each autonomously when it applies, without waiting to be told. Claude Code finds them through `.claude/skills/` links to the same files.
+
+Proof recipes and the shared rules for both are in `docs/agents/verification.md`.
 
 ## Roles
 
 - **Max (Grok Bot)** is the coordinator, the release controller, and the independent reviewer.
 - **MRR** owns MRR reporting. **datacore** owns Data Core. Each is a specialist owner.
-- **Codex Cloud** (`@codex review` through chatgpt-codex-connector) is independent PR review capacity. A HIGH tier needs an independent second review (currently Codex Cloud via `@codex review`) and Eric's explicit OK. `docs/agents/release-trains.md` requires a second reviewer plus Eric's explicit OK. A Codex review alone does not clear HIGH.
+- **Codex Cloud** (`@codex review` through chatgpt-codex-connector) is independent PR review capacity. A HIGH tier needs exact-head PASS verdicts from two different model families (Reviewer A, Reviewer B, and Codex counts as the GPT family) and Eric's explicit "merge N". `docs/agents/release-trains.md` ("The `merge-gate` check") has the rules. A Codex review alone does not clear HIGH.
 - **Local Codex** (in Eric's Cursor) and **Cursor agents** are implementation capacity.
 - **Claude engineering sessions** are paused by Eric's direction (Dec 2026) until he authorizes their return.
 - **Eric** is the owner. He makes only genuine owner decisions.
@@ -34,12 +43,13 @@ No duplicate assignments, and no work created just to fill capacity.
 
 ## Inner loop (owner)
 
+0. Is it already being solved? Search open PRs and issues first (`docs/agents/improvement-loop-mechanics.md`, section 1). Extend or review that work instead of opening a competing PR.
 1. Problem.
-2. Root cause.
+2. Root cause. Name the class of failure (data, retrieval, reasoning, domain knowledge, accuracy, judgment or presentation) before choosing a fix.
 3. Smallest fix.
-4. Regression test.
-5. CI.
-6. A pull request. The body has **Problem**, **Root cause**, **Fix**, **Proof**, **Risk**, and **Production verification**. Those headings are in `.github/pull_request_template.md`.
+4. Regression test, golden fixture or deterministic check that fails without the fix.
+5. CI. Necessary, not proof: show the customer workflow working (`docs/agents/verification.md`).
+6. A pull request. The body has **Problem**, **Root cause**, **Fix**, **Other producers of this output**, **Proof**, **Risk**, and **Production verification**. Those headings are in `.github/pull_request_template.md`. Proof ends with what was **not** verified, and Risk names any decision needed.
 
 Stop at the PR. Merging follows `docs/agents/release-trains.md` and `.cursor/rules/ship-after-fix.mdc`.
 

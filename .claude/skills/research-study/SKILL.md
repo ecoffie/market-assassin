@@ -35,6 +35,39 @@ Unfinished studies stay in the ledger with "what's left" filled in, so a later s
 Real examples: DoD announcements (`docs/research/dod-announcements/findings.md`), recompete timing
 (`docs/research/recompete-timing/paper-draft.md`), model benchmark (`docs/benchmarks/GOVCON-BENCH-LEDGER.md`).
 
+## 1b. Plan & SQL freeze gate (before any data is pulled)
+
+Every study plan (`plan.md`, `plan-v2.md`) and read-only sample query (`*.sql`) must pass these five checks before
+requesting review:
+
+1. **Exhaustive outcome partition (one predicate, Step-0 errors).**
+   - Put error handling first, never at the last step: every external lookup or download declares its retry count and
+     exact failure label (`lookup_failed`) and aborts immediately—never falling through to a heuristic fallback or
+     silently becoming `not_found` / `unknown`.
+   - Define one named predicate (`P` vs `not P`), never two loose prose clauses meant to be complements.
+   - Check the full truth table: `{0, 1, >1, error}` for every lookup/split step (with explicit iteration order and
+     anchored regex) and `{every date/state bucket} × {P, not P}` for outcomes. No row may land in two outcomes or none.
+2. **Explicit metric spec for every rate and median.**
+   - List `(numerator, denominator, underlying field/meaning, min-n gate, interval)` for every reported figure,
+     including sub-rates (e.g., option-exercise share gated on `kept_on >= 30`, not `live_at_Q >= 30`) and every median
+     (same `n >= 10` gate across every table).
+   - Never pool populations whose underlying date or measurement field differs (e.g., contract PoP end vs vehicle
+     ordering-period end). Keep them in separate tables with the caveat printed directly above the secondary table.
+   - Never quietly relax a v1 threshold after seeing v1 counts: keep v1's bar as the full-sample/headline tier and add
+     a clearly labelled lower tier (e.g., `30–99: small sample`, `<30: counts only`).
+3. **Deterministic SQL & leakage control.**
+   - Never use `OFFSET` across two separate points in time to build disjoint samples on a mutating table. Export all
+     eligible keys with rank, drop prior keys explicitly, and report drift.
+   - Every `DISTINCT ON`, `ORDER BY`, `row_number()`, and `.sort()` must end in a provably unique, non-null tie-breaker
+     (verify the column exists in `supabase/migrations/`), and sort numeric tokens numerically.
+   - Define both raw-key overlap and resolved-entity overlap (`v1_overlap`): excluded from every holdout rate and median,
+     not backfilled, count reported.
+4. **Order of work (blinding).** State explicitly: plan passes review -> scoring script written, tested on prior/synthetic
+   data, committed and pushed -> fresh/holdout data pulled -> single run at the recorded commit. Any later code edit is
+   reported as a deviation with before/after numbers.
+5. **3-counterexample self-test in the PR body.** Before pinging a reviewer, trace (a) one boundary date/value, (b) one
+   mid-pipeline lookup/download failure, and (c) one live-DB mutation or duplicate-entity case through your own rules.
+
 ## 2. Data rules
 
 - Every number links to its source file or script. Put the link next to the number.
@@ -58,7 +91,29 @@ Real examples: DoD announcements (`docs/research/dod-announcements/findings.md`)
   (CLAUDE.md rule 6).
 - The public USAspending API is fine to call.
 
-## 4. Make it reproducible
+## 4. Plan checks before review
+
+A study plan states its rules before the data is seen, and Antigravity (agy) reviews it before anything runs. Do
+these six checks first, so the review finds real problems instead of gaps the author could have closed. (Learned
+on the Study 4 v2 plan, 2026-12-21, PR #3542: agy needed two rounds to find gaps these checks would have caught.)
+
+1. **Write the code first, on already-seen data only.** Code the plan against the earlier sample, or a small pilot
+   that is then left out (never the holdout).
+   Every choice the code makes that the plan does not state goes into the plan: order of tries, tie-breaks, what an
+   ambiguous match does, which of several qualifying rows counts, what an error does.
+2. **Table the outcomes.** Write the outcomes as a grid of their conditions and check that every case lands in
+   exactly one. Write "no X" as the exact negation of "X", with the same definition.
+3. **Diff against the previous plan.** List every threshold, window and rule that differs from it, with the reason in
+   the plan. Never lower a bar after seeing that the data falls short of it.
+4. **Check the data source.** For each query, ask whether the table can change between runs. If it can, make the
+   sample independent of row position (exclude seen rows by value, not by OFFSET) and break every ordering tie on a
+   unique key.
+5. **Re-read the whole plan after every revision.** Not just the changed lines. Search for each term you redefined
+   and every cross-reference ("next point", "below").
+6. **Fresh reader, other model family.** Send it to agy and ask what a coder would have to guess. Freeze the plan,
+   then commit the analysis code, and only then pull the holdout.
+
+## 5. Make it reproducible
 
 - Put a script under `scripts/<study>/` (examples: `scripts/dod-announcements/score.mts`,
   `scripts/incumbent-eval/run-eval.mts`) that reads the saved inputs and writes a JSON of the headline numbers
@@ -68,13 +123,13 @@ Real examples: DoD announcements (`docs/research/dod-announcements/findings.md`)
   `scripts/audit-test-clock.mjs`.
 - Write `findings.md` in the study folder: inputs, what the data shows, who it matters to, caveats, still to do.
 
-## 5. Charts
+## 6. Charts
 
 - Charts publish on the GovCon-Bench dashboard artifact. Load the `dataviz` skill first.
 - Always: a legend, a table view of the same data, no dual axis, readable in light and dark.
 - Never chart an unproven dollar total (see the ceiling rule above). Counts and match rates are safe.
 
-## 6. Release path
+## 7. Release path
 
 1. Work on a branch in your own worktree. Commit with the session trailers.
 2. Push only through the pre-push gate. The full gate takes 10-20 minutes: run it in the background and wait.
@@ -91,9 +146,11 @@ Real examples: DoD announcements (`docs/research/dod-announcements/findings.md`)
 ## Checklist
 
 - [ ] Read the ledger; row exists or added; dated Log line written
+- [ ] Plan & SQL pass the 5-point freeze gate (truth table, metric tuples, deterministic SQL, order of work, 3 counterexamples)
 - [ ] Every number links to a script or file; unknowns not shown as zero
 - [ ] Duplicates removed; shared ceilings not summed; warehouse coverage checked
 - [ ] One surprising number cross-checked on a second public source
+- [ ] Plan passed the six plan checks (§4) before agy review; analysis code committed before any holdout pull
 - [ ] Script writes the headline JSON; unit test uses fixed dates
 - [ ] `findings.md` has caveats and "still to do"
 - [ ] Charts have legend and table view; no dual axis; no unproven dollars

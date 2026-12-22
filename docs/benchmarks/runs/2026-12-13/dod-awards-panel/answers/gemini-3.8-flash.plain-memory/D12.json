@@ -1,0 +1,13 @@
+{
+ "id": "D12",
+ "piid": "W912LR27CA001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of a DoD contract with the identifier **W912LR27CA001**. \n\nIn standard Department of Defense Procurement Instrument Identifiers (PIIDs):\n* **W912LR** represents the contracting office (typically associated with the U.S. Army National Guard / USPFO).\n* **27** represents the Fiscal Year (FY 2027, which does not begin until October 1, 2026).\n* **C** represents a definitive contract.\n* **A001** is the unique serial identifier.\n\nBecause FY 2027 is in the future, this contract has not been awarded. If this was a typo for a different fiscal year (such as FY 2017 or FY 2022) or a different solicitation number, please verify the number and provide the corrected version.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0032238500000000003,
+ "seconds": 7.129,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "id": "D05",
+ "piid": "N0002426C5207",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-memory",
+ "answer": "I can't reliably identify the awardee or value of contract **N0002426C5207**. I don't have a record of that specific award, and I'd rather not guess at a company name or dollar figure.\n\n**What the number tells us** (standard DoD contract numbering):\n- **N00024**: Naval Sea Systems Command (NAVSEA), Washington Navy Yard\n- **26**: Fiscal Year 2026\n- **C**: a definitive contract\n- **5207**: the sequential serial number\n\nSo it's a FY2026 NAVSEA contract. NAVSEA awards often involve shipbuilding, ship systems, combat systems, or maintenance work.\n\n**Where to find the details:**\n1. **defense.gov/News/Contracts**: DoD publishes daily announcements of awards of $7.5 million or more. Search for the contract number.\n2. **SAM.gov**: Search Contract Data (formerly FPDS) for the awardee, obligated amount, and ceiling value.\n3. **USASpending.gov**: Search by award ID for obligations and the modification history.\n4. **HigherGov or GovTribe**: Commercial aggregators that are often easier to search.\n\nNote that the \"value\" can mean different things: the initial obligation, the base award, or the total potential value including options. Check which figure a source is reporting.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0107274,
+ "seconds": 7.445,
+ "error": null
+}

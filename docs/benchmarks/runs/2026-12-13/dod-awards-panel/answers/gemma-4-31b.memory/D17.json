@@ -1,0 +1,11 @@
+{
+ "id": "D17",
+ "piid": "SPE60227D0456",
+ "model": "google/gemma-4-31b-it",
+ "served_model": "google/gemma-4-31b-it",
+ "arm": "memory",
+ "answer": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "cost_usd": 0.0000194,
+ "seconds": 0.302,
+ "error": null
+}

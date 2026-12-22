@@ -3,7 +3,7 @@
  * Public USAspending API only; no Mindy data, no writes. Responses are cached in out/ (git-ignored) so every variant
  * scores the same candidate pools.
  *
- *   npx tsx scripts/incumbent-eval/replay-followon-matcher.mts [--baseline-ref 08a20d7be] [--labels followon-labels-postcutoff-22.json] [--matcher label=path.ts ...] [--search-budget N] [--detail] [--require-win] [--write-results path.json]
+ *   npx tsx scripts/incumbent-eval/replay-followon-matcher.mts [--baseline-ref 08a20d7be] [--labels followon-labels-postcutoff-22.json] [--matcher label=path.ts ...] [--search-budget N] [--detail] [--replay-only] [--allow-high-unknown] [--require-win] [--write-results path.json] [--replay-out out/replay-<set>.json]
  *
  * Variants: `old` = followon-match.ts at --baseline-ref (default: the commit PR #3152 branched from), `new` = the working
  * tree. Both run through the same findFollowOnAnyWinner (same pool query, same request budget, same parent-UEI check).
@@ -23,37 +23,28 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findFollowOnAnyWinner } from '../../src/lib/recompete/find-followon-any';
 import type { FollowOnParentRecord } from '../../src/lib/recompete/followon-match';
+import { assertFrozenInputs, cacheDigest, makeReplayFetch, REPLAY_CACHE_VERSION, type ReplayCache } from '../../src/lib/evals/incumbent/replay-cache';
+import { datasetBanner, hasFlag, perCaseOutputRefusal, readDatasetMeta, runTripwire, type DatasetMeta } from '../../src/lib/evals/dataset-status';
+import { scoreRows, undecidedCount, type CaseResult } from './score-rows.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(HERE, 'out');
 const API = 'https://api.usaspending.gov/api/v2';
-const argv = process.argv.slice(2);
-const argOf = (name: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
-const argsOf = (name: string) => argv.flatMap((a, i) => (a === `--${name}` ? [argv[i + 1]] : []));
+// Importing this file must stay inert: argv, the label file and the cache are read only when main() runs.
+let argv: string[] = [];
+const argsOf = (name: string) => argv.flatMap((a, i) => (a === `--${name}` ? [argv[i + 1]] : a.startsWith(`--${name}=`) ? [a.slice(name.length + 3)] : []));
+const argOf = (name: string) => argsOf(name)[0];
 const normPiid = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 type Label = { outcome: 'KEPT' | 'LOST'; followon: string | null; winner: string | null };
-// Only KEPT and LOST rows are scored; a holdout file also carries PENDING and EXCLUDED rows.
-const labels: Record<string, Label> = Object.fromEntries(
-  Object.entries<Label>(JSON.parse(readFileSync(resolve(HERE, argOf('labels') ?? 'followon-labels-109.json'), 'utf8')).labels)
-    .filter(([, l]) => l.outcome === 'KEPT' || l.outcome === 'LOST'),
-);
-
-mkdirSync(OUT, { recursive: true });
-const cachePath = resolve(OUT, 'replay-cache.json');
-const cache: Record<string, { status: number; body: string }> = existsSync(cachePath) ? JSON.parse(readFileSync(cachePath, 'utf8')) : {};
-const memo: typeof fetch = async (url, init) => {
-  const key = String(url) + '|' + (init?.body ?? '');
-  if (!cache[key]) {
-    for (let attempt = 0; ; attempt++) {
-      let r: Response | null = null;
-      try { r = await fetch(url, { ...init, signal: AbortSignal.timeout(60_000) }); } catch (err) { if (attempt >= 4) throw err; }
-      if (r && (r.ok || attempt >= 4 || (r.status < 500 && r.status !== 429))) { cache[key] = { status: r.status, body: await r.text() }; break; }
-      await new Promise((ok) => setTimeout(ok, 2000 * 2 ** attempt));
-    }
-  }
-  return new Response(cache[key].body, { status: cache[key].status });
-};
+let labels: Record<string, Label> = {};
+let cache: ReplayCache = {};
+let replayOnly = false;
+// Versioned cache (Data Core harness plan rule 5): only 2xx non-empty answers are stored, keys carry the cache version,
+// and --replay-only refuses to go live on a miss. The old unversioned out/replay-cache.json is never read.
+const cachePath = resolve(OUT, `replay-cache.${REPLAY_CACHE_VERSION}.json`);
+let replay: ReturnType<typeof makeReplayFetch>;
+const memo: typeof fetch = (url, init) => replay.fetch(url, init);
 const post = async (path: string, body: unknown) => (await memo(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json() as Promise<any>;
 const get = async (path: string) => { const r = await memo(`${API}${path}`); return r.ok ? ((await r.json()) as any) : null; };
 
@@ -95,26 +86,27 @@ const sameCompany = (a: string | null, b: string | null) => {
   return [...small].every((w) => big.has(w));
 };
 
-export interface CaseResult {
-  piid: string; label: 'KEPT' | 'LOST'; outcome: 'kept' | 'lost' | 'unknown' | 'incomplete' | 'failed'; found: string | null;
-  exact_piid: boolean; winner_ok: boolean; sim: number | null; reasons: string[];
-}
-export function scoreRows(rows: CaseResult[]) {
-  const n = (f: (r: CaseResult) => boolean) => rows.filter(f).length;
-  return {
-    cases: rows.length,
-    kept_right: n((r) => r.label === 'KEPT' && r.outcome === 'kept'),
-    false_kept: n((r) => r.label === 'LOST' && r.outcome === 'kept'),
-    lost_right: n((r) => r.label === 'LOST' && r.outcome === 'lost'),
-    false_lost: n((r) => r.label === 'KEPT' && r.outcome === 'lost'),
-    unknown: n((r) => r.outcome === 'unknown'),
-    incomplete: n((r) => r.outcome === 'incomplete'),
-    failed: n((r) => r.outcome === 'failed'),
-    exact_piid: n((r) => r.exact_piid),
-  };
-}
-
-async function main() {
+async function main(args: string[]) {
+  argv = args;
+  // Only KEPT and LOST rows are scored; a holdout file also carries PENDING and EXCLUDED rows.
+  const labelsFile = argOf('labels') ?? 'followon-labels-109.json';
+  const labelsJson = JSON.parse(readFileSync(resolve(HERE, labelsFile), 'utf8'));
+  // Harness rule 2: a blind set never prints or saves per-case output; a seen or dev set says it is not a release gate.
+  const datasetMeta: DatasetMeta = readDatasetMeta(labelsJson, labelsFile);
+  const perCaseRefusal = perCaseOutputRefusal(datasetMeta, labelsFile, argv);
+  if (perCaseRefusal) { console.error(perCaseRefusal); process.exit(2); }
+  labels = Object.fromEntries(
+    Object.entries<Label>(labelsJson.labels)
+      .filter(([, l]) => l.outcome === 'KEPT' || l.outcome === 'LOST'),
+  );
+  mkdirSync(OUT, { recursive: true });
+  replayOnly = hasFlag(argv, '--replay-only');
+  if (replayOnly && !existsSync(cachePath)) {
+    console.error(`--replay-only: no cache at ${cachePath}. Run once without --replay-only to fill it.`);
+    process.exit(1);
+  }
+  cache = existsSync(cachePath) ? JSON.parse(readFileSync(cachePath, 'utf8')) : {};
+  replay = makeReplayFetch({ cache, replayOnly });
   const baselineRef = argOf('baseline-ref') ?? '08a20d7be';
   const searchBudget = argOf('search-budget') === undefined ? undefined : Number(argOf('search-budget'));
   const variants: Array<{ name: string; matcher: typeof import('../../src/lib/recompete/followon-match').matchFollowOn | undefined }> = [];
@@ -145,6 +137,8 @@ async function main() {
         const l = labels[piid];
         const parent = parents.get(piid)!;
         const r = await findFollowOnAnyWinner(parent, { fetchImpl: memo, matcher: v.matcher, maxSearchRequests: searchBudget, signal: AbortSignal.timeout(120_000) });
+        // findFollowOnAnyWinner turns a thrown miss into a 'failed' or 'unknown' row; stop before it is scored.
+        assertFrozenInputs(replay.stats, replay.missed);
         const incomplete = r.status === 'failed' && /incomplete candidate pool/.test(r.error);
         const outcome = r.status === 'ok' ? r.outcome : incomplete ? 'incomplete' : 'failed';
         const award = r.status === 'ok' ? r.award : null;
@@ -160,8 +154,15 @@ async function main() {
     rows.sort((a, b) => a.piid.localeCompare(b.piid));
     results[v.name] = rows;
   }
-  writeFileSync(cachePath, JSON.stringify(cache));
-  writeFileSync(resolve(OUT, 'replay-followon.json'), JSON.stringify({ parents: Object.fromEntries(parents), results }, null, 1));
+  assertFrozenInputs(replay.stats, replay.missed);
+  if (!replayOnly) writeFileSync(cachePath, JSON.stringify(cache));
+  // Two runs on the same inputs must print the same digest (rule 5). Live calls or uncached answers mean the run was not frozen.
+  console.log(`cache ${REPLAY_CACHE_VERSION}: digest ${cacheDigest(cache).slice(0, 16)} · ${replay.stats.hits} hits · ${replay.stats.live} live calls · ${replay.stats.uncached} uncached answers${replayOnly ? ' · replay-only' : ''}`);
+  // --replay-out keeps one full replay (parents + every variant's rows) per label set; run-followon-web-fallback.mts reads it.
+  // It is per-case output, so a blind set never writes it (the default path included); --replay-out is refused there.
+  if (datasetMeta.status !== 'blind') {
+    writeFileSync(resolve(argOf('replay-out') ?? resolve(OUT, 'replay-followon.json')), JSON.stringify({ labels: labelsFile, parents: Object.fromEntries(parents), results }, null, 1));
+  }
 
   const cols = ['cases', 'kept_right', 'false_kept', 'lost_right', 'false_lost', 'unknown', 'incomplete', 'failed', 'exact_piid'] as const;
   console.log(['variant'.padEnd(22), ...cols.map((c) => c.padStart(11))].join(' '));
@@ -170,12 +171,19 @@ async function main() {
     summary[name] = scoreRows(rows);
     console.log([name.padEnd(22), ...cols.map((c) => String(summary[name][c]).padStart(11))].join(' '));
   }
+  const banner = datasetBanner(datasetMeta, labelsFile);
+  if (banner) console.log(`\n${banner}`);
+  // Harness rule 7: a run where most cases are undecidable is a set-up failure (e.g. a broken fetch), not a result.
+  for (const [vname, rows] of Object.entries(results)) {
+    const trip = runTripwire({ total: rows.length, undecided: undecidedCount(rows), allowHighUnknown: hasFlag(argv, '--allow-high-unknown') });
+    if (trip) { console.error(`TRIPWIRE ${vname}: ${trip}`); process.exitCode = 1; }
+  }
   const names = Object.keys(results);
   const [oldName, newName] = [names[0], names[1]];
   const o = summary[oldName], nw = summary[newName];
   const beatsKept = nw.kept_right > o.kept_right, beatsFalse = nw.false_kept < o.false_kept;
   console.log(`\nnew vs old: kept right ${o.kept_right} -> ${nw.kept_right} (${beatsKept ? 'BETTER' : 'NOT better'}), false kept ${o.false_kept} -> ${nw.false_kept} (${beatsFalse ? 'BETTER' : 'NOT better'})`);
-  if (argv.includes('--detail')) {
+  if (hasFlag(argv, '--detail')) {
     const byPiid = (rows: CaseResult[]) => new Map(rows.map((r) => [r.piid, r]));
     const a = byPiid(results[oldName]), b = byPiid(results[newName]);
     for (const piid of piids) {
@@ -190,12 +198,13 @@ async function main() {
     const compact = (r: CaseResult) => ({ outcome: r.outcome, found: r.found, exact_piid: r.exact_piid, winner_ok: r.winner_ok });
     mkdirSync(dirname(resolve(resultsPath)), { recursive: true });
     writeFileSync(resolve(resultsPath), JSON.stringify({
-      meta: { baseline_ref: baselineRef, labels: argOf('labels') ?? 'followon-labels-109.json', source: 'public USAspending API v2, replayed through findFollowOnAnyWinner (same pool, same three-page guard)' },
+      meta: { baseline_ref: baselineRef, labels: labelsFile, source: 'public USAspending API v2, replayed through findFollowOnAnyWinner (same pool, same three-page guard)' },
       summary: summary,
       cases: results[newName].map((r) => ({ piid: r.piid, label: r.label, labelled_followon: labels[r.piid].followon, parent_end: parents.get(r.piid)!.period_of_performance_current_end, old: compact(byOld.get(r.piid)!), new: compact(r) })),
     }, null, 1) + '\n');
   }
-  if (!(beatsKept && beatsFalse)) process.exitCode = argv.includes('--require-win') ? 1 : 0;
+  // Never lower an exit code the tripwire already raised.
+  if (!(beatsKept && beatsFalse) && hasFlag(argv, '--require-win')) process.exitCode = 1;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await main(process.argv.slice(2));

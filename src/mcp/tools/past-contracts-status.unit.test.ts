@@ -16,7 +16,7 @@ vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: { aiHint: false } }));
 
 import { searchPastContracts, STATUS_CHECK_MAX } from './past-contracts';
 
-const row = (id: string) => ({ awardId: id, recipientName: 'MAGELLAN', recipientUei: 'X', awardAmount: 1, description: 'identification card services', startDate: '2021-08-01', endDate: '2026-07-31', agency: 'Department of Defense', subAgency: 'Department of the Navy', awardingOffice: 'NAVSUP', naicsCode: '561110', naicsDescription: '', pscCode: 'R699', pscDescription: '', recipientState: 'TN', popState: 'TN', awardType: 'D', generatedInternalId: `CONT_${id}` });
+const row = (id: string) => ({ awardId: id, recipientName: 'MAGELLAN', recipientUei: 'X', awardAmount: 1, description: 'identification card services', startDate: '2021-08-01', endDate: '2026-07-31', agency: 'Department of Defense', subAgency: 'Department of the Navy', awardingOffice: 'NAVSUP', naicsCode: '561110', naicsDescription: '', pscCode: 'R699', pscDescription: '', recipientState: 'TN', popState: 'TN', awardType: 'D', generatedId: `CONT_${id}` });
 const result = (rows: unknown[]) => ({ awards: rows, total: rows.length, degraded: false, requestsFired: 1, stateScope: 'pop', textFilters: {} });
 
 beforeEach(() => { searchMock.mockReset(); detailMock.mockReset(); });
@@ -26,7 +26,9 @@ describe('include_status', () => {
     searchMock.mockResolvedValue(result([row('N0018921F3006')]));
     detailMock.mockResolvedValue({ status: 'expired', days_until_end: -105, status_basis: { end_date_used: '2026-07-31' }, successor: { state: 'candidates', candidates: [{ award_id: 'N0018926FD111' }] } });
     const r = await searchPastContracts({ keyword: 'identification card', agency: 'Navy', state: 'TN', include_status: true });
-    expect(detailMock).toHaveBeenCalledWith({ piid: 'N0018921F3006' });
+    // The row's own generated id is passed (#3465), not the PIID alone: the mock now uses searchAwardsByLocation's real
+    // field name (generatedId), so this exercises that branch (Reviewer B on #3471).
+    expect(detailMock).toHaveBeenCalledWith({ id: 'CONT_N0018921F3006', piid: 'N0018921F3006' });
     expect(r.status_checks).toEqual([{ award_id: 'N0018921F3006', status: 'expired', days_until_end: -105, end_date: '2026-07-31', successor: { state: 'candidates', candidates: [{ award_id: 'N0018926FD111' }] } }]);
     expect(r._meta.applied_filters).toMatchObject({ include_status: true });
   });

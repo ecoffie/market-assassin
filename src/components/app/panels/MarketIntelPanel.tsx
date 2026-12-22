@@ -26,6 +26,7 @@ import {
   FilterClearButton,
   FilterField,
   FilterGrid,
+  FilterMore,
   FilterInput,
   FilterLinkButton,
   FilterNote,
@@ -266,6 +267,8 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
   const [pagination, setPagination] = useState<Pagination | null>(null);
   // Graceful degradation: set when mi-dashboard served last-good data in an outage.
   const [degraded, setDegraded] = useState<{ servedAt: string | null } | null>(null);
+  // #3279: a pasted link to an OLDER version of a solicitation — disclose the newer amendment (never swap the record).
+  const [newerVersion, setNewerVersion] = useState<{ noticeId: string; note: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingOpps, setLoadingOpps] = useState(false);
 
@@ -545,6 +548,9 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
         // Surface the honest "saved data from {time}" banner when the API served
         // last-good during an outage; clear it once we're back on live data.
         setDegraded(data._degraded ? { servedAt: data._servedAt ?? null } : null);
+        setNewerVersion(data.newerVersion && typeof data.newerVersionNote === 'string'
+          ? { noticeId: String(data.newerVersion.notice_id), note: data.newerVersionNote }
+          : null);
       }
     } catch (err) {
       console.error('Failed to fetch opportunities:', err);
@@ -963,23 +969,24 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
             </span>
           </FilterQuickRow>
 
+          {/* Hick's law (UI batch 2): the five filters people use most, then Search. The rest sit
+              behind "More filters", which opens by itself when one of them is set. */}
           <FilterGrid>
             <FilterField label="Keyword">
               <FilterInput
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Titles, agencies, keywords (try OTA, CSO, IDIQ)"
+                placeholder="Search or paste a SAM.gov link (try OTA, CSO, IDIQ)"
               />
             </FilterField>
-            <FilterField label="Notice Type">
-              <FilterSelect value={noticeType} onChange={(e) => { setNoticeType(e.target.value); setPage(1); }}>
-                <option value="">All Types</option>
-                <option value="Solicitation">Solicitation</option>
-                <option value="Combined Synopsis/Solicitation">Combined</option>
-                <option value="Sources Sought">Sources Sought</option>
-                <option value="Presolicitation">Pre-Solicitation</option>
-                <option value="Special Notice">Special Notice</option>
-              </FilterSelect>
+            <FilterField label="NAICS Code">
+              <FilterInput
+                value={naicsFilter}
+                onChange={(e) => setNaicsFilter(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="541512"
+                inputMode="numeric"
+                maxLength={6}
+              />
             </FilterField>
             <FilterField label="Set-Aside">
               <FilterSelect value={setAside} onChange={(e) => { setSetAside(e.target.value); setPage(1); }}>
@@ -1000,22 +1007,6 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
                   ))}
               </FilterSelect>
             </FilterField>
-            <FilterField label="NAICS Code">
-              <FilterInput
-                value={naicsFilter}
-                onChange={(e) => setNaicsFilter(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="541512"
-                inputMode="numeric"
-                maxLength={6}
-              />
-            </FilterField>
-            <FilterField label="Agency">
-              <FilterInput
-                value={agencyFilter}
-                onChange={(e) => setAgencyFilter(e.target.value)}
-                placeholder="Department of the Navy"
-              />
-            </FilterField>
             <FilterField label="State">
               <FilterSelect value={stateFilter} onChange={(e) => { setStateFilter(e.target.value); setPage(1); }}>
                 <option value="">All States</option>
@@ -1023,6 +1014,26 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
                   <option key={state.code} value={state.code}>{state.code} - {state.name}</option>
                 ))}
               </FilterSelect>
+            </FilterField>
+            <FilterField label="Notice Type">
+              <FilterSelect value={noticeType} onChange={(e) => { setNoticeType(e.target.value); setPage(1); }}>
+                <option value="">All Types</option>
+                <option value="Solicitation">Solicitation</option>
+                <option value="Combined Synopsis/Solicitation">Combined</option>
+                <option value="Sources Sought">Sources Sought</option>
+                <option value="Presolicitation">Pre-Solicitation</option>
+                <option value="Special Notice">Special Notice</option>
+              </FilterSelect>
+            </FilterField>
+            <FilterSubmit type="submit">Search</FilterSubmit>
+          </FilterGrid>
+          <FilterMore activeCount={(agencyFilter ? 1 : 0) + (urgency ? 1 : 0) + (sort !== 'soonest' ? 1 : 0)}>
+            <FilterField label="Agency">
+              <FilterInput
+                value={agencyFilter}
+                onChange={(e) => setAgencyFilter(e.target.value)}
+                placeholder="Department of the Navy"
+              />
             </FilterField>
             <FilterField label="Urgency">
               <FilterSelect value={urgency} onChange={(e) => { setUrgency(e.target.value); setPage(1); }}>
@@ -1041,8 +1052,7 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
                 <option value="furthest">📅 Due furthest first</option>
               </FilterSelect>
             </FilterField>
-            <FilterSubmit type="submit">Search</FilterSubmit>
-          </FilterGrid>
+          </FilterMore>
           <FilterActions>
             {hasLocalFilters && <FilterClearButton onClick={clearFilters} />}
             {hasAnyFilter && (
@@ -1057,6 +1067,30 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
           servedAt={degraded?.servedAt}
           onRetry={() => fetchOpportunities()}
         />
+
+        {newerVersion && (
+          <div
+            role="status"
+            data-testid="newer-version-note"
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+              background: '#fbf1de', border: '1px solid #efd9ac', borderLeft: '4px solid #b45309',
+              borderRadius: 8, padding: '10px 14px', margin: '0 0 14px', fontSize: 13.5, color: '#7a3d08', lineHeight: 1.45,
+            }}
+          >
+            <span style={{ flex: 1, minWidth: 200 }}>{newerVersion.note}</span>
+            <button
+              type="button"
+              onClick={() => { setSearch(newerVersion.noticeId); setPage(1); }}
+              style={{
+                fontSize: 12.5, fontWeight: 600, color: '#b45309', background: '#fff', border: '1px solid #efd9ac',
+                borderRadius: 6, padding: '4px 12px', cursor: 'pointer', whiteSpace: 'nowrap',
+              }}
+            >
+              Show the latest version
+            </button>
+          </div>
+        )}
 
         {/* Results count */}
         {pagination && (

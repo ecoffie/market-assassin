@@ -1,0 +1,17 @@
+{
+ "id": "B3",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "llama-4-maverick",
+ "model": "meta-llama/llama-4-maverick",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "1. **Identify the Next Army Small Business Event Near Fort Bragg:**\n   - Use `search_federal_events` with `agency=\"Army\"` and `near=\"Fort Bragg, NC\"` to find the next relevant event.\n\n2. **Analyze the Event Details:**\n   - Once the event is identified, review its details to understand the type of event, date, location, and any specific requirements or focuses.\n\n3. **Prepare for the Event:**\n   - Review the capability statement of LARKSPUR FIELD SERVICES LLC to identify core competencies, company data, past performance, and differentiators.\n   - Ensure that the information is up-to-date and relevant to the Army's needs, especially in relation to facilities operations and maintenance, grounds maintenance, and minor construction.\n\n4. **Identify Key Individuals to Meet:**\n   - Use `search_federal_contacts` with `agency=\"Army\"` and `near=\"Fort Bragg, NC\"` or the specific DoDAAC for Fort Bragg to identify key Army personnel who might be attending the event or are relevant to LARKSPUR FIELD SERVICES LLC's areas of expertise.\n\n5. **Craft an Action Plan:**\n   - **Who to Meet:** Based on the contacts identified, target key decision-makers or procurement officers from the Army, particularly those involved in facilities management, construction, or services related to Fort Bragg.\n   - **What to Bring:**\n     - Physical copies of the capability statement.\n     - Business cards.\n     - Any relevant certifications or documents (e.g., SDVOSB certification).\n     - Examples of past performance or success stories.\n   - **What to Say:**\n     - Introduce LARKSPUR FIELD SERVICES LLC and its core competencies.\n     - Highlight relevant past performance and differentiators (e.g., 24-hour emergency response capability).\n     - Express interest in potential opportunities with the Army, especially around Fort Bragg.\n     - Ask about current or upcoming procurement needs that LARKSPUR FIELD SERVICES LLC can fulfill.\n\n6. **Execute the Plan:**\n   - Attend the identified event.\n   - Network with the identified key individuals.\n   - Distribute the capability statement and other relevant materials.\n   - Engage in meaningful conversations that highlight LARKSPUR FIELD SERVICES LLC's strengths and interests.\n\nLet's start by identifying the next Army small business event near Fort Bragg.\n\n[search_federal_events(agency=\"Army\", near=\"Fort Bragg, NC\")]",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 27518,
+ "output_tokens": 485,
+ "cost_usd": 0.0052203,
+ "seconds": 5,
+ "error": null
+}

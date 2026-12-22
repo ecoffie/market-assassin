@@ -34,7 +34,8 @@
  * Run:  npm run verify:oracles          (needs .env.local — vercel env pull)
  *       npm run verify:oracles -- --json
  *       npm run verify:oracles -- --only contacts   (run one check while iterating)
- *       --only <scope|report|contacts|alert|pricing|mwin|filters|strategy|freshness|recompete-count|forecast-match|awards-schema|players|events|lens-link>
+ *       --only <scope|report|contacts|alert|pricing|mwin|filters|strategy|freshness|recompete-count|forecast-match|awards-schema|players|events|lens-link|agency-boundary>
+ *       --fixed-on <YYYY-MM-DD>, --customer <email>  (with --only agency-boundary) split date; limit to one customer
  *       --lens-map-host <origin>  (with --only lens-link) also compare against that deployed Map API
  *       --players-preview  (with --only players) build Players in an ephemeral BQ session — code proof, not acceptance
  */
@@ -352,15 +353,18 @@ if (want('strategy')) {
 }
 
 // ── 8. AWARDS FRESHNESS — distinguish our broken ingest from government source lag ────────────
-// `ingest_broken` blocks because our successful acquisition/MERGE/rebuild clocks are over 10 days
-// old. `upstream_stale` warns but passes because a recent successful run cannot make the
+// `ingest_broken` blocks because our last successful acquisition/MERGE/rebuild is 8 or more days
+// old (a missed weekly run). A rejected BigQuery key FAILS too. `upstream_stale` warns but passes because a recent successful run cannot make the
 // government's source advance. `unmeasured` also warns during clock rollout instead of blocking
 // unrelated pushes without evidence that our pipeline failed.
 if (want('freshness')) {
   const { classifyFreshness, resolveAwardsIngestClocks } = await import('@/lib/awards-ingest');
+  const { describeGcpCredentialError } = await import('@/lib/bigquery/credential-error');
   let latest = null;
   let daysBehind = null;
   let bqError = null;
+  // A rejected key is a BROKEN pipeline, not "data unavailable" (1c, 2026-12-13): it FAILS, once.
+  let credentialFailure = null;
   try {
     const { bqQuery, BQ_TABLES } = await import('@/lib/bigquery/client');
     const rows = await bqQuery({
@@ -373,7 +377,9 @@ if (want('freshness')) {
     daysBehind = Number.isFinite(observedAge) ? observedAge : null;
   } catch (e) {
     bqError = String(e?.message || e).slice(0, 160);
+    credentialFailure = describeGcpCredentialError(e, 'sdk', 'read_only');
   }
+  if (credentialFailure) record('freshness: BigQuery credentials rejected', false, 'FAIL; ' + credentialFailure);
 
   try {
     const { data, error } = await sb
@@ -405,7 +411,7 @@ if (want('freshness')) {
   // orders. This compares each SETTLED month per cohort (DoD / civilian) with the same month a
   // year earlier; a settled month under 40% of its baseline is a hole and FAILS the oracle.
   // Proven on the 2026-09-23 state: dod 2026-02/03/04 at 0.0% → FAIL (cohort-completeness.unit.test.ts).
-  try {
+  if (!credentialFailure) try {
     const { bqQuery, BQ_TABLES } = await import('@/lib/bigquery/client');
     const { buildCohortMonthlyCountsSql, classifyCohortCompleteness, describeCohortHoles } = await import('@/lib/awards-ingest');
     const asOf = new Date().toISOString().slice(0, 10);
@@ -419,7 +425,9 @@ if (want('freshness')) {
         completeness.status === 'complete', describeCohortHoles(completeness));
     }
   } catch (e) {
-    record('freshness: BQ awards cohort completeness unmeasured', true,
+    const login = describeGcpCredentialError(e, 'sdk', 'read_only');
+    if (login) record('freshness: BigQuery credentials rejected', false, 'FAIL; ' + login);
+    else record('freshness: BQ awards cohort completeness unmeasured', true,
       'WARN; BQ probe unavailable, completeness NOT proven: ' + String(e?.message || e).slice(0, 160));
   }
 }
@@ -694,6 +702,66 @@ if (want('lens-link')) {
       + (fallbackSeen ? '' : '; fallback profile NOT measured'));
   } catch (e) {
     record('lens-link: count vs map', false, 'threw: ' + (e?.message || e), 'unmeasured');
+  }
+}
+
+// ── AGENCY BOUNDARY — what we DELIVERED stays inside the agencies a customer confirmed ─────────
+// Customer report, 2026-12: a civilian-only customer's alerts carried Navy notices. Reads the delivery
+// logs for every customer with a confirmed list, before and since the fix. Prints counts only, never a
+// customer. Items whose notice can't be looked up are reported as unjudged (not a pass).
+if (want('agency-boundary')) {
+  try {
+    const { agencyListPopulations, auditAgencyBoundary, boundaryVerdict, deliveredItems, deliveredNoticeId } = await import('@/lib/alerts/agency-boundary-audit');
+    const { fetchAllPaged, fetchAllByKeys } = await import('@/lib/supabase/paged-read');
+    const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
+    const fixedOn = arg('--fixed-on') || '2026-12-22'; // first sends after the reporting customer's list was enforced (12-20 and 12-21 still leaked)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fixedOn)) throw new Error('--fixed-on must be YYYY-MM-DD');
+    const customer = arg('--customer')?.trim();
+    const escapeLike = (v) => v.replace(/[\\%_]/g, '\\$&');
+    const since = new Date(Date.parse(fixedOn) - 14 * 86400000).toISOString().slice(0, 10);
+    const everyone = await fetchAllPaged(() => {
+      // unranged-ok: fetchAllPaged ranges every page
+      const q = sb.from('user_notification_settings').select('user_email,agencies,agencies_source').not('agencies', 'is', null);
+      return (customer ? q.ilike('user_email', escapeLike(customer)) : q).order('user_email');
+    });
+    // Only `confirmed` is enforced. A list of unknown origin may be the customer's choice or may have been
+    // filled in automatically, and nothing tells us which. The longer ones are audited as if confirmed, to size
+    // the exposure. Reported apart, never a pass, and never a reason to mark a list confirmed.
+    const pop = agencyListPopulations(everyone);
+    const profiles = [...pop.confirmed, ...pop.unknownLong];
+    const deliveries = [];
+    for (let i = 0; i < profiles.length; i += 50) {
+      // user_email is stored as typed in some tables: query both the raw and the lowercased form.
+      const emails = Array.from(new Set(profiles.slice(i, i + 50).flatMap((p) => [p.user_email, p.user_email.trim().toLowerCase()])));
+      const [alerts, briefs] = await Promise.all([
+        // unranged-ok: fetchAllPaged ranges every page
+        fetchAllPaged(() => sb.from('alert_log').select('user_email,alert_date,sent_at,alert_type,opportunities_count,opportunities_data').in('user_email', emails)
+          .eq('delivery_status', 'sent').gte('alert_date', since).order('user_email').order('alert_date').order('alert_type'), 200),
+        // unranged-ok: fetchAllPaged ranges every page
+        fetchAllPaged(() => sb.from('briefing_log').select('user_email,briefing_date,email_sent_at,briefing_type,items_count,opportunities:briefing_content->opportunities,deadlines:briefing_content->deadlinesThisWeek').in('user_email', emails)
+          .eq('delivery_status', 'sent').gte('briefing_date', since).order('user_email').order('briefing_date').order('briefing_type'), 200),
+      ]);
+      for (const a of alerts) deliveries.push({ user_email: a.user_email, at: a.sent_at || a.alert_date, surface: `${a.alert_type} alert`, items: a.opportunities_data, count: a.opportunities_count });
+      for (const b of briefs) deliveries.push({ user_email: b.user_email, at: b.email_sent_at || b.briefing_date, surface: `${b.briefing_type} briefing`, items: b.opportunities, extraItems: b.deadlines, count: b.items_count });
+    }
+    const ids = deliveries.flatMap((d) => [...deliveredItems(d.items), ...deliveredItems(d.extraItems)].map(deliveredNoticeId)).filter(Boolean);
+    // unranged-ok: notice_id is unique, so a chunk of 150 ids returns at most 150 rows
+    const { data: notices, error: nErr } = await fetchAllByKeys(ids, (chunk) => sb.from('sam_opportunities').select('notice_id,department,sub_tier').in('notice_id', chunk), 150);
+    if (nErr) throw new Error(`notice lookup failed: ${nErr}`);
+    const buyers = new Map(notices.map((n) => [n.notice_id, n]));
+    const report = auditAgencyBoundary(pop.confirmed, deliveries, buyers, fixedOn);
+    const asIf = auditAgencyBoundary(pop.unknownLong.map((p) => ({ ...p, agencies_source: 'user_confirmed' })), deliveries, buyers, fixedOn);
+    const line = (c) => `${c.outside}/${c.judged} items outside, ${c.customersOutside}/${c.customers} customers, ${c.unjudged} unjudged`;
+    for (const [surface, { before, after }] of Object.entries(report).sort()) {
+      const v = boundaryVerdict(after);
+      record(`agency-boundary: ${surface}`, v === 'pass', `since ${fixedOn}: ${line(after)} · before: ${line(before)}`, v);
+    }
+    const counts = `${pop.confirmed.length} confirmed (enforced) · ${pop.autoSeeded.length} auto-seeded · unknown origin: ${pop.unknownLong.length} with over 10 agencies, ${pop.unknownShort.length} with 10 or fewer`;
+    const exposed = Object.entries(asIf).sort().map(([surface, { after }]) => `${surface}: ${line(after)}`).join(' · ');
+    const unprotected = pop.unknownLong.length > 0;
+    record('agency-boundary: customers whose agency list is not enforced', !unprotected, counts + (exposed ? ` · unknown lists over 10, judged as if confirmed since ${fixedOn}: ${exposed}` : ''), unprotected ? 'unmeasured' : 'pass');
+  } catch (e) {
+    record('agency-boundary: deliveries', false, 'threw: ' + (e?.message || e), 'unmeasured');
   }
 }
 

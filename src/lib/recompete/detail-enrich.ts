@@ -21,7 +21,7 @@
  * returned empty fields is stamped (honest empty; often the fields ARE present). An errored
  * fetch must NEVER be stamped as done — that permanently skips a row that has data.
  */
-import { fetchAwardDetailChecked, resolvePiidToIdChecked } from '@/lib/usaspending/award-detail';
+import { fetchAwardDetailChecked, resolvePiidToIdChecked, type PiidNarrowing } from '@/lib/usaspending/award-detail';
 
 export interface RecompeteDetailFields {
   psc_code: string | null;
@@ -34,6 +34,19 @@ export class DetailFetchError extends Error {
   constructor(public contractId: string) {
     super(`detail fetch failed for ${contractId} — transient, leave row NULL for retry`);
     this.name = 'DetailFetchError';
+  }
+}
+
+/**
+ * The PIID names several awards and the row's incumbent did not pick exactly one (#3465, Reviewer A on #3471). Not an
+ * upstream failure: the row stays NULL (never stamped EMPTY, never stamped with another award's PSC) and the cron
+ * counts it as unresolved, not failed, so ambiguous rows cannot push the job to `error`.
+ */
+export class DetailUnresolvedError extends DetailFetchError {
+  constructor(contractId: string) {
+    super(contractId);
+    this.message = `PIID ${contractId} names several awards and the incumbent did not pick one — leave row NULL`;
+    this.name = 'DetailUnresolvedError';
   }
 }
 
@@ -58,6 +71,12 @@ export async function resolveRecompeteDetail(
     fetchDetail?: typeof fetchAwardDetailChecked;
     resolvePiid?: typeof resolvePiidToIdChecked;
     pauseMs?: (attempt: number) => number;
+    /**
+     * #3465: the row's own incumbent, used to pick the one award a shared raw PIID means (a task-order PIID can name
+     * many awards). Without it, or if several still match, the row is left NULL (never stamped, never given another
+     * award's fields).
+     */
+    narrowing?: PiidNarrowing;
   } = {},
 ): Promise<RecompeteDetailFields> {
   const maxRetries = opts.maxRetries ?? 3;
@@ -76,16 +95,33 @@ export async function resolveRecompeteDetail(
   //   not_found    → a CONFIRMED miss (every upstream query answered, nothing matched): return
   //                  empty so the caller STAMPS it, instead of retrying it every tick forever
   //   unavailable  → an upstream failure: throw DetailFetchError so the row stays NULL and retries.
+  //   ambiguous / capped → the PIID names several awards (#3465): throw too. Never stamp EMPTY, never pick one.
   //                  (Before 2026-12-03 an unavailable PIID lookup was stamped empty, permanently
   //                  skipping a row that may have data.)
   const isGeneratedId = /^(CONT_AWD_|CONT_IDV_|ASST_)/.test(contractId);
   let generatedId = contractId;
   if (!isGeneratedId) {
-    const resolved = await resolvePiid(contractId).catch(
+    const lookup = (narrowing: PiidNarrowing) => resolvePiid(contractId, undefined, narrowing).catch(
       (err: unknown) => ({ state: 'unavailable', reason: String(err) }) as const,
     );
-    if (resolved.state === 'not_found') return EMPTY;
+    // Resolve once with NO narrowing (Reviewer A on #3471). A PIID that names one award enriches as before, whatever
+    // the row's incumbent UEI or name says: a slightly different name must never block a unique award.
+    let resolved = await lookup({});
+    // A CONFIRMED miss is only matched === 0: USAspending has no award for this number.
+    if (resolved.state === 'not_found' && (resolved.matched ?? 0) === 0) return EMPTY;
     if (resolved.state === 'unavailable') throw new DetailFetchError(contractId);
+    // Only a PIID shared by several awards (ambiguous, or a capped search) is narrowed by the row's incumbent.
+    if (resolved.state === 'ambiguous' || resolved.state === 'capped') {
+      const n = opts.narrowing ?? {};
+      if (!(n.recipientUei?.trim() || n.recipient?.trim() || n.parentPiid?.trim() || n.agency?.trim())) {
+        throw new DetailUnresolvedError(contractId);
+      }
+      resolved = await lookup(n);
+      if (resolved.state === 'unavailable') throw new DetailFetchError(contractId);
+      // Still several, or the incumbent matched none of them: never pick one, never stamp EMPTY.
+      if (resolved.state !== 'found') throw new DetailUnresolvedError(contractId);
+    }
+    if (resolved.state !== 'found') throw new DetailFetchError(contractId);
     generatedId = resolved.value;
   }
 
@@ -115,4 +151,14 @@ export function enrichOutcome(r: { attempted: number; stamped: number; failed: n
   if (r.attempted > 0 && r.stamped === 0 && r.failed > 0) return 'error';
   if (r.failed > 0) return 'partial';
   return 'success';
+}
+
+/** The enrichment cron's walk cursor: the last row a tick visited (Codex on #3471). */
+export interface WalkCursor { v: number | null; id: string }
+
+/** PostgREST `or` filter for rows strictly after `c` in (potential_total_value DESC NULLS LAST, contract_id ASC). */
+export function afterCursorFilter(c: WalkCursor): string {
+  const id = `"${c.id.replace(/["\\]/g, '')}"`;
+  if (c.v == null) return `and(potential_total_value.is.null,contract_id.gt.${id})`;
+  return `potential_total_value.lt.${c.v},and(potential_total_value.eq.${c.v},contract_id.gt.${id}),potential_total_value.is.null`;
 }

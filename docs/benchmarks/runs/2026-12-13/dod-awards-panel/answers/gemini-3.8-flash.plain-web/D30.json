@@ -1,0 +1,13 @@
+{
+ "id": "D30",
+ "piid": "FA877327D0001",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-web",
+ "answer": "DoD (Department of the Air Force) contract **FA8773-27-D-0001** was awarded to **Computer World Services Corp.** (based in Falls Church, Virginia) [awardtape.com](https://awardtape.com/awards/fa877327d0001/). \n\nThe contract has a firm-fixed-price ceiling value of **$33,842,284** [awardtape.com](https://awardtape.com/awards/fa877327d0001/). \n\n### Key Details:\n* **Scope of Work:** Operational support services covering technical, subject matter expert, and software support for Air Force telecommunications, Defense Information Systems Network, mobile satellite services, and long-haul communications for the Headquarters Cyberspace Capabilities Center [highergov.com](https://www.highergov.com/news/computer-world-services-wins-34-million-air-force-6497226/, awardtape.com).\n* **Primary Location:** Scott Air Force Base, Illinois [awardtape.com](https://awardtape.com/awards/fa877327d0001/).\n* **Estimated Completion Date:** June 30, 2034 [awardtape.com](https://awardtape.com/awards/fa877327d0001/).\n* **Contracting Activity:** Air Combat Command, Acquisition Management and Integration Center, Tinker AFB, Oklahoma [awardtape.com](https://awardtape.com/awards/fa877327d0001/).",
+ "extracted": "Computer World Services Corp. | $33,842,284 | UNKNOWN | https://awardtape.com/awards/fa877327d0001/",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.01063115,
+ "seconds": 6.003,
+ "error": null
+}

@@ -1,0 +1,11 @@
+{
+ "id": "D46",
+ "piid": "FA880627CB003",
+ "model": "anthropic/claude-haiku-5.5",
+ "served_model": "anthropic/claude-haiku-5.5",
+ "arm": "web",
+ "answer": "Parsons Government Services | 1125000 | 2026-11-20 | https://www.war.gov/News/Contracts/Contract/Article/4657624/contracts-for-nov-20-2026/",
+ "cost_usd": 0.0346054,
+ "seconds": 9.416,
+ "error": null
+}

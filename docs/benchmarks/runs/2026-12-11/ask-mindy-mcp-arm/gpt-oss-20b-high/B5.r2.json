@@ -1,0 +1,17 @@
+{
+ "id": "B5",
+ "run": 2,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "gpt-oss-20b-high",
+ "model": "openai/gpt-oss-20b",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "**LARKSPUR FIELD SERVICES LLC**  \nFayetteville, North Carolina | Phone: (XXX) XXX‑XXXX | Email: info@larkspur.example.com  \n\n---\n\n### CAPABILITY STATEMENT  \n*A targeted proposal for Army Facilities Buyers*\n\n| **Company Overview** |  |\n|----------------------|------------------------------------------------|\n| Founded | 2017 |\n| Headquarters | Fayetteville, NC |\n| Employees | 42 |\n| Socio‑Economic Status | Service‑Disabled Veteran‑Owned Small Business (SDVOSB) |\n| NAICS Codes | 561210 – Facilities Support Services <br>238220 – Plumbing, Heating & Air‑Conditioning Contractors <br>561730 – Landscaping Services |\n| Bonding | $3 M single / $8 M aggregate |\n\n---\n\n#### Core Competencies  \n|  |  |\n|---|---|\n| **Facilities Operations & Maintenance** | HVAC, electrical, plumbing – 15+ years of proven experience on Army installations and government facilities. |\n| **Grounds Maintenance & Snow Removal** | 24‑hour emergency response within 60 miles of Fayetteville; seasonal and event‑based snow removal for Army bases. |\n| **Minor Construction & Renovation** | Projects under $2 M, including office fit‑outs, facility upgrades, and rapid response repairs. |\n\n---\n\n#### Key Differentiators  \n|  |  |\n|---|---|\n| **Rapid‑Response Capability** | 24‑hour emergency response to any Army installation within 60 mi of headquarters. |\n| **Safety & Compliance** | OSHA 30‑certified supervisors; adherence to Army Installation Management Command (IMCOM) standards. |\n| **SDVOSB Advantage** | Eligibility for SDVOSB set‑aside, enabling preferential consideration on Army contracting opportunities. |\n| **Track Record on Army Installations** | Subcontractor on Army Base Grounds Maintenance (2022‑2023). |\n\n---\n\n#### Past Performance Highlights (Army‑Relevant)  \n| Project | Contracting Agency | Duration | Value | Summary |\n|---------|--------------------|----------|-------|---------|\n| **Army Base Grounds Maintenance** | Army Installation Management Command (IMCOM) | 2022‑2023 | $310 k | Subcontracted maintenance of base grounds, including snow removal, landscaping, and general upkeep. |\n| **County Government Facilities Maintenance** | County of ___ | 2021‑2024 | $1.2 M | Full‑service maintenance (HVAC, electrical, plumbing) on county facilities. |\n| **Regional Hospital HVAC Replacement** | Regional Health System | 2023 | $640 k | Complete HVAC system replacement at a 300‑bed regional hospital. |\n\n---\n\n#### Key Personnel  \n| Name | Role | Credentials |\n|------|------|-------------|\n| **[Owner Name]** | Owner & Lead Project Manager | 15 yrs facilities management; SDVOSB owner |\n| **[Supervisor Name]** | Facilities Supervisor | OSHA 30 certified HVAC technician |\n\n---\n\n#### Contact Information  \n- **Email:** info@larkspur.example.com  \n- **Phone:** (XXX) XXX‑XXXX  \n- **SAM Registration:** 12‑character UEI (available upon request)\n\n---\n\n**Larkspur Field Services LLC** is ready to deliver high‑quality, compliant maintenance solutions that meet Army installation standards. Contact us to discuss how our services can support your facilities operations and help you achieve mission readiness.",
+ "tool_calls": [],
+ "rounds": 0,
+ "input_tokens": 19739,
+ "output_tokens": 2845,
+ "cost_usd": 0.00284383,
+ "seconds": 4,
+ "error": null
+}

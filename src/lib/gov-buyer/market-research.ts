@@ -418,9 +418,10 @@ export function activityCounts(act: Pick<Activity, 'totalObligated' | 'awardCoun
 
 /**
  * Activity for the pool, with whether THIS lookup was degraded (gov-buyer audit 2026-11-30 #4). It used to set a
- * module-level flag that another request's lookup could reset before this request read it.
+ * module-level flag that another request's lookup could reset before this request read it. Exported for the
+ * scan-cost test (market-depth-activity-scan.unit.test.ts).
  */
-async function fetchActivity(ueis: string[], targetNaics: string, evaluationLimit?: number): Promise<{ map: Map<string, Activity>; degraded: boolean }> {
+export async function fetchActivity(ueis: string[], targetNaics: string, evaluationLimit?: number): Promise<{ map: Map<string, Activity>; degraded: boolean }> {
   const map = new Map<string, Activity>();
   const unique = uniqueUeis(ueis);
   if (!unique.length) return { map, degraded: false };
@@ -438,19 +439,26 @@ async function fetchActivity(ueis: string[], targetNaics: string, evaluationLimi
   }>({
     cacheKey,
     cacheOnly: false,
+    // The awards table is clustered on recipient_uei. A correlated EXISTS (a.recipient_uei = r.recipient_uei) gives
+    // BigQuery no constant to prune by, so it read recipient_uei + naics_code for EVERY award row and crossed the
+    // 1 GiB cap (production 2026-12-13, 541611: 1,080,033,280 bytes required). Filtering the awards scan by the same
+    // UEI list prunes clustered blocks. Meaning is unchanged: won_target_naics = any award row, any year, for this
+    // UEI in the target NAICS.
     query: `
+      WITH won AS (
+        SELECT DISTINCT a.recipient_uei
+        FROM ${BQ_TABLES.awards} a
+        WHERE a.recipient_uei IN UNNEST(@ueis) AND a.naics_code = @naics
+      )
       SELECT
         r.recipient_uei,
         r.total_obligated,
         r.award_count,
         r.distinct_agency_count,
         CAST(r.last_action_date AS STRING) AS last_action_date,
-        EXISTS (
-          SELECT 1 FROM ${BQ_TABLES.awards} a
-          WHERE a.recipient_uei = r.recipient_uei
-            AND a.naics_code = @naics
-        ) AS won_target_naics
+        w.recipient_uei IS NOT NULL AS won_target_naics
       FROM ${BQ_TABLES.recipients} r
+      LEFT JOIN won w ON w.recipient_uei = r.recipient_uei
       WHERE r.recipient_uei IN UNNEST(@ueis)
     `,
     params: { ueis: unique, naics: targetNaics },

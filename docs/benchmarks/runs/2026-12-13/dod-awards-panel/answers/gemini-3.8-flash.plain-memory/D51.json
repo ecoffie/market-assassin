@@ -1,0 +1,13 @@
+{
+ "id": "D51",
+ "piid": "N0001926C0112",
+ "model": "google/gemini-3.8-flash",
+ "served_model": "google/gemini-3.8-flash",
+ "arm": "plain-memory",
+ "answer": "There is no record of a Department of Defense contract awarded under the identifier **N0001926C0112** (or **N00019-26-C-0112**).\n\nIn standard DoD Procurement Instrument Identifier (PIID) formatting:\n* **N00019** identifies the contracting office (Naval Air Systems Command / NAVAIR).\n* **26** indicates **Fiscal Year 2026** (October 1, 2025 – September 30, 2026).\n* **C** designates a definitive contract.\n* **0112** is the sequence number.\n\nBecause Fiscal Year 2026 contracts have not yet been awarded, this contract number either does not exist yet or may contain a typo (such as a different fiscal year like `N00019-16-C-0112` or `N00019-21-C-0112`).",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0053885999999999995,
+ "seconds": 13.036,
+ "error": null
+}

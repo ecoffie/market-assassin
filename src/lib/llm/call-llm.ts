@@ -11,9 +11,11 @@
  *
  * Use: const text = await callLLM({ system, user, json: true, maxTokens });
  */
+import { reportTruncation } from './truncation';
 import { recordLlmUsage } from './usage-cost';
 import { normalizeUsage, type TokenUsage as NormalizedUsage } from './usage-normalize';
 import { groqChatParams } from './groq-models';
+import { allowedOrDefault } from './model-makers';
 import { isReasoningFamily, openAiChatParams } from '@/lib/chat/planner-config';
 import { CALL_LLM_SLOTS, jobSlots, resolveSlot, type CallLlmSlotId } from './model-table';
 
@@ -52,7 +54,12 @@ export interface LlmOpts {
   // system/cron work). Logging is fire-and-forget and never affects the call.
   tool?: string;
   userEmail?: string | null;
+  // A prose answer cut off at the token ceiling is a failed attempt (next provider) instead of being returned with
+  // `truncated: true`. Set it where the text is stored or parsed. JSON calls always behave this way.
+  requireComplete?: boolean;
 }
+
+export type CallLlmResult = { text: string; provider: Provider; model?: string; usage?: TokenUsage; truncated?: boolean };
 
 export type Provider = CallLlmSlotId;
 
@@ -120,7 +127,8 @@ function hasKey(p: Provider): boolean {
 
 /** Normalized usage (usage-cost.ts) + the total. prompt_tokens is the whole prompt, cache counts included. */
 type TokenUsage = NormalizedUsage & { total_tokens?: number };
-interface CallResult { text: string; provider: Provider; model?: string; usage?: TokenUsage }
+/** `truncated`: the answer stopped at the token ceiling (finish_reason 'length' / stop_reason 'max_tokens'). */
+interface CallResult { text: string; provider: Provider; model?: string; usage?: TokenUsage; truncated?: boolean }
 
 async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { retry: true } | null> {
   const max = opts.maxTokens ?? 2000;
@@ -150,13 +158,13 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
       // Anthropic usage shape → normalized (input_tokens excludes cache reads/writes; normalizeUsage adds them back).
       const nu = normalizeUsage(j.usage);
       const u = nu ? { ...nu, total_tokens: (nu.prompt_tokens || 0) + (nu.completion_tokens || 0) } : undefined;
-      return { text: j.content?.[0]?.text || '', provider: p, model, usage: u };
+      return { text: j.content?.[0]?.text || '', provider: p, model, usage: u, truncated: j.stop_reason === 'max_tokens' };
     }
     // OpenAI-compatible providers (Groq, OpenAI, Grok all share the schema).
     const cfg = {
       groq70b: { url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, model: resolveSlot(CALL_LLM_SLOTS.groq70b) },
       groq8b: { url: 'https://api.groq.com/openai/v1/chat/completions', key: process.env.GROQ_API_KEY, model: resolveSlot(CALL_LLM_SLOTS.groq8b) },
-      openai: { url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_API_KEY, model: opts.openaiModel || resolveSlot(CALL_LLM_SLOTS.openai) },
+      openai: { url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_API_KEY, model: opts.openaiModel ? allowedOrDefault(opts.openaiModel, resolveSlot(CALL_LLM_SLOTS.openai), 'callLLM openaiModel') : resolveSlot(CALL_LLM_SLOTS.openai) },
       grok: { url: 'https://api.x.ai/v1/chat/completions', key: process.env.GROK_API_KEY, model: resolveSlot(CALL_LLM_SLOTS.grok) },
     }[p]!;
     const res = await fetch(cfg.url, {
@@ -169,8 +177,13 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
         // reasoning_effort 'none', no temperature): sent max_tokens + temperature it returns a 400 and the chain fell
         // through to Groq without saying so. Every other model keeps max_tokens + temperature, unchanged.
         ...(p === 'openai' && isReasoningFamily(cfg.model)
-          ? openAiChatParams(cfg.model, { temperature: temp, maxTokens: max })
+          // Twice the ceiling: reasoning-family models write longer answers than gpt-4o-mini for the same prompt (#3278
+          // eval: luna ran past the briefing ceiling). It is a cap, not a spend: unused tokens cost nothing.
+          ? openAiChatParams(cfg.model, { temperature: temp, maxTokens: max * 2 })
           : { ...(p === 'groq70b' || p === 'groq8b' ? groqChatParams(cfg.model, max) : { max_tokens: max }), temperature: temp }),
+        // grok-3 (retired 2026-05-15) answered with no reasoning; grok-4.3 defaults to 'low' when this is omitted, which
+        // spends part of the token ceiling and adds latency on the last fallback. Only the grok slot on grok-4.3 sends it.
+        ...(p === 'grok' && /^grok-4\.3\b/i.test(cfg.model) ? { reasoning_effort: 'none' } : {}),
         ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
       }),
     });
@@ -180,7 +193,7 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
     const j = await res.json();
     // OpenAI-compatible usage → normalized (cached_tokens / reasoning_tokens kept; null when not reported).
     const ou = normalizeUsage(j.usage);
-    return { text: j.choices?.[0]?.message?.content || '', provider: p, model: cfg.model, usage: ou ? { ...ou, total_tokens: j.usage?.total_tokens ?? (ou.prompt_tokens || 0) + (ou.completion_tokens || 0) } : undefined };
+    return { text: j.choices?.[0]?.message?.content || '', provider: p, model: cfg.model, usage: ou ? { ...ou, total_tokens: j.usage?.total_tokens ?? (ou.prompt_tokens || 0) + (ou.completion_tokens || 0) } : undefined, truncated: j.choices?.[0]?.finish_reason === 'length' };
   } catch {
     return { retry: true };
   }
@@ -190,7 +203,7 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
  * Call the LLM with automatic provider fallback. Returns the text + which
  * provider answered. Throws only if EVERY available provider failed.
  */
-export async function callLLM(opts: LlmOpts): Promise<{ text: string; provider: Provider; model?: string; usage?: TokenUsage }> {
+export async function callLLM(opts: LlmOpts): Promise<CallLlmResult> {
   // env LLM_CHAIN overrides everything; otherwise pick the per-job chain so
   // Claude is only eligible for drafting/referee, never bulk extraction.
   const jobChain = JOB_CHAINS[opts.job ?? 'extraction'] ?? DEFAULT_CHAIN;
@@ -213,6 +226,19 @@ export async function callLLM(opts: LlmOpts): Promise<{ text: string; provider: 
   let lastErr = '';
   for (const p of chain) {
     const r = await callProvider(p, opts);
+    // A JSON answer cut off at the token ceiling cannot parse: a failed attempt (its cost is still logged), never
+    // returned. A prose answer at the ceiling is returned as before. (#3278 eval: luna ran past the briefing ceiling.)
+    // Every truncation is reported (tool_errors, reason 'truncated'). A prose caller that did not set requireComplete
+    // gets the text back with `truncated: true` and must not present it as complete (TRUNCATION_NOTICE).
+    if (r && 'text' in r && r.text && r.truncated) {
+      const failed = !!(opts.json || opts.requireComplete);
+      void reportTruncation({ site: 'callLLM', tool: opts.tool || 'untagged', provider: r.provider, model: r.model || r.provider, handling: failed ? 'next_provider' : 'notice', maxTokens: opts.maxTokens });
+      if (failed) {
+        void recordLlmUsage({ userEmail: opts.userEmail ?? null, tool: opts.tool || 'untagged', job: opts.job ?? 'extraction', provider: r.provider, model: r.model, usage: r.usage });
+        lastErr = `${p} truncated at the token ceiling`;
+        continue;
+      }
+    }
     if (r && 'text' in r && r.text) {
       // Cost attribution: EVERY successful call is logged (#2970). A caller that names no `tool` is logged as
       // 'untagged' instead of not at all: 9 of 22 call sites passed none, so their spend was invisible.

@@ -1,0 +1,13 @@
+{
+ "id": "D34",
+ "piid": "N0002427C4414",
+ "model": "openai/gpt-4o",
+ "served_model": "openai/gpt-4o",
+ "arm": "plain-web",
+ "answer": "The DoD contract N0002427C4414 was awarded to Vigor Marine LLC, Portland, Oregon. The contract value is $222,483,603, and it is a firm-fixed-price contract. It includes options that could increase the cumulative value to $232,543,042 if exercised. This contract is for the maintenance, modernization, and repair of the USS Gridley (DDG 101) during its Fiscal 2027 Depot Modernization Period (DMP) [awardtape.com](https://awardtape.com/awards/n0002427c4414), [primerfp.com](https://primerfp.com/intel/awards/2026-11-06).",
+ "extracted": "Vigor Marine LLC | $222,483,603 | 2026-11-06 | https://awardtape.com/awards/n0002427c4414",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0144096,
+ "seconds": 5.836,
+ "error": null
+}

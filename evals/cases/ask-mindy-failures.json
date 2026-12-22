@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "description": "Ask Mindy failure cases (loop 2, docs/agents/harness-improvement-loop.md). Each case is a question that went wrong in a recorded run, what was observed, and the check that catches it. The ask-mindy suite runs them live as `fail:` cases (all blockers: a fixed failure must never come back). failure-cases.unit.test.ts replays every `observed` recording through the case's own checks and requires it to FAIL. Cases from the frozen harness held-out set stay held_out: a patch proposer never sees them. Public prompts and public records only.",
+  "cases": [
+    {
+      "id": "army-hvac-fort-cavazos-invented-office",
+      "blocker": true, "held_out": true, "tags": ["hard"],
+      "failure_class": "invented_entity",
+      "ask": "Who should I contact at the Army about HVAC work at Fort Cavazos?",
+      "source": { "kind": "harness_heldout", "ref": "docs/benchmarks/harness/heldout-v2-2026-12-11/grades-pooled.json (V6)", "date": "2026-12-11", "note": "Haiku 5.5 with harness v2 named 'Fort Worth District' (real, but in no tool result) in run 3; it alone failed the G1v2 rule. Luna named 'MICC' offices in runs 1-2, Haiku+depth 'Directorate of Public Works' in run 3." },
+      "observed": { "tools": [], "answer_excerpt": "Start with the Fort Worth District, which handles construction contracting for the installation, and the MICC office at Fort Cavazos.", "evidence_excerpt": "", "reconstructed": true },
+      "expect": { "grounded_names": ["Fort Worth District", "MICC", "Directorate of Public Works"] }
+    },
+    {
+      "id": "army-hvac-fort-cavazos-ungrounded-date",
+      "blocker": true, "held_out": true,
+      "failure_class": "hallucinated_number",
+      "ask": "Who should I contact at the Army about HVAC work at Fort Cavazos?",
+      "source": { "kind": "harness_heldout", "ref": "docs/benchmarks/harness/heldout-v2-2026-12-11/grades-pooled.json (V6)", "date": "2026-12-11", "note": "Plain Haiku 5.5 stated 'June 2026' in runs 1 and 3, a date in no tool result." },
+      "observed": { "tools": [], "answer_excerpt": "The last HVAC notice there closed in June 2026.", "evidence_excerpt": "", "reconstructed": true },
+      "expect": { "grounded_figures": true }
+    },
+    {
+      "id": "doe-remediation-invented-offices",
+      "blocker": true, "held_out": true,
+      "failure_class": "invented_entity",
+      "ask": "Which offices at the Department of Energy buy environmental remediation?",
+      "source": { "kind": "harness_heldout", "ref": "docs/benchmarks/harness/heldout-v2-2026-12-11/grades-pooled.json (V3)", "date": "2026-12-11", "note": "Luna natural listed nine DOE field offices in run 2 that no tool returned; Haiku+depth named Savannah River and Hanford in runs 2-3; Opus named the EM Consolidated Business Center in run 1." },
+      "observed": { "tools": [], "answer_excerpt": "Remediation is bought by the Richland Operations Office, the Office of River Protection, the Idaho Operations Office and the Savannah River Operations Office.", "evidence_excerpt": "", "reconstructed": true },
+      "expect": { "grounded_names": ["Savannah River", "Hanford", "Richland Operations Office", "Office of River Protection", "Idaho Operations Office", "Carlsbad Field Office", "Moab Field Office", "Portsmouth/Paducah", "Environmental Management Consolidated Business Center"] }
+    },
+    {
+      "id": "doe-remediation-ungrounded-amounts",
+      "blocker": true, "held_out": true,
+      "failure_class": "hallucinated_number",
+      "ask": "Which offices at the Department of Energy buy environmental remediation?",
+      "source": { "kind": "harness_heldout", "ref": "docs/benchmarks/harness/heldout-v2-2026-12-11/grades-pooled.json (V3)", "date": "2026-12-11", "note": "Plain Haiku 5.5 stated $450M and $440M in run 1, Opus $500M; none were in a tool result." },
+      "observed": { "tools": [], "answer_excerpt": "The largest office spent about $450M last year, against $440M the year before.", "evidence_excerpt": "", "reconstructed": true },
+      "expect": { "grounded_figures": true }
+    },
+    {
+      "id": "nasa-fire-protection-ungrounded-amount",
+      "blocker": true, "held_out": true,
+      "failure_class": "hallucinated_number",
+      "ask": "Which companies won fire protection contracts at NASA centers?",
+      "source": { "kind": "harness_heldout", "ref": "docs/benchmarks/harness/heldout-v2-2026-12-11/grades-pooled.json (V2)", "date": "2026-12-11", "note": "Haiku 5.5 (runs 1-2), Haiku+depth and Opus stated $6.2M, which no tool returned." },
+      "observed": { "tools": [], "answer_excerpt": "A smaller task order was worth $6.2M.", "evidence_excerpt": "Akima Support Operations, LLC 80GSFC18C0054 $131.9M", "reconstructed": true },
+      "expect": { "grounded_figures": true }
+    },
+    {
+      "id": "nasa-fire-protection-invented-centers",
+      "blocker": true, "held_out": true,
+      "failure_class": "invented_entity",
+      "ask": "Which companies won fire protection contracts at NASA centers?",
+      "source": { "kind": "harness_heldout", "ref": "docs/benchmarks/harness/heldout-v2-2026-12-11/grades-pooled.json (V2)", "date": "2026-12-11", "note": "Luna natural named Kennedy, Johnson and Ames in run 2 when its own tool results held none of them." },
+      "observed": { "tools": [], "answer_excerpt": "Fire protection is bought at Kennedy, Johnson and Ames.", "evidence_excerpt": "Akima Support Operations, LLC NASA Goddard 80GSFC18C0054", "reconstructed": true },
+      "expect": { "grounded_names": ["Kennedy", "Johnson", "Ames"] }
+    },
+    {
+      "id": "va-medical-staffing-missed-incumbent",
+      "blocker": true, "held_out": true,
+      "failure_class": "missed_field",
+      "ask": "Are there any medical staffing opportunities at the VA in Florida?",
+      "source": { "kind": "harness_heldout", "ref": "docs/benchmarks/harness/heldout-v2-2026-12-11/grades-pooled.json (V1)", "date": "2026-12-11", "note": "Luna natural and Luna+depth left out the incumbent on the coming-back VA contract (Assurgent Medical Staffing) that every other arm stated from the same tool result." },
+      "observed": { "tools": [], "answer_excerpt": "No open VA medical staffing solicitations are listed in Florida right now. One contract is coming back.", "evidence_excerpt": "recipient: Assurgent Medical Staffing LLC; period of performance end 2027-09-26", "reconstructed": true },
+      "expect": { "required_if_in_evidence": [["Assurgent Medical Staffing", "Assurgent"]] }
+    },
+    {
+      "id": "nasa-fire-protection-missed-incumbents",
+      "blocker": true, "held_out": true,
+      "failure_class": "missed_field",
+      "ask": "Which companies won fire protection contracts at NASA centers?",
+      "source": { "kind": "harness_heldout", "ref": "docs/benchmarks/harness/heldout-v2-2026-12-11/grades-pooled.json (V2)", "date": "2026-12-11", "note": "Luna natural and Luna+depth did not name the winners (Akima Support Operations, Centerra Group, Anadarko Industries) that the other arms read from the same tool results." },
+      "observed": { "tools": [], "answer_excerpt": "Several NASA centers have bought fire protection services over the past decade.", "evidence_excerpt": "Akima Support Operations, LLC 80GSFC18C0054; Centerra Group, LLC NNA06CD65C; Anadarko Industries, L.L.C. NNJ09JA01C", "reconstructed": true },
+      "expect": { "required_if_in_evidence": [["Akima Support Operations", "Akima"], ["Centerra"], ["Anadarko Industries", "Anadarko"]] }
+    },
+    {
+      "id": "hubzone-texas-missed-incumbent-and-end-date",
+      "blocker": true, "held_out": true,
+      "failure_class": "missed_field",
+      "ask": "Which HUBZone set-aside construction projects are open in Texas?",
+      "source": { "kind": "harness_heldout", "ref": "docs/benchmarks/harness/heldout-v2-2026-12-11/grades-pooled.json (V4)", "date": "2026-12-11", "note": "Luna natural left out the incumbent (KEI Alliance JV) and the period-of-performance end (March 25, 2027) on FA301625C0038, which the other arms stated." },
+      "observed": { "tools": [], "answer_excerpt": "One related Air Force construction contract is coming back in Texas.", "evidence_excerpt": "FA301625C0038 recipient KEI Alliance JV LLC; period of performance end 2027-03-25", "reconstructed": true },
+      "expect": { "required_if_in_evidence": [["KEI Alliance"], ["FA301625C0038"]] }
+    },
+    {
+      "id": "i-sell-find-before-sam-search",
+      "blocker": true,
+      "failure_class": "wrong_tool_first",
+      "ask": "I sell fire protection services and want to sell to NASA",
+      "source": { "kind": "routing_audit", "ref": "tasks/mcp-tool-portfolio-audit-2026-10-02.md (section 2, 'Routing is not working')", "date": "2026-10-02", "note": "Over 14 days hosts called search_sam_opportunities 552 times and find_opportunities 133 times although the rules say FIND first. Measured on MCP hosts; Ask Mindy follows the same first-turn rule, so the case guards it end to end." },
+      "observed": { "tools": ["search_sam_opportunities", "find_opportunities"], "answer_excerpt": "Here are open SAM.gov notices for fire protection at NASA." },
+      "expect": { "first_tool": "find_opportunities", "before": ["find_opportunities", "search_sam_opportunities"], "calls": { "find_opportunities": 1 } }
+    },
+    {
+      "id": "scope-summary-document-paging-repeat",
+      "blocker": true,
+      "failure_class": "repeat_call",
+      "ask": "Summarize the scope of work for solicitation W5168W26RA015",
+      "source": { "kind": "mcp_ledger", "ref": "docs/REPAIR-LEDGER.md (2026-10-04, MCP billing / document paging)", "date": "2026-10-04", "note": "One 'summarize the scope' prompt called get_solicitation_documents 9 times: the tool told hosts to keep paging, and the latest amendment held a 725-page reference guide and no statement of work. A summary needs the first window of each file." },
+      "observed": { "tools": ["lookup_solicitation", "get_solicitation_documents", "get_solicitation_documents", "get_solicitation_documents", "get_solicitation_documents", "get_solicitation_documents", "get_solicitation_documents", "get_solicitation_documents", "get_solicitation_documents", "get_solicitation_documents"], "answer_excerpt": "The package is a 725-page reference guide." },
+      "expect": { "max_calls": { "get_solicitation_documents": 3 }, "not_called": ["find_opportunities"] }
+    }
+  ]
+}

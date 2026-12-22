@@ -9,6 +9,7 @@ import { queryForecastsWithFallback, type ForecastRow, type ForecastSourceFreshn
 import { mcpFlags } from '@/lib/mcp/flags';
 import { SET_ASIDE_PLAIN_MEANING } from '@/lib/opportunities/set-aside-glossary';
 import { resolveForecastAgencies } from '@/lib/forecasts/agency-identity';
+import { logCoverageGaps } from '@/lib/coverage/log-gap';
 import type { ForecastCoverage, ForecastCoverageGap } from '@/lib/discovery/plan';
 
 /**
@@ -80,6 +81,8 @@ export async function agencyForecasts(input: ForecastsToolInput): Promise<Foreca
   }
   const { coverage, gaps } = forecastAgencyCoverage(input.agency);
   if (coverage === 'unestablished') {
+    // Demand for forecast data we do not hold; this request served 0 rows (fill-rate). Never awaited.
+    void logCoverageGaps('forecast', 'mcp', gaps, undefined, 0);
     // No requested agency publishes forecasts we hold. Running the query could only return a zero that
     // measures nothing (or another publisher's rows via the text fallback), so it is not run.
     const result: ForecastsToolResult = {
@@ -108,6 +111,10 @@ export async function agencyForecasts(input: ForecastsToolInput): Promise<Foreca
     search: input.keyword,
     limit: input.limit,
   });
+  // Demand logging with the served row count (fill-rate). Never awaited. A failed lookup with no last-good snapshot
+  // served nothing it could vouch for: its row count is unknown (null), never a confirmed empty answer.
+  const lookupFailed = res.degraded && res.served_from !== 'last_good';
+  void logCoverageGaps('forecast', 'mcp', gaps, undefined, lookupFailed ? null : res.forecasts.length);
   const grounded = res.forecasts.length > 0;
   const result: ForecastsToolResult = {
     queried,

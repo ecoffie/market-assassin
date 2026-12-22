@@ -36,7 +36,7 @@ const FORMAT =
   '"winner": "<company that won the follow-on, or null>", "incumbent_kept": <true if the incumbent or a company in its corporate family won it, ' +
   'false if another company did, null if you could not tell>, "source": "<URL you relied on, or null>"}.';
 
-export function findPrompt(c: FindCase): { system: string; user: string } {
+export function findPrompt(c: Pick<FindCase, 'id' | 'facts'>): { system: string; user: string } {
   const f = c.facts;
   return {
     system:

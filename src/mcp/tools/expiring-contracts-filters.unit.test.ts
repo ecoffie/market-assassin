@@ -227,7 +227,9 @@ describe('near-term contracts are counted, not listed first (reported: renewals 
     try {
       const r = await expiringContracts({ naics: '561110' }, noLookup);
       expect(r._meta.incomplete_reason ?? '').not.toMatch(/end within 3 months/);
-      expect(r._meta.result_state).not.toBe('partial');
+      // An empty page with rows left to read is 'partial' because of the PAGING (never none_found), not the near-term note.
+      expect(r._meta.incomplete_reason).toMatch(/call again with offset=25/);
+      expect(r._meta.result_state).toBe('partial');
       // The hint pages on; it never tells the host to change the date window.
       expect(JSON.stringify(r._ai_hint)).toMatch(/offset=/);
       expect(JSON.stringify(r._ai_hint)).not.toMatch(/months_min=0 to (list|include)/);

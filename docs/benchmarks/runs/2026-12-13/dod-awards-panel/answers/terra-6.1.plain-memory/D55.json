@@ -1,0 +1,13 @@
+{
+ "id": "D55",
+ "piid": "N0001927C1006",
+ "model": "openai/gpt-6.1-terra",
+ "served_model": "openai/gpt-6.1-terra",
+ "arm": "plain-memory",
+ "answer": "I can’t verify the winner or award amount for **N00019-27-C-1006** without access to current contract records.\n\nThe “27” indicates fiscal year 2027. You can search the contract number on [USAspending.gov](https://www.usaspending.gov/) for the recipient and reported award value.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0023184,
+ "seconds": 7.491,
+ "error": null
+}

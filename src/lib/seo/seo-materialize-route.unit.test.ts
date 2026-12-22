@@ -12,6 +12,8 @@ const m = vi.hoisted(() => ({
   largest: vi.fn(),
   build: vi.fn(),
   unavailable: vi.fn(),
+  alert: vi.fn(),
+  revalidate: vi.fn(),
 }));
 vi.mock('@vercel/kv', () => ({
   kv: {
@@ -25,7 +27,8 @@ vi.mock('@vercel/kv', () => ({
     del: vi.fn(async (k: string) => m.store.delete(k)),
   },
 }));
-vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('next/cache', () => ({ revalidatePath: m.revalidate }));
+vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: m.alert }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({}) }));
 vi.mock('@/lib/seo/forecast-summary-builder', () => ({ buildForecastSummary: m.build, FORECAST_SUMMARY_TTL_SECONDS: 1 }));
 vi.mock('@/lib/bigquery/awards', () => ({
@@ -39,6 +42,12 @@ import { GET } from '@/app/api/cron/seo-materialize/route';
 
 const req = (q = '', headers: Record<string, string> = { authorization: 'Bearer s3cret' }) =>
   new NextRequest(`https://getmindy.ai/api/cron/seo-materialize${q}`, { headers });
+// A structurally valid stored summary, built "now" (so it is publishable).
+const summary = (total: number, extra: Record<string, unknown> = {}) => ({
+  version: 'v1', builtAt: new Date().toISOString(), total, truncated: false,
+  agencies: [{ key: 'a', label: 'A', count: total }], naics: [], fiscalYears: [], setAsides: [], sources: [], lastSynced: null, ...extra,
+});
+const KEY = 'seo:forecast-summary:v1';
 const liveCalls = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.filter((c) => c[1]?.liveBq).length;
 
 beforeEach(() => {
@@ -48,7 +57,12 @@ beforeEach(() => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
   m.store.clear();
   m.kvDown = false;
-  m.build.mockReset().mockResolvedValue({ truncated: false, total: 36841, agencies: [1, 2] });
+  m.build.mockReset().mockImplementation(async (_db: unknown, _log: unknown, stats?: { transferred: number | null }) => {
+    if (stats) stats.transferred = 36841;
+    return summary(36841);
+  });
+  m.alert.mockReset().mockResolvedValue({ ok: true });
+  m.revalidate.mockReset();
   m.latest.mockReset().mockImplementation(async (_n: number, o?: { liveBq?: boolean }) => (o?.liveBq ? [{ a: 1 }] : []));
   m.largest.mockReset().mockImplementation(async (_n: number, o?: { liveBq?: boolean }) => (o?.liveBq ? [{ a: 1 }] : []));
   m.unavailable.mockReset().mockReturnValue(false);
@@ -128,5 +142,78 @@ describe('failure behavior', () => {
     const r = await GET(req());
     expect(r.status).toBe(500);
     expect(m.store.has('seo:forecast-summary:v1')).toBe(false);
+  });});
+
+describe('/forecasts summary fails closed (#1850)', () => {
+  const good = summary(36000, { builtAt: '2020-01-01T00:00:00.000Z' }); // an older good build already stored
+  it('a good build is written, read back, recorded, and only then revalidates /forecasts', async () => {
+    m.store.set(KEY, good);
+    const body = await (await GET(req())).json();
+    expect(body.steps.forecasts.ok).toBe(true);
+    expect(body.steps.forecasts.run).toMatchObject({ status: 'ok', exact: 36841, transferred: 36841, revalidate: true });
+    expect(typeof body.steps.forecasts.run.durationMs).toBe('number');
+    expect((m.store.get(KEY) as { total: number }).total).toBe(36841);
+    expect(m.revalidate).toHaveBeenCalledWith('/forecasts');
+    expect(m.alert).not.toHaveBeenCalled();
+  });
+  it('a simulated read error leaves the old summary untouched, alerts, and does not revalidate', async () => {
+    m.store.set(KEY, good);
+    m.build.mockRejectedValue(new Error('forecast count failed: connection reset'));
+    const r = await GET(req());
+    const body = await r.json();
+    expect(r.status).toBe(500);
+    expect(body.steps.forecasts.run.status).toBe('failed:read-error');
+    expect(m.store.get(KEY)).toBe(good);
+    expect(m.alert).toHaveBeenCalledTimes(1);
+    expect(m.revalidate).not.toHaveBeenCalledWith('/forecasts');
+  });
+  it('a total below 80% of the last good build is skipped, alerted, and the old summary kept', async () => {
+    m.store.set(KEY, good);
+    m.build.mockImplementation(async (_d: unknown, _l: unknown, st?: { transferred: number | null }) => { if (st) st.transferred = 20000; return summary(20000); });
+    const body = await (await GET(req())).json();
+    expect(body.steps.forecasts.run).toMatchObject({ status: 'skipped-low-count', exact: 20000, previousTotal: 36000 });
+    expect(m.store.get(KEY)).toBe(good);
+    expect(m.alert).toHaveBeenCalledTimes(1);
+    expect(m.revalidate).not.toHaveBeenCalledWith('/forecasts');
+  });
+  it('rows transferred != exact count is refused even when the builder did not flag it', async () => {
+    m.store.set(KEY, good);
+    m.build.mockImplementation(async (_d: unknown, _l: unknown, st?: { transferred: number | null }) => { if (st) st.transferred = 36000; return summary(36841); });
+    const body = await (await GET(req())).json();
+    expect(body.steps.forecasts.run.status).toBe('failed:transfer-mismatch');
+    expect(m.store.get(KEY)).toBe(good);
+    expect(m.alert).toHaveBeenCalledTimes(1);
+  });
+  it('a truncated build alerts and does not revalidate', async () => {
+    m.build.mockResolvedValue(summary(36841, { truncated: true }));
+    const body = await (await GET(req())).json();
+    expect(body.steps.forecasts.run.status).toBe('failed:truncated');
+    expect(m.alert).toHaveBeenCalledTimes(1);
+    expect(m.revalidate).not.toHaveBeenCalledWith('/forecasts');
+  });
+  it('a write or read-back that THROWS alerts, records the run, and does not revalidate', async () => {
+    const { kv } = await import('@vercel/kv');
+    const realGet = (kv.get as ReturnType<typeof vi.fn>).getMockImplementation()!;
+    let calls = 0;
+    (kv.get as ReturnType<typeof vi.fn>).mockImplementation(async (k: string) => {
+      if (k === KEY && ++calls === 2) throw new Error('KV timeout'); // 1st = previous, 2nd = read-back
+      return realGet(k);
+    });
+    try {
+      const body = await (await GET(req())).json();
+      expect(body.steps.forecasts.run).toMatchObject({ status: 'failed:write-error', exact: 36841 });
+      expect(m.alert).toHaveBeenCalledTimes(1);
+      expect(m.alert.mock.calls[0][0].html).toContain('npm run seo:build-forecast-summary -- --go');
+      expect(m.revalidate).not.toHaveBeenCalledWith('/forecasts');
+    } finally {
+      (kv.get as ReturnType<typeof vi.fn>).mockImplementation(realGet);
+    }
+  });
+  it('a write that does not read back as publishable does not revalidate', async () => {
+    m.build.mockResolvedValue(summary(36841, { version: 'v0' })); // wrong version: written, but never publishable
+    const body = await (await GET(req())).json();
+    expect(body.steps.forecasts.run.status).toBe('failed:read-back');
+    expect(m.alert).toHaveBeenCalledTimes(1);
+    expect(m.revalidate).not.toHaveBeenCalledWith('/forecasts');
   });
 });

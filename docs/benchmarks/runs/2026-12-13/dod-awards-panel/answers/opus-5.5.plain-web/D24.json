@@ -1,0 +1,13 @@
+{
+ "id": "D24",
+ "piid": "W912CH26CA092",
+ "model": "anthropic/claude-opus-5.5",
+ "served_model": "anthropic/claude-opus-5.5",
+ "arm": "plain-web",
+ "answer": "Need the amount.Wright Tool Co. LLC of Warren, Michigan won contract W912CH-26-C-A092. It's worth $9,718,553.\n\n- **What it's for:** The Pentagon's Oct. 30, 2026 contract announcements say Wright Tool Co. LLC,* Warren, Michigan, was awarded a $9,718,553 firm-fixed-price contract for procurement of Standard Automotive Tool Set Base in Mobile systems. The asterisk means it's a small business.\n- **Competition:** Bids were solicited via the internet with five received.\n- **Work and timeline:** Work will be performed in Warren, Michigan, with an estimated completion date of March 2, 2027.\n- **Funding:** Fiscal 2027 Army working capital funds in the amount of $9,718,553 were obligated at the time of the award. That means the full amount was committed up front.\n- **Contracting office:** Army Contracting Command, Detroit Arsenal, Michigan.\n- **Date correction:** The award was announced on Oct. 30, 2026, but a later notice said it was announced with an incorrect award date. The correct award date is Nov. 4, 2026.",
+ "extracted": "Wright Tool Co. LLC | $9,718,553 | 2026-11-04 | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.1869189,
+ "seconds": 12.921,
+ "error": null
+}

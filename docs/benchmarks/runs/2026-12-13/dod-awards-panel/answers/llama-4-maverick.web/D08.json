@@ -1,0 +1,13 @@
+{
+ "id": "D08",
+ "piid": "N0002427C2133",
+ "model": "meta-llama/llama-4-maverick",
+ "served_model": "meta-llama/llama-4-maverick",
+ "arm": "web",
+ "answer": "Huntington Ingalls Inc.-Newport News Shipbuilding | 56178573 | 2026-10-13 | https://primerfp.com/intel/awards/2026-10-13/piid%3AN0002427C2133",
+ "extracted": null,
+ "extractor": null,
+ "cost_usd": 0.00767905,
+ "seconds": 2.049,
+ "error": null
+}

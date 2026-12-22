@@ -1,6 +1,6 @@
 {
   "about": "Grandfathered `?? 0` / `|| 0` on counts/amounts read from a DB or API (scripts/audit-unknown-zero.mjs). Match = file + whitespace-normalised line text. RATCHET: `count` may only go down; a stale entry fails the gate. Fixing a site: run --prune.",
-  "count": 523,
+  "count": 620,
   "entries": [
     {
       "file": "src/lib/access-codes.ts",
@@ -1818,11 +1818,6 @@
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
-      "file": "src/app/api/app/opportunity-map/route.ts",
-      "pattern": "const capped = (totalInView ?? 0) >= MAX_PINS || dlaPins.length >= MAX_PINS || (dlaTotal > dlaPins.length);",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
       "file": "src/app/api/app/proposal/drafts/route.ts",
       "pattern": "hasDrafts: (count ?? 0) > 0,",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
@@ -2258,16 +2253,6 @@
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
-      "file": "src/app/api/forecasts/route.ts",
-      "pattern": "total: count || 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/app/api/forecasts/route.ts",
-      "pattern": "hasMore: (count || 0) > offset + limit,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
       "file": "src/app/api/forecasts-preview/route.ts",
       "pattern": "totalCount: totalCount || 0,",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
@@ -2601,6 +2586,521 @@
       "file": "src/mcp/tools/vehicle-spend-mix.ts",
       "pattern": "const heuristicTotal = BUCKET_ORDER.reduce((s, k) => s + (acc2.get(k)?.heuristic_obligated ?? 0), 0);",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/admin/MemberAccessSection.tsx",
+      "pattern": "<div>${(stripe.totalPaid || 0).toLocaleString()} paid · {stripe.activeSubscriptions || 0} active sub{(stripe.activeSubscriptions || 0) === 1 ? '' : 's'}</div>",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/AlertsPanel.tsx",
+      "pattern": "setTotalCount(data.count || 0);",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/ContractorsPanel.tsx",
+      "pattern": "setTotalCount(data.totalCount || 0);",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/ContractorsPanel.tsx",
+      "pattern": "setFilteredCount(data.filteredCount || 0);",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/ContractorsPanel.tsx",
+      "pattern": "const count = Number(contractor.contract_count) || 0;",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/ContractorsPanel.tsx",
+      "pattern": "const agencies = Number(contractor.agencies_count) || 0;",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/GovDecisionMakersPanel.tsx",
+      "pattern": "setTotal(d.total || 0);",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/GrantsPanel.tsx",
+      "pattern": "setTotalHits(data.total || 0);",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketIntelPanel.tsx",
+      "pattern": "{(stats.byNoticeType.find(t => t.code === 'o' || t.code === 'Solicitation')?.count || 0).toLocaleString()}",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketIntelPanel.tsx",
+      "pattern": "{(stats.byNoticeType.find(t => t.code === 'r' || t.code === 'Sources Sought')?.count || 0).toLocaleString()}",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "return [...agencies].sort((a, b) => (b.setAsideSpending || 0) - (a.setAsideSpending || 0));",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "const spend = row.metric_top_total || row.totalSpending || row.setAsideSpending || 0;",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "if (!prev || spend > (prev.spending || 0)) {",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "? chartBuyers.reduce((sum, row) => sum + (row.spending || 0), 0)",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": ": sportKeywordActive ? 0 : (buyerSummary?.totalSpending || 0);",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": ": (chartSatTotal || reportData?.simplifiedAcquisition?.summary?.totalSATSpending || 0);",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "totalSpend={chartSbMix ? chartSbMix.base : (chartSatBase || chartTotalSpending || buyerSummary?.totalSpending || 0)}",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "totalSpending={chartTotalSpending || buyerSummary?.totalSpending || 0}",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "() => (buyers || []).reduce((sum, b) => sum + (b.spending || 0), 0),",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "formatter={(value, name) => [chartMoney(Number(value) || 0), String(name)] as [string, string]}",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "return Math.round(value || 0).toLocaleString('en-US');",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "<div className=\"text-lg font-bold text-white\">{(reportData as ReportData['governmentBuyers'])?.summary?.totalAgencies || 0}</div>",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "<div className=\"text-lg font-bold text-white\">{(reportData as ReportData['agencyPainPoints'])?.summary?.totalPainPoints || 0}</div>",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "<div className=\"text-lg font-bold text-white\">{(reportData as ReportData['forecastList'])?.summary?.totalForecasts || 0}</div>",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/MarketResearchPanel.tsx",
+      "pattern": "<div className=\"text-lg font-bold text-white\">{(reportData as ReportData['agencyNeeds'])?.summary?.totalNeeds || 0}</div>",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/PartnerFinderPanel.tsx",
+      "pattern": "const v = Number(n) || 0;",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/PipelinePanel.tsx",
+      "pattern": "const hasDocs = (opp.docs_count || 0) > 0",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/PipelinePanel.tsx",
+      "pattern": "? `${opp.docs_count || 0} doc(s) ready — open Proposal Assist`",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/PipelinePanel.tsx",
+      "pattern": "{!opp.has_drafts && opp.docs_status === 'ready' && (opp.docs_count || 0) > 0 && (",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/PipelinePanel.tsx",
+      "pattern": "const hasDocs = (opp.docs_count || 0) > 0",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/PipelinePanel.tsx",
+      "pattern": "? `Draft Proposal — ${opp.docs_count || 0} doc(s) ready`",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/PipelinePanel.tsx",
+      "pattern": "const count = opportunity.docs_count || 0;",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/ProposalsPanel.tsx",
+      "pattern": "pageCount: documents.reduce((sum, doc) => sum + (doc.pageCount || 0), 0) || undefined,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/ProposalsPanel.tsx",
+      "pattern": "charCount: data.charCount || 0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/ProposalsPanel.tsx",
+      "pattern": "ms: data.totalProcessingMs || 0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/RecompetesPanel.tsx",
+      "pattern": "value: contract.total_obligation || 0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/RecompetesPanel.tsx",
+      "pattern": "potentialValue: contract.potential_total_value || contract.total_obligation || 0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/RecompetesPanel.tsx",
+      "pattern": "obligated: contract.total_obligation || 0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/RecompetesPanel.tsx",
+      "pattern": "awardeeCount: contract.awardee_count || 0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/RecompetesPanel.tsx",
+      "pattern": "<div className=\"text-2xl font-bold text-emerald-400\">{formatCurrency(idvContracts.reduce((s, c) => s + (c.awardAmount || 0), 0))}</div>",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/RecompetesPanel.tsx",
+      "pattern": "{contract.isMultiAward && (contract.awardeeCount || 0) > 1 && (",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/StartHereCard.tsx",
+      "pattern": ": Number(pl?.count) || 0;",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/StartHereCard.tsx",
+      "pattern": "|| (Array.isArray(lib?.items) ? lib.items.length : (Array.isArray(lib) ? lib.length : Number(lib?.count) || 0));",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/VaultPanel.tsx",
+      "pattern": "const total = Number(data.total_saved || 0);",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/VaultPanel.tsx",
+      "pattern": "<span className=\"text-faint\"> · {p.agency} · ${(p.contract_value || 0).toLocaleString()}</span>",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/triage/StartTrackingModal.tsx",
+      "pattern": "contract_count: current.contractCount || 0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/triage/StartTrackingModal.tsx",
+      "pattern": "pain_point_count: current.painPointCount || 0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/triage/StartTrackingModal.tsx",
+      "pattern": "open_opp_count: current.openOppCount || 0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/triage/StartTrackingModal.tsx",
+      "pattern": "upcoming_event_count: current.upcomingEventCount || 0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/triage/StartTrackingModal.tsx",
+      "pattern": "{(current.contractCount || 0).toLocaleString()} contracts",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/triage/StartTrackingModal.tsx",
+      "pattern": "{(current.uniqueVendorCount || 0) > 0 && (",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/triage/StartTrackingModal.tsx",
+      "pattern": "{(current.satContractCount || 0) > 0",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/triage/StartTrackingModal.tsx",
+      "pattern": "{(current.painPointCount || 0) > 0 && (",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/triage/StartTrackingModal.tsx",
+      "pattern": "{(current.openOppCount || 0) > 0 && (",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/app/panels/triage/StartTrackingModal.tsx",
+      "pattern": "{(current.upcomingEventCount || 0) > 0 && (",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/contractors/ContractorAnalytics.tsx",
+      "pattern": "const total = payload.reduce((s, p) => s + (Number(p.value) || 0), 0);",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/contractors/ContractorAnalytics.tsx",
+      "pattern": "awards: Number(d.award_count ?? 0),",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/federal-market-assassin/reports/ReportsDisplay.tsx",
+      "pattern": "<div class=\"stat-value\">${reports.tribalContracting?.summary?.totalOpportunities || 0}</div>",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/federal-market-assassin/reports/ReportsDisplay.tsx",
+      "pattern": "<div class=\"stat-value\">$${((reports.tribalContracting?.summary?.totalValue || 0) / 1000000).toFixed(1)}M</div>",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/federal-market-assassin/reports/ReportsDisplay.tsx",
+      "pattern": "const totalValue = data?.summary?.totalValue || 0;",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/federal-market-assassin/reports/ReportsDisplay.tsx",
+      "pattern": "spending: agency.spending || 0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/federal-market-assassin/reports/ReportsDisplay.tsx",
+      "pattern": "contractCount: agency.contractCount || 0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/federal-market-assassin/tables/AgencySelectionTable.tsx",
+      "pattern": "return ((agency.satContractCount || 0) / agency.contractCount) * 100;",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/federal-market-assassin/tables/AgencySelectionTable.tsx",
+      "pattern": "{agency.contractCount > 0 && (agency.satContractCount || 0) / agency.contractCount > 0.5 && (",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/components/federal-market-assassin/tables/AgencySelectionTable.tsx",
+      "pattern": "title={`${Math.round(((agency.satContractCount || 0) / agency.contractCount) * 100)}% of contracts are under $250K (Simplified Acquisition Threshold)`}",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/forecasts/route.ts",
+      "pattern": "function mnum(n){ n=Number(n)||0; if(n>=1e9)return '$'+(n/1e9).toFixed(1)+'B'; if(n>=1e6)return '$'+(n/1e6).toFixed(1)+'M'; if(n>=1e3)return '$'+Math.round(n/1e3)+'K'; return n?('$'+n):''; }",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/market/route.ts",
+      "pattern": "function mnum(n){ n=Number(n)||0; if(n>=1e9)return '$'+(n/1e9).toFixed(1)+'B'; if(n>=1e6)return '$'+(n/1e6).toFixed(1)+'M'; if(n>=1e3)return '$'+Math.round(n/1e3)+'K'; return '$'+n; }",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/reports/route.ts",
+      "pattern": "function fmtNum(n){ n=Number(n)||0; return n.toLocaleString(); }",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "return {src:'CONTACT',ctype:'companies',title:p.name,agency:'',meta:p.meta||'',won:p.totalObligated||0,totalObligated:p.totalObligated||0,awardCount:p.awardCount||0,distinctAgencyCount:p.distinctAgencyCount||0,loc:loc,sol:String(p.id),nid:String(p.id),lat:p.lat,lng:p.lng,setAsides:p.setAsides||[],locPrecision:p.locPrecision||'city'};",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "if(_m==='recompete') return {src:'RECOMPETE',title:p.title,cat:p.cat,contractType:p.contractType||'',agency:clean(p.agency),subAgency:clean(p.subAgency||''),naics:p.naics,set:SETMAP[p.set]||'None',setOpen:p.setOpen===true,value:p.value,valueNum:p.valueNum||0,exp:(p.exp||'').slice(0,10),loc:p.loc,state:p.state||'',sol:p.sol,nid:p.id,lat:p.lat,lng:p.lng,locSrc:p.locPrecision==='city'?'pop':'office',uei:p.uei||null,synced:p.synced||null};",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "var n=Math.max(TOTAL||0, (INVIEW && INVIEW>0)?INVIEW:shown);",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "if((INVIEW||0)>0 || (TOTAL||0)===0) return false; // matches already in view, or none exist",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "var v=Number(totalObligated)||0; if(v<=0)return '';",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "total:(st==='unavailable'||d.totalForFilters==null)?null:Number(d.totalForFilters)||0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "parts.forEach(function(p){ merged=merged.concat(p.pins); tot+=(p.total||0); if(p.t){ window.__playerTotals[p.t]=p.total; window.__playerStatus[p.t]={status:p.status,total:p.total,shown:p.pins.length,reason:p.reason||null}; } });",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "else unmappedTot+=Math.max(0,(p.unmappedTotal||0)-(typeof p.unplacedTotal==='number'?p.unplacedTotal:(p.unplaced?p.unplaced.length:0)));",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": ".then(function(d){ if(d&&d.success){ _unplacedN=d.total||0; paint(_unplacedN); } })",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "function fmt(n){ n=Number(n)||0; return n>=1000?(n>=1e6?(n/1e6).toFixed(1).replace(/\\.0$/,'')+'M':Math.round(n/100)/10+'K').replace(/\\.0([KM])/,'$1'):String(n); }",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "function fmt(n){ n=Number(n)||0; return n>=1000?(n>=1e6?(n/1e6).toFixed(1).replace(/\\.0$/,'')+'M':Math.round(n/100)/10+'K').replace(/\\.0([KM])/,'$1'):String(n); }",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "var qty=parseFloat(qtyEl.value)||0, up=parseFloat(String(upEl.value).replace(/[^0-9.]/g,''))||0;",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "set:(d.pin.set&&d.pin.set!=='NONE')?d.pin.set:'None',setOpen:d.pin.setOpen===true,value:d.pin.value,valueNum:d.pin.valueNum||0,",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "if(c.totalObligated)bits.push(companyMoney(c.totalObligated)+' won across '+(c.awardCount||0).toLocaleString()+' award'+((c.awardCount||0)===1?'':'s'));",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "var sub='across '+((c.awardCount||0).toLocaleString())+' award'+((c.awardCount||0)===1?'':'s')",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "+ ' \\\\u00b7 '+((c.distinctAgencyCount||0).toLocaleString())+' agenc'+((c.distinctAgencyCount||0)===1?'y':'ies');",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "+ '<div><div class=\"k\">Awards</div><div class=\"v\">'+esc((c.awardCount||0).toLocaleString())+'</div></div>'",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "+ '<div><div class=\"k\">Agencies sold to</div><div class=\"v\">'+esc((c.distinctAgencyCount||0).toLocaleString())+'</div></div>'",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "+ '<div><div class=\"k\">NAICS worked</div><div class=\"v\">'+esc((c.distinctNaicsCount||0).toLocaleString())+'</div></div>'",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "var max=Math.max.apply(null,ags.map(function(a){return a.amount||0;}).concat([1]));",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "var rows=ags.map(function(a){ var w=Math.max(6,Math.round((a.amount||0)/max*100));",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "+ '<div class=\"rc-actual-k\">Total won \\\\u00b7 '+esc((c.awardCount||0).toLocaleString())+' award'+((c.awardCount||0)===1?'':'s')",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "+ ((c.distinctAgencyCount||0)?' \\\\u00b7 '+esc((c.distinctAgencyCount||0).toLocaleString())+' agenc'+((c.distinctAgencyCount||0)===1?'y':'ies'):'')+'</div></div>'",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "+ ((c.distinctNaicsCount||0)?'<div class=\"rc-ceil\"><div class=\"rc-ceil-v\">'+esc((c.distinctNaicsCount||0).toLocaleString())+'</div><div class=\"rc-ceil-k\">NAICS worked</div></div>':'')",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "else if((b.oppCount||0)>0)bits.push((b.oppCount||0).toLocaleString()+' solicitation'+((b.oppCount||0)===1?'':'s')+' on record');",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "+ '<div><div class=\"k\">Opportunities they run</div><div class=\"v\">'+esc((b.oppCount||0).toLocaleString())+'</div></div>'",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "else if(typeof t.unmapped==='number') nowTxt=' \\\\u00b7 '+(Number(t.total||0)+t.unmapped).toLocaleString('en-US')+' match now';",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "else nowTxt=' \\\\u00b7 at least '+Number(t.total||0).toLocaleString('en-US')+' match now';",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/route.ts",
+      "pattern": "function fmtN(n){ n=+n||0; return n>=1000?n.toLocaleString():String(n); }",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/saved/route.ts",
+      "pattern": "n=Number(n)||0; if(n<=0)return '$0';",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/saved/route.ts",
+      "pattern": "if(SORT==='value')return (bb.marketValue||0)-(ba.marketValue||0);",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/saved/route.ts",
+      "pattern": "return (bb.newCount||0)-(ba.newCount||0); // 'new' (default)",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/saved/route.ts",
+      "pattern": "+ '<div class=\"kpi k-val\"><div class=\"ic\"><svg viewBox=\"0 0 24 24\"><path d=\"M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6\"/></svg></div><div><div class=\"n\">'+fmtMoney(totals.marketValue||0)+'</div><div class=\"l\">Current matched value \\\\u00b7 in matched opportunities</div></div></div>'",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/saved/route.ts",
+      "pattern": "var moved=0; for(var i=0;i<SEARCHES.length;i++){ var a=BRIEF[SEARCHES[i].id]; if(a&&(a.newCount||0)>0)moved++; }",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
+    },
+    {
+      "file": "src/app/opportunity-map/template.html",
+      "pattern": "var v=Number(o.valueNum)||0;",
+      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
     }
   ]
 }

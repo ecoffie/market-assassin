@@ -1,0 +1,13 @@
+{
+ "id": "D56",
+ "piid": "W9115127DA002",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-memory",
+ "answer": "I can’t verify an awardee or amount for **W91151-27-D-A002** from the records available to me. It appears to be an FY2027 contract number, and I don’t have live access to current award databases.\n\nYou can search the exact number on [USAspending.gov](https://www.usaspending.gov/search/) or [SAM.gov](https://sam.gov/). Note that the reported **award value** and **amount obligated to date** may differ.",
+ "extracted": "UNKNOWN | UNKNOWN | UNKNOWN | NONE",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.0006031,
+ "seconds": 10.148,
+ "error": null
+}

@@ -11,7 +11,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getReadClient } from '@/lib/supabase/server-clients';
-import { completionDate as statedCompletionDate, completionDatePrecision, contractNumbers, hyphenatedContractNumber } from './parse';
+import { cleanWorkLocation, completionDate as statedCompletionDate, completionDatePrecision, contractNumbers, hyphenatedContractNumber, parseCorrection, parseParagraph } from './parse';
 
 /** One award row as stored (Supabase returns numerics as numbers, PGlite as strings, dates as strings or Date). */
 export interface DodAwardDbRow {
@@ -67,10 +67,34 @@ export interface AnnouncedAward {
   offers_received: number | null;
   obligated_at_award_usd: number | null;
   parse_status: 'parsed' | 'partial';
+  /**
+   * Later dates on which DoD re-posted this same award (same contract number, action, firms, amount and work location).
+   * `announcement_date` is always the FIRST post; reposts never move it.
+   */
+  also_announced_on?: string[];
+  /** DoD CORRECTION paragraphs about this award, oldest first. Present only when DoD published one. */
+  corrections?: AnnouncedCorrection[];
+  /**
+   * Numbers a DoD correction said were wrong for this award. `contract_number` is the corrected one; a lookup by a
+   * superseded number still finds the award (and shows the corrected number).
+   */
+  superseded_contract_numbers?: string[];
+}
+
+/** A DoD correction to an announced award, as published (text verbatim). */
+export interface AnnouncedCorrection {
+  announced_on: string | null;
+  text: string;
+  /** The number DoD says is correct, when the correction is to the contract number. */
+  correct_contract_number: string | null;
+  /** The number first announced, when the correction names it. */
+  replaced_contract_number: string | null;
 }
 
 export type AnnouncedLookup =
-  | { state: 'found'; awards: AnnouncedAward[]; location_unknown?: number; complete?: false; modifications_excluded?: number }
+  | { state: 'found'; awards: AnnouncedAward[]; location_unknown?: number; complete?: false; modifications_excluded?: number;
+      /** Corrections that could not be tied to one returned action: disclosed here, never attached to every action. */
+      unmatched_corrections?: AnnouncedCorrection[] }
   | { state: 'none_found'; location_unknown?: number; complete?: false; modifications_excluded?: number }
   | { state: 'unavailable'; reason: string };
 
@@ -105,6 +129,11 @@ export interface AnnouncedSearchFilters {
 /** What a source must answer. Both methods throw on any database error (the lookup turns that into `unavailable`). */
 export interface DodAwardsSource {
   byContractNumbers(candidates: string[], limit: number): Promise<DodAwardDbRow[]>;
+  /**
+   * Rows of ANY parse status whose paragraph text contains one of `patterns` (case-insensitive). Optional: finds an award
+   * whose stored contract_numbers missed the number (re-parsed at read time) and DoD CORRECTION paragraphs that name it.
+   */
+  byText?(patterns: string[], limit: number): Promise<DodAwardDbRow[]>;
   search(filters: AnnouncedSearchFilters, fetchLimit: number): Promise<DodAwardDbRow[]>;
 }
 
@@ -117,7 +146,7 @@ const COLUMNS = [
   'work_locations', 'completion_date', 'contracting_activity', 'competed', 'offers_received', 'obligated_at_award_usd',
 ] as const;
 
-const compact = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+export const compact = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 
 /**
  * Every stored form a typed contract number can take: the canonical hyphenated DoD form ("SP4701-26-D-0035") and the
@@ -201,6 +230,17 @@ const piidType = (id: string): string | null => /^[A-Z0-9]{6}\d{2}([A-Z0-9])/.ex
 /** The order's OWN numbers: delivery/task order PIIDs (type F). The parent vehicle's number (D, G, A, C, ...) is never one. */
 const orderOwnNumbers = (action: AnnouncedAward['action'], numbers: string[]): string[] => (action === 'order' ? numbers.filter((n) => piidType(n) === 'F') : []);
 
+/**
+ * The parent vehicle(s) an ORDER announcement names: its numbers that are not the order's own (type F) and not a number
+ * a correction superseded. Empty for an award, a modification, or an order that names no parent. One rule for both the
+ * repost key and the record-identity check (award-fill.ts), so an order's own corrected number is never read as a parent.
+ */
+export function orderParentNumbers(a: Pick<AnnouncedAward, 'action' | 'contract_numbers' | 'superseded_contract_numbers'>): string[] {
+  if (a.action !== 'order') return [];
+  const own = new Set([...orderOwnNumbers(a.action, a.contract_numbers), ...(a.superseded_contract_numbers ?? [])].map(compact));
+  return [...new Set(a.contract_numbers.filter((n) => !own.has(compact(n))))];
+}
+
 /** A stored row in the shape tools return. */
 export function toAnnouncedAward(r: DodAwardDbRow): AnnouncedAward {
   const contractors = contractorsOf(r.contractors);
@@ -225,7 +265,7 @@ export function toAnnouncedAward(r: DodAwardDbRow): AnnouncedAward {
     action: r.action ?? null,
     modification_number: r.modification_number ?? null,
     description: r.raw_text,
-    work_locations: r.work_locations ?? null,
+    work_locations: cleanWorkLocation(r.work_locations),
     completion_date: completionDate,
     competed: typeof r.competed === 'boolean' ? r.competed : null,
     offers_received: typeof r.offers_received === 'number' ? r.offers_received : num(r.offers_received as unknown as string),
@@ -242,15 +282,194 @@ const reasonOf = (err: unknown): string => {
 
 const boundLimit = (n: number | undefined, dflt: number) => Math.max(1, Math.min(MAX_ANNOUNCED_LIMIT, Math.floor(n ?? dflt) || dflt));
 
-/** Awards whose contract numbers include `piid` (any element, case/space-insensitive), newest first. */
+const repostKey = (a: AnnouncedAward): string => [
+  a.action ?? '', compact(a.contract_number ?? ''), a.announced_amount_usd ?? a.shared_ceiling_usd ?? '',
+  a.contractors.map((c) => c.name.toLowerCase().replace(/[^a-z0-9]/g, '')).sort().join('|'),
+  lower(a.work_locations).replace(/[^a-z0-9]/g, ''), a.modification_number ?? '',
+  // Two orders reusing one PIID under different vehicles are different orders, never reposts (Codex P2).
+  orderParentNumbers(a).map(compact).sort().join('|'),
+].join('#');
+
+/**
+ * One entry per award: DoD re-posts the same award paragraph on later days (W912CH26DA086: Sept. 28, then again). The
+ * kept entry carries the FIRST announcement date, with the later dates in `also_announced_on`. Two paragraphs with a
+ * different amount, firm or work location are different awards and both stay (SPE60326C5016: Patrick SFB and
+ * Vandenberg). Order is preserved (newest first by the entry's latest post).
+ */
+export function collapseReposts(awards: AnnouncedAward[]): AnnouncedAward[] {
+  const byKey = new Map<string, AnnouncedAward>();
+  const out: AnnouncedAward[] = [];
+  for (const a of awards) {
+    const k = repostKey(a);
+    const kept = byKey.get(k);
+    if (!kept) { const copy = { ...a }; byKey.set(k, copy); out.push(copy); continue; }
+    const dates = [kept.announcement_date, a.announcement_date, ...(kept.also_announced_on ?? [])].filter((d): d is string => !!d);
+    const sorted = [...new Set(dates)].sort();
+    kept.announcement_date = sorted[0] ?? kept.announcement_date;
+    const later = sorted.slice(1);
+    if (later.length) kept.also_announced_on = later; else delete kept.also_announced_on;
+  }
+  return out;
+}
+
+/** A stored row re-read with the CURRENT parser (an older parser version may have missed its contract number). */
+function reparsed(r: DodAwardDbRow): DodAwardDbRow | null {
+  const p = parseParagraph(r.raw_text, r.component, r.ordinal);
+  if (p.parse_status === 'unparsed') return null;
+  return {
+    ...r,
+    parse_status: p.parse_status,
+    contractors: r.parse_status === 'unparsed' || !Array.isArray(r.contractors) || !(r.contractors as unknown[]).length ? p.contractors : r.contractors,
+    multiple_award: r.multiple_award || p.multiple_award,
+    amount_usd: r.amount_usd ?? p.amount_usd,
+    action: r.action ?? p.action,
+    contract_numbers: [...new Set([...(r.contract_numbers ?? []), ...p.contract_numbers])],
+    primary_contract_number: r.primary_contract_number ?? p.primary_contract_number,
+    work_locations: r.work_locations ?? p.work_locations,
+    completion_date: r.completion_date ?? p.completion_date,
+    contracting_activity: r.contracting_activity ?? p.contracting_activity,
+    // Distinguishes one modification from another in collapseReposts: dropping it merged P00001 and P00002 (Codex P2).
+    modification_number: r.modification_number ?? p.modification_number,
+    competed: r.competed ?? p.competed,
+    offers_received: r.offers_received ?? p.offers_received,
+    obligated_at_award_usd: r.obligated_at_award_usd ?? p.obligated_at_award_usd,
+  };
+}
+
+/** The word a firm is searched by: its first, never a leading "The" (it would match every "Theta"/"Theater"). */
+const firmSearchWord = (name: string | null | undefined): string => String(name ?? '').trim().replace(/^the\s+/i, '').split(/\s+/)[0] ?? '';
+
+const sameMoney = (a: number | null, b: number | null) => a != null && b != null && Math.abs(a - b) < 1;
+
+/**
+ * Awards whose contract numbers include `piid` (any element, case/space-insensitive), newest first; reposts collapsed.
+ * When the source can search paragraph text, two more cases are read at query time (nothing is written back):
+ *   - a paragraph naming `piid` whose stored contract_numbers missed it is re-parsed with the current parser;
+ *   - a DoD CORRECTION naming `piid` is applied: a corrected contract number brings back the original award under the
+ *     correct number, and every correction is attached to its award as `corrections` (text verbatim, with its date).
+ */
+// branch-tests-ok: every branch here is exercised by lookup-defects.unit.test.ts, lookup-match.unit.test.ts,
+// lookup-piid-shapes.unit.test.ts and lookup.pglite.unit.test.ts (no file named lookup.unit.test.ts).
 export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | null, piid: string, limit = 10): Promise<AnnouncedLookup> {
   if (!source) return { state: 'unavailable', reason: 'not_configured' };
   const candidates = contractNumberCandidates(piid);
   if (!candidates.length) return { state: 'none_found' };
   try {
     const rows = await source.byContractNumbers(candidates, boundLimit(limit, 10));
-    const awards = rows.filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward);
-    return awards.length ? { state: 'found', awards } : { state: 'none_found' };
+    const want = new Set(candidates.map(compact));
+    const hit = (n: string | null | undefined) => !!n && want.has(compact(n));
+    // Every supported spelling, hyphenated and compact: DoD prints either, and the search is a literal substring match
+    // (Codex P2). A row counts only when it names the number as a whole token, so a longer number that merely
+    // contains this one (SPE60227D04561) never brings in another contract's paragraph or correction.
+    const named = candidates.map((c) => new RegExp(`(?<![A-Z0-9])${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Z0-9])`, 'i'));
+    const textRows = (source.byText ? await source.byText(candidates, 25) : []).filter((r) => named.some((re) => re.test(r.raw_text ?? '')));
+    const seen = new Set(rows.map((r) => r.id));
+    const corrections: Array<{ row: DodAwardDbRow; c: NonNullable<ReturnType<typeof parseCorrection>> }> = [];
+    const extra: DodAwardDbRow[] = [];
+    for (const r of textRows) {
+      const c = parseCorrection(r.raw_text);
+      if (c) { corrections.push({ row: r, c }); continue; }
+      if (seen.has(r.id)) continue;
+      const fixed = reparsed(r);
+      if (fixed && fixed.contract_numbers?.some(hit)) { extra.push(fixed); seen.add(r.id); }
+    }
+    const awards = collapseReposts([...rows, ...extra].filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward));
+
+    const unmatched: AnnouncedCorrection[] = [];
+    for (const { row, c } of corrections.sort((a, b) => String(iso(a.row.announcement_date)).localeCompare(String(iso(b.row.announcement_date))))) {
+      const note: AnnouncedCorrection = {
+        announced_on: iso(row.announcement_date), text: row.raw_text.replace(/\s+/g, ' ').trim(),
+        correct_contract_number: c.correct_contract_number, replaced_contract_number: c.replaced_contract_number,
+      };
+      const amountOf = (a: AnnouncedAward) => a.announced_amount_usd ?? a.shared_ceiling_usd;
+      // The action the notice is about: announced on the date it names, to the firm it names (each only when stated).
+      // An amount or replaced-number match must also be that action, so a later modification that happens to carry the
+      // corrected amount never takes the correction from the base award (Codex P2).
+      const firmWord = firmSearchWord(c.contractor).toLowerCase();
+      const onOriginalDate = (a: AnnouncedAward) => !!c.original_announcement_date
+        && (a.announcement_date === c.original_announcement_date || (a.also_announced_on ?? []).includes(c.original_announcement_date));
+      const byFirm = (a: AnnouncedAward) => firmWord.length < 3 || a.contractors.some((f) => f.name.toLowerCase().includes(firmWord));
+      const describes = (a: AnnouncedAward) => (!c.original_announcement_date || onOriginalDate(a)) && byFirm(a);
+      // A notice that names the number it replaces identifies its action by that number alone; the amount is the fallback
+      // only when it names none, so a same-day, same-value order of the same firm never takes the correction (Codex P2).
+      // A number an earlier notice already renamed (a correction reposted on a later day) still names its action.
+      const namesOld = (a: AnnouncedAward) => !!c.replaced_contract_number
+        && [...a.contract_numbers, ...(a.superseded_contract_numbers ?? [])].some((n) => compact(n) === compact(c.replaced_contract_number!));
+      // When the notice names contract numbers, the action it corrects must carry one as its OWN number: an order's own
+      // number (current or superseded), never the parent vehicle it shares with its sibling orders (Codex P2).
+      const named = c.contract_numbers.map(compact);
+      const ownNumbers = (a: AnnouncedAward) => {
+        const parents = new Set(orderParentNumbers(a).map(compact));
+        return [...a.contract_numbers, ...(a.superseded_contract_numbers ?? [])].map(compact).filter((n) => !parents.has(n));
+      };
+      const isNamed = (a: AnnouncedAward) => !named.length || ownNumbers(a).some((n) => named.includes(n));
+      let targets = awards.filter((a) => (c.replaced_contract_number ? namesOld(a) : sameMoney(amountOf(a), c.amount_usd) && isNamed(a)) && describes(a));
+      // Recover the original action when no action on file is the one the notice names, and the corrected number does
+      // not already resolve to an award or order of its own: a modification is recovered whether or not its base award
+      // is on file (the base award is not the thing corrected), and an order that merely references the number as its
+      // parent vehicle never counts as the award under it (Reviewer B P2 on #3364).
+      if (c.correct_contract_number && hit(c.correct_contract_number) && !targets.length) {
+        const firm = firmSearchWord(c.contractor);
+        const replaced = c.replaced_contract_number;
+        // The notice that names the old number identifies the original by that number; date, firm and amount are the
+        // fallback only when it does not (a correction may omit the amount, and a firm may get two same-value awards
+        // that day) (Codex P2).
+        // A modification is recovered too when the notice names its number: it keeps its action, so it is listed as a
+        // related action and never promoted to the base award (Codex P2, the 2026-04-21/23 Lockheed P00001 notice).
+        const isOriginal = (a: AnnouncedAward) => (replaced
+          ? a.contract_numbers.some((n) => compact(n) === compact(replaced))
+          : a.action !== 'modification' && sameMoney(amountOf(a), c.amount_usd) && a.contractors.some((f) => f.name.toLowerCase().includes(firm.toLowerCase())));
+        let original: AnnouncedAward[] = [];
+        if (replaced) {
+          // By number, never a full-day scan: a busy day exceeds the search's 50-row page and truncates (Trap T2).
+          const byNumber = await source.byContractNumbers(contractNumberCandidates(replaced), 25);
+          const named = collapseReposts(byNumber.filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward)).filter(isOriginal);
+          // Retrieval is by number; acceptance still honours what the notice states (its date and its firm), so a reused
+          // number never pulls in another firm's announcement (Codex P2).
+          original = named.filter((a) => (!c.original_announcement_date || onOriginalDate(a)) && byFirm(a));
+        } else if (c.original_announcement_date && firm.length >= 3) {
+          original = (await source.search({ date_from: c.original_announcement_date, date_to: c.original_announcement_date, contractor: firm }, 50))
+            .filter((r) => r.parse_status !== 'unparsed').map(toAnnouncedAward).filter(isOriginal);
+        }
+        const resolvedUnderCorrected = (o: AnnouncedAward) => o.action !== 'modification'
+          && announcedMatches(awards, c.correct_contract_number!).some((a) => a.action !== 'modification');
+        if (original.length === 1 && !resolvedUnderCorrected(original[0])) {
+          const o = original[0];
+          const corrected: AnnouncedAward = {
+            ...o, contract_number: c.correct_contract_number,
+            contract_numbers: [c.correct_contract_number, ...o.contract_numbers.filter((n) => n !== c.correct_contract_number)],
+          };
+          awards.push(corrected);
+          targets = [corrected];
+        }
+      }
+      // A notice that names the number it replaces never falls back to date and firm: if that action is not on file, the
+      // notice is disclosed as unmatched rather than given to a sibling under the same parent (Codex P2).
+      if (!targets.length && !c.replaced_contract_number) {
+        // The stated amount is the NEW amount and no number was replaced: identify the corrected action by the original
+        // announcement date, the firm and the contract number. Never fall back to every action on the contract (a
+        // separate modification is not corrected by a notice about the base award).
+        targets = awards.filter((a) => onOriginalDate(a) && byFirm(a) && isNamed(a));
+      }
+      if (targets.length) {
+        for (const a of targets) {
+          a.corrections = [...(a.corrections ?? []), note];
+          // A number correction renames the action it names, whichever number the caller looked up (Codex P2): the
+          // replaced number is kept as superseded, never presented as current.
+          const fix = c.correct_contract_number;
+          const old = c.replaced_contract_number;
+          if (fix && old && compact(fix) !== compact(old) && a.contract_numbers.some((n) => compact(n) === compact(old))) {
+            a.contract_number = compact(a.contract_number ?? '') === compact(old) || !a.contract_number ? fix : a.contract_number;
+            a.contract_numbers = [...new Set([fix, ...a.contract_numbers.filter((n) => compact(n) !== compact(old))])];
+            a.superseded_contract_numbers = [...new Set([...(a.superseded_contract_numbers ?? []), old])];
+          }
+        }
+      } else unmatched.push(note);
+    }
+    // A correction is a published notice even when no award or modification for it is on file: keep it (Codex P2).
+    return awards.length || unmatched.length
+      ? { state: 'found', awards, ...(unmatched.length ? { unmatched_corrections: unmatched } : {}) }
+      : { state: 'none_found' };
   } catch (err) {
     return { state: 'unavailable', reason: reasonOf(err) };
   }
@@ -266,13 +485,94 @@ export async function lookupAnnouncedByContractNumber(source: DodAwardsSource | 
  * A modification never matches. Nothing else is promoted: orders and modifications on `piid` are related actions.
  */
 export function bestAnnouncedMatch(awards: AnnouncedAward[], piid: string): AnnouncedAward | null {
+  return announcedMatches(awards, piid)[0] ?? null;
+}
+
+/**
+ * Every announced award in the winning tier of bestAnnouncedMatch. More than one means different DoD paragraphs claim
+ * the same contract number (after reposts are collapsed): callers must surface all of them and say the number is shared,
+ * never pick one silently.
+ */
+export function announcedMatches(awards: AnnouncedAward[], piid: string): AnnouncedAward[] {
   const want = new Set(contractNumberCandidates(piid).map(compact));
   const wants = (n: string | null | undefined) => !!n && want.has(compact(n));
-  const base = awards.find((a) => a.action === 'award' && !a.multiple_award && wants(a.contract_number));
-  if (base) return base;
-  const multi = awards.find((a) => a.action === 'award' && a.multiple_award && (wants(a.contract_number) || a.contract_numbers.some(wants)));
-  if (multi) return multi;
-  return awards.find((a) => orderOwnNumbers(a.action, a.contract_numbers).some(wants)) ?? null;
+  // A number DoD corrected away still identifies its award: the award is returned under its corrected number.
+  const base = awards.filter((a) => a.action === 'award' && !a.multiple_award && (wants(a.contract_number) || (a.superseded_contract_numbers ?? []).some(wants)));
+  if (base.length) return base;
+  const superseded = (a: AnnouncedAward) => a.superseded_contract_numbers ?? [];
+  const multi = awards.filter((a) => a.action === 'award' && a.multiple_award && (wants(a.contract_number) || a.contract_numbers.some(wants) || superseded(a).some(wants)));
+  if (multi.length) return multi;
+  // An order matches by its OWN number, current or superseded by a correction; a parent-vehicle number never does (Codex P2).
+  return awards.filter((a) => orderOwnNumbers(a.action, [...a.contract_numbers, ...superseded(a)]).some(wants));
+}
+
+/** What every surface says when one contract number is claimed by more than one announced award. */
+export const SHARED_CONTRACT_NUMBER_NOTE =
+  'More than one DoD announcement names this contract number with a different award (different amount, firm or work location). All are shown; none is picked as the award.';
+
+/** How every surface labels an announced award (app award drawer, MCP get_award_detail). */
+export const ANNOUNCED_NOT_PUBLISHED_LABEL = 'Announced by DoD; not yet in the federal award record';
+
+/**
+ * What a contract-number lookup means when the federal award record (USAspending) has nothing: the ONE decision shared by
+ * the MCP get_award_detail tool and the app's /api/app/award-detail (rule 9).
+ *   - announced: the best announced award row (bestAnnouncedMatch); a modification is never promoted to the award.
+ *   - related: the other announced actions (orders, modifications) referencing this contract. Each amount is that action's.
+ *   - result_state: results = an announced award; partial = only related actions; unavailable = the check could not run.
+ *     Undefined only when the check ran and found nothing (a verified zero for this source).
+ */
+export interface AnnouncedResolution {
+  check: 'found' | 'none_found' | 'unavailable';
+  announced: AnnouncedAward | null;
+  related: AnnouncedAward[];
+  result_state?: 'results' | 'partial' | 'unavailable';
+  incomplete_reason?: string;
+  /** Set when check is unavailable. */
+  unavailable_reason?: string;
+  /** Set when more than one different announced award claims this contract number; `announced` is then null. */
+  shared?: AnnouncedAward[];
+  /** DoD CORRECTION notices for this contract that could not be tied to one returned action (disclosed, not attached). */
+  unmatched_corrections?: AnnouncedCorrection[];
+}
+
+export async function resolveAnnouncedForContract(source: DodAwardsSource | null, piid: string): Promise<AnnouncedResolution> {
+  const found = await lookupAnnouncedByContractNumber(source, piid);
+  const r = resolveFound(found, piid);
+  if (found.state !== 'found' || !found.unmatched_corrections?.length) return r;
+  const withNotes: AnnouncedResolution = { ...r, unmatched_corrections: found.unmatched_corrections };
+  // Only a correction notice is on file: a partial result (never "nothing announced"), so every surface shows it.
+  if (!r.announced && !r.related.length && !r.shared?.length) {
+    withNotes.result_state = 'partial';
+    withNotes.incomplete_reason = 'No announced award or action for this contract number is on file; only a DoD correction notice referring to it was found.';
+  }
+  return withNotes;
+}
+
+function resolveFound(found: AnnouncedLookup, piid: string): AnnouncedResolution {
+  if (found.state === 'unavailable') {
+    return {
+      check: 'unavailable', announced: null, related: [], result_state: 'unavailable', unavailable_reason: found.reason,
+      incomplete_reason: 'No award record was found, but the announced Defense awards could not be checked.',
+    };
+  }
+  if (found.state === 'none_found') return { check: 'none_found', announced: null, related: [] };
+  const matches = announcedMatches(found.awards, piid).filter((a) => a.action !== 'modification');
+  if (matches.length > 1) {
+    return {
+      check: 'found', announced: null, shared: matches, related: found.awards.filter((a) => !matches.includes(a)),
+      result_state: 'partial', incomplete_reason: SHARED_CONTRACT_NUMBER_NOTE,
+    };
+  }
+  const announced = matches[0] ?? null;
+  const related = found.awards.filter((a) => a !== announced);
+  if (announced) return { check: 'found', announced, related, result_state: 'results' };
+  if (related.length) {
+    return {
+      check: 'found', announced: null, related, result_state: 'partial',
+      incomplete_reason: 'No award record or announced award for this contract number; only announced modifications or orders referencing it were found.',
+    };
+  }
+  return { check: 'found', announced: null, related: [] };
 }
 
 const lower = (s: string | null | undefined) => String(s ?? '').toLowerCase();
@@ -355,10 +655,16 @@ export async function searchAnnouncedAwards(source: DodAwardsSource | null, filt
 /** LIKE-safe substring: wildcards and PostgREST separators removed. */
 export const likeSafe = (s: string) => s.replace(/[%_\\*,()"]/g, ' ').replace(/\s+/g, ' ').trim();
 
-/** Supabase (PostgREST) source: production. Read-only. */
-export function supabaseDodAwardsSource(client: SupabaseClient): DodAwardsSource {
+/**
+ * Supabase (PostgREST) source: production. Read-only. With `signal`, every query is cancelled when it aborts, so a
+ * time-boxed caller does not leave its queries running in the background (and a query started after the abort fails).
+ */
+export function supabaseDodAwardsSource(client: SupabaseClient, opts: { signal?: AbortSignal } = {}): DodAwardsSource {
   const select = `${COLUMNS.join(',')},dod_contract_announcements!inner(announcement_date,status)`;
-  const base = () => client.from('dod_contract_awards').select(select).eq('dod_contract_announcements.status', 'accepted');
+  const base = () => {
+    const q = client.from('dod_contract_awards').select(select).eq('dod_contract_announcements.status', 'accepted');
+    return opts.signal ? q.abortSignal(opts.signal) : q;
+  };
   const finish = async (q: ReturnType<typeof base>, limit: number): Promise<DodAwardDbRow[]> => {
     const { data, error } = await q
       .order('announcement_date', { ascending: false, nullsFirst: false })
@@ -371,6 +677,11 @@ export function supabaseDodAwardsSource(client: SupabaseClient): DodAwardsSource
   };
   return {
     byContractNumbers: (candidates, limit) => finish(base().neq('parse_status', 'unparsed').overlaps('contract_numbers', candidates), limit),
+    byText: (patterns, limit) => {
+      const safe = patterns.map(likeSafe).filter((p) => p.length >= 8);
+      if (!safe.length) return Promise.resolve([]);
+      return finish(base().or(safe.map((p) => `raw_text.ilike.*${p}*`).join(',')), limit);
+    },
     search(f, fetchLimit) {
       let q = base().neq('parse_status', 'unparsed');
       if (f.date_from) q = q.gte('announcement_date', f.date_from);
@@ -396,6 +707,11 @@ export function sqlDodAwardsSource(db: { query<T>(sql: string, params?: unknown[
     async byContractNumbers(candidates, limit) {
       return (await db.query<DodAwardDbRow>(`${head} AND w.parse_status <> 'unparsed' AND w.contract_numbers && $1::text[] ${order} LIMIT $2`, [candidates, limit])).rows;
     },
+    async byText(patterns, limit) {
+      const like = patterns.map(likeSafe).filter((p) => p.length >= 8).map((p) => `%${p}%`);
+      if (!like.length) return [];
+      return (await db.query<DodAwardDbRow>(`${head} AND w.raw_text ILIKE ANY($1::text[]) ${order} LIMIT $2`, [like, limit])).rows;
+    },
     async search(f, fetchLimit) {
       const sql = `${head} AND w.parse_status <> 'unparsed'
         AND ($1::date IS NULL OR COALESCE(w.announcement_date, a.announcement_date) >= $1::date)
@@ -414,10 +730,13 @@ export function sqlDodAwardsSource(db: { query<T>(sql: string, params?: unknown[
   };
 }
 
-/** The production source, or null when the database is not configured (the lookup then reports `unavailable`). */
-export function defaultDodAwardsSource(): DodAwardsSource | null {
+/**
+ * The production source, or null when the database is not configured (the lookup then reports `unavailable`). Pass the
+ * time box's `signal` so its queries are cancelled when the box runs out.
+ */
+export function defaultDodAwardsSource(opts: { signal?: AbortSignal } = {}): DodAwardsSource | null {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
-  return supabaseDodAwardsSource(getReadClient());
+  return supabaseDodAwardsSource(getReadClient(), opts);
 }
 
 const GENERIC_DOD = /^(?:the\s+)?(?:u\.?s\.?\s+)?(?:department\s+of\s+(?:defense|war)|dep(?:artmen)?t\.?\s+of\s+(?:defense|war)|dod|dow|defense|war\s+department|pentagon|military|armed\s+forces|office\s+of\s+the\s+secretary\s+of\s+defense|osd)$/i;

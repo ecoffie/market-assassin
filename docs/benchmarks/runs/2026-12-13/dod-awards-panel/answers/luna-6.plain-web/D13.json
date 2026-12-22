@@ -1,0 +1,13 @@
+{
+ "id": "D13",
+ "piid": "N6600127D0006",
+ "model": "openai/gpt-6-luna",
+ "served_model": "openai/gpt-6-luna",
+ "arm": "plain-web",
+ "answer": "**Lockheed Martin Corp.** won contract **N66001-27-D-0006**, with an announced value and maximum ceiling of **$88,560,319** (about **$88.6 million**). The contract is for the Navy’s Radiant Mercury program. ([awardtape.com](https://www.awardtape.com/awards/n6600127d0006/?utm_source=openai))\n\nThat figure is the contract ceiling; individual task orders are funded separately.",
+ "extracted": "Lockheed Martin Corp. | $88,560,319 | UNKNOWN | https://www.awardtape.com/awards/n6600127d0006/?utm_source=openai",
+ "extractor": "anthropic/claude-haiku-5.5",
+ "cost_usd": 0.020776075,
+ "seconds": 5.227,
+ "error": null
+}

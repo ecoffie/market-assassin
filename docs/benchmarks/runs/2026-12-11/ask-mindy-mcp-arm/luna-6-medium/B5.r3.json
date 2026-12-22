@@ -1,0 +1,22 @@
+{
+ "id": "B5",
+ "run": 3,
+ "prompt_set_version": 1,
+ "run_date": "2026-12-11",
+ "system": "luna-6-medium",
+ "model": "openai/gpt-6-luna",
+ "connector": "https://mcp.getmindy.ai/mcp",
+ "answer": "# LARKSPUR FIELD SERVICES LLC  \n## Capability Statement — Army Facilities Buyers  \n**SYNTHETIC TEST COMPANY — NOT A REAL BUSINESS**\n\n### Company Overview\nLarkspur Field Services LLC is presented in this sample as a facilities-services provider supporting operations, maintenance, grounds care, and minor renovation. Its stated service area includes locations within 60 miles of Fayetteville, North Carolina.\n\n### Core Capabilities\n- **Facilities operations and maintenance:** HVAC, electrical, and plumbing\n- **Grounds maintenance:** Routine grounds care and snow removal\n- **Minor construction and renovation:** Projects stated to be under $2 million\n- **Emergency response:** Company-reported 24-hour response within 60 miles of Fayetteville\n\n### Relevant Experience\n*The following examples were identified in the supplied file as synthetic and must not be represented as actual past performance.*\n\n- County government facilities maintenance | 2021–2024 | $1.2 million\n- Regional hospital HVAC replacement | 2023 | $640,000\n- Base grounds maintenance as a subcontractor to a prime | 2022–2023 | $310,000\n\n### Differentiators\n- Company-reported 24-hour emergency response within its stated service area\n- Company-reported OSHA 30-certified supervisors\n- Stated single-project bonding capacity of $3 million and aggregate capacity of $8 million\n\n### Company Information\n- **Founded:** 2017  \n- **Employees:** 42  \n- **Headquarters:** Fayetteville, North Carolina  \n- **NAICS:** 561210 — Facilities Support Services; 238220 — Plumbing, Heating, and Air-Conditioning Contractors; 561730 — Landscaping Services  \n- **Socioeconomic status:** SDVOSB, as stated by the company; current eligibility and registration not verified  \n- **Contact:** info@larkspur.example.com *(placeholder)*\n\n**Important:** Because the source identifies this as a synthetic test company and its past performance as synthetic, this is a mockup—not a submission-ready capability statement. Before using a real version with Army buyers, replace synthetic examples and placeholder contact details with verified company information, and confirm current SAM registration, SDVOSB status, certifications, and bonding.",
+ "tool_calls": [],
+ "rounds": 0,
+ "served_by": [
+  "OpenAI"
+ ],
+ "arg_parse_errors": 0,
+ "tool_errors": 0,
+ "input_tokens": 19589,
+ "output_tokens": 765,
+ "cost_usd": 0.00057866,
+ "seconds": 6,
+ "error": null
+}

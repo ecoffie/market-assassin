@@ -1,0 +1,11 @@
+{
+ "id": "D36",
+ "piid": "FA240127C0001",
+ "model": "anthropic/claude-sonnet-5.5",
+ "served_model": "anthropic/claude-sonnet-5.5",
+ "arm": "web",
+ "answer": "Space Exploration Technologies Corp. (SpaceX) | 9921992 | 2026-11-09 | https://www.aerotechnews.com/blog/2026/11/11/contract-briefs-803/",
+ "cost_usd": 0.039748,
+ "seconds": 2.47,
+ "error": null
+}

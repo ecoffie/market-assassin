@@ -300,22 +300,32 @@ server.registerTool(
       'NAICS/PSC, funding account. Pass a contract number (PIID) OR a generated_internal_id. Returns ' +
       'grounded=false when no award matches — do not invent figures. Also returns status (active | expired | ' +
       'not_started | unknown vs today), days_until_end, and a successor probe (likely follow-ons with evidence, ' +
-      'or none_found with what was checked) when expired or ending within 180 days. record_checks lists what Mindy ' +
-      'checked in the record (codes vs work, place of performance vs site, placeholder recipients and offer counts), ' +
-      'issues as recorded vs likely, and the fields passed through unverified. When award is null but announced_award is ' +
+      'or none_found with what was checked) when expired or ending within 180 days. parent_award gives compact parent ' +
+      'vehicle context (PIID, recipient, NAICS/PSC, description, period) when the award is an order under a vehicle, or ' +
+      'status "unknown" if the parent could not be fetched (null for standalone contracts). record_checks lists which fields ' +
+      'Mindy compared (codes vs work, place of performance vs site, placeholder recipients and offer counts), any issues as ' +
+      'recorded vs likely, and the fields passed through unverified; no automated conflict does not show codes, place, or ' +
+      'dates are right for the work described. When award is null but announced_award is ' +
       'present, the award exists (announced by DoD; not yet in the federal award record): present it as the award ' +
       '(contractor(s), amount, date, buying command, description); the amount is the value announced on the award date ' +
       '(often a maximum or ceiling), not money obligated; a multiple_award shared_ceiling_usd is shared by every listed ' +
       'contractor. When parse_status is "partial", state which fields are not stated rather than asserting them as fact. ' +
       'related_announced_actions are orders or modifications referencing that contract: each amount is that action\'s value, ' +
-      'never the award\'s; never present them as the parent award.',
+      'never the award\'s; never present them as the parent award. ' +
+      'When one contract number names several awards (task-order PIIDs are reused under different vehicles), award is null and ' +
+      'candidates lists them (recipient, parentPiid, agency, dates, generatedId): never present one candidate as the award; ask which ' +
+      'one is meant, or call again with parent_piid, recipient, recipient_uei or agency, or the chosen generatedId as id.',
     inputSchema: {
       piid: z.string().optional().describe('Contract number (PIID), e.g. "140F0822D0024".'),
       id: z.string().optional().describe('USASpending generated_internal_id, if already known (skips the resolve).'),
+      parent_piid: z.string().optional().describe('Parent vehicle PIID, to pick one award when the contract number is shared.'),
+      agency: z.string().optional().describe('Awarding agency or sub-agency (name or acronym), to narrow a shared contract number.'),
+      recipient: z.string().optional().describe('Recipient (vendor) name, to narrow a shared contract number.'),
+      recipient_uei: z.string().optional().describe('Recipient UEI, to narrow a shared contract number exactly.'),
     },
   },
-  async ({ piid, id }) => {
-    const result = await getAwardDetail({ piid, id });
+  async ({ piid, id, parent_piid, agency, recipient, recipient_uei }) => {
+    const result = await getAwardDetail({ piid, id, parent_piid, agency, recipient, recipient_uei });
     return {
       content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
       structuredContent: result as unknown as Record<string, unknown>,
@@ -880,6 +890,8 @@ server.registerTool(
     inputSchema: {
       state: z.string().optional().describe('State — full name ("Florida") or 2-letter code ("FL").'),
       state_scope: z.enum(['pop', 'recipient', 'both']).optional().describe('Which location to match (default "pop").'),
+      congressional_district: z.string().optional().describe('Congressional district, e.g. "MS-02", "AK-AL"; or "02" with state. Same side as state_scope.'),
+      district_basis: z.enum(['current', 'original']).optional().describe('"current" (default) = today\'s district lines; "original" = district reported at the time of award.'),
       naics: z.string().optional().describe('NAICS — 6-digit exact or 2-5 digit prefix.'),
       psc: z.string().optional().describe('Product/Service Code.'),
       agency: z.string().optional().describe('Awarding agency name (military departments matched as sub-tier).'),
@@ -894,8 +906,8 @@ server.registerTool(
       include_status: z.boolean().optional().describe('Also return status_checks (active/expired, days to end, likely successor) for the top 3 matches.'),
     },
   },
-  async ({ state, state_scope, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status }) => {
-    const result = await searchPastContracts({ state, state_scope, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status });
+  async ({ state, state_scope, congressional_district, district_basis, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status }) => {
+    const result = await searchPastContracts({ state, state_scope, congressional_district, district_basis, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status });
     annotateLag('search_past_contracts', result, { state, naics, psc, agency, recipient, date_from, date_to });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
@@ -1349,18 +1361,19 @@ server.registerTool(
 server.registerTool(
   'search_agency_opps_by_office',
   {
-    title: 'Search Agency Opps by Office (DoDAAC-anchored)',
+    title: 'Search Agency Opps by Office (office-code anchored)',
     annotations: { readOnlyHint: true, openWorldHint: true },
     description:
       'Open SAM.gov solicitations anchored to a specific BUYING OFFICE, not the whole department. A DoD sub-agency ' +
       '(a USACE district, DARPA, MDA) shares one department label, so a department filter returns the whole-DoD ' +
-      'firehose; this anchors on the 6-char DoDAAC prefixing the solicitation number (W912PL = USACE LA District) ' +
-      'for THAT office\'s open buys. Pass a command/agency name OR a 6-char DoDAAC, + optional NAICS/state. ' +
-      '_meta.anchor="dodaac" = office-precise; "department" = broad civilian preview. grounded=false + ' +
-      'anchor="dodaac" = genuinely nothing open now.',
+      'firehose; this anchors on the 6-char office code prefixing the solicitation number: a DoDAAC (W912PL = USACE LA District) ' +
+      'or a civilian office code (36C262 = VA, 1240BG = Forest Service) for THAT office\'s open buys. Pass a command/agency name OR a ' +
+      '6-char office code, + optional NAICS/state. _meta.anchor="dodaac" = office-precise; "department" = broad civilian preview. ' +
+      'An invalid code is not applied and is reported in _meta.ignored_dodaac (an empty result then is not "nothing open"). ' +
+      'grounded=false + anchor="dodaac" = genuinely nothing open now.',
     inputSchema: {
       agency: z.string().optional().describe('Command / agency / sub-agency name, e.g. "USACE", "Naval Sea Systems Command".'),
-      dodaac: z.string().optional().describe('A known 6-char DoDAAC (e.g. "W912PL"); takes precedence over agency.'),
+      dodaac: z.string().optional().describe('A known 6-char office code that starts the office\'s solicitation numbers: a DoDAAC (e.g. "W912PL") or a civilian office code (e.g. "36C262", "1240BG"); takes precedence over agency. A code that is not 6 alphanumeric characters with at least one letter and one digit is not applied and is reported in the result.'),
       naics: z.string().optional().describe('NAICS filter; ≤4 digits = prefix, 6 = exact.'),
       state: z.string().optional().describe('2-letter place-of-performance state.'),
       limit: z.number().int().min(1).max(100).optional().describe('Max results (default 25).'),
