@@ -9,7 +9,11 @@ set -euo pipefail
 
 fail() { echo "$1"; exit 1; }
 
-cd "$(git rev-parse --show-toplevel)"
+# Plain bytes, so that a stray character cannot change what a pattern matches.
+export LC_ALL=C
+
+top="$(git rev-parse --show-toplevel 2>/dev/null)" && test -n "$top" || fail "not in a git repository"
+cd "$top"
 tmp="$(mktemp -d)" && test -n "$tmp" || fail "cannot make a temporary folder"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -28,9 +32,9 @@ fi
 git merge-base "$base" "$head" >/dev/null 2>&1 || fail "cannot compare with $base: fetch full history"
 changed="$(git diff -z --no-renames --name-only "$base...$head" | tr '\0' '\n')"
 
-# Customer-visible: the named paths, screen and style files, published text, and the shared code that decides what
-# search and the maps show. Other shared code under src/lib is NOT covered.
-visible_paths='route\.ts|dashboard|alert|insight-'
+# Customer-visible: the named paths, all code behind pages and components, screen and style files, published text, and
+# the shared code that decides what search and the maps show. Other shared code under src/lib is NOT covered.
+visible_paths='^src/.*(route\.ts|dashboard|alert|insight-)|^src/(app|components)/.*\.[cm]?[jt]s$'
 visible_paths+='|^src/.*\.(tsx|jsx|css|scss|html)$|^src/content/|^public/.*\.(html|css|js)$'
 visible_paths+='|^src/lib/(search|opportunities|discovery|maps|recompete|saved-searches)/'
 # Never customer-visible: tests, fixtures and documents. Published text under src/content is added back below.
@@ -39,7 +43,7 @@ visible="$(grep -E "$visible_paths" <<<"$changed" | grep -Ev "$hidden_paths" || 
 published="$(grep -E '^src/content/.*\.mdx?$' <<<"$changed" || true)"
 
 if test -n "$visible$published"; then
-  git show "$head:proof/screen.txt" >"$tmp/screen.txt" 2>/dev/null || fail "no screen proof"
+  git show "$head:proof/screen.txt" 2>/dev/null | tr -d '\r' >"$tmp/screen.txt" || fail "no screen proof"
   # Committing the proof makes a new commit, so the proof may name an earlier commit only if nothing outside proof/
   # changed since then.
   sha="$(awk '$1 == "sha" && NF == 2 { print $2; exit }' "$tmp/screen.txt")"
@@ -51,7 +55,8 @@ if test -n "$visible$published"; then
   git show "$head:proof/screen.png" >"$tmp/screen.png" 2>/dev/null || fail "no screenshot"
   command -v node >/dev/null || fail "cannot check the screenshot: node is not installed"
   node - "$tmp/screen.png" <<'JS' >/dev/null 2>&1 || fail "screenshot is not a readable PNG at least 300 by 300"
-// Decodes the whole image: every block's checksum, then the pixel data, which must fill the stated size exactly.
+// Decodes the whole image: every block's checksum and order, then the pixel data, which must fill the stated size
+// exactly.
 const { inflateSync } = require('node:zlib')
 const png = require('node:fs').readFileSync(process.argv[2])
 const need = (ok) => { if (!ok) process.exit(1) }
@@ -69,12 +74,21 @@ while (at < png.length) {
   blocks.push({ type: png.toString('latin1', at + 4, at + 8), data: png.subarray(at + 8, end) })
   at = end + 4
 }
-need(blocks[0].type === 'IHDR' && blocks.at(-1).type === 'IEND')
+// One header, a palette at most once, the image data in one run, one end. Blocks whose name starts with a small letter
+// are optional extras and may sit anywhere between.
+const order = blocks.map((b) => (/^[a-z]/.test(b.type) ? 'x' : { IHDR: 'H', PLTE: 'P', IDAT: 'D', IEND: 'E' }[b.type] ?? '?'))
+need(/^Hx*(Px*)?D+x*E$/.test(order.join('')) && blocks.at(-1).data.length === 0)
 const header = blocks[0].data
-const [width, height, depth, color, interlaced] =
-  [header.readUInt32BE(0), header.readUInt32BE(4), header[8], header[9], header[12]]
-const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[color]
-need(width >= 300 && height >= 300 && width * height <= 2e8 && channels && [1, 2, 4, 8, 16].includes(depth))
+need(header.length === 13)
+const [width, height] = [header.readUInt32BE(0), header.readUInt32BE(4)]
+const [depth, color, compression, filter, interlaced] = header.subarray(8)
+const [channels, depths] = {
+  0: [1, [1, 2, 4, 8, 16]], 2: [3, [8, 16]], 3: [1, [1, 2, 4, 8]], 4: [2, [8, 16]], 6: [4, [8, 16]],
+}[color] ?? [0, []]
+need(width >= 300 && height >= 300 && width * height <= 2e8 && depths.includes(depth))
+need(compression === 0 && filter === 0 && interlaced <= 1)
+const palette = blocks.find((b) => b.type === 'PLTE')?.data.length ?? 0
+need(palette % 3 === 0 && palette <= 768 && (color !== 3 || palette > 0))
 const passes = interlaced
   ? [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]
   : [[0, 0, 1, 1]]
@@ -89,34 +103,40 @@ JS
 fi
 
 # Each claim and its evidence must be on the same line. "May" and "March" are also ordinary words, so they count as
-# dates only beside a number.
-cause='probably|chose|because'
-cause_proof='file:[[:space:]]*[^[:space:]:]+:[0-9]+'
+# dates only with a capital and beside a number.
 word='(^|[^[:alpha:]])'
+end='([^[:alpha:]]|$)'
+cause="probably|because|${word}chose$end"
+cause_proof='file:[[:space:]]*[^[:space:]:]+:[0-9]+'
 months='january|february|april|june|july|august|september|october|november|december'
-short='(jan|feb|mar|march|apr|may|jun|jul|aug|sept?|oct|nov|dec)\.?'
-date="20[0-9]{2}-|[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}|$word($months)([^[:alpha:]]|\$)"
-date+="|$word$short [0-9]|[0-9](st|nd|rd|th)? $short([^[:alpha:]]|\$)"
+short='(jan|feb|apr|jun|jul|aug|sept?|oct|nov|dec)\.?'
+day='(^|[^0-9.])([12]?[0-9]|3[01])(st|nd|rd|th)?'
+date="20[0-9]{2}-|[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}|$word($months)$end|$word$short [0-9]|$day $short$end"
+date_word="$word(May|March|Mar\.?) [0-9]|$day (May|March|Mar\.?)$end"
 date_proof='query:[[:space:]]*[^[:space:]].*result:[[:space:]]*[^[:space:]]'
 absence='nobody|no one|unclaimed'
 absence_proof='search:[[:space:]]*[^[:space:]].*output:[[:space:]]*[^[:space:]]'
+blank='query:[[:space:]]*result:|search:[[:space:]]*output:'
 
-# Lines of file $1 that match $2 but lack the evidence $3.
-missing() {
-  { grep -aEi -- "$2" "$1" || true; } | { grep -aEv -- "$3" || true; }
-}
+# Lines of standard input that lack the evidence $1.
+lacking() { grep -aEiv -- "$1" || true; }
 
 check_finding() {
-  test -z "$(missing "$1" "$cause" "$cause_proof")" || fail "cause has no file and line"
-  test -z "$(missing "$1" "$date" "$date_proof")" || fail "date has no query and result"
-  test -z "$(missing "$1" "$absence" "$absence_proof")" || fail "absence has no search and output"
+  test -z "$({ grep -aEi -- "$cause" "$1" || true; } | lacking "$cause_proof")" || fail "cause has no file and line"
+  test -z "$({ grep -aEi -- "$date" "$1" || true; } | lacking "$date_proof")" || fail "date has no query and result"
+  test -z "$({ grep -aE -- "$date_word" "$1" || true; } | lacking "$date_proof")" || fail "date has no query and result"
+  test -z "$({ grep -aEi -- "$absence" "$1" || true; } | lacking "$absence_proof")" \
+    || fail "absence has no search and output"
+  test -z "$(grep -aEi -- "$blank" "$1" || true)" || fail "a query or search is blank"
 }
 
-if git cat-file -e "$head:finding.md" 2>/dev/null; then
+kind="$(git cat-file -t "$head:finding.md" 2>/dev/null || true)"
+if test -n "$kind"; then
+  test "$kind" = blob || fail "cannot read finding.md"
   git show "$head:finding.md" >"$tmp/finding.md"
   check_finding "$tmp/finding.md"
 fi
-if test -e finding.md; then
+if test -e finding.md || test -L finding.md; then
   test -f finding.md && test -r finding.md || fail "cannot read finding.md"
   check_finding finding.md
 fi

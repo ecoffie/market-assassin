@@ -44,33 +44,44 @@ repo() {
 }
 save() { git add -A && git commit -qm "$1" || die "commit failed in $PWD"; }
 put() { mkdir -p "$(dirname "$1")" && echo "${2:-x}" >"$1" || die "cannot write $1"; }
-# makepng <file> [good|nodata|short|badsum|tiny|interlaced]: a 300x300 PNG, or one broken in the named way.
+# makepng <file> [kind]: a 300x300 PNG. The first four kinds are valid; each other kind is broken in the named way.
 makepng() {
-  node - "$1" "${2:-good}" <<'JS' || die "cannot make a PNG"
-const { deflateSync, crc32: native } = require('node:zlib')
+  node - "$1" "${2:-rgb}" <<'JS' || die "cannot make a PNG"
+const { deflateSync } = require('node:zlib')
 const [file, kind] = process.argv.slice(2)
-const crc = native ?? ((bytes) => {
+const crc = (bytes) => {
   let c = ~0
   for (const b of bytes) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0) }
   return ~c >>> 0
-})
-const block = (type, data) => {
+}
+const block = (type, data = Buffer.alloc(0)) => {
   const body = Buffer.concat([Buffer.from(type), data]), size = Buffer.alloc(4), sum = Buffer.alloc(4)
   size.writeUInt32BE(data.length); sum.writeUInt32BE(crc(body))
-  if (kind === 'badsum' && type === 'IDAT') sum[0] ^= 1
+  if (kind === 'wrong checksum' && type === 'IDAT') sum[0] ^= 1
   return Buffer.concat([size, body, sum])
 }
-const side = kind === 'tiny' ? 1 : 300
+// [color type, channels, bit depth]
+const [color, channels, depth] = {
+  rgba: [6, 4, 8], palette: [3, 1, 8], 'no palette': [3, 1, 8], 'rgb 1-bit': [2, 3, 1], 'rgba 4-bit': [6, 4, 4],
+}[kind] ?? [2, 3, 8]
+const side = kind === 'single pixel' ? 1 : 300
 const header = Buffer.alloc(13)
-header.writeUInt32BE(side, 0); header.writeUInt32BE(side, 4); header[8] = 8; header[9] = 2
-header[12] = kind === 'interlaced' ? 1 : 0
+header.writeUInt32BE(side, 0); header.writeUInt32BE(side, 4)
+header[8] = depth; header[9] = color
+header[10] = kind === 'compression 99' ? 99 : 0
+header[11] = kind === 'filter 99' ? 99 : 0
+header[12] = { interlaced: 1, 'interlace 2': 2 }[kind] ?? 0
 // Interlaced: seven passes, as [columns, rows], each row led by a filter byte.
-const passes = kind === 'interlaced'
-  ? [[38, 38], [37, 38], [75, 37], [75, 75], [150, 75], [150, 150], [300, 150]] : [[side, kind === 'short' ? 10 : side]]
-const pixels = Buffer.alloc(passes.reduce((sum, [w, h]) => sum + h * (1 + w * 3), 0))
-const parts = [Buffer.from('89504e470d0a1a0a', 'hex'), block('IHDR', header)]
-if (kind !== 'nodata') parts.push(block('IDAT', deflateSync(pixels)))
-parts.push(block('IEND', Buffer.alloc(0)))
+const passes = header[12]
+  ? [[38, 38], [37, 38], [75, 37], [75, 75], [150, 75], [150, 150], [300, 150]]
+  : [[side, kind === 'too few pixels' ? 10 : side]]
+const size = passes.reduce((sum, [w, h]) => sum + h * (1 + Math.ceil((w * channels * depth) / 8)), 0)
+const data = deflateSync(Buffer.alloc(size))
+const parts = [Buffer.from('89504e470d0a1a0a', 'hex'), block('IHDR', kind === 'short header' ? header.subarray(0, 10) : header)]
+if (kind === 'palette') parts.push(block('PLTE', Buffer.alloc(3)))
+if (kind === 'split image data') parts.push(block('IDAT', data.subarray(0, 9)), block('tEXt', Buffer.from('a')), block('IDAT', data.subarray(9)))
+else if (kind !== 'no image data') parts.push(block('tEXt', Buffer.from('a')), block('IDAT', data))
+parts.push(block('IEND', kind === 'data in the end block' ? Buffer.from('a') : undefined))
 require('node:fs').writeFileSync(file, Buffer.concat(parts))
 JS
 }
@@ -98,12 +109,18 @@ needs src/lib/search/query-intent.ts
 needs src/lib/opportunities/map-data.ts
 needs src/lib/discovery/sql.ts
 needs src/lib/alerts/send.ts
+needs src/app/opportunity-map/template-html.ts
+needs src/app/opportunity-map/login-modal.ts
+needs src/components/public-site/pricing/faqs.ts
 needs "src/app/é \"q\"/page.tsx"
 free note.md
 free docs/alerts-dashboard.md
 free tasks/alert-plan.md
 free src/components/dashboard/README.md
 free src/lib/billing/x.ts
+free scripts/audit-ops-alert-delivery.mjs
+free scripts/benchmarks-dashboard/build-data.cjs
+free supabase/migrations/20260101_alert_log.sql
 free src/app/api/alerts/preferences/x.unit.test.ts
 free src/lib/search/x.spec.ts
 free src/app/x/page.unit.test.tsx
@@ -135,8 +152,13 @@ BAD="not a readable PNG"
 screen; proof; : >proof/screen.png; save p; want 1 "$BAD" "empty screenshot"
 screen; proof; echo text >proof/screen.png; save p; want 1 "$BAD" "text named .png"
 screen; proof; head -c 60 "$TMP/good.png" >proof/screen.png; save p; want 1 "$BAD" "cut-off PNG"
-for k in nodata short badsum tiny; do screen; proof; makepng proof/screen.png $k; save p; want 1 "$BAD" "broken PNG: $k"; done
-screen; proof; makepng proof/screen.png interlaced; save p; want 0 "$OK" "interlaced PNG"
+for k in "no image data" "too few pixels" "wrong checksum" "single pixel" "no palette" "short header" "compression 99" \
+  "filter 99" "interlace 2" "rgb 1-bit" "rgba 4-bit" "data in the end block" "split image data"; do
+  screen; proof; makepng proof/screen.png "$k"; save p; want 1 "$BAD" "broken PNG: $k"
+done
+for k in rgba palette interlaced; do screen; proof; makepng proof/screen.png $k; save p; want 0 "$OK" "good PNG: $k"; done
+screen; proof; printf 'sha %s\r\nurl https://preview.example.com\r\n' "$(git rev-parse HEAD)" >proof/screen.txt; save p
+want 0 "$OK" "proof with Windows line endings"
 
 echo "GitHub checkouts"
 # GitHub's test merge: first parent is main, second is the PR head.
@@ -171,13 +193,23 @@ finding 1 '2026-12-22 query: result: 1' "date has no"
 finding 1 '2026-12-22 query: select 1 result:' "date has no"
 finding 0 '2026-12-22 query: select 1 result: 1' "$OK"
 for d in December 'January 5' 'Mar 3' '3 May' '4th Oct' 'Sept. 9' 'since July' '12/22/2026'; do finding 1 "Ran $d" "date has no"; done
-finding 0 'It may decode a march order; 16/33' "$OK"
+finding 1 'Ran 3rd March' "date has no"
+finding 1 'Ran May 3' "date has no"
+finding 1 'Ran \xff December' "date has no"
+for l in 'It may decode a march order; 16/33' 'Step 1 may fail under load' 'HTTP 500 may occur' 'PR #3638 may break' \
+  'The customer-chosen NAICS filter worked' 'Because of X (File: src/a.ts:3)' 'Ran 2026-12-22 (Query: select 1; Result: 1)' \
+  'Nobody has it (Search: gh pr list; Output: none)'; do finding 0 "$l" "$OK"; done
+finding 1 '2026-12-22 query: result: 1 result: 2' "is blank"
+finding 1 'unclaimed search: output: none output: none' "is blank"
 finding 1 'Nobody claimed it' "absence has no"
 finding 1 'nobody search:' "absence has no"
 finding 1 'unclaimed search: gh pr list output:' "absence has no"
 finding 0 'No one has it search: gh pr list output: none' "$OK"
 repo; echo 'because of luck' >finding.md; save x; rm finding.md; want 1 "cause has no" "a committed finding, deleted from the folder only"
 repo; mkdir finding.md; want 1 "cannot read" "finding.md is a folder"
+repo; put finding.md/sub.txt 'because of luck'; save x; rm -r finding.md; want 1 "cannot read" "a committed finding.md folder"
+repo; ln -s nothing.md finding.md; want 1 "cannot read" "finding.md is a broken link"
+mkdir "$TMP/plain" && cd "$TMP/plain" || die "no plain folder"; want 1 "not in a git repository" "outside a repository"
 repo; for i in $(seq 20000); do echo "because of luck $i"; done >finding.md; want 1 "cause has no" "20,000 bad lines"
 
 echo "$passed passed, $failed failed"
