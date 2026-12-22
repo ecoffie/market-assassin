@@ -581,7 +581,7 @@ describe('eligible_set_asides pruning is not a retrieval cap (Review B P2, PR #3
     page: { offset: 0, limit: 25, returned: 3, total: 5, has_more: hasMore, next_offset: hasMore ? 5 : null },
     ...extra,
   });
-  const three = [rec('A1', '2027-01-01'), rec('A2', '2027-02-01'), rec('A3', '2027-03-01')];
+  const three = [rec('A1', '2029-01-01'), rec('A2', '2029-02-01'), rec('A3', '2029-03-01')];
 
   it('last page: no "retrieved 3 of the 5", no "narrow the filters"; the eligibility line is shown; the list is exhaustive', () => {
     const r = renderExpiringRecords({ contracts: three, _meta: pruned(false) })!;

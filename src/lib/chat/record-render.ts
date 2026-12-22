@@ -360,11 +360,12 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   // retrieval cap: the eligible total is what was retrieved, and the tool's own line says what was left out.
   const compMeta = (meta.competition && typeof meta.competition === 'object' ? meta.competition : null) as Rec | null;
   const elig = (compMeta?.eligibility && typeof compMeta.eligibility === 'object' ? compMeta.eligibility : null) as Rec | null;
-  const eligRemoved = elig ? (num(elig.removed_after_lookup) ?? 0) : 0;
-  const eligLine = elig && eligRemoved > 0 ? str(elig.line) : '';
+  const eligRemoved = elig ? num(elig.removed_after_lookup) : null;
+  const eligHas = eligRemoved !== null && eligRemoved > 0;
+  const eligLine = elig && eligHas ? str(elig.line) : '';
   const pageMeta = (meta.page && typeof meta.page === 'object' ? meta.page : null) as Rec | null;
   const hasMore = pageMeta?.has_more === true;
-  const eligPruned = eligRemoved > 0 && !hasMore;
+  const eligPruned = eligHas && !hasMore;
   // The tool's total counts matching rows; never show a total smaller than what was retrieved.
   const total = eligPruned ? retrieved : Math.max(reportedTotal ?? retrieved, retrieved);
   const state = str(meta.result_state);
@@ -399,7 +400,7 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
       : `None listed (${filters}), but ${ntCount} matching record${ntCount === 1 ? '' : 's'} end${ntCount === 1 ? 's' : ''} within ${ntMonths} months (${ntWhy}); ${ntHow}. Source: Mindy recompete data (USASpending).`);
   } else if (retrieved === 0 && state === 'not_reported') {
     lines.push(`No expiring records came back (${filters}), but Mindy could not confirm the match count, so this is not a verified zero. Try again or narrow the filters. Source: Mindy recompete data (USASpending).`);
-  } else if (retrieved === 0 && (eligRemoved > 0 || hasMore)) {
+  } else if (retrieved === 0 && (eligHas || hasMore)) {
     lines.push(hasMore
       ? `None listed on this page (${filters}), but more matching records remain on later pages, so this is not a zero: ask for the next page${pageMeta && num(pageMeta.next_offset) !== null ? ` (offset ${num(pageMeta.next_offset)})` : ''}. Source: Mindy recompete data (USASpending).`
       : `None listed (${filters}): every contract found was left out by the set-aside eligibility check below, so this is not a match for you. Source: Mindy recompete data (USASpending).`);
@@ -471,7 +472,7 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
     }
   }
   const ids = [...page, ...offPage.map((x) => x.r)].map((r) => str(r.piid) || str(r.contract_id));
-  const allowedCounts = Array.from(new Set([total, retrieved, page.length, standalone, orders, from, to, ...(ntCount !== null && ntCount > 0 ? [ntCount] : []), ...(eligLine ? [eligRemoved, ...Object.values((elig?.by_set_aside && typeof elig.by_set_aside === 'object' ? elig.by_set_aside : {}) as Record<string, unknown>).map((n) => num(n) ?? -1)] : [])].filter((n) => n >= 0)));
+  const allowedCounts = Array.from(new Set([total, retrieved, page.length, standalone, orders, from, to, ...(ntCount !== null && ntCount > 0 ? [ntCount] : []), ...(eligLine ? [eligRemoved ?? -1, ...Object.values((elig?.by_set_aside && typeof elig.by_set_aside === 'object' ? elig.by_set_aside : {}) as Record<string, unknown>).map((n) => num(n) ?? -1)] : [])].filter((n) => n >= 0)));
   const regionNotes: Record<string, string> = {};
   for (const r of records) {
     const note = describedPlaceConflict(str(r.description), str(r.place_of_performance_state)) ? null : describedRegionNote(str(r.description), str(r.place_of_performance_state));
