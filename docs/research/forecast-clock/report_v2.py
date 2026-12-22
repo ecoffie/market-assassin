@@ -4,8 +4,15 @@ No network.  python3 report_v2.py > /dev/stdout"""
 import json, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-H = json.load(open(os.path.join(HERE, 'outcome_v2_holdout.json')))
-O = json.load(open(os.path.join(HERE, 'outcome_v2_original.json')))
+
+
+def load(name):
+    with open(os.path.join(HERE, name)) as fh:
+        return json.load(fh)
+
+
+H = load('outcome_v2_holdout.json')
+O = load('outcome_v2_original.json')
 TIER = {'full_sample': 'full sample', 'small_sample': 'small sample', 'counts_only': 'counts only'}
 
 
