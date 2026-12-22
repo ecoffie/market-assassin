@@ -52,14 +52,14 @@ Freedom in execution. Discipline in verification. Permanent memory of failures.
 - "It works", green CI, a merge and a successful deploy are not proof of customer value.
 - Show the intended customer workflow working, and make the check reproducible. Wherever possible, the check must not depend on a model's own judgment.
 - Report what could not be verified. Never tell an agent to treat a check as passed. Confidence is not correctness.
-- **Notice Verify** (the org `notice-verify` skill; repo procedure, checker and frozen fixtures in `docs/benchmarks/notice-verify/README.md`) is the standard for any solicitation, notice, compliance-requirement or notice-derived claim:
+- **Notice Verify** (`.claude/skills/notice-verify/SKILL.md`; procedure, checker and frozen fixtures in `docs/benchmarks/notice-verify/README.md`) is the standard for any solicitation, notice, compliance-requirement or notice-derived claim:
   - every quoted requirement exists in the source text;
   - nothing mandatory is invented or omitted;
   - stated requirements stay separate from interpretation;
   - missing information is said to be missing.
 
   A quote that is not in the source fails. Fluency is not accuracy.
-- **Mindy Verification** (`.cursor/skills/mindy-verification/SKILL.md`, and `.claude/skills/verify-ask-mindy/SKILL.md` for Ask Mindy answers) is the standard for engineering changes and customer-facing behavior. Exercise the customer experience, not only the function. Keep code correctness distinct from a verified customer outcome.
+- **Mindy Verification** (`.claude/skills/mindy-verification/SKILL.md`, and `.claude/skills/verify-ask-mindy/SKILL.md` for Ask Mindy answers) is the standard for engineering changes and customer-facing behavior. Exercise the customer experience, not only the function. Keep code correctness distinct from a verified customer outcome.
 - Verification skills are safeguards, not scripts:
   - they set the standard of proof, not the research process, structure or implementation;
   - use the canonical ones and never build competing verification frameworks;

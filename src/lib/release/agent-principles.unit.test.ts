@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -28,14 +28,14 @@ describe('agents inherit the Mindy principles', () => {
     const p = read(PRINCIPLES);
     for (const s of [
       'Define the outcome. Establish the boundaries. Allow independent reasoning. Demand reproducible proof. Turn failures into permanent safeguards.',
-      'notice-verify',
+      '.claude/skills/notice-verify/SKILL.md',
       'docs/benchmarks/notice-verify/README.md',
-      '.cursor/skills/mindy-verification/SKILL.md',
+      '.claude/skills/mindy-verification/SKILL.md',
       'a skill file existing is not the skill having run',
     ]) expect(p).toContain(s);
   });
 
-  it.each(['.cursor/skills/mindy-verification/SKILL.md', 'docs/benchmarks/notice-verify/README.md'])(
+  it.each(['.claude/skills/mindy-verification/SKILL.md', 'docs/benchmarks/notice-verify/README.md'])(
     'the canonical verification procedure it names exists (%s)',
     (p) => {
       expect(read(p).length).toBeGreaterThan(0);
@@ -58,7 +58,7 @@ describe('agents inherit the Mindy principles', () => {
   });
 
   it('Mindy Verification routes notice-derived claims to Notice Verify', () => {
-    expect(read('.cursor/skills/mindy-verification/SKILL.md')).toContain('docs/benchmarks/notice-verify/README.md');
+    expect(read('.claude/skills/mindy-verification/SKILL.md')).toContain('docs/benchmarks/notice-verify/README.md');
   });
 });
 
@@ -94,5 +94,28 @@ describe('conflicting guidance stays out', () => {
 
   it('Codex reviews challenge the evidence', () => {
     expect(read('AGENTS.md')).toMatch(/Challenge the evidence; do not restate the author's conclusion/);
+  });
+});
+
+// Eric, 2026-12-21: Mindy Verification and Notice Verify are canonical repo-wide skills agents invoke on their own.
+describe('the two verification skills are canonical and invocable', () => {
+  it.each(['mindy-verification', 'notice-verify'])('%s: one file in .claude/skills, model-invocable, with a when-to-use description', (name) => {
+    const body = read(`.claude/skills/${name}/SKILL.md`);
+    const front = body.split('---')[1] ?? '';
+    expect(front).toMatch(new RegExp(`^name: ${name}$`, 'm'));
+    expect(front).toMatch(/^description: Use whenever /m);
+    expect(front).not.toMatch(/disable-model-invocation:\s*true/);
+  });
+
+  it.each(['mindy-verification', 'notice-verify'])('%s: Cursor reads the same file through a symlink, never a second copy', (name) => {
+    const cursor = join(ROOT, '.cursor/skills', name);
+    expect(lstatSync(cursor).isSymbolicLink()).toBe(true);
+    expect(realpathSync(cursor)).toBe(realpathSync(join(ROOT, '.claude/skills', name)));
+  });
+
+  it('the Notice Verify skill points to the one checker in code instead of carrying its own', () => {
+    const body = read('.claude/skills/notice-verify/SKILL.md');
+    expect(body).toContain('src/lib/chat/eval/notice-verify.ts');
+    expect(body).not.toMatch(/export function checkAnswer/);
   });
 });

@@ -6,7 +6,8 @@
     "data-provenance",
     "cross-surface-parity",
     "encode-post-fix-lesson",
-    "mindy-verification"
+    "mindy-verification",
+    "notice-verify"
   ],
   "mapContract": {
     "browser": [
@@ -171,6 +172,21 @@
     ],
     "prodProof": [
       "scripts/release/prod-check.ts"
+    ]
+  },
+  "noticeVerify": {
+    "skill": [
+      ".claude/skills/notice-verify/SKILL.md"
+    ],
+    "code": [
+      "src/lib/chat/eval/notice-verify.ts",
+      "scripts/eval/notice-verify.mts"
+    ],
+    "fixtures": [
+      "src/lib/chat/eval/notice-verify-fixtures"
+    ],
+    "docs": [
+      "docs/benchmarks/notice-verify/README.md"
     ]
   }
 }

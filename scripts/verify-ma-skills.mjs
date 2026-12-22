@@ -12,13 +12,15 @@
  *
  * Exit 0 = registry + skills intact. Exit 1 = missing path or bad frontmatter.
  */
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY_PATH = join(ROOT, 'scripts/ma-skill-registry.json');
 const SKILLS_DIR = join(ROOT, '.cursor/skills');
+/** Verification skills agents invoke autonomously when they apply (Eric, 2026-12-21). Every other registry skill is on-demand. */
+const AUTO_INVOKED = new Set(['mindy-verification', 'notice-verify']);
 
 const failures = [];
 const ok = (msg) => console.log(`OK  ${msg}`);
@@ -82,7 +84,11 @@ if (!Array.isArray(registry.skills) || registry.skills.length === 0) {
 }
 
 const skillDirs = existsSync(SKILLS_DIR)
-  ? readdirSync(SKILLS_DIR, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()
+  ? readdirSync(SKILLS_DIR, { withFileTypes: true })
+      // A symlinked directory counts: the canonical verification skills live in .claude/skills and Cursor reads them
+      // through .cursor/skills/<name> symlinks, so there is one copy.
+      .filter((d) => d.isDirectory() || (d.isSymbolicLink() && statSync(join(SKILLS_DIR, d.name)).isDirectory()))
+      .map((d) => d.name).sort()
   : [];
 
 const expected = [...registry.skills].sort();
@@ -109,7 +115,11 @@ for (const name of expected) {
   else ok(`${name}: name`);
   if (!meta.description || meta.description.length < 20) fail(`${name}: description too short`);
   else ok(`${name}: description`);
-  if (meta['disable-model-invocation'] !== 'true') {
+  if (AUTO_INVOKED.has(name)) {
+    // Eric, 2026-12-21: the canonical verification skills are invoked by agents on their own when they apply.
+    if (meta['disable-model-invocation'] === 'true') fail(`${name}: a canonical verification skill must stay model-invocable`);
+    else ok(`${name}: model-invocable`);
+  } else if (meta['disable-model-invocation'] !== 'true') {
     fail(`${name}: disable-model-invocation must be true (on-demand)`);
   } else {
     ok(`${name}: on-demand`);

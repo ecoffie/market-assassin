@@ -1,7 +1,6 @@
 ---
 name: mindy-verification
-description: Unified read-only verification for Mindy across Ask Mindy, App/Map, Data Core, and Design/Output using existing scripts, acceptance harnesses, and production proof procedures.
-disable-model-invocation: true
+description: Use whenever you change, fix, review or ship anything a Mindy customer sees (Ask Mindy answers, the app or Opportunity Map, Data Core numbers, reports and other output), and after a merge to prove the customer outcome on the live product. Read-only; reuses the existing scripts and harnesses. A merged PR with green CI is not proof that the customer problem is solved.
 ---
 
 # Mindy verification
@@ -9,7 +8,7 @@ disable-model-invocation: true
 Run customer-behavior verification with existing harnesses. Do not create new audit surfaces when these already exist.
 Path authority lives in `scripts/ma-skill-registry.json` under `mindyVerification`.
 
-This file is the only procedure. `/verify-mindy` (`.claude/commands/verify-mindy.md`) is the Claude Code command, and it only opens this file. Cursor, Codex and Grok read this file directly. Do not add another wrapper, and do not copy the procedure into a second file.
+This file is the only procedure (`.claude/skills/mindy-verification/SKILL.md`; `.cursor/skills/mindy-verification` is a symlink to it, so Cursor discovers the same file). `/verify-mindy` (`.claude/commands/verify-mindy.md`) is the Claude Code command, and it only opens this file. Cursor, Codex and Grok read this file directly. Do not add another wrapper, and do not copy the procedure into a second file.
 
 ## Scope and safety
 

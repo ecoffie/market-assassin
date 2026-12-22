@@ -136,10 +136,10 @@ function selfTest() {
   else console.log('✓ the same path marked (planned) is allowed');
 
   const command = 'This file is the only procedure. `/verify-mindy` (`.claude/commands/verify-mindy.md`) is the Claude Code command.\n';
-  const absent = missingCitations('.cursor/skills/mindy-verification/SKILL.md', command, () => false);
+  const absent = missingCitations('.claude/skills/mindy-verification/SKILL.md', command, () => false);
   if (!absent.some((h) => h.path === '.claude/commands/verify-mindy.md')) failures.push('missing verify-mindy command file was not flagged');
   else console.log('✓ a citation of .claude/commands/verify-mindy.md is flagged when that file is absent');
-  const present = missingCitations('.cursor/skills/mindy-verification/SKILL.md', command, (p) => p === '.claude/commands/verify-mindy.md');
+  const present = missingCitations('.claude/skills/mindy-verification/SKILL.md', command, (p) => p === '.claude/commands/verify-mindy.md');
   if (present.length) failures.push('verify-mindy was flagged even though the file exists');
   else console.log('✓ the same citation passes when .claude/commands/verify-mindy.md exists');
 

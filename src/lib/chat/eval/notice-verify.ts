@@ -1,5 +1,5 @@
 /**
- * Notice verify (skill: the notice-verify plugin skill; procedure and frozen cases: docs/benchmarks/notice-verify/README.md):
+ * Notice verify (skill: .claude/skills/notice-verify/SKILL.md; procedure and frozen cases: docs/benchmarks/notice-verify/README.md):
  * the ONE deterministic quote-and-refusal checker, run BEFORE any model judge. Ask Mindy, extraction, a compliance
  * matrix, a draft and a model bake-off all use this prompt, the same frozen fixtures and this checker; the caller
  * passes the job name and the prompt and the checker never see it.

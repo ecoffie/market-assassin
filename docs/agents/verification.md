@@ -8,8 +8,8 @@ The concrete "it works" evidence, centralized so skills/agents stop re-deriving 
 "It compiles" ≠ "it works." **A 200 with 0 rows is a FAIL, not a pass.**
 
 **Standard of proof.** Two canonical verification skills, and no competing framework. Customer behavior and engineering
-changes: Mindy Verification (`.cursor/skills/mindy-verification/SKILL.md`). Any claim derived from a solicitation or
-notice: Notice Verify (the org `notice-verify` skill; procedure, deterministic checker and frozen fixtures in
+changes: Mindy Verification (`.claude/skills/mindy-verification/SKILL.md`). Any claim derived from a solicitation or
+notice: Notice Verify (`.claude/skills/notice-verify/SKILL.md`; procedure, deterministic checker and frozen fixtures in
 `docs/benchmarks/notice-verify/README.md`). Notice Verify grounds each claim in the source text, keeps stated requirements apart from
 interpretation, reports missing information as missing, and keeps a failing case as a fixture. Both share these rules:
 
@@ -84,12 +84,12 @@ manual Claude + MCP side-by-side for the changed behavior. The manual comparison
 Referencing a command that doesn't exist is worse than referencing none — the model burns turns
 looking for it. **If you add or remove one, update this table in the same commit.**
 
-`/verify-mindy` is a Claude Code command. It only opens `.cursor/skills/mindy-verification/SKILL.md`.
+`/verify-mindy` is a Claude Code command. It only opens `.claude/skills/mindy-verification/SKILL.md`.
 Cursor, Codex and Grok read that skill directly. That file is the one procedure. Do not add another wrapper.
 
 | Invoke | Kind | Does |
 |---|---|---|
-| `/verify-mindy` | command | Customer-behavior verification for Ask Mindy, App/Map, Data Core, and Design/Output. Opens `.cursor/skills/mindy-verification/SKILL.md`. Read-only by default. A green CI run is not a pass. |
+| `/verify-mindy` | command | Customer-behavior verification for Ask Mindy, App/Map, Data Core, and Design/Output. Opens `.claude/skills/mindy-verification/SKILL.md`. Read-only by default. A green CI run is not a pass. |
 | `/verify-prod` | command | Proves everything the latest ship touched is live |
 | `/verify-panel` | command | Rendered rows == API rows (the facet-bug class) |
 | `/backfill-status` | command | Drained vs progressing vs stalled |
