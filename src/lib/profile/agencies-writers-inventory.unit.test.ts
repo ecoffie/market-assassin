@@ -499,6 +499,7 @@ const READERS: Record<string, 'confirmed_aware' | 'exempt'> = {
  * what it does with aggregated_profile (#3596 Reviewer B P2, helper-parameter shape).
  */
 const OTHER_AGGREGATED_USERS: Record<string, string> = {
+  'scripts/promote-legacy-agencies-source.ts': 'reads only agency_list_decision.keep_others (never promotes over an answer)',
   'scripts/repro-paid-surfaces.ts': 'alert mode only',
   'src/app/api/admin/debug-profile/route.ts': 'admin diagnostic view',
   'src/app/api/alerts/preferences/route.ts': 'priorities + alert mode',
@@ -509,6 +510,7 @@ const OTHER_AGGREGATED_USERS: Record<string, string> = {
   'src/app/api/search-capture/route.ts': 'agencies go through captureSearchedAgency',
   'src/components/app/panels/UnifiedSettingsPanel.tsx': 'priorities + alert mode',
   'src/lib/access-codes.ts': 'writes a default aggregated_profile',
+  'src/lib/profile/agencies-legacy-provenance.ts': 'reads only agency_list_decision.keep_others (never promotes over an answer)',
   'src/lib/briefings/chat/engine.ts': 'context.agencies = the stored list',
   'src/lib/briefings/delivery/ai-briefing-generator.ts': 'resolves agencies through profileTargetAgencies',
   'src/lib/briefings/delivery/weekly-briefing-generator.ts': 'resolves agencies through profileTargetAgencies',

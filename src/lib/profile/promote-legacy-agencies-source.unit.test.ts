@@ -38,6 +38,7 @@ interface TableRow {
 }
 
 function makeTable(rows: LegacyRow[], stamp?: (sent: string) => string) {
+  const keepOthers = new Set<string>();
   const table = new Map<string, TableRow>(
     rows.map((r) => [r.user_email, { user_email: r.user_email, agencies: [...(r.agencies ?? [])], agencies_source: r.agencies_source, updated_at: '2026-01-01T00:00:00.000Z' }]),
   );
@@ -52,6 +53,7 @@ function makeTable(rows: LegacyRow[], stamp?: (sent: string) => string) {
       const none = { count: 0, updatedAt: null };
       if (!row) return none;
       if (row.agencies_source !== req.from) return none;
+      if (req.from === null && keepOthers.has(req.email)) return none;
       if (!sameSet(row.agencies, req.agencies)) return none;
       if (req.expectUpdatedAt !== undefined && row.updated_at !== req.expectUpdatedAt) return none;
       row.agencies_source = req.to;
@@ -59,7 +61,7 @@ function makeTable(rows: LegacyRow[], stamp?: (sent: string) => string) {
       return { count: 1, updatedAt: row.updated_at };
     }),
   };
-  return { db, calls, table };
+  return { db, calls, table, keepOthers };
 }
 
 const rows = (): LegacyRow[] => [
@@ -230,6 +232,22 @@ describe('scripts/promote-legacy-agencies-source', () => {
       expect(queries.every((q) => !q.some((c) => c.method === 'range'))).toBe(true);
     });
 
+    it('a promotion write refuses a row whose keep_others is true; a rollback write has no such filter', async () => {
+      const { client, queries } = fakeClient([{ count: 1, data: [{ updated_at: 't' }] }, { count: 1, data: [{ updated_at: 't' }] }]);
+      const db = createPromotionDb(client);
+      await db.setSource({ email: addr('x'), agencies: ['DHS'], from: null, to: 'user_confirmed', updatedAt: 't' });
+      await db.setSource({ email: addr('x'), agencies: ['DHS'], from: 'user_confirmed', to: null, updatedAt: 't', expectUpdatedAt: 't' });
+      const path = 'aggregated_profile->agency_list_decision->>keep_others';
+      expect(queries[0].find((c) => c.method === 'or')?.args).toEqual([`${path}.is.null,${path}.neq.true`]);
+      expect(queries[1].some((c) => c.method === 'or')).toBe(false);
+    });
+
+    it('readLegacyRows selects aggregated_profile so the planner can see the answer', async () => {
+      const { client, queries } = fakeClient([{ data: [] }]);
+      await createPromotionDb(client).readLegacyRows();
+      expect(String(queries[0].find((c) => c.method === 'select')?.args[0])).toContain('aggregated_profile');
+    });
+
     it('rollback CAS also pins the exact updated_at the backfill wrote', async () => {
       const { client, queries } = fakeClient([{ count: 1, data: [{ updated_at: '2026-12-23T00:00:00.000000+00:00' }] }]);
       await createPromotionDb(client).setSource({
@@ -331,6 +349,28 @@ describe('scripts/promote-legacy-agencies-source', () => {
     const { db } = makeDb(rows(), { changed: new Set([addr('typed-1')]) });
     const report = await runPromotion({ go: true, limit: null, rollback: null }, LOCAL, db, { manifestDir: dir, log: vi.fn() });
     expect(report).toMatchObject({ written: 1, changedSincePlanned: 1 });
+    expect(readWrittenRows(report.manifestPath!).written.map((w) => w.user_email)).toEqual([addr('typed-2')]);
+  });
+
+  it('a customer who answers "show me others too" is skipped in the plan', async () => {
+    const withAnswer: LegacyRow[] = rows().map((r) =>
+      r.user_email === addr('typed-1') ? { ...r, aggregated_profile: { agency_list_decision: { keep_others: true } } } : r);
+    const { db } = makeDb(withAnswer);
+    const { plan, byReason } = await planPromotions(db);
+    expect(plan.map((p) => p.user_email)).toEqual([addr('typed-2')]);
+    expect(byReason.keeps_others).toBe(1);
+  });
+
+  it('an answer given AFTER planning is honoured in the write: the update matches no row, nothing is recorded as written', async () => {
+    const t = makeTable(rows());
+    const inner = t.db.setSource;
+    t.db.setSource = vi.fn(async (req: SetSourceRequest) => {
+      if (req.email === addr('typed-1')) t.keepOthers.add(req.email);
+      return inner(req);
+    });
+    const report = await runPromotion({ go: true, limit: null, rollback: null }, LOCAL, t.db, { manifestDir: dir, log: vi.fn() });
+    expect(report).toMatchObject({ written: 1, changedSincePlanned: 1 });
+    expect(t.table.get(addr('typed-1'))?.agencies_source).toBeNull();
     expect(readWrittenRows(report.manifestPath!).written.map((w) => w.user_email)).toEqual([addr('typed-2')]);
   });
 

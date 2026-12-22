@@ -27,11 +27,23 @@
  *   3. every entry resolves to a known agency (an unresolved entry is silently ignored by
  *      the boundary, so promoting would narrow the feed to the resolved subset);
  *   4. the list names no DoD component (this change addresses customers who chose
- *      non-DoD agencies; a list that includes DoD is a separate, wider decision).
+ *      non-DoD agencies; a list that includes DoD is a separate, wider decision);
+ *   5. the customer has not answered "show me others too" (an explicit answer outranks any
+ *      inference from how the list was written).
  */
 import { compileProfileAgencies, profileAgencyIdentity } from '@/lib/alerts/agency-match';
 
 const DEFENSE = 'Department of Defense';
+
+/** Key inside user_notification_settings.aggregated_profile written by the "confirm your target agencies" prompt. */
+export const AGENCY_LIST_DECISION_KEY = 'agency_list_decision';
+
+/** The customer answered "keep showing others too": the list stays a ranking boost and must not be promoted. */
+export function keepsOtherAgencies(aggregated: unknown): boolean {
+  if (!aggregated || typeof aggregated !== 'object' || Array.isArray(aggregated)) return false;
+  const d = (aggregated as Record<string, unknown>)[AGENCY_LIST_DECISION_KEY];
+  return !!d && typeof d === 'object' && !Array.isArray(d) && (d as Record<string, unknown>).keep_others === true;
+}
 
 /** The quick-pick chips of the onboarding wizard, alerts signup and briefing settings. */
 export const ONBOARDING_AGENCY_CHIPS: readonly string[] = [
@@ -44,7 +56,8 @@ export type LegacyPromotionReason =
   | 'empty_list'
   | 'no_authorship_evidence'
   | 'unresolved_entries'
-  | 'includes_defense';
+  | 'includes_defense'
+  | 'keeps_others';
 
 export interface LegacyPromotionPlan {
   promote: boolean;
@@ -56,6 +69,7 @@ export interface LegacyPromotionPlan {
 export interface LegacyAgenciesRow {
   agencies: readonly unknown[] | null | undefined;
   agencies_source: string | null | undefined;
+  aggregated_profile?: unknown;
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
@@ -113,6 +127,7 @@ export function planLegacyAgenciesPromotion(
   });
 
   if (row.agencies_source != null) return skip('has_provenance');
+  if (keepsOtherAgencies(row.aggregated_profile)) return skip('keeps_others');
   const list = (Array.isArray(row.agencies) ? row.agencies : [])
     .map((a) => String(a ?? '').trim())
     .filter(Boolean);

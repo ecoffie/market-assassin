@@ -4,6 +4,8 @@
  * 'user_confirmed' where there is POSITIVE evidence the customer wrote the list.
  *
  * Why and what counts as evidence: src/lib/profile/agencies-legacy-provenance.ts.
+ * A customer who answered "show me others too" (aggregated_profile.agency_list_decision.keep_others) is skipped
+ * in the plan AND in the write, so this script can never override an explicit answer.
  * Rows without that evidence (Mindy's auto-derived lists, searched agencies, lists naming
  * DoD, lists with unresolvable entries) are never touched.
  *
@@ -34,6 +36,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
+  AGENCY_LIST_DECISION_KEY,
   planLegacyAgenciesPromotion,
   type LegacyPromotionReason,
 } from '../src/lib/profile/agencies-legacy-provenance';
@@ -43,6 +46,8 @@ export interface LegacyRow {
   user_email: string;
   agencies: string[] | null;
   agencies_source: string | null;
+  /** jsonb; only `agency_list_decision.keep_others` is read. */
+  aggregated_profile?: unknown;
 }
 
 export interface PromotionArgs {
@@ -164,6 +169,7 @@ const emptyReasons = (): Record<LegacyPromotionReason, number> => ({
   no_authorship_evidence: 0,
   unresolved_entries: 0,
   includes_defense: 0,
+  keeps_others: 0,
 });
 
 export async function planPromotions(
@@ -319,6 +325,7 @@ export async function runRollback(
 }
 
 const TABLE = 'user_notification_settings';
+const KEEP_OTHERS_PATH = `aggregated_profile->${AGENCY_LIST_DECISION_KEY}->>keep_others`;
 const PAGE = 500;
 
 /** The slice of the supabase-js client this script uses (injectable for tests). */
@@ -334,7 +341,7 @@ export function createPromotionDb(sb: PromotionSupabase): PromotionDb {
       for (;;) {
         let q = sb
           .from(TABLE)
-          .select('user_email, agencies, agencies_source')
+          .select('user_email, agencies, agencies_source, aggregated_profile')
           .is('agencies_source', null)
           .not('agencies', 'is', null)
           .order('user_email', { ascending: true })
@@ -383,6 +390,9 @@ export function createPromotionDb(sb: PromotionSupabase): PromotionDb {
         .contains('agencies', literal)
         .containedBy('agencies', literal);
       q = from === null ? q.is('agencies_source', null) : q.eq('agencies_source', from);
+      // A promotion never overrides an answer given after the row was planned: keep_others must not be true
+      // (a missing key reads NULL, which `neq` alone would drop, hence the is.null branch).
+      if (from === null) q = q.or(`${KEEP_OTHERS_PATH}.is.null,${KEEP_OTHERS_PATH}.neq.true`);
       if (expectUpdatedAt !== undefined) q = q.eq('updated_at', expectUpdatedAt);
       // unranged-ok: RETURNING clause of an UPDATE scoped by user_email (unique) — at most 1 row
       const { data, error, count } = await q.select('updated_at');

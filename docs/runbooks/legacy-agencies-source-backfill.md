@@ -48,6 +48,10 @@ positive evidence the customer wrote the list.
    Decision Makers search, target events and discovery, where mapping them to DoD widened e.g. `SOCOM` to the
    whole "Defense" department. The DoD check runs before the unresolved-entry check, so a list naming `DoW`
    or `NSA` is `includes_defense`. Matching ignores case, punctuation and surrounding whitespace.
+5. the customer has not answered "show me others too" in the confirm-your-target-agencies prompt
+   (`aggregated_profile.agency_list_decision.keep_others = true`, reason `keeps_others`). The row is skipped
+   in the plan and again in the write (the UPDATE refuses it), so an answer given between plan and write is
+   honoured too. Run the backfill only after that prompt (#3629) is live; until then the key never exists.
 
 Dry run against the 1,377 production lists on 2026-12-22 (agency strings only, planner run offline), BEFORE
 the combatant-command / NGB / NSA / DoW alias fix. Re-run the dry run: lists that name those entries move

@@ -18,6 +18,7 @@ import { filterByProfileAgencies } from '@/lib/alerts/agency-match';
 import { agencySearchKeywords } from '@/lib/gov-contacts/agency-search';
 import {
   ONBOARDING_AGENCY_CHIPS,
+  keepsOtherAgencies,
   listIncludesDefense,
   planLegacyAgenciesPromotion,
 } from './agencies-legacy-provenance';
@@ -145,6 +146,24 @@ describe('planLegacyAgenciesPromotion', () => {
       const chips = [...m![1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
       for (const chip of chips) expect(ONBOARDING_AGENCY_CHIPS, `${file}: ${chip}`).toContain(chip);
     }
+  });
+});
+
+describe('an explicit "show me others too" answer outranks the backfill', () => {
+  const decided = (keep_others: unknown) => ({ ...legacy(['DHS', 'VA']), aggregated_profile: { agency_list_decision: { keep_others, updated_at: 't' } } });
+
+  it('skips a typed, otherwise promotable list when keep_others is true', () => {
+    expect(planLegacyAgenciesPromotion(legacy(['DHS', 'VA'])).promote).toBe(true);
+    expect(planLegacyAgenciesPromotion(decided(true))).toEqual({ promote: false, reason: 'keeps_others', evidence: [] });
+  });
+
+  it('only a literal true counts: false, missing, string or malformed values do not block', () => {
+    for (const v of [false, undefined, 'true', 1, null]) expect(planLegacyAgenciesPromotion(decided(v)).promote, String(v)).toBe(true);
+    for (const agg of [null, undefined, {}, [], 'x', { agency_list_decision: 'x' }, { agency_list_decision: [] }]) {
+      expect(keepsOtherAgencies(agg)).toBe(false);
+      expect(planLegacyAgenciesPromotion({ ...legacy(['DHS', 'VA']), aggregated_profile: agg }).promote).toBe(true);
+    }
+    expect(keepsOtherAgencies({ other: 1, agency_list_decision: { keep_others: true } })).toBe(true);
   });
 });
 
