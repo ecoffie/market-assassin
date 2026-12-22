@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import PricingPage from '@/app/pricing/page';
 import McpPricingPage from '@/app/mcp/pricing/page';
+import { TEAM_SEAT_CREDITS_PER_USER, TEAM_SEAT_PLANS } from '@/lib/billing/team-seat-plans';
 import { appPricingFaqs, COVERAGE_FAQ, mcpPricingFaqs } from './faqs';
 
 const Q = 'Does Mindy cover state and local contracts?';
@@ -23,7 +24,7 @@ describe('pricing FAQ: state and local scope', () => {
 
   it('is in the /pricing FAQ list and the /mcp/pricing FAQ list', () => {
     expect(appPricingFaqs({ proCredits: 1500, teamCredits: 1000 }).map((f) => f.q)).toContain(Q);
-    expect(mcpPricingFaqs({ signupCredits: 50, proCredits: 1500, teamCredits: 1000 }).map((f) => f.q)).toContain(Q);
+    expect(mcpPricingFaqs({ signupCredits: 50, proCredits: 1500 }).map((f) => f.q)).toContain(Q);
   });
 
   it('call site: the rendered /pricing page shows it in the FAQ and in the FAQPage JSON-LD', () => {
@@ -38,5 +39,15 @@ describe('pricing FAQ: state and local scope', () => {
   it('call site: the rendered /mcp/pricing page shows it', () => {
     const html = renderToStaticMarkup(<McpPricingPage />);
     expect(html).toContain(Q);
+  });
+});
+
+describe('/mcp/pricing FAQ: Team credits', () => {
+  it('call site: the rendered page states credits per user and the 2-user and 5-user totals, not one flat figure', () => {
+    const html = renderToStaticMarkup(<McpPricingPage />);
+    const n = (x: number) => x.toLocaleString('en-US');
+    const total = (seats: number) => n(TEAM_SEAT_PLANS.find((p) => p.seats === seats)!.credits);
+    expect(html).toContain(`Team includes ${n(TEAM_SEAT_CREDITS_PER_USER)} a month per user, shared by the team: ${total(2)} for 2 users up to ${total(5)} for 5.`);
+    expect(html).not.toMatch(/Team includes [\d,]+\./);
   });
 });
