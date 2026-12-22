@@ -1,5 +1,9 @@
 # Study 5 comparison, plan v3: protested losses against ordinary losses
 
+**Withdrawn 2026-12-22.** The protested side (16 of 33) is not usable: 7 of the 33 contracts are the wrong contract and 4 are
+doubtful. See the top of `findings.md` and `protested_identity_audit.csv`. The text below is the plan as it was frozen;
+its statement that "16 of 33 stands" no longer holds.
+
 Status: **v3, frozen 2026-12-22.** Independent review: Max (Grok), PASS WITH NITS at commit 5a00218a. Eric approved the
 run the same day. $0: public data only. No rule or control changes after this commit.
 Replaces v2, which review rejected at commit 3cd4a8be. No control outcome was read under v1, v2 or v3.
