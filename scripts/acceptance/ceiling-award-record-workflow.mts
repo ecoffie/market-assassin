@@ -81,6 +81,7 @@ async function liveAward(): Promise<Record<string, any>> {
 
   const { expiringContracts } = await import('@/mcp/tools/expiring-contracts');
   const { findOpportunities } = await import('@/lib/opportunities/find-opportunities');
+  const { withoutDemandLogging } = await import('@/lib/coverage/log-gap');
 
   const sha = execSync('git rev-parse HEAD').toString().trim();
   console.log(`HEAD ${sha}`);
@@ -99,11 +100,11 @@ async function liveAward(): Promise<Record<string, any>> {
       readByExpiring = !!e && (e as any).competition?.source !== 'none';
     }
     if (!readByFind) {
-      const find = await findOpportunities({
+      const find = await withoutDemandLogging(() => findOpportunities({
         query: 'test stations on-site support',
         horizons: { open_now: false, coming_back: true, coming_soon: false },
         limit_per_horizon: 5,
-      });
+      }));
       f = find.horizons.coming_back.items.find((i) => i.piid === award.piid);
       readByFind = !!f && (f.competition as { class?: string } | undefined)?.class !== 'unknown';
     }
