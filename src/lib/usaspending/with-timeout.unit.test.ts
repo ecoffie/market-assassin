@@ -23,6 +23,16 @@ describe('withTimeout', () => {
   it('passes a fast answer through', async () => {
     expect(await withTimeout(1_000, async () => 7)).toBe(7);
   });
+  it.each([0, -5, Number.NaN])('fails fast with TimeoutError and never starts the step when ms is %s', async (ms) => {
+    let ran = false;
+    const err = await withTimeout(ms, async () => { ran = true; return 7; }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(TimeoutError);
+    expect(ran).toBe(false);
+  });
+  it('names its error TimeoutError (so name-based checks read it as a timeout)', async () => {
+    const err = await withTimeout(10, () => never()).catch((e: unknown) => e);
+    expect((err as Error).name).toBe('TimeoutError');
+  });
 });
 
 describe('withTimeoutRetry', () => {

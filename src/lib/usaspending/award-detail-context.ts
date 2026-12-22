@@ -218,10 +218,13 @@ export async function fetchParentAwardContext(
       resolve('timeout');
     }, timeoutMs);
   });
+  const startedAt = Date.now();
   try {
-    // The race also covers a fetcher that ignores the abort signal and never settles.
-    const res = await Promise.race([fetchAwardDetailChecked(parentId, timedFetch), timedOut]);
-    if (res === 'timeout') {
+    // The race also covers a fetcher that ignores the abort signal and never settles. The detail fetch gets the same
+    // budget, so its own retry never plans past this box; when it gives up because that budget is spent, the parent
+    // reads as this box's timeout, the same as when the race ends it.
+    const res = await Promise.race([fetchAwardDetailChecked(parentId, timedFetch, { timeoutMs }), timedOut]);
+    if (res === 'timeout' || (res.state === 'unavailable' && Date.now() - startedAt >= timeoutMs)) {
       console.warn(`[award-detail] parent award fetch timed out after ${timeoutMs}ms: ${parentId}`);
       return unknownParentAward({ id: parentId, piid: parentPiid }, `unavailable: timeout after ${timeoutMs}ms`);
     }
