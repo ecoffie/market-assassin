@@ -124,7 +124,9 @@ const VEHICLE_RE = new RegExp(`\\b${VEHICLE}`, 'i');
  * "need respond", "are to submit", "are eligible to bid") limits it (Codex rounds 6-7).
  */
 /** The words before an intent to sole source place it in the past ("In 2021, the Government issued a notice of ..."). */
-const PAST_INTENT = /\b(?:issued|posted|published|announced|was|were|had|previous(?:ly)?|prior|earlier|former(?:ly)?|in\s+(?:19|20)\d\d)\b/i;
+// Publication verbs alone ("has issued this notice of intent") describe THIS notice, so they are not history; a year or
+// an earlier-procurement word is (Codex round 10 on #3607).
+const PAST_INTENT = /\b(?:was|were|had|previous(?:ly)?|prior|earlier|former(?:ly)?|in\s+(?:19|20)\d\d)\b/i;
 /** The words before "restricted/limited to" place it in the past or in another procurement. */
 const PAST_RESTRICTION = /\b(?:was|were|had\s+been|has\s+been\s+previously|previous(?:ly)?|prior|earlier|former(?:ly)?|predecessor|last\s+(?:solicitation|procurement|acquisition|contract|competition|time))\b/i;
 const PAST_PARTICIPATION = /^\s*(?:(?:have|had)\s+)?(?:previously\s+|already\s+|also\s+)?(?:responded|submitted|participated|competed|quoted|offered|received|won|needed|were|was|(?:have|had)\s+bid|bid\s+(?:on|for)\s+(?:the|a)\s+(?:previous|prior|last|original|incumbent|predecessor)\b)\b/i;

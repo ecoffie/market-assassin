@@ -805,6 +805,10 @@ export async function lookupSolicitation(
         const decided = statusWithNoticeText(deriveSolicitationStatus(row, now), readNoticeText(null, resolved.notice.solicitation_number));
         item.status = decided.status;
         item.not_biddable = decided.not_biddable || item.not_biddable === true;
+        // The pinned record's restriction is not the latest version's: replaced by an explicit unavailable assessment,
+        // so no host repeats it as current (Codex round 10 on #3607).
+        delete item.notice_text;
+        item.notice_text_unavailable = true;
         item.latest_version_unchecked = true;
         item.latest_version_note = 'Newer versions of this solicitation could not be checked: whether one withdrew or restricted it is unknown.';
       }

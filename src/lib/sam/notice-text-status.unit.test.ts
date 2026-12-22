@@ -157,6 +157,8 @@ describe('readNoticeText: other real-world withdrawal and restriction wording', 
     'Only current BPA holders may bid on this solicitation.',
     'Only current BPA holders shall submit a bid.',
     'Only current BPA holders are eligible to bid.',
+    // Codex round 10: publishing THIS notice is not history.
+    'The Government has issued this notice of intent to sole source this requirement to Acme Corporation.',
     'Only current BPA holders need to respond.',
     'Only existing BPA holders are required to submit quotes.',
     'Only current BPA holders need respond. Late offers are not accepted.',

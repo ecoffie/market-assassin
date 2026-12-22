@@ -819,6 +819,13 @@ describe('lookup_solicitation: the latest notice text overrides its dates', () =
     expect(item.status).toBe('unknown');
     expect(item.not_biddable).toBe(true);
     expect(item.latest_version_unchecked).toBe(true);
+    // Codex round 10: the pinned record's own restriction is not presented as the latest version's.
+    const bpaRow = { ...row, description: 'Only current BPA holders may submit quotes.' };
+    const bpa = (await lookupSolicitation({ query: id, client: makeDb({ sam: [bpaRow] as never, failFamilyRead: true }) as never, now: NOW_DEC })).items[0];
+    expect(bpa.status).toBe('unknown');
+    expect(bpa.not_biddable).toBe(true);
+    expect(bpa.notice_text).toBeUndefined();
+    expect(bpa.notice_text_unavailable).toBe(true);
     // Control: the same record with a working family read is open.
     const ok = (await lookupSolicitation({ query: id, client: makeDb({ sam: [row] as never }) as never, now: NOW_DEC })).items[0];
     expect(ok.status).toBe('open');
