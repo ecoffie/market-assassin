@@ -67,7 +67,7 @@ A session never approves its own production release. When this file and a chat i
 | Verification recipes (`npm run verify:live`, `npm run db`, `npm run verify:oracles`) | `docs/agents/verification.md` |
 | Strategy spine | `docs/strategy/MINDY-OPERATING-THESIS.md` |
 | **Mindy principles (all agents, read before starting):** outcomes not methods, proof, failures become safeguards | `docs/agents/principles.md` |
-| **Canonical verification skills (invoke autonomously when applicable):** customer workflows and release outcomes → Mindy Verification; any claim from a solicitation or notice → Notice Verify | `.cursor/skills/mindy-verification/SKILL.md`, `.cursor/skills/notice-verify/SKILL.md` |
+| **Canonical verification skills (invoke autonomously when applicable):** customer workflows and release outcomes → Mindy Verification; any stated fact, number, quote or result → Notice Verify | `.cursor/skills/mindy-verification/SKILL.md`, `.cursor/skills/notice-verify/SKILL.md` |
 | Working style (engineering habits) | `.claude/skills/poteto-mode/SKILL.md` |
 | Known review traps (the mistakes Codex keeps finding) and the pre-review self-check | `docs/agents/known-traps.md` |
 | Agent skills: issue tracker, triage labels, glossary/ADRs | `docs/agents/issue-tracker.md`, `triage-labels.md`, `domain.md` |
