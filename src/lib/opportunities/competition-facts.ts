@@ -378,9 +378,10 @@ const isGeneratedId = (id: string) => /^(CONT_AWD_|CONT_IDV_|ASST_)/i.test(id.tr
 export const COMPETITION_CACHE_API = 'usaspending_award_competition';
 export function competitionCacheKey(contractId: string, hint?: AwardHint): Record<string, unknown> {
   // A raw-PIID resolution depends on the row's agency/incumbent, so those are part of its cache key.
+  // v4 (2026-12-22): payloads carry base_and_all_options; a v3 entry lacks it and would serve a null ceiling for 7 days.
   return isGeneratedId(contractId)
-    ? { contract_id: contractId, v: 3 }
-    : { contract_id: contractId, v: 3, agency: normName(hint?.agency) || null, recipient: hint?.agency ? null : normName(hint?.recipient) || null };
+    ? { contract_id: contractId, v: 4 }
+    : { contract_id: contractId, v: 4, agency: normName(hint?.agency) || null, recipient: hint?.agency ? null : normName(hint?.recipient) || null };
 }
 
 /** Default lookup: USASpending, cached 7 days (an award's competition basis does not change). */

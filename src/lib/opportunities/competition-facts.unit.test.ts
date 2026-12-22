@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { classifyCompetition, competitionFactsFor, competitionCounts, fetchAwardCompetition, awardRecordFacts, orderFairOpportunity, toGeneratedAwardId, pickUniqueAward, searchPiidHits, compactCompetition, mergeParentVehicleFacts, applyParentVehicleFallback } from './competition-facts';
+import { classifyCompetition, competitionCacheKey, competitionFactsFor, competitionCounts, fetchAwardCompetition, awardRecordFacts, orderFairOpportunity, toGeneratedAwardId, pickUniqueAward, searchPiidHits, compactCompetition, mergeParentVehicleFacts, applyParentVehicleFallback } from './competition-facts';
 
 // Field values copied from the live USASpending award records (2026-11-16).
 const GULFSTREAM_GOODWILL = { // W912EP22C0005 — the $15.4M row the FL answer called "Full and open"
@@ -92,6 +92,12 @@ describe('fetchAwardCompetition reads the fields USASpending actually returns (2
     const f = await fetchAwardCompetition('CONT_AWD_FA857125P0025_9700_-NONE-_-NONE-');
     expect(f?.base_and_all_options).toBe(299250);
     expect(classifyCompetition(f).award_record?.ceiling_base_and_all_options).toBe(299250);
+  });
+  it('the cache key moved past v3, so a payload cached before the ceiling field is never served (Codex P2 on #3630)', () => {
+    const k = competitionCacheKey('CONT_AWD_FA857125P0025_9700_-NONE-_-NONE-');
+    expect(k).not.toEqual({ contract_id: 'CONT_AWD_FA857125P0025_9700_-NONE-_-NONE-', v: 3 });
+    expect(Number(k.v)).toBeGreaterThanOrEqual(4);
+    expect(Number(competitionCacheKey('FA857125P0025', { agency: 'Air Force' }).v)).toBeGreaterThanOrEqual(4);
   });
   it('a missing, zero or non-numeric ceiling is not reported (null), never 0', () => {
     for (const v of [null, undefined, '', 0, 'n/a', -5]) expect(awardRecordFacts({ period_current_end: '2031-01-01', base_and_all_options: v as never })?.ceiling_base_and_all_options).toBeNull();
