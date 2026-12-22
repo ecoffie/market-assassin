@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, authorFamiliesFromCommits, codexApproved, codexStatus, codexTimestamps, crossFamilyApproval, evaluateMergeGate, reviewBlockers, isCodexReviewRequest, unfinishedReview, modelFamilyOf, reviewerHeaderVerdict, reviewerVerdictsOn, type MergeGateInput, type PullReview } from './merge-gate';
+import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, authorFamiliesFromCommits, codexApproved, codexStatus, codexTimestamps, crossFamilyApproval, evaluateMergeGate, reviewBlockers, isCodexReviewRequest, unfinishedReview, modelFamilyOf, reviewerHeaderVerdict, reviewerVerdictsOn, unreadVerdictLine, type MergeGateInput, type PullReview } from './merge-gate';
 
 /** Exact summary comment body from market-assassin#1616 comment 7312548077. */
 const NATIVE_SHA = 'e3603c18dc74ef302b879800bf4cc0601f2cffb4';
@@ -1343,6 +1343,7 @@ describe('a verdict the gate cannot read is named, never credited (#3590, 2026-1
     expect(r.pass).toBe(false);
     expect(r.summary).toContain('only gpt');
     expect(r.summary).toContain(`a comment starting "PASS WITH NITS @${H3590}" names this head but its first line is not`);
+    expect(r.summary).toContain('so it does not count');
     expect(r.summary).toContain('a comment starting "PASS WITH NITS 524bef6b3 — Independent review (Gemini 4 Neon / Antigravity)');
     expect(reviewerVerdictsOn([comment(grok), comment(neon)], H3590).verdicts).toEqual([]);
   });
@@ -1363,5 +1364,35 @@ describe('a verdict the gate cannot read is named, never credited (#3590, 2026-1
       { ...comment(`PASS @${H3590}`), login: 'stranger' },
     ], H3590);
     expect(unread).toEqual([]);
+  });
+
+  // Grok on #3599 at 539fdad29 (2026-12-22): a quoted line could break the Markdown summary, and builder status
+  // comments read as verdicts.
+  it('quotes a line safely: no backtick or double quote survives, and the cut keeps whole code points', () => {
+    const tick = `PASS WITH NITS — Independent review (Gemini 4 Neon) at exact head \`${H3590}\``;
+    const quoted = `PASS "with nits" @${H3590}`;
+    const { unread } = reviewerVerdictsOn([comment(tick), comment(quoted)], H3590);
+    expect(unread).toHaveLength(2);
+    for (const line of unread) expect(line).not.toMatch(/[`"]/);
+    const r = evaluateMergeGate({ files: ['package.json'], headSha: H3590, verify: 'success', reviews: [pass3590, comment(tick), comment(quoted)], codexLogin: DEFAULT_CODEX_LOGIN });
+    expect((r.summary.match(/`/g) ?? []).length % 2).toBe(0);
+    expect(r.summary).toContain('`Reviewer A|B (<model>) — PASS|FAIL @<sha>`');
+    const emoji = unreadVerdictLine(`PASS @${H3590} ${'x'.repeat(20)}${'😀'.repeat(40)}`, H3590)!;
+    expect(emoji.endsWith('...')).toBe(true);
+    expect(emoji).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it('builder status comments are not verdicts: prose pass, fail-open, code spans, and a word that looks like hex', () => {
+    // Real first line of this PR's own status comment (7931918462), which Grok showed was reported.
+    const real = 'Merged `origin/main` (#3592 had touched all three files) into the head. The head is now `539fdad29`. 383/383 release tests pass and self-check passes.';
+    const h = '539fdad29719881e7c385ab209605631d239e4e9';
+    expect(unreadVerdictLine(real, h)).toBeNull();
+    expect(unreadVerdictLine('Pushed 539fdad29: fixed fail-open bug', h)).toBeNull();
+    expect(unreadVerdictLine('Rebased to 539fdad29, all 383 tests pass now', h)).toBeNull();
+    expect(unreadVerdictLine('Hint now says `PASS|FAIL` at 539fdad29', h)).toBeNull();
+    expect(unreadVerdictLine('Addressed feedback, PASS', 'feedbac' + '0'.repeat(33))).toBeNull();
+    // #3589's other negative words are verdicts too.
+    expect(unreadVerdictLine('NEEDS WORK @539fdad29', h)).toBe('NEEDS WORK @539fdad29');
+    expect(unreadVerdictLine('CHANGES REQUESTED at 539fdad29', h)).toBe('CHANGES REQUESTED at 539fdad29');
   });
 });

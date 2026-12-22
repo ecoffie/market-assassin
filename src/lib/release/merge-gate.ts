@@ -700,19 +700,25 @@ export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { ve
   return { verdicts, unplaced, unread };
 }
 
+/** A verdict word as a reviewer writes it: upper case, a whole word (`fail-open` and prose `tests pass` are not verdicts). */
+const UNREAD_VERDICT = new RegExp(`(?<![\\w-])(?:PASS|${LOOSE_VERDICT.slice(3, -1)})${NOT_WORD}`);
+
 /**
- * The first line of a comment that reads like a verdict on this head (PASS / FAIL / NEEDS CHANGES plus a sha of 7+
- * characters that prefixes the head) but is not a Reviewer A|B header, cut to 80 characters; else null. It is
+ * The first line of a comment that reads like a verdict on this head, but is not a Reviewer A|B header; else null.
+ * "Reads like a verdict": an upper-case verdict word (PASS, FAIL, NEEDS CHANGES, NEEDS WORK, CHANGES REQUESTED, ISSUES
+ * FOUND) outside code spans, and a whole-word sha of 7+ characters that prefixes the head. The line is returned safe to
+ * quote in Markdown: backticks and double quotes become `'`, and it is cut to 80 characters (whole code points). It is
  * REPORTED only, never credited and never blocking: the gate says why the review did not count instead of leaving the
  * reviewer to guess (#3590, 2026-12-21: two real PASS reviews headed `PASS WITH NITS @<sha>` earned no credit and the
  * gate said only "only gpt").
  */
 export function unreadVerdictLine(body: string, headSha: string): string | null {
   const first = body.split(/\r?\n/).find((line) => line.trim() !== '')?.trim();
-  if (!first || !/\b(?:PASS|FAIL|NEEDS\s+CHANGES)\b/i.test(first)) return null;
+  if (!first || !UNREAD_VERDICT.test(withoutCode(first))) return null;
   const head = headSha.toLowerCase();
-  if (!(first.match(/[0-9a-f]{7,40}/gi) ?? []).some((token) => head.startsWith(token.toLowerCase()))) return null;
-  return first.length > 80 ? `${first.slice(0, 77)}...` : first;
+  if (!(first.match(/\b[0-9a-f]{7,40}\b/gi) ?? []).some((token) => head.startsWith(token.toLowerCase()))) return null;
+  const safe = Array.from(first.replace(/[`"]/g, "'"));
+  return safe.length > 80 ? `${safe.slice(0, 77).join('')}...` : safe.join('');
 }
 
 export interface CrossFamilyResult {
@@ -782,7 +788,7 @@ export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts
       families.length ? `only ${families.join(', ')}` : 'none',
       ...(sameAsAuthor.size ? [`${[...sameAsAuthor].sort().join(', ')} wrote the PR, so does not count`] : []),
       ...(unplaced.length ? [`${unplaced.join(', ')} names no single model family`] : []),
-      ...unread.map((line) => `a comment starting "${line}" names this head but its first line is not a \`Reviewer A|B (<model>) — PASS|FAIL @<sha>\` header, so it earns no credit; post a new comment with that header`),
+      ...unread.map((line) => `a comment starting "${line}" names this head but its first line is not a \`Reviewer A|B (<model>) — PASS|FAIL @<sha>\` header, so it does not count; post a new comment with that header`),
     ];
     problems.push(`needs PASS verdicts at ${short} from two different model families (${notes.join('; ')})`);
   }
