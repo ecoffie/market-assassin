@@ -55,6 +55,50 @@ describe('resolvePiidToIdChecked: a hung USAspending search is unavailable withi
   });
 });
 
+describe('one retry inside the budget: USAspending answers fast or hangs, so a second attempt usually lands', () => {
+  it('a search whose first attempt hangs is retried and found', async () => {
+    let calls = 0;
+    const fetcher = (async () => {
+      calls += 1;
+      if (calls === 1) return new Promise<Response>(() => {});
+      return searchPage(calls === 2 ? [row('CONT_AWD_A')] : []);
+    }) as unknown as typeof fetch;
+    const r = await resolvePiidToIdChecked('W912DY24C0012', fetcher, {}, { budgetMs: 2_000, callTimeoutMs: 50 });
+    expect(r).toMatchObject({ state: 'found', value: 'CONT_AWD_A' });
+    expect(calls).toBe(3);
+  });
+
+  it('a detail fetch whose first attempt hangs is retried and found', async () => {
+    let calls = 0;
+    const fetcher = (async () => {
+      calls += 1;
+      if (calls === 1) return new Promise<Response>(() => {});
+      return { ok: true, status: 200, json: async () => ({ piid: 'W912DY24C0012', recipient: { recipient_name: 'ACME' } }) };
+    }) as unknown as typeof fetch;
+    const r = await fetchAwardDetailChecked('CONT_AWD_A', fetcher, { timeoutMs: 2_000, attemptMs: 50 });
+    expect(r.state).toBe('found');
+    expect(calls).toBe(2);
+  });
+
+  it('retries at most once, and never past the budget', async () => {
+    let calls = 0;
+    const fetcher = (() => { calls += 1; return new Promise<Response>(() => {}); }) as unknown as typeof fetch;
+    const t0 = Date.now();
+    const r = await fetchAwardDetailChecked('CONT_AWD_A', fetcher, { timeoutMs: 2_000, attemptMs: 50 });
+    expect(r.state).toBe('unavailable');
+    expect(calls).toBe(2);
+    expect(Date.now() - t0).toBeLessThan(1_000);
+  });
+
+  it('an HTTP error is an answer, not retried', async () => {
+    let calls = 0;
+    const fetcher = (async () => { calls += 1; return { ok: false, status: 500, json: async () => ({}) }; }) as unknown as typeof fetch;
+    const r = await fetchAwardDetailChecked('CONT_AWD_A', fetcher, { timeoutMs: 2_000, attemptMs: 50 });
+    expect(r.state).toBe('unavailable');
+    expect(calls).toBe(1);
+  });
+});
+
 describe('fetchAwardDetailChecked: a hung detail call is unavailable within its time box', () => {
   it('a request that never answers is unavailable, not not_found', async () => {
     const t0 = Date.now();

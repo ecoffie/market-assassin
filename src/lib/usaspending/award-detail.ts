@@ -70,7 +70,7 @@ export interface AwardDetail {
 }
 
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
-import { withTimeout } from '@/lib/usaspending/with-timeout';
+import { withTimeoutRetry } from '@/lib/usaspending/with-timeout';
 import { classifyCompetition, type CompetitionFacts } from '@/lib/opportunities/competition-facts';
 import { checkAwardRecord, isMaskedRecipient, type RecordChecks } from '@/lib/usaspending/record-checks';
 
@@ -209,9 +209,9 @@ export const PIID_SEARCH_MAX_PAGES = 5;
  * UNAVAILABLE, never not_found (unknown is never zero) and never a narrower answer (a timed-out search group could hold
  * another match). Sized so resolve + detail + DoD check + parent lookup fit inside the app route's maxDuration of 20s.
  */
-export const USASPENDING_CALL_TIMEOUT_MS = 5_000;
+export const USASPENDING_CALL_TIMEOUT_MS = 3_000; // one attempt; a timed-out attempt is retried once inside the budget
 export const PIID_SEARCH_BUDGET_MS = 6_000;
-export const AWARD_DETAIL_TIMEOUT_MS = 5_000;
+export const AWARD_DETAIL_TIMEOUT_MS = 5_000; // whole detail fetch, retry included
 
 const CANDIDATE_FIELDS = [
   'Award ID', 'generated_internal_id', 'Recipient Name', 'Recipient UEI', 'Awarding Agency', 'Awarding Sub Agency',
@@ -374,7 +374,7 @@ export async function resolvePiidToIdChecked(
       const left = deadline - Date.now();
       if (left <= 0) return { state: 'unavailable', reason: 'search time budget spent' };
       try {
-        const out = await withTimeout(Math.min(callTimeout, left), async (signal) => {
+        const out = await withTimeoutRetry({ attemptMs: callTimeout, deadline }, async (signal) => {
           const res = await fetcher(SEARCH, {
             method: 'POST',
             headers: usaspendingHeaders(),
@@ -429,12 +429,14 @@ export async function fetchAwardDetail(generatedId: string): Promise<AwardDetail
 export async function fetchAwardDetailChecked(
   generatedId: string,
   fetcher: typeof fetch = fetch,
-  opts: { timeoutMs?: number } = {},
+  opts: { timeoutMs?: number; attemptMs?: number } = {},
 ): Promise<AwardLookup<AwardDetail>> {
   if (!generatedId) return { state: 'not_found' };
   try {
-    // Request and body read share one time box; a timeout throws into the catch below and reads as unavailable.
-    const fetched = await withTimeout(opts.timeoutMs ?? AWARD_DETAIL_TIMEOUT_MS, async (signal) => {
+    // Request and body read share one time box per attempt, with one retry inside the whole budget; running out of time
+    // throws into the catch below and reads as unavailable.
+    const deadline = Date.now() + (opts.timeoutMs ?? AWARD_DETAIL_TIMEOUT_MS);
+    const fetched = await withTimeoutRetry({ attemptMs: opts.attemptMs ?? USASPENDING_CALL_TIMEOUT_MS, deadline }, async (signal) => {
       const r = await fetcher(`${BASE}/${encodeURIComponent(generatedId)}/`, {
         // A descriptive User-Agent is required-in-practice: USASpending drops connections
         // from cloud/serverless IPs (Vercel) that send no UA, so the enrich cron got 0/5
