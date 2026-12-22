@@ -11,7 +11,8 @@ no one had looked at; the original 400 are shown beside it as a check, labelled 
    **93 of 190 (49%, 95% interval 42 to 56%)**, a median of 9.8 months past it. In **31 of 190 (16%, 12 to 22%)** it had
    already ended more than 3 months before (a median of 12.6 months). Only **66 of 190 (35%, 28 to 42%)** were ending
    within 3 months of the planned quarter. The original 400 give the same picture on every one of these rates
-   (table below); by publisher, one contract rate differs (HHS, ended before: see the check below).
+   (table below); by publisher, one of these three differs (HHS, ended before), and so does Navy's kept-on rate in
+   point 3 (see the check below).
 2. **Look up the contract itself.** Its end date and modification history (USAspending's per-award download, free) say
    more about when the work is up than the forecast quarter does.
 3. **When the contract really is ending at the planned quarter, expect it may be kept on.** Of those 66, **15 (23%,
@@ -35,7 +36,9 @@ no one had looked at; the original 400 are shown beside it as a check, labelled 
 - **Code frozen before the pull:** `outcome_v2.py` at commit `72b2c2b76`. It differs from the first frozen commit
   `14d9c7e1a` only by #3550, found by Codex and fixed before `holdout.csv` existed: two forecasts resolving to the
   same looked-up number (the cache file's name) could read a half-written cache file. The v1 outputs were byte-identical before and after that fix. No change was
-  made after the holdout was pulled.
+  made before or during the holdout run.
+- **Post-run change, reported as the plan requires:** #3601 fixes the two minor code notes on #3550 (a wasted wait after
+  the last retry; test globals not restored). Both samples' outputs are byte-identical before and after.
 - **One run, restarted:** the per-award downloads are slow (about 20 to 30 an hour), and background jobs here stop
   after 2 hours, so the same command at the same commit was restarted 8 times (the first restart was stopped by the
   environment with no output). Finished downloads are cached and reused; the final run did every lookup itself and
