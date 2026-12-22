@@ -160,8 +160,18 @@ export function investigateOpportunity(input: {
   });
 
   if (closed) {
-    const why = { text: `Responses are closed (${n.status === 'archived' ? 'archived' : n.days_to_deadline !== undefined && n.days_to_deadline < 0 ? `deadline passed ${-n.days_to_deadline} days ago` : 'status closed'}).`, source: 'lookup_solicitation' as const };
-    if (fit && !noWorkMatch && (fit.band === 'show' || fit.band === 'related')) {
+    const nt = n.notice_text;
+    const why = nt ? {
+      text: nt.withdrawn
+        ? `The latest version of the notice says it no longer stands: "${nt.quote}"${nt.replaced_by ? ` (replacement named: ${nt.replaced_by})` : ''}`
+        : `Only existing vehicle holders or one named source can respond: "${nt.quote}"`,
+      source: 'lookup_solicitation' as const,
+    } : { text: `Responses are closed (${n.status === 'archived' ? 'archived' : n.days_to_deadline !== undefined && n.days_to_deadline < 0 ? `deadline passed ${-n.days_to_deadline} days ago` : 'status closed'}).`, source: 'lookup_solicitation' as const };
+    const fits = !!fit && !noWorkMatch && (fit.band === 'show' || fit.band === 'related');
+    if (fits && nt?.restricted && !nt.withdrawn) {
+      return done('WATCH', [why, ...fitReasons], 'Only holders of that vehicle can respond: ask Mindy who holds it, to team with a holder or check whether the vehicle takes new members.');
+    }
+    if (fits) {
       return done('WATCH', [why, ...fitReasons], 'Track the follow-on: ask Mindy to watch this buyer for the recompete.');
     }
     return done('PASS', [why], 'Skip this notice; ask Mindy for open work closer to what you do.');

@@ -23,6 +23,7 @@
  */
 
 import { getVocabularyForCodes } from '@/lib/market/vocabulary';
+import { noticeTextNote, readNoticeText, type NoticeTextStatus } from '@/lib/sam/notice-text-status';
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import { placeOfPerformanceWinsExpr, performedOutsideRegion } from '@/lib/discovery/apply';
 
@@ -127,6 +128,42 @@ interface SamRow {
   pop_country?: string | null;
   office_address?: { state?: string | null } | null;
   points_of_contact?: unknown;
+  description?: string | null;
+  posted_date?: string | null;
+}
+
+export interface SamWithdrawn { notice_id: string | null; solicitation: string | null; quote: string; replaced_by: string | null }
+
+/**
+ * The notice's own latest words win over its dates (regression case notice-body-overrides-status). A notice whose text
+ * says it is no longer valid, canceled or replaced is removed, together with its OLDER versions of the same
+ * solicitation number (this search does not collapse versions, and an older version still reads valid). The removed
+ * notices are returned so the caller can name them; restricted notices stay, carrying their text.
+ */
+export function applySamNoticeText(rows: SamRow[]): { rows: Array<SamRow & { _text: NoticeTextStatus }>; withdrawn: SamWithdrawn[] } {
+  const withText = rows.map((r) => ({ ...r, _text: readNoticeText(r.description, r.solicitation_number) }));
+  const sol = (v: string | null | undefined) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const ms = (v: string | null | undefined) => { const t = Date.parse(String(v ?? '')); return Number.isFinite(t) ? t : null; };
+  const withdrawnRows = withText.filter((r) => r._text.withdrawn);
+  const withdrawn: SamWithdrawn[] = withdrawnRows.map((r) => ({
+    notice_id: r.notice_id ?? null,
+    solicitation: r.solicitation_number ?? null,
+    quote: r._text.findings.find((f) => f.reason !== 'not_a_solicitation')!.quote,
+    replaced_by: r._text.findings.find((f) => f.replaced_by)?.replaced_by ?? null,
+  }));
+  const kept = withText.filter((r) => {
+    if (r._text.withdrawn) return false;
+    const key = sol(r.solicitation_number);
+    if (!key) return true;
+    // An older (or undated) version of a solicitation whose later version withdrew it.
+    return !withdrawnRows.some((w) => {
+      if (sol(w.solicitation_number) !== key) return false;
+      const wMs = ms(w.posted_date);
+      const rMs = ms(r.posted_date);
+      return wMs == null || rMs == null || rMs <= wMs;
+    });
+  });
+  return { rows: kept, withdrawn };
 }
 
 const SAM_LIMIT_DEFAULT = 10;
@@ -278,7 +315,7 @@ export function makeTier1Tools(db: Tier1Db) {
     // (websearch = supports quoted phrases / OR).
     const todayIso = new Date().toISOString();
     const SELECT_COLS =
-      'notice_id, title, department, naics_code, set_aside_description, notice_type, response_deadline, ui_link, solicitation_number, pop_state, pop_city, pop_country, office_address, points_of_contact';
+      'notice_id, title, department, naics_code, set_aside_description, notice_type, response_deadline, ui_link, solicitation_number, pop_state, pop_city, pop_country, office_address, points_of_contact, description, posted_date';
 
     // Resolve set-aside BEFORE the fetch so an unrecognized term errors, never
     // returns zero rows (see SET_ASIDE_CODES). "no 8(a) work in Maryland" and "you
@@ -391,7 +428,16 @@ export function makeTier1Tools(db: Tier1Db) {
         }
       }
     }
-    if (rows.length === 0) {
+    const textApplied = applySamNoticeText(rows);
+    const withdrawn = textApplied.withdrawn;
+    const shown = textApplied.rows;
+    const withdrawnOut = withdrawn.length
+      ? {
+          withdrawn_excluded: withdrawn,
+          withdrawn_note: `${withdrawn.length} matching notice${withdrawn.length === 1 ? '' : 's'} left out: the latest version's own text says ${withdrawn.length === 1 ? 'it no longer stands' : 'they no longer stand'} (no longer valid, canceled or replaced). Never present ${withdrawn.length === 1 ? 'it' : 'them'} as open.`,
+        }
+      : {};
+    if (shown.length === 0) {
       // Name EVERY filter that was applied. The old note omitted set_aside, so a
       // zero caused by the set-aside filter read as "nothing exists" — which is
       // how the 8(a) bug stayed invisible.
@@ -405,9 +451,12 @@ export function makeTier1Tools(db: Tier1Db) {
         note: `No open SAM opportunities matched "${keyword}"${naicsCodes.length ? ` in NAICS ${naicsCodes.join(', ')}` : ''}${
           setAsideCodes ? ` with set-aside ${setAside} (${setAsideCodes.join('/')})` : ''
         }${stateCodes.length ? ` in ${stateCodes.join(', ')} (place of performance, or the buying office when none is stated)` : ''} right now.`,
+        ...withdrawnOut,
       };
     }
-    const page = rows.slice(offset, offset + limit);
+    const page = shown.slice(offset, offset + limit);
+    // The lookahead row decides has_more BEFORE withdrawn notices are removed: removing one must not hide that the
+    // database holds more matches (the next page may be shorter, never silently the last).
     const hasMore = rows.length > offset + limit;
     return {
       ok: true,
@@ -421,6 +470,7 @@ export function makeTier1Tools(db: Tier1Db) {
             note: `No open notice matched the phrase "${keyword}". These match the narrower term "${matchedToken}" — say that, do not claim the full phrase.`,
           }
         : {}),
+      ...withdrawnOut,
       items: page.map((r) => ({
         notice_id: r.notice_id ?? null,
         title: r.title ?? null,
@@ -438,6 +488,11 @@ export function makeTier1Tools(db: Tier1Db) {
         },
         // FMP who-to-talk rows — search_sam used to omit POCs so contacts never grounded.
         ...(r.points_of_contact != null ? { points_of_contact: r.points_of_contact } : {}),
+        // Its own words limit it to existing vehicle holders or one source: real demand, not biddable by the customer.
+        ...(r._text.restricted
+          ? { not_biddable: true, notice_text: { restricted: true, findings: r._text.findings, note: noticeTextNote(r._text) } }
+          : {}),
+        ...(r._text.state === 'unavailable' ? { notice_text_unavailable: true } : {}),
       })),
     };
   }

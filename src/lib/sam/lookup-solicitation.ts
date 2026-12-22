@@ -4,6 +4,13 @@
  * Closed ≠ gone. Does not scan sow_text. Does not call external APIs.
  * Reuses #1557 resolveCanonicalSolicitation for identifiers and family upgrade.
  */
+import {
+  noticeTextNote,
+  readNoticeText,
+  statusWithNoticeText,
+  type NoticeTextFinding,
+  type NoticeTextStatus,
+} from '@/lib/sam/notice-text-status';
 import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { canonicalListingKey } from '@/lib/opportunities/canonical-listing';
@@ -92,6 +99,13 @@ export interface LookupItem {
   why_matched: WhyMatched[];
   provenance: string;
   not_biddable: boolean;
+  /**
+   * What this version's own text says when it overrides its dates: withdrawn (no longer valid / canceled / replaced)
+   * or restricted (existing vehicle holders only / sole source). Absent when the text changes nothing.
+   */
+  notice_text?: { withdrawn: boolean; restricted: boolean; findings: NoticeTextFinding[]; note: string };
+  /** Set when the notice text could not be read: whether it was withdrawn or restricted is UNKNOWN. */
+  notice_text_unavailable?: true;
   version_count: number;
   deadline_conflict: boolean;
   deadline_conflict_reasons: DeadlineConflictReason[];
@@ -386,6 +400,14 @@ export function collapseLookupRows(rows: LookupRow[]): LookupRow[] {
   return out;
 }
 
+/** The item fields for what the notice's own text says (nothing when it changes nothing). */
+export function noticeTextFields(text: NoticeTextStatus): Pick<LookupItem, 'notice_text' | 'notice_text_unavailable'> {
+  if (text.state === 'unavailable') return { notice_text_unavailable: true };
+  const note = noticeTextNote(text);
+  if (!note) return {};
+  return { notice_text: { withdrawn: text.withdrawn, restricted: text.restricted, findings: text.findings, note } };
+}
+
 function toItem(
   row: LookupRow,
   kind: LookupKind,
@@ -401,7 +423,8 @@ function toItem(
     lot_deadlines?: LotDeadline[];
   },
 ): LookupItem {
-  const status = deriveSolicitationStatus(row, now);
+  const text = readNoticeText(row.description, row.solicitation_number);
+  const { status, not_biddable } = statusWithNoticeText(deriveSolicitationStatus(row, now), text);
   const buyerLeaf = String(row.agency_hierarchy || '').split('.').filter(Boolean).pop()
     || row.sub_tier
     || row.department
@@ -428,7 +451,8 @@ function toItem(
     notice_id: row.notice_id,
     why_matched: why,
     provenance,
-    not_biddable: status !== 'open',
+    not_biddable,
+    ...noticeTextFields(text),
     version_count: versionCount,
     deadline_conflict: extras?.deadline_conflict ?? lotConflict,
     deadline_conflict_reasons: reasons,
@@ -459,6 +483,8 @@ const HOST_RULES = [
   'MATCHED_CANDIDATE is not identity. Never silently merge or pick the top hit as "the" solicitation.',
   'Same solicitation_number may collapse amendments; different numbers stay separate candidates.',
   'Closed/archived means not_biddable=true. Closed is not awarded. award_status is independent.',
+  'If an item has notice_text, the notice\'s own latest words override its dates: say notice_text.note in plain words with its quote. A withdrawn notice (no longer valid, canceled, replaced) is not open; name the replacement if one is given. A restricted notice (existing vehicle holders only, or sole source) is not open to the customer unless they hold that vehicle.',
+  'If an item has notice_text_unavailable, the notice text could not be read: say whether it is still valid is not confirmed. Never call it confirmed open.',
   'After the user confirms ("yes, that\'s the one"), call lookup_solicitation with confirm_notice_id.',
   'Offer at most ONE next_prompt. Wait. Do not invent awards, debrief timing, or a post-award checklist. Do not auto-call paid tools.',
   'No web search for facts already returned.',
@@ -636,7 +662,7 @@ async function mentionCandidates(
     item.status = c.status;
     item.latest_amendment = c.amendment;
     item.response_deadline = c.response_deadline;
-    item.not_biddable = c.status !== 'open';
+    item.not_biddable = c.status !== 'open' || c.notice_text.restricted;
     return item;
   });
   const allMentions = candidates.every((c) => c.matched_by === 'description_mention');
@@ -731,7 +757,7 @@ export async function lookupSolicitation(
     item.status = resolved.status;
     item.latest_amendment = resolved.amendment;
     item.response_deadline = resolved.response_deadline;
-    item.not_biddable = resolved.status !== 'open';
+    item.not_biddable = resolved.status !== 'open' || resolved.notice_text.restricted;
     // #3279: an exact notice typed by the user (UUID or link — not a confirm, not a solicitation number) stays that
     // record, but a newer version of the same solicitation number is DISCLOSED, with the family's version count and
     // deadline conflict, so "1 version, deadline D1" is never shown when 8 versions exist and the current one is D2.

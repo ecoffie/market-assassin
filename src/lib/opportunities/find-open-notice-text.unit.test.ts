@@ -1,0 +1,86 @@
+/**
+ * Regression case notice-body-overrides-status (2026-12-22, step 36 Notice Verify on the unseen-12 answers).
+ * Open now chose by dates alone. CNECTS (latest body "This posting is no long valid.") and the South Atlantic dredging
+ * MATOC (latest body: "Solicitation W912EP27RA009 has to be canceled and it will be replace with solicitation
+ * W912EP27RA012") were shown as open; the Medford weed-thinning Special Notice (restricted to LMIR BPA holders) was
+ * made a customer's first move. Real notice text, frozen in the fixture.
+ */
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
+import cases from '@/lib/sam/__fixtures__/notice-text/regression-cases.json';
+import { findOpportunities } from './find-opportunities';
+
+type Row = Record<string, unknown>;
+const fx = Object.fromEntries(cases.map((c) => [c.case, c]));
+const row = (c: (typeof cases)[number], title: string, extra: Row = {}): Row => ({
+  notice_id: c.notice_id, solicitation_number: c.solicitation_number, title, description: c.description,
+  department: 'DEPT OF DEFENSE', naics_code: '237990', psc_code: 'Z1KF', notice_type: c.notice_type,
+  response_deadline: '2027-01-25T18:00:00+00:00', posted_date: '2026-12-18T00:00:00+00:00', ui_link: `https://sam.gov/opp/${c.notice_id}`,
+  pop_state: 'FL', updated_at: '2026-12-20T00:00:00Z', ...extra,
+});
+const PLAIN: Row = {
+  notice_id: 'plain-dredge', solicitation_number: 'W912EP27R0099', title: 'Maintenance dredging, Jacksonville Harbor',
+  description: 'Request for proposals for maintenance dredging of Jacksonville Harbor.', department: 'DEPT OF DEFENSE', naics_code: '237990',
+  psc_code: 'Z1KF', notice_type: 'Solicitation', response_deadline: '2027-02-10T18:00:00+00:00', posted_date: '2026-12-10T00:00:00+00:00',
+  ui_link: 'https://sam.gov/opp/plain-dredge', pop_state: 'FL', updated_at: '2026-12-20T00:00:00Z',
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function client(rows: Row[]): any {
+  const make = (table: string) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const chain: any = new Proxy(function () {}, {
+      get: (_t, k) => (k === 'then'
+        ? (res: (v: unknown) => unknown) => res(table === 'sam_opportunities' ? { data: rows, count: rows.length, error: null } : { data: [], count: 0, error: null })
+        : () => chain),
+      apply: () => chain,
+    });
+    return chain;
+  };
+  return { from: (t: string) => make(t), rpc: () => make('rpc') };
+}
+const OPEN_ONLY = { open_now: true, coming_back: false, coming_soon: false };
+
+describe('Open now: the latest notice text overrides its dates', () => {
+  // Fixed clock: the day the regression case was confirmed (fixture dates are relative to it).
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-20T12:00:00Z')); });
+  afterAll(() => { vi.useRealTimers(); });
+  it('withdrawn notices (no longer valid, canceled and replaced) are not Open now, and are named with their own words', async () => {
+    const rows = [row(fx.W912EP27RA009, 'Maintenance dredging MATOC'), row(fx.FA251827RCNECTS, 'Maintenance dredging network services'), PLAIN];
+    const r = await findOpportunities({ query: 'maintenance dredging', limit_per_horizon: 10, horizons: OPEN_ONLY }, { client: client(rows) });
+    const open = r.horizons.open_now;
+    expect(open.items.map((i) => i.notice_id)).toEqual(['plain-dredge']);
+    expect(open.withdrawn_excluded?.count).toBe(2);
+    const dredge = open.withdrawn_excluded!.notices.find((n) => n.solicitation_number === 'W912EP27RA009')!;
+    expect(dredge.replaced_by).toBe('W912EP27RA012');
+    expect(fx.W912EP27RA009.description).toContain(dredge.quote);
+    expect(r.presentation.host_rules.some((h) => h.includes('withdrawn_excluded'))).toBe(true);
+  });
+
+  it('an older version with ordinary text does not bring a withdrawn notice back (latest version wins)', async () => {
+    const older = row(fx.FA251827RCNECTS, 'Maintenance dredging network services', {
+      notice_id: 'older-cnects', posted_date: '2026-11-01T00:00:00+00:00', description: 'Request for proposals for CNECTS.',
+    });
+    const latest = row(fx.FA251827RCNECTS, 'Maintenance dredging network services', { posted_date: '2026-12-11T00:00:00+00:00' });
+    const r = await findOpportunities({ query: 'maintenance dredging', limit_per_horizon: 10, horizons: OPEN_ONLY }, { client: client([older, latest, PLAIN]) });
+    expect(r.horizons.open_now.items.map((i) => i.notice_id)).toEqual(['plain-dredge']);
+  });
+
+  it('a notice restricted to existing BPA holders is shown but never biddable, with its quote', async () => {
+    const lmir = row(fx['1240BG27Q0004'], 'Weed thinning for Medford Forest Nursery', { naics_code: '115310', psc_code: 'F114', pop_state: 'OR' });
+    const r = await findOpportunities({ query: 'weed thinning', limit_per_horizon: 10, horizons: OPEN_ONLY }, { client: client([lmir]) });
+    const item = r.horizons.open_now.items[0];
+    expect(item.notice_id).toBe(fx['1240BG27Q0004'].notice_id);
+    expect(item.not_biddable).toBe(true);
+    const nt = item.notice_text as { restricted: boolean; findings: Array<{ quote: string }>; note: string };
+    expect(nt.restricted).toBe(true);
+    for (const f of nt.findings) expect(fx['1240BG27Q0004'].description).toContain(f.quote);
+  });
+
+  it('ordinary notices are unchanged', async () => {
+    const r = await findOpportunities({ query: 'maintenance dredging', limit_per_horizon: 10, horizons: OPEN_ONLY }, { client: client([PLAIN]) });
+    const item = r.horizons.open_now.items[0];
+    expect(item.not_biddable).toBeUndefined();
+    expect(item.notice_text).toBeUndefined();
+    expect(r.horizons.open_now.withdrawn_excluded).toBeUndefined();
+  });
+});

@@ -124,6 +124,21 @@ describe('investigateOpportunity: closed notices', () => {
     expect(r.next_action).toMatch(/recompete/);
   });
 
+  // Regression case notice-body-overrides-status (2026-12-22): the notice's own latest words, not "status closed".
+  it('a notice its own text withdraws is not pursued, and the reason quotes the notice', () => {
+    const r = run(dd({ notice: { status: 'closed', not_biddable: true, notice_text: { withdrawn: true, restricted: false, quote: 'Note: Solicitation TEST26Q0001 has to be canceled and it will be replace with solicitation TEST26Q0002.', replaced_by: 'TEST26Q0002' } } }));
+    expect(r.verdict).not.toBe('PURSUE');
+    expect(r.reasons[0].text).toContain('has to be canceled');
+    expect(r.reasons[0].text).toContain('TEST26Q0002');
+  });
+
+  it('a notice restricted to vehicle holders is never PURSUE; the next step is to reach a holder', () => {
+    const r = run(dd({ notice: { status: 'open', not_biddable: true, notice_text: { withdrawn: false, restricted: true, quote: 'This procurement is restricted to those approved companies eligible for call orders under the Example BPA.' } } }));
+    expect(r.verdict).toBe('WATCH');
+    expect(r.reasons[0].text).toMatch(/^Only existing vehicle holders/);
+    expect(r.next_action).toMatch(/holder/);
+  });
+
   it('closed and company unknown → PASS on this notice (a fact, not a fit judgment)', () => {
     const r = run(dd({ notice: { status: 'archived', not_biddable: true } }), null);
     expect(r.verdict).toBe('PASS');

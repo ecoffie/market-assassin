@@ -279,6 +279,8 @@ export interface DeepDiveContext {
     identifiers?: string[];
     status?: string;
     not_biddable?: boolean;
+    /** The notice's own latest words override its dates (lookup_solicitation notice_text): withdrawn or restricted. */
+    notice_text?: { withdrawn: boolean; restricted: boolean; quote: string; replaced_by?: string };
     response_deadline?: string | null;
     /** Whole days from now to the response deadline (negative = passed). Absent when the deadline is unknown. */
     days_to_deadline?: number;
@@ -314,6 +316,17 @@ type IncumbentLike = {
 
 const DAY_MS = 86_400_000;
 
+function noticeTextOf(v: unknown): Pick<DeepDiveContext['notice'], 'notice_text'> {
+  const t = v as { withdrawn?: unknown; restricted?: unknown; findings?: Array<{ reason?: string; quote?: unknown; replaced_by?: unknown }> } | null;
+  if (!t || !Array.isArray(t.findings)) return {};
+  const withdrawn = t.withdrawn === true;
+  const restricted = t.restricted === true;
+  const f = t.findings.find((x) => x.reason !== 'not_a_solicitation' && typeof x.quote === 'string');
+  if ((!withdrawn && !restricted) || !f) return {};
+  const replaced = t.findings.find((x) => typeof x.replaced_by === 'string')?.replaced_by as string | undefined;
+  return { notice_text: { withdrawn, restricted, quote: f.quote as string, ...(replaced ? { replaced_by: replaced } : {}) } };
+}
+
 /** Opportunity deep dive: notice facts, the incumbent finding exactly as the tool states it, and what was not checked. */
 export function composeDeepDive(run: RecipeRun, nowMs: number = Date.now()): DeepDiveContext {
   const notice = stepOf(run, 'notice');
@@ -332,6 +345,7 @@ export function composeDeepDive(run: RecipeRun, nowMs: number = Date.now()): Dee
       identifiers: Array.isArray(i.identifiers) ? (i.identifiers as string[]) : [],
       status: typeof i.status === 'string' ? i.status : undefined,
       not_biddable: i.not_biddable === true,
+      ...noticeTextOf(i.notice_text),
       response_deadline: deadline,
       ...(Number.isFinite(t) ? { days_to_deadline: Math.floor((t - nowMs) / DAY_MS) } : {}),
       latest_amendment: (i.latest_amendment as string | null) ?? null,

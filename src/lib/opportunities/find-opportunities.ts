@@ -5,6 +5,7 @@
  * independent envelopes. One horizon failure never becomes a market-wide zero.
  * Does NOT change map viewport APIs. Cross-class dedupe is intentionally absent.
  */
+import { noticeTextNote, readNoticeText, type NoticeTextStatus } from '@/lib/sam/notice-text-status';
 import { logCoverageGaps } from '@/lib/coverage/log-gap';
 import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
 import { recompeteTiming, compactRecompeteTiming, FOLLOW_ON_TIMING_FIND_RULE } from '@/lib/recompete/recompete-timing';
@@ -288,6 +289,12 @@ export interface HorizonResult {
    * be missing from this answer.
    */
   narrowed_search?: { searched_columns: string[]; skipped_columns: string[]; reason: 'statement_timeout' };
+  /**
+   * Open now only: matching notices removed because their LATEST version's own text says they no longer stand (no
+   * longer valid, canceled, replaced) even though their dates still read open (notice-text-status.ts). matched_count
+   * excludes them only when it counts the whole result (it is otherwise the database count).
+   */
+  withdrawn_excluded?: { count: number; notices: Array<{ notice_id: string; solicitation_number: string | null; quote: string; replaced_by: string | null }> };
 }
 
 export interface HorizonStage {
@@ -420,6 +427,7 @@ export const HOST_RULES_FIND_FIRST_VALUE = [
   'COMING SOON UNAVAILABLE: if coming_soon status is unavailable because this buyer has no forecast publisher, that is coverage not established — not a measured zero. Do not invent forecast rows from parent-department feeds.',
   'COMING SOON PARTIAL: if coming_soon status is partial, its count covers only the buyers with a forecast publisher. Name the buyers listed in coverage.gaps as not measured — never say they have zero upcoming buys.',
   'COMPETITION: a Coming back item may carry `competition`, read from that award\'s own USASpending record. Use competition.label for how the current award was made, in preference to set_aside_type. not_competed rows (for example "Not competed · AbilityOne" or "8(a) sole source") are not equally realistic targets: rank them after competed and not-established rows in every list, short list or table (items already arrive in that order; never open a list with a not-competed row), and say why in plain words (an AbilityOne award goes to a nonprofit that employs people with disabilities without competition; an 8(a) sole-source award goes to one 8(a) firm without competition). unknown means not established: say "not established", never "full and open". competition describes the CURRENT award only; never say the follow-on cannot be won.',
+  'NOTICE TEXT: an Open now item with notice_text.restricted is limited by its own words to existing vehicle holders or one source — say so with its quote and never present it as open to the customer unless they hold that vehicle. open_now.withdrawn_excluded lists notices whose latest version says they no longer stand (no longer valid, canceled, replaced); never present those as open. notice_text_unavailable means the notice text could not be read — its validity is not confirmed.',
   'BODY-ONLY: an Open now item with match_location "description" or "statement_of_work" mentions the words only in the notice body, not in its title or codes. Never present it as core demand for what they sell or count it as a fit without reading the notice; title and code matches come first.',
   `CURRENT END: a Coming back item's current_end (relevant_date_label "current_end") is when the current period of performance ends — show it as "${CURRENT_END_LABEL} <date>" and say once: "${CURRENT_END_NOTE}" ${OPTIONS_RUN_TO_RULE} Never call it the re-bid, recompete or solicitation date, and never estimate one; capture_start_date is a suggested start, not a re-bid date either.`,
   'HOLDER_SIGNAL: a Coming back row labelled HOLDER_SIGNAL matched only on the incumbent\'s NAME (the company name contains the search words). It is NOT a direct match and NOT demand for this work — never count it with DIRECT_MATCH. At most say the holder\'s name suggests related work worth checking; the contract itself (see naics_code / psc_code) may be something else entirely.',
@@ -1137,9 +1145,27 @@ async function queryOpenNow(
       }
     }
     const inScopeRows = inRegion(expandedRows, 'pop_state', p, 'pop_country');
-    const rows = collapseOpenSiblings(inScopeRows);
+    // The latest version's own words win over its dates: a notice that says it is no longer valid, canceled or
+    // replaced is not Open now (regression case notice-body-overrides-status). Read AFTER the sibling collapse so it
+    // is always the latest version's text. Counted and named, never silently dropped.
+    const noticeText = new Map<Record<string, unknown>, NoticeTextStatus>();
+    const withdrawn: NonNullable<HorizonResult['withdrawn_excluded']>['notices'] = [];
+    const rows = collapseOpenSiblings(inScopeRows).filter((r) => {
+      const t = readNoticeText(r.description as string, r.solicitation_number as string);
+      noticeText.set(r, t);
+      if (!t.withdrawn) return true;
+      const f = t.findings.find((x) => x.reason !== 'not_a_solicitation')!;
+      withdrawn.push({
+        notice_id: String(r.notice_id || ''),
+        solicitation_number: (r.solicitation_number as string) || null,
+        quote: f.quote,
+        replaced_by: t.findings.find((x) => x.replaced_by)?.replaced_by ?? null,
+      });
+      return false;
+    });
+    const withdrawnExcluded = withdrawn.length ? { withdrawn_excluded: { count: withdrawn.length, notices: withdrawn } } : {};
     if (!rows.length) {
-      const e = emptyHorizon(source, OPEN_HANDOFFS, consumed, unsupported, asOf, stage ? `No matching open ${STAGE_GROUP_LABEL[stage]} notices under these filters.` : 'No matching open solicitations under these filters.', unmapped);
+      const e = { ...emptyHorizon(source, OPEN_HANDOFFS, consumed, unsupported, asOf, stage ? `No matching open ${STAGE_GROUP_LABEL[stage]} notices under these filters.` : 'No matching open solicitations under these filters.', unmapped), ...withdrawnExcluded };
       return stageInfo ? { ...e, stage: { ...stageInfo, returned_by_signal: { structured_notice_type: 0, title_keyword: 0 } } } : e;
     }
 
@@ -1199,6 +1225,8 @@ async function queryOpenNow(
       const st = popState || (foreignCountry ? popCountry : officeState);
       const city = popCity || officeCity;
       const early = respondEarlyFor(r.notice_type);
+      const text = noticeText.get(r);
+      const textNote = text ? noticeTextNote(text) : null;
       return {
         horizon: 'open_now',
         title: String(r.title || 'Untitled opportunity'),
@@ -1216,6 +1244,10 @@ async function queryOpenNow(
         ...(eligibility ? { eligibility } : {}),
         ...(stage ? { acquisition_stage: stageMatchFor(r, stage) } : {}),
         ...(early ? { respond_early: early } : {}),
+        // Restricted to existing vehicle holders / sole source by its own words: shown (it is real demand and a
+        // teaming or on-ramp lead) but never as biddable.
+        ...(text?.restricted && textNote ? { not_biddable: true, notice_text: { restricted: true, findings: text.findings, note: textNote } } : {}),
+        ...(text?.state === 'unavailable' ? { notice_text_unavailable: true } : {}),
         notice_id: String(r.notice_id || ''),
         solicitation_number: String(r.solicitation_number || '') || null,
         response_deadline: (r.response_deadline as string) || null,
@@ -1249,6 +1281,7 @@ async function queryOpenNow(
       unmapped_count: unmapped,
       error: null,
       allowed_handoffs: OPEN_HANDOFFS,
+      ...withdrawnExcluded,
       semantics_note:
         'Canonical discovery eligibility (word-bounded). Ranked DIRECT_MATCH → RELATED_MARKET_CANDIDATE → other, then by how many of the query’s concepts a notice carries, then deadline. Geography: place-of-performance state when SAM records one; the buying-office state only when it does not (work performed in another state or territory is never shown).'
         + (p.company ? ' Company-anchored: rows recalled only by the company’s registered PSC/NAICS rank after related-market rows and are never DIRECT_MATCH. eligibility is a separate screen.' : ''),

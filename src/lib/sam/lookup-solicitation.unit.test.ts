@@ -3,6 +3,7 @@
  * No emails in assertion messages.
  */
 import { describe, expect, it } from 'vitest';
+import noticeTextCases from '@/lib/sam/__fixtures__/notice-text/regression-cases.json';
 import {
   classifySolicitationIntent,
   firstTurnToolFor,
@@ -714,5 +715,44 @@ describe('lookup tool contract', () => {
     const prompt = pickHandoff([item], false);
     expect(prompt).toMatch(/award isn't in Mindy yet/i);
     expect(prompt).not.toMatch(/debrief/i);
+  });
+});
+
+// Regression case notice-body-overrides-status (2026-12-22). Real notice text, frozen in the fixture.
+describe('lookup_solicitation: the latest notice text overrides its dates', () => {
+  const NOW_DEC = new Date('2026-12-20T12:00:00Z');
+  const rowFor = (c: (typeof noticeTextCases)[number], extra: Record<string, unknown> = {}) => masaRow({
+    notice_id: c.notice_id,
+    solicitation_number: c.solicitation_number,
+    title: c.case,
+    notice_type: c.notice_type,
+    active: c.active,
+    response_deadline: c.response_deadline,
+    archive_date: c.archive_date,
+    posted_date: '2026-12-11T00:00:00+00:00',
+    description: c.description,
+    ...extra,
+  });
+
+  for (const c of noticeTextCases) {
+    it(`${c.case}: never open and biddable, with the notice's own words`, async () => {
+      // An older version with ordinary text: the latest version's text must win.
+      const older = rowFor(c, { notice_id: `old${c.notice_id}`.slice(0, 32), posted_date: '2026-10-01T00:00:00+00:00', description: 'Request for proposals.' });
+      const result = await lookupSolicitation({ query: c.solicitation_number, client: makeDb({ sam: [older, rowFor(c)] as never }) as never, now: NOW_DEC });
+      const item = result.items[0];
+      expect(item.notice_id).toBe(c.notice_id);
+      expect(item.not_biddable).toBe(true);
+      if (c.expect.withdrawn) expect(item.status).toBe('closed');
+      expect(item.notice_text).toBeDefined();
+      for (const f of item.notice_text!.findings) expect(c.description).toContain(f.quote);
+      expect(result.host_rules.some((r) => r.includes('notice_text'))).toBe(true);
+    });
+  }
+
+  it('the open control with ordinary text stays open', async () => {
+    const result = await lookupSolicitation({ query: '70RTAC26R00000007', client: makeDb() as never, now: NOW });
+    expect(result.items[0].status).toBe('open');
+    expect(result.items[0].not_biddable).toBe(false);
+    expect(result.items[0].notice_text).toBeUndefined();
   });
 });

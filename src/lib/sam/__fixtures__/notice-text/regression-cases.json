@@ -1,0 +1,59 @@
+[
+  {
+    "case": "FA251827RCNECTS",
+    "source": "SAM notice 48e091398b8c4a81890dc6395133ece9 (latest of 25 versions, posted 2026-12-11), text as stored in Mindy 2026-12-22",
+    "notice_id": "48e091398b8c4a81890dc6395133ece9",
+    "solicitation_number": "FA251827RCNECTS",
+    "notice_type": "Special Notice",
+    "active": true,
+    "response_deadline": "2027-01-08T21:00:00+00:00",
+    "archive_date": "2027-01-08T00:00:00+00:00",
+    "description": "This posting is no long valid.",
+    "expect": {
+      "withdrawn": true,
+      "restricted": false,
+      "reasons": [
+        "no_longer_valid"
+      ]
+    }
+  },
+  {
+    "case": "W912EP27RA009",
+    "source": "SAM notice b91c4a2c324e4b298e0914f7e8f9f456 (latest of 4 versions, posted 2026-12-18), text as stored in Mindy 2026-12-22",
+    "notice_id": "b91c4a2c324e4b298e0914f7e8f9f456",
+    "solicitation_number": "W912EP27RA009",
+    "notice_type": "Presolicitation",
+    "active": true,
+    "response_deadline": "2027-01-25T18:00:00+00:00",
+    "archive_date": "2027-12-18T00:00:00+00:00",
+    "description": "The Small Business Regional Dredging MATOC was awarded on 17 July 2025 for one base year and includes four option years for a maximum total period of five years. Option year one was exercised and the period is from July 17, 2026, through July 16, 2027. The MATOC will have a maximum combined capacity of $400M and the remaining capacity of $358M. Pool of contractors will be awarded contracts, based on the small business size standard for NAICS Code 237990, Dredging and Surface Cleanup Activities. Task orders for work that has been historically set-aside for small business will be set-aside under the small business MATOC pool in accordance with RFO 19.111-2. Task orders will range in value from $1M to $25M. The Request for Proposals (RFP) will be issued on or about 23 December 2026 and proposals will be due on or about 25 January 2027. NAICS Code 237990, Dredging and Surface Cleanup Activities. The Small Business Standard is $37 million. The Price Target Range is between $1,000,000.00 and $25,000,000.00. THIS IS A TOTAL SMALL BUSINESS SET-ASIDE REQUIREMENT. Note: Contractors who received an award from original solicitation W912EP25R0010 are not require to submit a proposal to remain in the pool. The following contracts were awarded from solicitation W912EP25R0010: W912EP25D0011 AGM Marine Contractors Inc., W912EP25D0012 AHTNA Marine and Construction Company, LLC, W912EP25D0013 Atlantic and Gulf Dredging and Marine LLC, W912EP25D0014 Coastal Dredging Co, Inc, W912EP25D0015 Cottrell Contracting Corporation, W912EP25D0016 Next Generation Logistics, LLC, W912EP25D0017 Southern Dredging Co Inc., W912EP25D0018 Southwind Construction Corp, W912EP25D0019 Waterfront Property Services, LLC. Note: Solicitation W912EP27RA009 has to be canceled and it will be replace with solicitation W912EP27RA012. Advertisement remains 23 December 2026.",
+    "expect": {
+      "withdrawn": true,
+      "restricted": false,
+      "reasons": [
+        "canceled",
+        "replaced"
+      ],
+      "replaced_by": "W912EP27RA012"
+    }
+  },
+  {
+    "case": "1240BG27Q0004",
+    "source": "SAM notice b62920cc6c2c49029fdc6f0af3cd4a50 (Special Notice, posted 2026-11-17), text as stored in Mindy 2026-12-22",
+    "notice_id": "b62920cc6c2c49029fdc6f0af3cd4a50",
+    "solicitation_number": "1240BG27Q0004",
+    "notice_type": "Special Notice",
+    "active": true,
+    "response_deadline": "2026-12-21T20:00:00+00:00",
+    "archive_date": "2027-01-05T00:00:00+00:00",
+    "description": "The USDA Forest Service (FS), Procurement & Property Services (PPS) is issuing this special notice as a means of complying with the USDA&rsquo;s policy in the Contracting Desk Book, SUBPART 413.3&mdash;SIMPLIFIED ACQUISITION METHODS, 413.303 Blanket Purchase Agreements (BPAs). The USDA FS intends on awarding a competitive BPA Call Order against the LMIR BPA to Secure services that requires hand-planting and related work in compliance with its terms, specifications, and provisions. This includes furnishing labor, equipment, supervisors, transportation, operating supplies and incidentals. All planting sites are located within the Umpqua National Forest on the Tiller Ranger District, Tiller, OR.\n\n The Land Management Integrated Resources BPA (LMIR) is a National BPA that consist of a large variety of work including Professional Services, Natural Resources Restoration, Engineering, Project Management, NEPA, Communications, and more. The BPA can be utilized on all Forests and Grasslands and is available for all federal agencies to utilize.\n\n This is not a solicitation. This synopsis notification of intent to award a BPA Call order does not constitute a request for proposals or submission of any information in response to this notification.\n\n This procurement is restricted to those approved companies eligible for call orders under the Land Management Integrated Resources BPA (LMIR) for USFS. There are currently 297 businesses that will receive this solicitation. The Call Order shall be issued via email to those companies listed on the BPA. Any changes to the Call Order RFQ shall also be emailed to those companies listed on the BPA. Point of Contact is sm.fs.lmirbpa@usda.gov.\n\n This requirement will be competitively awarded as a BPA Call Order against the aforementioned multiple award schedule BPAs continuously solicited on the Government Point of Entry (GPE) at: SAM.gov. The government will not provide feedback or evaluations to companies regarding their submissions in response to this notice, however, the LMIR BPA is an open continuous BPA that allows us to accept responses for the life of the BPA. Search &ldquo;Contracts&rdquo; on sam.gov using solicitation number &ldquo;12363N23Q4023&rdquo;. The LMIR BPA has a continuous pre-solicitation sharing so that contractors may submit a proposal to join the BPA at any point in time by reaching out to the LMIR Team at SM.FS.lmirbpa@usda.gov.",
+    "expect": {
+      "withdrawn": false,
+      "restricted": true,
+      "reasons": [
+        "restricted_to_holders",
+        "not_a_solicitation"
+      ]
+    }
+  }
+]

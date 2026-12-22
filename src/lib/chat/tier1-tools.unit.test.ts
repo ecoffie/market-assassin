@@ -3,7 +3,8 @@
  * Focus: correct filtering (active + open only), no-fabrication on empty,
  * clean schema, arg validation.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
+import noticeTextCases from '@/lib/sam/__fixtures__/notice-text/regression-cases.json';
 import { makeTier1Tools, TIER1_TOOL_DEFS, TIER1_TOOL_NAMES, pickNarrowerTokenHits, type Tier1Db } from './tier1-tools';
 
 // Mock the vocabulary lib.
@@ -215,5 +216,51 @@ describe('execute — unknown tool', () => {
     const res = await tools.execute('drop_all', {});
     expect(res.ok).toBe(false);
     expect(String(res.error)).toMatch(/unknown_tool/);
+  });
+});
+
+// Regression case notice-body-overrides-status (2026-12-22): the notice's own latest words win over its dates.
+describe('search_sam_opportunities — notice text overrides dates', () => {
+  // Fixed clock: the day the regression case was confirmed (fixture dates are relative to it).
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-20T12:00:00Z')); });
+  afterAll(() => { vi.useRealTimers(); });
+  const fx = Object.fromEntries(noticeTextCases.map((c) => [c.case, c]));
+  const row = (c: (typeof noticeTextCases)[number], extra: Record<string, unknown> = {}) => ({
+    notice_id: c.notice_id, title: c.case, solicitation_number: c.solicitation_number, notice_type: c.notice_type,
+    response_deadline: '2027-01-25T18:00:00+00:00', description: c.description, posted_date: '2026-12-18T00:00:00+00:00', ...extra,
+  });
+
+  it('a notice whose latest version is withdrawn is left out, with its older versions, and named', async () => {
+    const olderCnects = row(fx.FA251827RCNECTS, {
+      notice_id: 'older-cnects', posted_date: '2026-11-01T00:00:00+00:00', description: 'Request for proposals for CNECTS services.',
+    });
+    const plain = { notice_id: 'plain', title: 'Network support', solicitation_number: 'FA000027R0001', response_deadline: '2027-02-01', description: 'Request for proposals for network support.', posted_date: '2026-12-01' };
+    const db = stubDb([row(fx.FA251827RCNECTS, { posted_date: '2026-12-11T00:00:00+00:00' }), olderCnects, row(fx.W912EP27RA009), plain], { calls: [] });
+    const out = await makeTier1Tools(db).execute('search_sam_opportunities', { keyword: 'network' }) as {
+      items: Array<{ notice_id: string }>; withdrawn_excluded: Array<{ solicitation: string; quote: string; replaced_by: string | null }>;
+    };
+    expect(out.items.map((i) => i.notice_id)).toEqual(['plain']);
+    expect(out.withdrawn_excluded.map((w) => w.solicitation).sort()).toEqual(['FA251827RCNECTS', 'W912EP27RA009']);
+    expect(out.withdrawn_excluded.find((w) => w.solicitation === 'W912EP27RA009')?.replaced_by).toBe('W912EP27RA012');
+    expect(fx.FA251827RCNECTS.description).toContain(out.withdrawn_excluded.find((w) => w.solicitation === 'FA251827RCNECTS')!.quote);
+    // The notice text is read, never returned whole.
+    expect(JSON.stringify(out.items)).not.toContain('Request for proposals for network support');
+  });
+
+  it('a notice restricted to existing BPA holders stays visible but is never biddable', async () => {
+    const db = stubDb([row(fx['1240BG27Q0004'])], { calls: [] });
+    const out = await makeTier1Tools(db).execute('search_sam_opportunities', { keyword: 'weed' }) as {
+      items: Array<{ not_biddable?: boolean; notice_text?: { restricted: boolean; note: string } }>;
+    };
+    expect(out.items[0].not_biddable).toBe(true);
+    expect(out.items[0].notice_text?.restricted).toBe(true);
+    expect(out.items[0].notice_text?.note).toContain('restricted to those approved companies eligible for call orders');
+  });
+
+  it('a notice without readable text is marked unknown, never confirmed', async () => {
+    const db = stubDb([{ notice_id: 'nodesc', title: 'X', response_deadline: '2027-02-01', description: null }], { calls: [] });
+    const out = await makeTier1Tools(db).execute('search_sam_opportunities', { keyword: 'x' }) as { items: Array<Record<string, unknown>> };
+    expect(out.items[0].notice_text_unavailable).toBe(true);
+    expect(out.items[0].not_biddable).toBeUndefined();
   });
 });
