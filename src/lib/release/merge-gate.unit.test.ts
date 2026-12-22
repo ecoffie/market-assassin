@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, authorFamiliesFromCommits, codexApproved, codexStatus, codexTimestamps, crossFamilyApproval, evaluateMergeGate, isCodexReviewRequest, unfinishedReview, modelFamilyOf, reviewerHeaderVerdict, reviewerVerdictsOn, type MergeGateInput, type PullReview } from './merge-gate';
+import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, authorFamiliesFromCommits, codexApproved, codexStatus, codexTimestamps, crossFamilyApproval, evaluateMergeGate, reviewBlockers, isCodexReviewRequest, unfinishedReview, modelFamilyOf, reviewerHeaderVerdict, reviewerVerdictsOn, type MergeGateInput, type PullReview } from './merge-gate';
 
 /** Exact summary comment body from market-assassin#1616 comment 7312548077. */
 const NATIVE_SHA = 'e3603c18dc74ef302b879800bf4cc0601f2cffb4';
@@ -1160,5 +1160,142 @@ describe('unfinished requested reviews block at every tier (#3553 on 2026-12-21)
 
   it("Codex's own comments never count as a request", () => {
     expect(unfinishedReview([codex({ commitId: null, body: 'To review again, comment @codex review.' })], HEAD, null)).toBeNull();
+  });
+});
+
+describe('a negative reviewer verdict blocks at every tier (#3537, #3577)', () => {
+  // The first lines of Max's real comments, verbatim (trailing double spaces included).
+  const H3537 = 'e83a7d4fcf39874756e45027e0ed6cd0c3db6b4e';
+  const MAX_3537 = `## Independent review (Max)\n\n**Verdict:** NEEDS WORK  \n**Reviewed SHA:** \`${H3537}\`  \n**Merge authority tier:** MAX MERGES (docs/research only under \`docs/research/forecast-clock/\`; LOW risk, no production app/DB/billing/secret changes)\n\n### What checked out\n- Every count matches.`;
+  const H3577 = 'ebfb1ebeb694db87edf346dab99a1ba14d0f4f9f';
+  const MAX_3577 = `## Independent review (Max)\n\n**Verdict:** NEEDS WORK (\`${H3577}\`)\n**Tier:** MAX MERGES (documentation, LOW risk — eligible once the finding below is resolved and CI is green)\n\n### What's good\n- Cleanly removes the false claim.`;
+  const maxSays = (body: string, at: string) => reviewer({ text: body, submittedAt: at });
+  const docs = ['docs/research/x.md'];
+
+  it('#3537: the gate fails on LOW/MEDIUM at the reviewed head', () => {
+    const r = gate({ files: docs, headSha: H3537, reviews: [maxSays(MAX_3537, '2025-06-20T15:17:32Z')] });
+    expect(r.pass).toBe(false);
+    expect(r.summary).toMatch(/Reviewer A \(Max\) FAIL on e83a7d4fc/);
+  });
+
+  it('#3577: the gate fails at the reviewed head', () => {
+    expect(gate({ files: docs, headSha: H3577, reviews: [maxSays(MAX_3577, '2025-06-21T19:50:31Z')] }).pass).toBe(false);
+  });
+
+  it('a later PASS from the same reviewer at the same head clears it; a new head clears it', () => {
+    const pass = `## Independent review (Max)\n\n**Verdict:** PASS (\`${H3577}\`)\n\n### Notes`;
+    expect(gate({ files: docs, headSha: H3577, reviews: [maxSays(MAX_3577, '2025-06-21T19:50:31Z'), maxSays(pass, '2025-06-21T20:30:00Z')] }).pass).toBe(true);
+    expect(gate({ files: docs, headSha: H3577, reviews: [maxSays(pass, '2025-06-21T19:40:00Z'), maxSays(MAX_3577, '2025-06-21T19:50:31Z')] }).pass).toBe(false);
+    expect(gate({ files: docs, headSha: HEAD, reviews: [maxSays(MAX_3577, '2025-06-21T19:50:31Z')] }).pass).toBe(true);
+  });
+
+  it('a verdict naming another sha, or a sha outside the header block, does not block', () => {
+    const elsewhere = `## Independent review (Max)\n\n**Verdict:** NEEDS WORK\n\n### Detail\nSee \`${H3577}\` for context.`;
+    expect(gate({ files: docs, headSha: H3577, reviews: [maxSays(MAX_3537, '2025-06-21T19:50:31Z')] }).pass).toBe(true);
+    expect(gate({ files: docs, headSha: H3577, reviews: [maxSays(elsewhere, '2025-06-21T19:50:31Z')] }).pass).toBe(true);
+  });
+
+  it('a quoted verdict lower in a routing comment never blocks: only a reviewer heading opens a block', () => {
+    const routing = `New head: \`${H3577}\`\n\n**Verdict:** NEEDS WORK was fixed in the next commit.`;
+    expect(gate({ files: docs, headSha: H3577, reviews: [maxSays(routing, '2025-06-21T19:50:31Z')] }).pass).toBe(true);
+  });
+
+  // Gemini 4 Neon on #3589 at 8d706977: plausible layouts that were missed or misread.
+  it('bulleted lines, commit labels, a heading with trailing context and a ### verdict heading all block', () => {
+    const at = (body: string) => gate({ files: docs, headSha: H3577, reviews: [maxSays(body, '2025-06-21T19:50:31Z')] }).pass;
+    expect(at(`## Independent review (Max)\n\n- **Verdict:** NEEDS WORK\n- **Reviewed SHA:** \`${H3577}\``)).toBe(false);
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK\n**Reviewed commit:** \`${H3577}\``)).toBe(false);
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK\n**Commit SHA:** \`${H3577}\``)).toBe(false);
+    expect(at(`## Independent review (Max) — re-review\n\n**Verdict:** NEEDS WORK\n**Reviewed SHA:** \`${H3577}\``)).toBe(false);
+    expect(at(`## Independent review (Max)\n\n### Verdict: NEEDS WORK\n**Reviewed SHA:** \`${H3577}\``)).toBe(false);
+  });
+
+  it('only the reviewed sha ties a verdict to the head, not a note naming the head', () => {
+    const at = (body: string) => gate({ files: docs, headSha: H3577, reviews: [maxSays(body, '2025-06-21T19:50:31Z')] }).pass;
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK (\`1111111\`)\n**Reviewed SHA:** \`1111111\` (note: head moved to \`${H3577.slice(0, 7)}\` while reviewing)`)).toBe(true);
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK\n**Reviewed SHA:** \`1111111\`\n**Head SHA:** \`${H3577.slice(0, 7)}\` (not yet reviewed)`)).toBe(true);
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK\n**Head SHA:** \`${H3577.slice(0, 7)}\``)).toBe(false);
+  });
+
+  // Gemini 4 Neon on #3589 at 8261f3fd.
+  it('a word that starts with hex is not a sha, and an explicit Reviewed SHA beats an older sha cited on the verdict line', () => {
+    const at = (body: string) => gate({ files: docs, headSha: H3577, reviews: [maxSays(body, '2025-06-21T19:50:31Z')] }).pass;
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK — see feedback below\n**Reviewed SHA:** \`${H3577}\``)).toBe(false);
+    expect(at(`## Independent review (Max)\n\n**Verdict:** NEEDS WORK — see feedback below (\`${H3577.slice(0, 7)}\`)`)).toBe(false);
+    expect(at(`## Independent review (Max) — re-review\n\n**Verdict:** NEEDS WORK — P1 from \`1111111\` is still unresolved\n**Reviewed SHA:** \`${H3577}\``)).toBe(false);
+  });
+
+  // Gemini 4 Neon on #3589 at 64d42a4b.
+  it('a colon after the reviewer heading is trailing context, not the end of the heading', () => {
+    const at = (body: string) => gate({ files: docs, headSha: H3577, reviews: [maxSays(body, '2025-06-21T19:50:31Z')] }).pass;
+    for (const v of ['CHANGES REQUESTED', 'NEEDS WORK']) {
+      expect(at(`## Independent review (Reviewer B): HIGH second read\n\n**Verdict:** ${v}\n**Reviewed SHA:** \`${H3577}\``), v).toBe(false);
+      expect(at(`## Reviewer B (Gemini 4 Neon): second read\n\n**Verdict:** ${v}\n**Reviewed SHA:** \`${H3577}\``), v).toBe(false);
+    }
+  });
+
+  it('one negative Verdict line among several in the header block blocks, in either order', () => {
+    const at = (verdicts: string, extra = '') => gate({ files: docs, headSha: H3577, reviews: [maxSays(`## Independent review (Max)\n\n${verdicts}\n**Reviewed SHA:** \`${H3577}\`${extra}`, '2025-06-21T19:50:31Z')] }).pass;
+    expect(at('**Verdict:** PASS\n**Verdict:** FAIL')).toBe(false);
+    expect(at('**Verdict:** FAIL\n**Verdict:** PASS')).toBe(false);
+    expect(at('**Verdict:** PASS (docs)\n**Verdict:** NEEDS WORK (tests)')).toBe(false);
+    expect(at('**Verdict:** PASS WITH NITS\n- **Verdict:** CHANGES REQUESTED')).toBe(false);
+    const negative = maxSays(MAX_3577, '2025-06-21T19:50:31Z');
+    const body = `## Independent review (Max)\n\n**Verdict:** PASS\n**Verdict:** FAIL\n**Reviewed SHA:** \`${H3577}\``;
+    expect(reviewerHeaderVerdict(body, H3577)).toMatchObject({ verdict: 'FAIL', blockForm: true });
+    expect(gate({ files: docs, headSha: H3577, reviews: [negative, maxSays(body, '2025-06-21T20:30:00Z')] }).pass).toBe(false);
+    expect(reviewerHeaderVerdict(`## Independent review (Max)\n\n**Verdict:** PASS\n**Verdict:** PASS WITH NITS\n**Reviewed SHA:** \`${H3577}\``, H3577)).toMatchObject({ verdict: 'PASS', blockForm: true });
+    expect(reviewerHeaderVerdict(`## Independent review (Max)\n\n**Verdict:** PASS\n**Verdict:** PASS once the P1 is fixed\n**Reviewed SHA:** \`${H3577}\``, H3577)).toBeNull();
+  });
+
+  it('every negative word blocks in the one-line forms too', () => {
+    for (const v of ['NEEDS WORK', 'CHANGES REQUESTED', 'ISSUES FOUND', 'FAIL', 'NEEDS CHANGES']) {
+      expect(gate({ files: docs, reviews: [reviewer({ text: `## Reviewer A (Max, Grok) — ${v} @${HEAD}` })] }).pass, v).toBe(false);
+    }
+  });
+
+  it('a conditional or withheld block-form PASS never supersedes an earlier negative verdict (Codex P2 on #3589)', () => {
+    const negative = maxSays(MAX_3577, '2025-06-21T19:50:31Z');
+    const later = (line: string) => maxSays(`## Independent review (Max)\n\n**Verdict:** ${line} (\`${H3577}\`)\n\n### Notes`, '2025-06-21T20:30:00Z');
+    for (const line of [
+      'PASS after the blocking P1 is fixed; do not merge yet',
+      'PASS once the P1 is fixed',
+      'PASS with conditions',
+      'PASS WITH NITS, but do not merge yet',
+      'PASS - pending the fix',
+      'PASS (do not merge)',
+      'PASS, however a P1 remains',
+    ]) {
+      const body = `## Independent review (Max)\n\n**Verdict:** ${line}\n**Reviewed SHA:** \`${H3577}\`\n`;
+      expect(reviewerHeaderVerdict(body, H3577), line).toBeNull();
+      expect(gate({ files: docs, headSha: H3577, reviews: [negative, maxSays(body, '2025-06-21T20:30:00Z')] }).pass, line).toBe(false);
+      expect(gate({ files: docs, headSha: H3577, reviews: [negative, later(line)] }).pass, `${line} (sha on the verdict line)`).toBe(false);
+    }
+  });
+
+  it('an unqualified block-form PASS / PASS WITH NITS still supersedes, with formatting and sha suffixes', () => {
+    const negative = maxSays(MAX_3577, '2025-06-21T19:50:31Z');
+    for (const line of [
+      'PASS', 'PASS WITH NITS', '**PASS**', '`PASS`', 'PASS.', 'PASS  ',
+      `PASS @${H3577}`, `PASS at ${H3577}`, `PASS (${H3577})`, `PASS (\`${H3577}\`)`, `**PASS** at \`${H3577}\``, `PASS WITH NITS @${H3577.slice(0, 9)}`,
+    ]) {
+      const body = `## Independent review (Max)\n\n**Verdict:** ${line}\n**Reviewed SHA:** \`${H3577}\`\n`;
+      expect(reviewerHeaderVerdict(body, H3577), line).toMatchObject({ verdict: 'PASS', blockForm: true });
+      expect(gate({ files: docs, headSha: H3577, reviews: [negative, maxSays(body, '2025-06-21T20:30:00Z')] }).pass, line).toBe(true);
+    }
+  });
+
+  it('a block-form PASS never earns family credit at HIGH', () => {
+    const blockPass = reviewer({ text: `## Reviewer B (Gemini 4 Neon)\n\n**Verdict:** PASS\n**Head SHA:** \`${HEAD}\`` });
+    expect(gate({ files: ['package.json'], reviews: [reviewerA(), blockPass] }).pass).toBe(false);
+    expect(gate({ files: ['package.json'], reviews: [reviewerA(), reviewerB()] }).pass).toBe(true);
+  });
+
+  it('LOW/MEDIUM also block on an unresolved Codex P1 on the head, and on a Codex FAIL', () => {
+    const p1 = codex({ commitId: HEAD, body: '**P1** Count is wrong.', threadResolved: false });
+    expect(gate({ files: docs, reviews: [p1] }).pass).toBe(false);
+    expect(gate({ files: docs, reviews: [{ ...p1, threadResolved: true }] }).pass).toBe(true);
+    expect(gate({ files: docs, reviews: [codex({ body: `Codex verdict: FAIL ${HEAD}` })] }).pass).toBe(false);
+    expect(reviewBlockers([], HEAD, null)).toBeNull();
   });
 });
