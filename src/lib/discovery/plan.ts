@@ -70,14 +70,6 @@ export interface DiscoveryInput {
    * query text. A single string takes exactly the pre-array code path (golden plans unchanged).
    */
   agency?: string | string[] | null;
-  /**
-   * Buyers named by their exact SAM organisation spelling ("TRANSPORTATION, DEPARTMENT OF"), ORed with
-   * `agency`. The Open horizon matches each one by its whole department / sub_tier value, so a name
-   * that reduces to one common word cannot admit another department's sub-tier ("U.S. TRANSPORTATION
-   * COMMAND"). Recompete / Forecast resolve them like any other buyer: those sources name agencies
-   * differently. Set by the Maps surface for the customer's confirmed agencies (Today's Lens link).
-   */
-  agencyExact?: string[] | null;
   state?: string | null;
   setAside?: string | null;
   /** Advanced overrides (MCP advanced.naics / advanced.psc). */
@@ -230,11 +222,7 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
   const explicitAgencies = Array.isArray(input.agency)
     ? input.agency.map((a) => String(a ?? '').trim()).filter(Boolean)
     : input.agency ? [String(input.agency).trim()] : [];
-  const exactAgencies = uniq((input.agencyExact ?? []).map((a) => String(a ?? '').trim()).filter(Boolean));
-  const buyers = [
-    ...uniq([...explicitAgencies, ...si.agencies.map((a) => a.resolveAs)]).map((b) => resolveBuyer(b)),
-    ...exactAgencies.map((b) => resolveBuyer(b, { exact: true })),
-  ];
+  const buyers = uniq([...explicitAgencies, ...si.agencies.map((a) => a.resolveAs)]).map(resolveBuyer);
   const states = uniq([
     ...(input.state ? split(input.state).map((s) => normalizeStateCode(s) || s.toUpperCase()) : []),
     ...si.states,
@@ -281,7 +269,7 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
   if (si.stripped.length) notes.push(`stripped: ${si.stripped.join(', ')}`);
   if (si.horizonHint) notes.push(`horizon_hint: ${si.horizonHint} (surfaces decide; plans stay multi-horizon)`);
 
-  const buyerOpen = buyerPredicate(buyers, OPEN_BUYER_COLS, { strict: true });
+  const buyerOpen = buyerPredicate(buyers, OPEN_BUYER_COLS);
   const buyerRecompete = buyerPredicate(buyers, RECOMPETE_BUYER_COLS);
 
   // ── OPEN ─────────────────────────────────────────────────────────────────────────────────

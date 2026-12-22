@@ -12,7 +12,6 @@
  *
  * Record: tasks/canonical-discovery-phase-c-maps-open-2026-09-22.md
  */
-import { isSamDepartmentSpelling } from '@/lib/discovery/buyer';
 import { buildDiscoveryPlan, applyOps, MAPS_POLICY, contextFor, type DiscoveryInput, type DiscoveryPlan, type PlanContext } from '@/lib/discovery';
 import { applyMapFilters, parseMapFilters, multiVal, type MapFilters } from './map-filters';
 import { multiAgency } from './agency-match';
@@ -50,16 +49,11 @@ export function mapsOpenRequest(
 ): MapsOpenRequest {
   const filters = parseMapFilters(get, { profileNaics: opts?.profileNaics, profileStates: opts?.profileStates });
   const t = (k: string) => String(get(k) ?? '').trim() || null;
-  const requested = multiAgency(get('agency') ?? '');
-  // A buyer in SAM's own department spelling is the customer's confirmed agency (Today's Lens link):
-  // Open matches it as that whole department, never as the words left after "department of".
-  const exact = requested.filter(isSamDepartmentSpelling);
-  const agencies = requested.filter((a) => !isSamDepartmentSpelling(a));
+  const agencies = multiAgency(get('agency') ?? '');
   const input: DiscoveryInput = {
     query: String(filters.search || '').trim(),
     // One buyer stays a string (identical to MCP); a multi-select is a list of distinct buyers, ORed.
     agency: agencies.length > 1 ? agencies : agencies[0] ?? null,
-    ...(exact.length ? { agencyExact: exact } : {}),
     state: t('state'),
     setAside: t('setAside'),
     naics: t('naics'),

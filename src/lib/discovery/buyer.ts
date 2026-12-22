@@ -25,31 +25,7 @@ export interface ResolvedBuyer {
   needles: string[];
   /** Identity word-sets actually matched (one set per needle, ANDed within, ORed across). */
   identity: string[][];
-  /**
-   * Set only for a buyer a surface asked for by its exact SAM organisation spelling (see
-   * isSamDepartmentSpelling). A STRICT predicate matches the whole column value instead of the
-   * identity words; other horizons keep using `identity`.
-   */
-  exact?: string;
 }
-
-/**
- * SAM's own department spelling: "TRANSPORTATION, DEPARTMENT OF", "INTERIOR, DEPARTMENT OF THE".
- *
- * Why it needs its own match mode. identityWords() drops "department" / "of" / "the", so this string
- * reduces to the single word "transportation" and matches ANY organisation whose name contains it:
- * DoD's "U.S. TRANSPORTATION COMMAND" (sub_tier) for "TRANSPORTATION, DEPARTMENT OF", DoD's "DEPARTMENT
- * OF DEFENSE EDUCATION ACTIVITY" for "EDUCATION, DEPARTMENT OF". A surface that carries the customer's
- * confirmed agencies in SAM's spelling (the Today's Lens link) must keep them to exactly that
- * department, the same boundary compileProfileAgencies enforces on the rows.
- */
-const SAM_DEPARTMENT_SPELLING = /^[^,]+,\s*(?:department|dept)\s+of(?:\s+the)?$/i;
-
-export function isSamDepartmentSpelling(name: string | null | undefined): boolean {
-  return SAM_DEPARTMENT_SPELLING.test(String(name || '').trim());
-}
-
-const collapse = (s: string) => s.trim().replace(/\s+/g, ' ');
 
 function identityWords(needle: string): string[] {
   return String(needle || '')
@@ -60,7 +36,7 @@ function identityWords(needle: string): string[] {
     .filter((w) => w && !NON_IDENTITY.has(w));
 }
 
-export function resolveBuyer(requested: string, opts?: { exact?: boolean }): ResolvedBuyer {
+export function resolveBuyer(requested: string): ResolvedBuyer {
   const b = resolveBuyerIdentity(requested);
   const needles = b.needles.length ? b.needles : [requested];
   const seen = new Set<string>();
@@ -72,10 +48,7 @@ export function resolveBuyer(requested: string, opts?: { exact?: boolean }): Res
     seen.add(k);
     identity.push(w);
   }
-  return {
-    requested, canonical: b.canonical, kind: b.kind, needles, identity: pruneSubsumedSingles(identity),
-    ...(opts?.exact ? { exact: collapse(requested) } : {}),
-  };
+  return { requested, canonical: b.canonical, kind: b.kind, needles, identity: pruneSubsumedSingles(identity) };
 }
 
 /**
@@ -97,21 +70,10 @@ function pruneSubsumedSingles(identity: string[][]): string[][] {
   return kept.length ? kept : identity;
 }
 
-const reEscape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/**
- * One PostgREST `.or()` body over the buyer columns. Null when there is nothing to match on.
- * `strict` applies only to buyers carrying `exact`: they match the WHOLE column value (case-insensitive,
- * surrounding space tolerated) instead of their identity words. Callers pass it for SAM columns only —
- * USASpending names the same department differently ("Department of Transportation").
- */
-export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[], opts?: { strict?: boolean }): string | null {
+/** One PostgREST `.or()` body over the buyer columns. Null when there is nothing to match on. */
+export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[]): string | null {
   const parts: string[] = [];
   for (const b of buyers) {
-    if (opts?.strict && b.exact) {
-      for (const c of cols) parts.push(imatchClause(c, `^\\s*${reEscape(b.exact).replace(/ /g, '\\s+')}\\s*$`));
-      continue;
-    }
     for (const words of b.identity) {
       for (const c of cols) {
         const clauses = words.map((w) => imatchClause(c, `\\m${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\M`));
@@ -123,10 +85,8 @@ export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[],
 }
 
 /** JS mirror (tests + inspection): does an agency string belong to any of these buyers? */
-export function buyerMatches(buyers: ResolvedBuyer[], texts: Array<string | null | undefined>, opts?: { strict?: boolean }): boolean {
-  return buyers.some((b) => opts?.strict && b.exact
-    ? texts.some((t) => collapse(String(t || '')).toLowerCase() === b.exact!.toLowerCase())
-    : b.identity.some((words) =>
+export function buyerMatches(buyers: ResolvedBuyer[], texts: Array<string | null | undefined>): boolean {
+  return buyers.some((b) => b.identity.some((words) =>
     texts.some((t) => words.every((w) => new RegExp(`\\b${w}\\b`, 'i').test(String(t || '')))),
   ));
 }
