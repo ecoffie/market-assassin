@@ -3,7 +3,18 @@ import { MIN_RETRY_MS, TimeoutError, withTimeout, withTimeoutRetry } from './wit
 
 const never = () => new Promise<never>(() => {});
 
+/** Like a real fetch: rejects with AbortError synchronously inside abort(), before any timer callback continues. */
+const abortAwareFetcher = (signal: AbortSignal) =>
+  new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('This operation was aborted', 'AbortError')));
+  });
+
 describe('withTimeout', () => {
+  it('rejects with TimeoutError, not AbortError, when the fetcher rejects synchronously on abort', async () => {
+    let seen: AbortSignal | undefined;
+    await expect(withTimeout(20, (s) => { seen = s; return abortAwareFetcher(s); })).rejects.toBeInstanceOf(TimeoutError);
+    expect(seen?.aborted).toBe(true);
+  });
   it('rejects with TimeoutError and aborts the signal', async () => {
     let seen: AbortSignal | undefined;
     await expect(withTimeout(20, (s) => { seen = s; return never(); })).rejects.toBeInstanceOf(TimeoutError);
@@ -18,6 +29,12 @@ describe('withTimeoutRetry', () => {
   it('retries once after a timeout and returns the second answer', async () => {
     let n = 0;
     const v = await withTimeoutRetry({ attemptMs: 20, deadline: Date.now() + 2_000 }, () => (++n === 1 ? never() : Promise.resolve('ok')));
+    expect(v).toBe('ok');
+    expect(n).toBe(2);
+  });
+  it('retries a timeout when the fetcher rejects with AbortError on abort', async () => {
+    let n = 0;
+    const v = await withTimeoutRetry({ attemptMs: 20, deadline: Date.now() + 2_000 }, (s) => (++n === 1 ? abortAwareFetcher(s) : Promise.resolve('ok')));
     expect(v).toBe('ok');
     expect(n).toBe(2);
   });

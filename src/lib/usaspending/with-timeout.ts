@@ -8,14 +8,20 @@ export class TimeoutError extends Error {}
 export async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const ctl = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let didTimeOut = false;
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      ctl.abort();
+      didTimeOut = true;
+      // Reject BEFORE aborting: a fetch that rejects synchronously with AbortError on abort must not win the race.
       reject(new TimeoutError(`timed out after ${ms}ms`));
+      ctl.abort();
     }, Math.max(0, ms));
   });
   try {
     return await Promise.race([run(ctl.signal), timedOut]);
+  } catch (err) {
+    if (didTimeOut && !(err instanceof TimeoutError)) throw new TimeoutError(`timed out after ${ms}ms`);
+    throw err;
   } finally {
     clearTimeout(timer);
   }
