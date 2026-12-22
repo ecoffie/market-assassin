@@ -10,7 +10,7 @@
 # The only thing a pull request can change here is which pull request number the
 # trusted workflow is asked to recheck; it never receives the pull request's code.
 #
-# ready_for_review also starts undraft-guard.yml (on main), which returns the pull request to draft when a required
+# ready_for_review, and opened or reopened as ready (not a draft), also start undraft-guard.yml (on main), which returns the pull request to draft when a required
 # check is not green on its head. converted_to_draft re-runs the gate so the check on the head stays current.
 name: merge-gate-on-review
 
@@ -37,7 +37,7 @@ jobs:
             -f ref=main \
             -f "inputs[pr]=${{ github.event.pull_request.number }}"
       - name: Return to draft when a required check is not green
-        if: github.event.action == 'ready_for_review'
+        if: github.event.action == 'ready_for_review' || ((github.event.action == 'opened' || github.event.action == 'reopened') && !github.event.pull_request.draft)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

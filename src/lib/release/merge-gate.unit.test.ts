@@ -1005,6 +1005,18 @@ describe('codexStatus fails closed when no trusted verdict exists', () => {
     }
   });
 
+  it('Reviewer A on #3635 (P2): an old conversation comment naming a P2 on another SHA does not wedge a later head after a PASS on it', () => {
+    const old = codex({ commitId: null, submittedAt: '2024-12-01T00:00:00Z', body: `P2: a finding on ${OLD}\nCodex verdict: FAIL ${OLD}` });
+    const pass = codex({ submittedAt: '2024-12-01T03:00:00Z' });
+    expect(codexStatus([old, pass], null, HEAD).state).toBe('pass');
+    expect(gate({ reviews: [old, pass] }).pass).toBe(true);
+    // A P2 in the same comment as the head's own PASS, or in a comment about this head, still blocks.
+    const own = codex({ commitId: null, submittedAt: '2024-12-01T03:00:00Z', body: `P2: bad thing on ${HEAD}\nCodex verdict: PASS ${HEAD}` });
+    expect(codexStatus([own], null, HEAD).state).toBe('fail');
+    const aboutHead = codex({ commitId: null, submittedAt: '2024-12-01T04:00:00Z', body: `P2: bad thing on ${HEAD}` });
+    expect(codexStatus([pass, aboutHead], null, HEAD).state).toBe('fail');
+  });
+
   it('the superseded edited comment never lets an untrusted item tied to the head, or an unchecked edit, through', () => {
     const files = ['package.json'];
     const both = [reviewerA(), reviewerB()];

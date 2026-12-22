@@ -344,7 +344,10 @@ export function codexStatus(reviews: PullReview[], login: string | null | undefi
   if (stillBlocking.length) return { state: 'fail', reason: `${who} has an edited or unverified item on ${headSha.slice(0, 9)}` };
   if (onHead.some((r) => r.commitId !== null && r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0, P1 or P2 on ${headSha.slice(0, 9)}` };
   if (!latest) return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
-  if (onHead.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { state: 'fail', reason: `${who} has an unresolved P0, P1 or P2 on ${headSha.slice(0, 9)}` };
+  // Same filter as the commit-tied check above: an old conversation comment that names only other SHAs, or that a later
+  // trusted verdict on this head supersedes, must not wedge the new head (a conversation comment has no commit to resolve).
+  const livePriority = (r: PullReview) => r.threadResolved !== true && hasBlockingPriority(r.body ?? '') && !(r.commitId === null && (namesOnlyOtherShas(r.body ?? '', headSha) || supersededBy(r, latest)));
+  if (onHead.some(livePriority)) return { state: 'fail', reason: `${who} has an unresolved P0, P1 or P2 on ${headSha.slice(0, 9)}` };
   if (latest.verdict !== 'PASS' && latest.verdict !== 'PASS WITH NITS') return { state: 'none', reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   return { state: 'pass', reason: `${who} verdict ${latest.verdict} on ${headSha.slice(0, 9)}` };
 }

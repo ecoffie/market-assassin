@@ -44,7 +44,8 @@ export function requiredChecksFromRuleset(ruleset: unknown): RequiredCheck[] {
 function stateOf(check: RequiredCheck, runs: UndraftRun[]): { ok: boolean; why: string; pending?: boolean } {
   // A skipped or neutral run (a duplicate trigger, a path filter) is not a verdict, same as newestVerify in train.ts.
   const mine = runs.filter((r) => r.conclusion !== 'skipped' && r.conclusion !== 'neutral' && r.name === check.context && (check.integration_id === undefined || String(r.app?.id ?? '') === String(check.integration_id)));
-  const newest = [...mine].sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
+  // Newest by id: a queued re-run has `started_at: null`, which a timestamp sort would rank behind the older completed run.
+  const newest = [...mine].sort((a, b) => b.id - a.id)[0];
   if (!newest) return { ok: false, pending: true, why: `${check.context} has not reported on this head` };
   if (newest.status !== 'completed') return { ok: false, pending: true, why: `${check.context} is still ${newest.status}` };
   if (newest.conclusion === 'success') return { ok: true, why: '' };

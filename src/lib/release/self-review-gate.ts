@@ -15,7 +15,7 @@ import { findStamps, proseLines, sectionsNamed } from './pr-body';
 
 export const NO_TRAP_LINE = 'No known trap matched this diff';
 
-export interface ReviewFile { filename: string; status?: string; patch?: string }
+export interface ReviewFile { filename: string; status?: string; patch?: string; additions?: number }
 
 export interface SelfReviewInput {
   body: string;
@@ -30,6 +30,8 @@ export async function addedLinesOfPr(files: ReviewFile[], readFile?: SelfReviewI
   const diff: string[] = [];
   for (const f of files) {
     if (f.status === 'removed') continue;
+    // No patch and no added lines: a pure rename, a mode change or an empty file. `git diff -U0` shows no added line for it, so neither do we.
+    if (f.patch === undefined && f.additions === 0) continue;
     let patch = f.patch;
     if (patch === undefined && readFile) {
       const text = await readFile(f.filename);

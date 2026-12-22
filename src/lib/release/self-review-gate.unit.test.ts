@@ -77,3 +77,16 @@ describe('Principle 10: Self-review is regenerated on the head and answers every
     expect((await selfReviewProblems({ body, headSha: HEAD, files: [docFile()] })).join('\n')).toMatch(/no `## Self-review` section/);
   });
 });
+
+describe('Reviewer A on #3635 (P2): a rename or mode change adds no lines', () => {
+  const read = async () => 'const x = 1;\nif (a) { return []; }\n';
+
+  it('skips a file with no patch and additions 0, but still reads a file whose patch was omitted for size', async () => {
+    const renamed: ReviewFile = { filename: 'src/lib/moved.ts', status: 'renamed', additions: 0 };
+    expect(await addedLinesOfPr([renamed], read)).toEqual({});
+    const huge: ReviewFile = { filename: 'src/lib/huge.ts', status: 'modified', additions: 900 };
+    expect(Object.keys(await addedLinesOfPr([huge], read))).toEqual(['src/lib/huge.ts']);
+    const unknown: ReviewFile = { filename: 'src/lib/unknown.ts', status: 'modified' };
+    expect(Object.keys(await addedLinesOfPr([unknown], read))).toEqual(['src/lib/unknown.ts']);
+  });
+});

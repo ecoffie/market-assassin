@@ -52,6 +52,15 @@ describe('undraft guard: a pull request leaves draft only when every required ch
     expect(d).toMatchObject({ action: 'redraft', blocking: 'pending' });
   });
 
+  it('Reviewer A on #3635 (P2): a queued re-run with started_at null still beats an older completed success', () => {
+    const old = run('verify', 'success', { started_at: '2024-12-22T09:00:00Z' });
+    const queued = run('verify', null, { started_at: null, status: 'queued' });
+    expect(queued.id).toBeGreaterThan(old.id);
+    for (const runs of [[old, queued], [queued, old]]) {
+      expect(undraftDecision({ isDraft: false, headSha: HEAD_3627, required: REQUIRED, runs: [...runs, run('merge-gate', 'success')] })).toMatchObject({ action: 'redraft', blocking: 'pending' });
+    }
+  });
+
   it('a skipped run from a duplicate trigger is not a verdict, in either direction', () => {
     const real = run('verify', 'success', { started_at: '2024-12-22T09:00:00Z' });
     const skipped = run('verify', 'skipped', { started_at: '2024-12-22T12:00:00Z' });
@@ -156,6 +165,11 @@ describe('the undraft guard is wired in the hook and the workflows, not in a sen
     expect(code(onReview)).not.toMatch(/secrets\./);
   });
 
+  it('a pull request opened or reopened as ready (not a draft) is guarded too, not only ready_for_review (Reviewer B on #3635)', () => {
+    expect(code(onReview)).toMatch(/github\.event\.action == 'opened'/);
+    expect(code(onReview)).toMatch(/!github\.event\.pull_request\.draft/);
+  });
+
   it('undraft-guard.yml runs main\'s code, never the pull request\'s, with only the permissions it needs', () => {
     const c = code(guard);
     expect(c).toMatch(/workflow_dispatch:/);
@@ -198,23 +212,23 @@ describe('the undraft guard is wired in the hook and the workflows, not in a sen
     }
 
     it('denies `gh pr ready` while the check says the head is not green (exit 2, reason shown)', () => {
-      const r = runHook('gh pr ready 3627', 1);
+      const r = runHook('gh pr ready 3627', 10);
       expect(r.code).toBe(2);
       expect(JSON.parse(r.out)).toMatchObject({ permission: 'deny' });
       expect(r.out).toMatch(/merge-gate is failure/);
     });
 
     it('denies a bare `gh pr ready` the same way (the PR is the current branch\'s)', () => {
-      expect(runHook('gh pr ready', 1).code).toBe(2);
-      expect(runHook('cd x && gh pr ready --repo a/b 3627', 1).code).toBe(2);
+      expect(runHook('gh pr ready', 10).code).toBe(2);
+      expect(runHook('cd x && gh pr ready --repo a/b 3627', 10).code).toBe(2);
     });
 
     it('reads the PR from a URL and from --repo options, and judges every `gh pr ready` in a chain (Reviewer A on #3635)', () => {
-      const url = runHook('gh pr ready https://github.com/ecoffie/market-assassin/pull/3635', 1);
+      const url = runHook('gh pr ready https://github.com/ecoffie/market-assassin/pull/3635', 10);
       expect(url.code).toBe(2);
       expect(url.out).toMatch(/--check 3635/);
-      expect(runHook('gh pr ready --repo ecoffie/market-assassin 3635', 1).out).toMatch(/--check 3635/);
-      const chained = runHook('gh pr ready 3635 --undo && gh pr ready 3636', 1);
+      expect(runHook('gh pr ready --repo ecoffie/market-assassin 3635', 10).out).toMatch(/--check 3635/);
+      const chained = runHook('gh pr ready 3635 --undo && gh pr ready 3636', 10);
       expect(chained.code).toBe(2);
       expect(chained.out).toMatch(/--check 3636/);
       expect(runHook('gh pr ready 3635 --undo && gh pr ready 3636 --undo', null).code).toBe(0);
@@ -240,6 +254,26 @@ describe('the undraft guard is wired in the hook and the workflows, not in a sen
       const r = runHook('gh pr ready 3627', 0);
       expect(r.code).toBe(0);
       expect(JSON.parse(r.out)).toEqual({ permission: 'allow' });
+    });
+
+    it('Reviewer A on #3635 (P2): a missing tsx (exit 1 from npx) and a tooling-less checkout fail open, only exit 10 denies', () => {
+      expect(runHook('gh pr ready 3627', 1).code).toBe(0);
+      expect(runHook('gh pr ready 3627', 10).code).toBe(2);
+      const dir = mkdtempSync(join(tmpdir(), 'undraft-nodeps-'));
+      spawnSync('git', ['init', '-q', dir]);
+      const bin = join(dir, '..', `bin-${Date.now()}`);
+      mkdirSync(bin);
+      for (const [name, script] of [['npx', 'echo "would deny"; exit 10'], ['gh', 'echo 3627']] as const) { writeFileSync(join(bin, name), `#!/bin/bash\n${script}\n`); chmodSync(join(bin, name), 0o755); }
+      // Run from the real repo, but the hook input says the command runs in a checkout with no node_modules: the cwd field decides.
+      const r = spawnSync('bash', [hook], { input: JSON.stringify({ command: 'gh pr ready 3627', cwd: dir }), encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, cwd: ROOT });
+      expect(r.status).toBe(0);
+      expect(JSON.parse(r.stdout)).toEqual({ permission: 'allow' });
+    });
+
+    it('the CLI exits 10 for "stays in draft", not 1 (which npx uses for a missing module)', () => {
+      const src = read('scripts/release/undraft-guard.ts');
+      expect(src).toMatch(/const STAYS_IN_DRAFT = 10;/);
+      expect(src).toMatch(/return STAYS_IN_DRAFT;/);
     });
 
     it('fails open on its own errors (exit 3), and never runs the check for other commands or --undo', () => {

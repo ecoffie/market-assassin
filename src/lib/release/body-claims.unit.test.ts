@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bodyClaimProblems, proseAbsenceClaims, structuredClaims, type ClaimDeps } from './body-claims';
+import { bodyClaimProblems, claimFailure, proseAbsenceClaims, structuredClaims, type ClaimDeps } from './body-claims';
 import { FIND_OPPORTUNITIES_3630, hardGatesFixtureBody } from './__fixtures__/hard-gates-fixtures';
 
 const HEAD = 'd842e16abe95d4aa4cbdc2ac412b44dc59c5e2df';
@@ -85,5 +85,39 @@ describe('Principle 8: a factual claim about a named file is checked against tha
 
   it('fails closed when a file cannot be read: the read error reaches the caller (hard-gates reports it as a problem)', async () => {
     await expect(bodyClaimProblems({ body: `\`${FIND}\` mentions \`x\`.`, headSha: HEAD }, { readFile: async () => { throw new Error('HTTP 503'); } })).rejects.toThrow('HTTP 503');
+  });
+
+  describe('Reviewers A and B on #3635', () => {
+    const deps = files({ [FIND]: FIND_OPPORTUNITIES_3630 });
+
+    it('a positive structured claim does not hide a prose absence claim in the same item', async () => {
+      const body = `\`${FIND}\` mentions \`usaspendingCompetitionLookup\` (reads the DB only, no award lookup).\n`;
+      expect((await bodyClaimProblems({ body, headSha: HEAD }, deps)).join('\n')).toMatch(/asserts an absence about/);
+      expect(proseAbsenceClaims(body).map((c) => c.path)).toEqual([FIND]);
+      const backed = `${body}\n\`${FIND}\` does not mention \`someSymbolThatIsAbsent\`\n`;
+      expect(await bodyClaimProblems({ body: backed, headSha: HEAD }, deps)).toEqual([]);
+    });
+
+    it('a negative structured claim still keeps its own parenthetical, and does not lend its path to the next clause', () => {
+      expect(proseAbsenceClaims(`\`${FIND}\` does not mention \`x1y\` (reads the DB only), \`src/a/other.ts\` (not fed by this tool)`).map((c) => c.path)).toEqual(['src/a/other.ts']);
+    });
+
+    it('past-tense pre-fix descriptions, "not touched by this PR" and **Not verified:** lines are not absence claims', () => {
+      expect(proseAbsenceClaims(`Before this fix \`${FIND}\` did not call the lookup and did not use the cache.`)).toEqual([]);
+      expect(proseAbsenceClaims(`\`${FIND}\` is not touched by this PR.`)).toEqual([]);
+      expect(proseAbsenceClaims(`**Not verified:** \`${FIND}\` does not call the lookup in production.`)).toEqual([]);
+      expect(proseAbsenceClaims(`- **Not verified:** \`${FIND}\` never reads the cache.`)).toEqual([]);
+      expect(proseAbsenceClaims(`\`${FIND}\` never reads the cache.`).map((c) => c.path)).toEqual([FIND]);
+      expect(proseAbsenceClaims(`\`${FIND}\` (reads the DB only, no award lookup)`).map((c) => c.path)).toEqual([FIND]);
+    });
+
+    it('`exports` reads code only and takes the alias, not the original name, of a re-export', () => {
+      const claim = (symbols: string[]) => ({ path: 'src/a.ts', verb: 'exports' as const, symbols, line: '' });
+      const text = "// export function inComment() {}\nfunction hidden() {}\nexport { hidden as visible, type Shape as PublicShape };\nexport function real() {}\n";
+      expect(claimFailure(claim(['visible', 'PublicShape', 'real']), text)).toBeNull();
+      expect(claimFailure(claim(['hidden']), text)).toMatch(/exports `hidden`, but it does not/);
+      expect(claimFailure(claim(['Shape']), text)).toMatch(/exports `Shape`, but it does not/);
+      expect(claimFailure(claim(['inComment']), text)).toMatch(/exports `inComment`, but it does not/);
+    });
   });
 });

@@ -104,6 +104,11 @@ describe('no PASS WITH NITS over a P1 or P2 (Eric, 2026-12-22): style stays a ni
         '- P2: Closed socket not retried',
         '- P1: Resolved sha is read from the wrong file',
         '### P2: No test for the empty case',
+        '### P1: No auth check on admin endpoint',
+        '- **P2:** Fixed window allows burst traffic',
+        '- **P2:** Closed PR still receives comment',
+        '- **P1:** 0 rows returned',
+        '| P2 | src/a.ts:10 | the catch returns [] |',
       ]) expect(openPriorityFindings(text).length, text).toBe(1);
       expect(gate({ reviews: [reviewerB('PASS WITH NITS', '- **P2:** no validation on headSha')] }).pass).toBe(false);
     });

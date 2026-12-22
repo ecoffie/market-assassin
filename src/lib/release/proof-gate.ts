@@ -18,7 +18,7 @@
  * What this cannot prove: that the output really came from running the command. The stamp and the shape are a tripwire
  * against stale, missing or placeholder proof; the independent reviewer still reads the output (AGENTS.md).
  */
-import { fencedBlocks, findStamps, sectionsNamed, proseLines } from './pr-body';
+import { fencedBlocks, findStamps, sectionsNamed, proseLines, stripHtmlComments } from './pr-body';
 
 export interface ProofRun { command: string; output: string[]; exit: number | null }
 
@@ -63,6 +63,14 @@ function revParseMismatch(runs: ProofRun[], head: string): string | null {
   return null;
 }
 
+/**
+ * GitHub's compare of `older...head` has a meaningful file list only when `older` is an ancestor of the head: `behind`
+ * returns no files and `diverged` only the merge-base diff, and either reads as "nothing else changed".
+ */
+export function compareIsAncestor(status: string | undefined): boolean {
+  return status === 'ahead' || status === 'identical';
+}
+
 export interface ProofDeps {
   readFile(path: string): Promise<string | null>;
   /** Files changed between two commits, or null when the older commit is unknown to the repository. */
@@ -85,18 +93,20 @@ async function evidenceProblems(text: string, headSha: string, label: string, op
   if (!runs.length) problems.push(`${label}: no command with its output (a fenced block with a \`$ <command>\` line, then the output); a checklist or prose is not proof`);
   for (const r of runs) { const p = runProblem(r); if (p) problems.push(`${label}: ${p}`); }
   if (runs.length && !runs.some((r) => r.exit === 0 && runProblem(r) === null)) problems.push(`${label}: no run ends with \`# exit 0\` (print it with scripts/proof-block.mjs)`);
-  const rev = revParseMismatch(runs, head);
-  if (rev) problems.push(`${label}: ${rev}`);
   const stale = [...new Set(shas.filter((s) => s !== head))];
-  if (!stale.length) return problems;
   const earlier = opts.allowEarlier;
-  if (!earlier) return [...problems, `${label}: stamped ${stale.map((s) => s.slice(0, 9)).join(', ')}, not the head ${head.slice(0, 9)}: regenerate it on this commit`];
+  const staleProblems: string[] = [];
+  if (stale.length && !earlier) return [...problems, `${label}: stamped ${stale.map((s) => s.slice(0, 9)).join(', ')}, not the head ${head.slice(0, 9)}: regenerate it on this commit`];
   for (const sha of stale) {
-    const changed = await earlier.deps.changedBetween(sha, head);
-    if (changed === null) problems.push(`${label}: stamped ${sha.slice(0, 9)}, which is not an ancestor commit of the head`);
-    else if (changed.some((f) => f !== earlier.file)) problems.push(`${label}: stamped ${sha.slice(0, 9)} but ${changed.filter((f) => f !== earlier.file).slice(0, 3).join(', ')} changed since: regenerate it on ${head.slice(0, 9)}`);
+    const changed = await earlier!.deps.changedBetween(sha, head);
+    if (changed === null) staleProblems.push(`${label}: stamped ${sha.slice(0, 9)}, which is not an ancestor commit of the head`);
+    else if (changed.some((f) => f !== earlier!.file)) staleProblems.push(`${label}: stamped ${sha.slice(0, 9)} but ${changed.filter((f) => f !== earlier!.file).slice(0, 3).join(', ')} changed since: regenerate it on ${head.slice(0, 9)}`);
   }
-  return problems;
+  // A proof file stamped with an accepted earlier sha prints that sha from `git rev-parse HEAD`, not the head that added the file.
+  const expected = stale.length === 1 && !staleProblems.length ? stale[0]! : head;
+  const rev = revParseMismatch(runs, expected);
+  if (rev) problems.push(`${label}: ${rev}`);
+  return [...problems, ...staleProblems];
 }
 
 export async function proofProblems(input: ProofInput, deps: ProofDeps): Promise<string[]> {
@@ -112,7 +122,7 @@ export async function proofProblems(input: ProofInput, deps: ProofDeps): Promise
     if (!inPr) { problems.push(`Proof: the named proof file \`${path}\` is not a file this PR adds or changes`); continue; }
     const content = await deps.readFile(path);
     if (content === null) { problems.push(`Proof: the named proof file \`${path}\` cannot be read at ${input.headSha.slice(0, 9)}`); continue; }
-    problems.push(...await evidenceProblems(content, input.headSha, `Proof file ${path}`, { allowEarlier: { file: path, deps } }));
+    problems.push(...await evidenceProblems(stripHtmlComments(content), input.headSha, `Proof file ${path}`, { allowEarlier: { file: path, deps } }));
   }
   return problems;
 }

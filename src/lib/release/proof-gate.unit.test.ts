@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { proofProblems, proofRuns, type ProofDeps } from './proof-gate';
+import { compareIsAncestor, proofProblems, proofRuns, type ProofDeps } from './proof-gate';
 import { hardGatesFixtureBody } from './__fixtures__/hard-gates-fixtures';
 
 const HEAD = 'a'.repeat(40);
@@ -81,6 +81,30 @@ describe('Principle 2: Proof carries a command and its output from this commit',
       expect((await proofProblems({ body, headSha: HEAD, changedFiles: files }, noDeps)).join('\n')).toMatch(/cannot be read/);
       const deps: ProofDeps = { readFile: async () => text, changedBetween: async () => null };
       expect((await proofProblems({ body, headSha: HEAD, changedFiles: files }, deps)).join('\n')).toMatch(/not an ancestor commit of the head/);
+    });
+  });
+
+  describe('Reviewer A and B on #3635', () => {
+    const file = 'tasks/proof-y.md';
+    const body = `## Proof\n\nProof file: \`${file}\`\n`;
+    const files = [{ filename: file, status: 'added' }];
+    const fileText = (printed: string) => `Head: ${OLDER}\n\n\`\`\`text\n$ git rev-parse HEAD\n${printed}\n# exit 0\n\`\`\`\n`;
+    const deps = (text: string): ProofDeps => ({ readFile: async () => text, changedBetween: async () => [file] });
+
+    it('only an ancestor compare (ahead or identical) is trusted; behind and diverged are not', () => {
+      expect(compareIsAncestor('ahead')).toBe(true);
+      expect(compareIsAncestor('identical')).toBe(true);
+      for (const status of ['behind', 'diverged', undefined, '']) expect(compareIsAncestor(status), String(status)).toBe(false);
+    });
+
+    it('a proof file stamped with an accepted earlier sha may print that sha from git rev-parse HEAD, and no other', async () => {
+      expect(await proofProblems({ body, headSha: HEAD, changedFiles: files }, deps(fileText(OLDER)))).toEqual([]);
+      expect((await proofProblems({ body, headSha: HEAD, changedFiles: files }, deps(fileText('c'.repeat(40))))).join('\n')).toMatch(/printed ccccccccc/);
+    });
+
+    it('a stamp or run written inside an HTML comment of a proof file is not read', async () => {
+      const hidden = `<!--\nHead: ${HEAD}\n\`\`\`text\n$ npx vitest run x\n 3 passed\n# exit 0\n\`\`\`\n-->\n`;
+      expect((await proofProblems({ body, headSha: HEAD, changedFiles: files }, deps(hidden))).join('\n')).toMatch(/no `Head: <40-character sha>` stamp/);
     });
   });
 

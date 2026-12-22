@@ -3,7 +3,8 @@
  *
  *   npx tsx scripts/release/undraft-guard.ts <pr>            the workflow: wait for running checks, return a PR with a
  *                                                            required check that is not green to draft, exit 1 when it did
- *   npx tsx scripts/release/undraft-guard.ts --check <pr>    read-only: exit 1 and print why when the head is not green (3: could not tell)
+ *   npx tsx scripts/release/undraft-guard.ts --check <pr>    read-only: exit 10 and print why when the head is not green (3: could not tell;
+ *                                                            10, not 1, because npx and node use 1 for a missing module)
  *                                                            (the Cursor hook .cursor/hooks/guard-undraft.sh runs this
  *                                                            before `gh pr ready`)
  *
@@ -15,6 +16,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { requiredChecksFromRuleset, runUndraftGuard, undraftDecision, type UndraftPull, type UndraftRun } from '../../src/lib/release/undraft-guard';
 
+/** `--check` exit code for "may not leave draft". Not 1: `npx tsx` itself exits 1 when tsx or a module is missing, and the hook must tell the two apart. */
+const STAYS_IN_DRAFT = 10;
 const REPO = process.env.GITHUB_REPOSITORY || 'ecoffie/market-assassin';
 
 function token(): string {
@@ -61,7 +64,7 @@ async function main(argv: string[]): Promise<number> {
     const asReady = undraftDecision({ isDraft: false, headSha: pull.head.sha, required: requiredChecks(), runs: await runsOf(tok, pull.head.sha) });
     if (asReady.action === 'none') { console.log(`#${pr}: every required check is green on ${pull.head.sha.slice(0, 9)}; it may leave draft`); return 0; }
     console.error(`#${pr} must stay in draft at ${pull.head.sha.slice(0, 9)}: ${asReady.reasons.join('; ')}`);
-    return 1;
+    return STAYS_IN_DRAFT;
   }
 
   const outcome = await runUndraftGuard({
@@ -87,5 +90,5 @@ async function main(argv: string[]): Promise<number> {
   return outcome === 'returned_to_draft' ? 1 : 0;
 }
 
-// 1 means "stays in draft" (or, in the workflow, was returned to draft); 3 is an operational failure, which the workflow also fails on.
+// --check: 10 means "stays in draft". The workflow: 1 means it was returned to draft; 3 is an operational failure, which the workflow also fails on.
 main(process.argv.slice(2)).then((code) => process.exit(code)).catch((e) => { console.error((e as Error).message); process.exit(3); });

@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { installationToken } from '../../src/lib/orbital/github-app';
 import { readCodexThread } from '../../src/lib/release/codex-thread';
 import { evaluateHardGates, type HardGateDeps } from '../../src/lib/release/hard-gates';
+import { compareIsAncestor } from '../../src/lib/release/proof-gate';
 import { noticePathsFromRegistry, type NoticeRegistry } from '../../src/lib/release/notice-gate';
 import { evaluateAndPublish, type GateCheckRun, type GatePull } from '../../src/lib/release/merge-gate-publish';
 import type { ChangedFile } from '../../src/lib/release/risk-tier';
@@ -74,7 +75,7 @@ function hardGateDeps(token: string, sha: string): HardGateDeps {
         const cmp = (await res.json()) as { status?: string; files?: Array<{ filename: string }> };
         // Only an `older` that is an ancestor of the head has a meaningful diff: `behind` returns no files and `diverged`
         // only the merge-base diff, and either would read as "nothing else changed".
-        if (cmp.status !== 'ahead' && cmp.status !== 'identical') return null;
+        if (!compareIsAncestor(cmp.status)) return null;
         const files = cmp.files ?? [];
         names.push(...files.map((f) => f.filename));
         if (files.length < 100) return names;
@@ -112,8 +113,8 @@ function eventTarget(eventName: string, event: Record<string, unknown>): { pr: n
 async function filesOf(token: string, pr: number): Promise<ChangedFile[]> {
   const out: ChangedFile[] = [];
   for (let page = 1; page <= 30; page++) {
-    const batch = await gh<Array<{ filename: string; status: string; patch?: string; previous_filename?: string }>>(token, 'GET', `repos/${REPO}/pulls/${pr}/files?per_page=100&page=${page}`);
-    out.push(...batch.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}) })));
+    const batch = await gh<Array<{ filename: string; status: string; patch?: string; additions?: number; previous_filename?: string }>>(token, 'GET', `repos/${REPO}/pulls/${pr}/files?per_page=100&page=${page}`);
+    out.push(...batch.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch, additions: f.additions, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}) })));
     if (batch.length < 100) break;
   }
   return out;

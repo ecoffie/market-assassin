@@ -53,8 +53,6 @@ const VERBS: Record<string, ClaimVerb> = {
 };
 const CLAIM_LINE = /`([^`\n]+)`\s+(does\s+not\s+mention|does\s+not\s+use|mentions|uses|exports)\s+((?:`[^`\n]+`(?:\s*(?:,|and|or)\s*)?)+)/gi;
 
-const CLAIM_ONE = new RegExp(CLAIM_LINE.source, 'i');
-
 export function structuredClaims(body: string): StructuredClaim[] {
   const out: StructuredClaim[] = [];
   for (const { line } of proseLines(stripHtmlComments(body))) {
@@ -81,10 +79,26 @@ export function codeOnly(text: string): string {
     .join('\n');
 }
 
+/** Names an `export { a, b as c, type d }` list makes visible: the alias when there is one, not the original name. */
+function exportListNames(code: string): string[] {
+  const names: string[] = [];
+  for (const m of code.matchAll(/export\s*(?:type\s*)?\{([^}]*)\}/g)) {
+    for (const part of m[1]!.split(',')) {
+      const item = part.trim().replace(/^type\s+/, '');
+      if (!item) continue;
+      const alias = /\bas\s+([\w$]+)\s*$/.exec(item);
+      names.push(alias ? alias[1]! : item);
+    }
+  }
+  return names;
+}
+
+/** Run over code only: an `export` inside a comment or an example string in a comment is not an export. */
 function exportsSymbol(text: string, symbol: string): boolean {
+  const code = codeOnly(text);
   const s = escapeRe(symbol);
-  return new RegExp(`export\\s+(?:default\\s+)?(?:declare\\s+)?(?:async\\s+)?(?:function\\*?|const|let|var|class|type|interface|enum)\\s+${s}(?![\\w$])`).test(text)
-    || new RegExp(`export\\s*(?:type\\s*)?\\{[^}]*(?<![\\w$])${s}(?![\\w$])[^}]*\\}`).test(text);
+  return new RegExp(`export\\s+(?:default\\s+)?(?:declare\\s+)?(?:async\\s+)?(?:function\\*?|const|let|var|class|type|interface|enum)\\s+${s}(?![\\w$])`).test(code)
+    || exportListNames(code).includes(symbol);
 }
 
 /** Why one structured claim is false of `text`, or null when it holds. */
@@ -103,7 +117,7 @@ export function claimFailure(claim: StructuredClaim, text: string): string | nul
 }
 
 const ABSENCE = new RegExp([
-  String.raw`\b(?:does(?:n't| not)|do(?:n't| not)|did(?:n't| not)|will not|won't|cannot|can't|never|is not|isn't|not)\s+(?:\w+\s+){0,2}(?:call|use|read|write|reference|import|query|fetch|look\s*up|touch|produce|emit|mention|contain|export|depend|include|apply|run|reach|feed|fed|touched|used|called|wired|imported|produced|reached|read|written)\b`,
+  String.raw`\b(?:does(?:n't| not)|do(?:n't| not)|will not|won't|cannot|can't|never|is not|isn't|not)\s+(?:\w+\s+){0,2}(?:call|use|read|write|reference|import|query|fetch|look\s*up|touch|produce|emit|mention|contain|export|depend|include|apply|run|reach|feed|fed|touched|used|called|wired|imported|produced|reached|read|written)s?\b`,
   String.raw`\bno\s+(?:[\w-]+\s+){0,2}(?:lookups?|calls?|reads?|writes?|fetch(?:es)?|quer(?:y|ies)|producers?|consumers?|callers?|references?|usages?|paths?|imports?)\b`,
   String.raw`\b(?:reads?|uses?|calls?|queries|writes?)\b[^.;\n]{0,40}\bonly\b`,
   String.raw`\bonly\s+(?:\w+\s+){0,2}(?:reads?|uses?|calls?|queries|writes?)\b`,
@@ -123,18 +137,32 @@ function fileTokens(item: string): string[] {
   return codeSpans(item).map(stripLocation).filter((t) => FILE_EXT.test(t) && !/[\s*<>{}]/.test(t) && !/^(?:https?:|\/\/)/.test(t));
 }
 
-/** Prose clauses that name a file and assert an absence about it. Structured claim lines are not prose. */
+/** "is not touched by this PR" says what the PR did, not what the file does. */
+const PR_SCOPE = /\b(?:is|are|was|were|being)?\s*(?:not|n't)\s+(?:touched|changed|modified|edited|updated)\b(?:\s+(?:by|in|here|this)\b[^.;\n]*)?/gi;
+/** Past tense describes the bug before this fix (`## Problem`, `## Root cause`), not what the file does at the head. */
+const PAST_TENSE = /\b(?:did|was|were)(?:n't| not)\s+(?:\w+\s+){0,2}\w+/gi;
+/** A `**Not verified:**` line is the author disclaiming a claim, not making one. */
+const NOT_VERIFIED_LINE = /^\s*(?:[-*]\s+)?\**not verified\b/i;
+
+/**
+ * A structured claim is checked on its own, so it leaves the prose it sits in: a negative claim becomes an inert `~` item (so the clause after it is not read as about the previous file), a positive
+ * one (`mentions`, `uses`, `exports`) leaves its path so a trailing "(reads the DB only, no award lookup)" still attaches to the file.
+ */
+function withoutStructuredClaims(sentence: string): string {
+  return sentence.replace(CLAIM_LINE, (match, path: string, verb: string) => (/^does\s+not/i.test(verb) ? '`~` ' : `\`${path}\` `));
+}
+
+/** Prose clauses that name a file and assert an absence about it. Structured negative claims are not prose. */
 export function proseAbsenceClaims(body: string): ProseClaim[] {
   const out: ProseClaim[] = [];
   for (const { line } of proseLines(stripHtmlComments(body))) {
-    if (/^\s*>/.test(line)) continue;
+    if (/^\s*>/.test(line) || NOT_VERIFIED_LINE.test(line)) continue;
     const sentences = line.split(/(?<=[.!?])\s+(?=[A-Z`*(])/);
     for (const sentence of sentences) {
-      for (const item of items(sentence)) {
-        if (CLAIM_ONE.test(item)) continue;
+      for (const item of items(withoutStructuredClaims(sentence))) {
         const names = fileTokens(item);
         if (!names.length) continue;
-        const prose = item.replace(/`[^`\n]*`/g, ' ');
+        const prose = item.replace(/`[^`\n]*`/g, ' ').replace(PR_SCOPE, ' ').replace(PAST_TENSE, ' ');
         if (!ABSENCE.test(prose)) continue;
         for (const path of names) out.push({ path, clause: item.trim().slice(0, 200) });
       }

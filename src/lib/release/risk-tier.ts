@@ -25,6 +25,8 @@ export interface ChangedFile {
   status?: string;
   /** The unified diff for this file, when GitHub returns one (it omits it for very large or binary files). */
   patch?: string;
+  /** Lines GitHub counts as added. 0 with no patch is a pure rename, a mode change or an empty file, not a file whose patch was omitted. */
+  additions?: number;
   /** For a rename: the path the file had before (GitHub's previous_filename). Drift compares both paths. */
   previous_filename?: string;
 }
