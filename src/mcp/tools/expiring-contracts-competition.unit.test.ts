@@ -15,7 +15,7 @@ vi.mock('@/lib/opportunities/competition-facts', async (orig) => ({
   usaspendingCompetitionLookup: vi.fn(async () => null),
 }));
 
-import { expiringContracts, COMPETITION_LOOKUP_CAP, orderLookupCandidates, intentMatch } from './expiring-contracts';
+import { expiringContracts, COMPETITION_LOOKUP_CAP, orderLookupCandidates, intentMatch, setAsideAllowed } from './expiring-contracts';
 import type { AwardCompetitionFields } from '@/lib/opportunities/competition-facts';
 
 const WINDOW = { after: '2026-11-27', through: '2028-05-27', as_of: '2026-11-27', months: 18 };
@@ -311,5 +311,54 @@ describe('intent arguments: max_offers / competition (2026-11-29)', () => {
     const res = await expiringContracts({ naics: '238220', max_offers: 50 }, opts);
     expect(res._meta.ignored_args).toEqual(expect.arrayContaining([expect.objectContaining({ arg: 'max_offers', reason: 'invalid_value' })]));
     expect(res._meta.competition!.intent).toBeUndefined();
+  });
+});
+
+describe('eligible_set_asides after the award-record lookup (unseen AP-H1, 2026-12-21)', () => {
+  // A WOSB asked about IHS staffing in New Mexico; get_expiring_contracts was called with the small-business set and
+  // 9 of 25 returned rows were Buy Indian / ISBEE set-asides: their stored set-aside was blank (kept as unknown) and
+  // the award record read afterwards named a program the customer cannot bid.
+  const ISBEE = { extent_competed: 'A', type_set_aside_description: 'INDIAN SMALL BUSINESS ECONOMIC ENTERPRISE (ISBEE)' };
+  const BUY_INDIAN = { extent_competed: 'A', type_set_aside_description: 'BUY INDIAN SET ASIDE' };
+  const WOSB = { extent_competed: 'A', type_set_aside_description: 'WOMEN OWNED SMALL BUSINESS' };
+  const SB = { extent_competed: 'A', type_set_aside_description: 'SMALL BUSINESS SET ASIDE - TOTAL' };
+  const REC: Record<string, AwardCompetitionFields | null> = { I1: ISBEE, I2: BUY_INDIAN, W: WOSB, S: SB, U: null };
+  const blank = (id: string) => ({ ...row(id), set_aside_type: null });
+
+  it('a looked-up set-aside outside the named set leaves the row out and is counted; unknown and named ones stay', async () => {
+    queryMock.mockResolvedValue({ contracts: ['I1', 'I2', 'W', 'S', 'U'].map(blank), total: 5, count: 5, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const res = await expiringContracts(
+      { naics: '561320', eligible_set_asides: ['SB-Total', '8(a)', 'SDVOSB', 'WOSB', 'HUBZone'] },
+      { vehicleLookup: async () => null, competition: { lookup: async (id: string) => REC[id] ?? null } },
+    );
+    expect(res.contracts.map((c) => c.contract_id).sort()).toEqual(['S', 'U', 'W']);
+    expect(res._meta.competition!.eligibility).toMatchObject({
+      removed_after_lookup: 2,
+      by_set_aside: { 'INDIAN SMALL BUSINESS ECONOMIC ENTERPRISE (ISBEE)': 1, 'BUY INDIAN SET ASIDE': 1 },
+    });
+    expect(res._meta.competition!.coverage_line).toMatch(/Left out 2 contracts whose award record shows a set-aside outside SB-Total, 8\(a\), SDVOSB, WOSB, HUBZone/);
+  });
+
+  it('without eligible_set_asides nothing is left out', async () => {
+    queryMock.mockResolvedValue({ contracts: ['I1', 'W'].map(blank), total: 2, count: 2, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const res = await expiringContracts({ naics: '561320' }, { vehicleLookup: async () => null, competition: { lookup: async (id: string) => REC[id] ?? null } });
+    expect(res.contracts.map((c) => c.contract_id).sort()).toEqual(['I1', 'W']);
+    expect(res._meta.competition!.eligibility).toBeUndefined();
+  });
+
+  it('a stored set-aside is never re-judged here (the query already filtered it)', async () => {
+    queryMock.mockResolvedValue({ contracts: [{ ...row('K'), set_aside_type: '8(a)' }], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const res = await expiringContracts({ naics: '561320', eligible_set_asides: ['8(a)'] }, { vehicleLookup: async () => null, competition: { lookup: async () => ISBEE } });
+    expect(res.contracts.map((c) => c.contract_id)).toEqual(['K']);
+  });
+
+  it('setAsideAllowed: exact codes, 8(a) sole source is 8(a), Full & Open spellings, unknown always allowed', () => {
+    expect(setAsideAllowed('WOSB', ['wosb'])).toBe(true);
+    expect(setAsideAllowed('8(a) Sole Source', ['8(a)'])).toBe(true);
+    expect(setAsideAllowed('Full & Open (no set-aside)', ['Full & Open'])).toBe(true);
+    expect(setAsideAllowed('Full & Open (no set-aside)', ['SB-Total'])).toBe(false);
+    expect(setAsideAllowed('BUY INDIAN SET ASIDE', ['SB-Total', 'WOSB'])).toBe(false);
+    expect(setAsideAllowed(null, ['WOSB'])).toBe(true);
+    expect(setAsideAllowed('HUBZone', [])).toBe(true);
   });
 });

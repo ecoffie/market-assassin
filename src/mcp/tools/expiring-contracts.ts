@@ -171,6 +171,22 @@ export function orderLookupCandidates(
     .map((x) => x.r.contract_id);
 }
 
+/**
+ * Pure. Is a set-aside read from the award record one the caller named in eligible_set_asides? Same exact-code rule as
+ * the stored-value filter (queryExpiringContracts), plus two spellings of one program: "8(a) Sole Source" is the 8(a)
+ * program and "Full & Open (no set-aside)" is "Full & Open". Empty / unknown is never ineligible.
+ */
+export function setAsideAllowed(setAside: string | null | undefined, eligible: string[] | null | undefined): boolean {
+  const v = (setAside || '').trim();
+  const elig = new Set((eligible || []).map((e) => e.trim().toUpperCase()).filter(Boolean));
+  if (!v || !elig.size) return true;
+  const u = v.toUpperCase();
+  if (elig.has(u)) return true;
+  if (/^8\s*\(A\)\s*SOLE SOURCE$/.test(u) && elig.has('8(A)')) return true;
+  if (/FULL\s*(&|AND)\s*OPEN|NO SET.?ASIDE/.test(u) && [...elig].some((e) => /FULL\s*(&|AND)\s*OPEN|UNRESTRICTED/.test(e))) return true;
+  return false;
+}
+
 /** Which competition intent leads the ranking. */
 export type CompetitionIntentKey = 'offers' | 'not_competed';
 const NOT_COMPETED_RE = /\bnot competed\b|not available for competition|^8\(a\) sole source$/i;
@@ -366,6 +382,11 @@ export interface ExpiringContractsToolResult {
       ranking_truncated?: true;
       /** The question's intent filter (max_offers / competition) and what it kept and left out. */
       intent?: { max_offers?: number; competition?: 'not_competed'; matched: number; no_match: number; not_reported: number; not_checked: number; line: string };
+      /**
+       * eligible_set_asides keeps rows whose stored set-aside is unknown. When the award-record lookup then shows a
+       * set-aside the caller did not name (for example Buy Indian / ISBEE), the row is left out here and counted.
+       */
+      eligibility?: { removed_after_lookup: number; by_set_aside: Record<string, number>; line: string };
       /** Cite this line: "Competition checked on X of Y …; offers reported on N …". */
       coverage_line: string;
     };
@@ -507,6 +528,7 @@ export async function expiringContracts(
   // Competition: the returned standalone contracts first, then in-window orders, capped.
   let competitionMeta: ExpiringContractsToolResult['_meta']['competition'];
   let intentMeta: NonNullable<ExpiringContractsToolResult['_meta']['competition']>['intent'];
+  let eligibilityMeta: NonNullable<ExpiringContractsToolResult['_meta']['competition']>['eligibility'];
   let withCompetition: Array<ExpiringContract & WithCompetition> = standalone;
   let ordersOut: ExpiringOrderInWindow[] = expiringOrders;
   let facts: Map<string, CompetitionFacts> | null = null;
@@ -545,6 +567,29 @@ export async function expiringContracts(
       : list);
     withCompetition = byRank(standalone).map(attach);
     ordersOut = byRank(expiringOrders).map(attach);
+    // A row kept as "set-aside unknown" whose looked-up record names a set-aside the caller did not name is not
+    // eligible after all (AP-H1, 2026-12-21: 9 of 25 rows for a WOSB were Buy Indian / ISBEE). Stored values were
+    // already filtered by the query, so only looked-up values are checked here.
+    if (input.eligible_set_asides?.length) {
+      const bySetAside: Record<string, number> = {};
+      const eligible = <T extends ExpiringContract & WithCompetition>(c: T) => {
+        if (!c.set_aside_type_source || c.set_aside_type_source === 'stored') return true;
+        if (setAsideAllowed(c.set_aside_type, input.eligible_set_asides)) return true;
+        const k = String(c.set_aside_type);
+        bySetAside[k] = (bySetAside[k] ?? 0) + 1;
+        return false;
+      };
+      withCompetition = withCompetition.filter(eligible);
+      ordersOut = ordersOut.filter(eligible);
+      const removed = Object.values(bySetAside).reduce((a, b) => a + b, 0);
+      if (removed) {
+        eligibilityMeta = {
+          removed_after_lookup: removed,
+          by_set_aside: bySetAside,
+          line: `Left out ${removed} contract${removed === 1 ? '' : 's'} whose award record shows a set-aside outside ${input.eligible_set_asides.join(', ')} (${Object.entries(bySetAside).map(([k, n]) => `${k}: ${n}`).join('; ')}); their stored set-aside was blank.`,
+        };
+      }
+    }
     // Intent filter: keep rows whose KNOWN facts match; count what was left out and why (never read as low).
     if (hasIntent) {
       const tally = { matched: 0, no_match: 0, not_reported: 0, not_checked: 0 };
@@ -644,9 +689,10 @@ export async function expiringContracts(
       looked_up: toCheckLen,
       ...(res.pool?.truncated ? { ranking_truncated: true } : {}),
       ...(intentMeta ? { intent: intentMeta } : {}),
+      ...(eligibilityMeta ? { eligibility: eligibilityMeta } : {}),
       coverage_line: `${poolOk
         ? `Ranked ${res.pool!.ranked}${res.pool!.truncated ? ' (the first, by contract id; more matched)' : ''} matching contracts on stored signals (set-aside fit, recorded offers, value, end date); looked up the top ${toCheckLen}. `
-        : ''}Competition checked on ${scopedFacts.length} of ${scopeIds.size} contracts; offers reported on ${offersReported}${offersFromParent ? ` (${offersFromParent} from the parent vehicle)` : ''}, set-aside reported on ${setAsideReported}${notChecked ? `; ${notChecked} not checked (lookup cap)` : ''}.${intentMeta ? ` ${intentMeta.line}` : ''}`,
+        : ''}Competition checked on ${scopedFacts.length} of ${scopeIds.size} contracts; offers reported on ${offersReported}${offersFromParent ? ` (${offersFromParent} from the parent vehicle)` : ''}, set-aside reported on ${setAsideReported}${notChecked ? `; ${notChecked} not checked (lookup cap)` : ''}.${intentMeta ? ` ${intentMeta.line}` : ''}${eligibilityMeta ? ` ${eligibilityMeta.line}` : ''}`,
     };
   }
   const applied: Record<string, unknown> = {};
