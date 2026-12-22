@@ -8,8 +8,8 @@ The concrete "it works" evidence, centralized so skills/agents stop re-deriving 
 "It compiles" ≠ "it works." **A 200 with 0 rows is a FAIL, not a pass.**
 
 **Standard of proof.** Two canonical verification skills, and no competing framework. Customer behavior and engineering
-changes: Mindy Verification (`.cursor/skills/mindy-verification/SKILL.md`). Any claim derived from a solicitation or
-notice: Notice Verify (`.cursor/skills/notice-verify/SKILL.md`; procedure, deterministic checker and frozen fixtures in
+changes: Mindy Verification (`.cursor/skills/mindy-verification/SKILL.md`). Any stated fact, number, quote or
+result: Notice Verify (`.cursor/skills/notice-verify/SKILL.md`; for solicitations and notices, its deterministic checker and frozen fixtures in
 `docs/benchmarks/notice-verify/README.md`). Notice Verify grounds each claim in the source text, keeps stated requirements apart from
 interpretation, reports missing information as missing, and keeps a failing case as a fixture. Both share these rules:
 

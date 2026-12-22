@@ -75,6 +75,10 @@ describe('agents inherit the Mindy principles', () => {
     const skill = read('.cursor/skills/notice-verify/SKILL.md');
     expect(skill).toContain('stay separate from interpretation');
     expect(skill).toContain('Missing information is said to be missing');
+    // Eric, 2026-12-22: it covers any claim. The checker reads notices only, and the skill must say so.
+    expect(skill).toContain('Use this for any work that states facts.');
+    expect(skill).toContain('It does not check other kinds of claims.');
+    for (const doc of ['AGENTS.md', 'CLAUDE.md']) expect(read(doc), doc).toContain('any stated fact, number, quote or result');
     expect(skill).not.toMatch(/function checkAnswer|import .* from/);
     for (const doc of ['AGENTS.md', 'CLAUDE.md', 'docs/agents/engineering-workflow.md', 'docs/agents/principles.md', 'docs/agents/verification.md', 'docs/agents/evals-first.md', 'docs/benchmarks/notice-verify/README.md']) {
       expect(read(doc), doc).not.toMatch(/plugin skill|org `notice-verify`|org plugin|notice-verify:notice-verify/);

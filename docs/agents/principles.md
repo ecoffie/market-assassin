@@ -51,9 +51,9 @@ Freedom in execution. Discipline in verification. Permanent memory of failures.
 ## Proof
 - "It works", green CI, a merge and a successful deploy are not proof of customer value.
 - Show the intended customer workflow working, and make the check reproducible. Wherever possible, the check must not depend on a model's own judgment.
-- **Every claim traces to its source, whatever the work.** Never invent a fact, number, quote or result. Say when something is missing or was not found, and label interpretation as interpretation.
+- **Every claim traces to its source, whatever the work.** Never invent a fact, number, quote or result. Say when something is missing or was not found, and label interpretation as interpretation. **Notice Verify** (`.cursor/skills/notice-verify/SKILL.md`) is the procedure.
 - Report what could not be verified. Never tell an agent to treat a check as passed. Confidence is not correctness.
-- **Notice Verify** (`.cursor/skills/notice-verify/SKILL.md`; procedure, checker and frozen fixtures in `docs/benchmarks/notice-verify/README.md`) is the standard for any solicitation, notice, compliance-requirement or notice-derived claim:
+- **For a solicitation, notice or compliance requirement**, Notice Verify also has a deterministic checker and frozen fixtures (`docs/benchmarks/notice-verify/README.md`):
   - every quoted requirement exists in the source text;
   - nothing mandatory is invented or omitted;
   - stated requirements stay separate from interpretation;
