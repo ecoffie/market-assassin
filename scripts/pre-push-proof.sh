@@ -9,10 +9,13 @@
 # Its own shell on purpose: under the hook's `pipefail`, `grep -q` closing the pipe early made a large diff read as
 # "nothing matched", and the check was skipped.
 
-changed="$(git diff --name-only origin/main...HEAD)" || { echo "cannot read the diff against origin/main"; exit 1; }
+# git gives the hook the list of refs being pushed on stdin; both steps below need it. By hand and on GitHub: HEAD.
+refs=""
+case "${1:-}" in ""|--*) ;; *) refs="$(cat)" ;; esac
+proof() { printf '%s\n' "$refs" | node "$(dirname "$0")/prepush-screen-proof.mjs" "$@"; }
 
-# tests, docs, scripts, admin pages and scheduled routes can carry these names, but there is no customer screen to show
-changed="$(printf '%s\n' "$changed" | node "$(dirname "$0")/prepush-screen-proof.mjs" --can-be-seen)" || { echo "cannot tell which files a customer sees"; exit 1; }
+# only what is being pushed, and only what a customer sees: these names also occur in tests, crons and staff alerts
+changed="$(proof --seen "$@")" || { echo "cannot tell which pushed files a customer sees: $changed"; exit 1; }
 
 # customer-visible files: routes, dashboard, alerts, anything rendered
 if printf '%s\n' "$changed" | grep -Eq 'route\.ts|dashboard|alert|insight-'; then
@@ -27,4 +30,4 @@ if test -f finding.md; then bash "$(dirname "$0")/finding-rules.sh" finding.md |
 
 # the same proof in the PR body, where reviewers see it; the preview must run this commit and the picture be newer
 # than it. Also covers pages, components and libraries behind them, whose names the pattern above does not match.
-exec node "$(dirname "$0")/prepush-screen-proof.mjs" "$@"
+proof "$@"

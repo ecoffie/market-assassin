@@ -179,7 +179,7 @@ describe('scripts/pre-push-proof.sh', () => {
   const sh = (...a: string[]) => execFileSync('git', a, { cwd: dir, encoding: 'utf8', env: ENV }).trim();
   const put = (file: string, text: string) => { mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); writeFileSync(path.join(dir, file), text); };
   // gh answers "no open PR", so past the local files the only refusal left is the PR body's.
-  const gate = () => spawnSync('bash', [GATE], { cwd: dir, encoding: 'utf8', env: { ...ENV, PATH: `${dir}/bin${path.delimiter}${process.env.PATH}` } });
+  const gate = (refs?: string) => spawnSync('bash', refs === undefined ? [GATE] : [GATE, 'origin', 'https://github.com/o/r.git'], { input: refs ?? '', cwd: dir, encoding: 'utf8', env: { ...ENV, PATH: `${dir}/bin${path.delimiter}${process.env.PATH}` } });
   beforeAll(() => {
     dir = mkdtempSync(path.join(tmpdir(), 'proof-gate-'));
     sh('init', '-q'); sh('config', 'user.email', 't@example.com'); sh('config', 'user.name', 't'); sh('config', 'commit.gpgsign', 'false'); sh('config', 'core.hooksPath', '/dev/null');
@@ -209,17 +209,43 @@ describe('scripts/pre-push-proof.sh', () => {
     rmSync(path.join(dir, 'finding.md'));
   });
 
-  // Max (Grok) on #3633: the pattern matched names with no customer screen behind them, so they could never be proved.
-  it('asks for no proof when only tests, docs, scripts, admin or scheduled routes match the names', () => {
+  // Grok and Gemini on #3633: the pattern matched names with no customer screen behind them, which could never be proved.
+  it('asks for no proof when the names match only files no customer sees, but does for the emails customers get', () => {
     const base = sh('rev-parse', 'HEAD');
-    for (const f of ['src/app/api/cron/example/route.ts', 'src/app/api/health/route.ts', 'src/app/api/admin/x/route.ts', 'src/app/admin/dashboard/page.tsx', 'src/lib/alerts/send.unit.test.ts', 'tests/unit/alerts.test.ts', 'docs/dashboard.md', 'scripts/audit-ops-alert-delivery.mjs', 'supabase/migrations/20260101_alert.sql']) put(f, '1');
+    for (const f of ['src/app/api/cron/example/route.ts', 'src/app/api/health/route.ts', 'src/app/api/admin/x/route.ts', 'src/app/admin/dashboard/page.tsx', 'src/lib/alerts/send.unit.test.ts', 'tests/unit/alerts.test.ts', 'docs/dashboard.md', 'scripts/audit-ops-alert-delivery.mjs', 'supabase/migrations/20260101_alert.sql',
+      'src/lib/ops/db-health-alert.ts', 'src/lib/billing/revocation-incomplete-alert.ts', 'src/lib/retired-route.ts', 'src/lib/supabase/alerts-schema.sql']) put(f, '1');
+    put('src/app/api/cron/db-health-watch/route.ts', "import '@/lib/ops/db-health-alert'");
+    put('src/app/api/cron/throughput-digest/route.ts', 'await sendEmail({ to: staff })');
     sh('add', '.'); sh('commit', '-qm', 'unseen');
     const r = gate();
     expect(r.stdout).toContain('no path a customer sees');
     expect(r.status).toBe(0);
-    put('src/lib/alerts/send.ts', '1'); sh('add', '.'); sh('commit', '-qm', 'an alert a customer gets');
-    expect(gate().stdout).toContain('no screen proof');
+    for (const [f, text] of [['src/app/api/cron/daily-alerts/route.ts', "import '@/lib/alerts/copy'; import '@/lib/cron-auth-alert'; await sendEmail({ to: user })"], ['src/lib/alerts/copy.ts', '1']]) {
+      put(f, text); sh('add', '.'); sh('commit', '-qm', 'what a customer is sent');
+      expect(gate().stdout, f).toContain('no screen proof');
+      if (f.includes('/cron/')) sh('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    }
+    sh('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    put('src/lib/cron-auth-alert.ts', '1'); sh('add', '.'); sh('commit', '-qm', 'plumbing the job uses');
+    expect(gate().status).toBe(0);
+    sh('update-ref', 'refs/remotes/origin/main', base);
     sh('reset', '-q', '--hard', base);
+  });
+
+  // Gemini on #3633: it judged the checked-out branch, not what was being pushed.
+  it('judges what is pushed: a deletion, a tag or an earlier commit passes while HEAD holds an unproven route', () => {
+    const base = sh('rev-parse', 'HEAD'); const zero = '0'.repeat(40);
+    put('note.txt', '1'); sh('add', '.'); sh('commit', '-qm', 'unseen'); const unseen = sh('rev-parse', 'HEAD');
+    put('src/app/api/app/b/route.ts', '1'); sh('add', '.'); sh('commit', '-qm', 'route'); const route = sh('rev-parse', 'HEAD');
+    for (const line of [`(delete) ${zero} refs/heads/old ${unseen}`, `refs/tags/v1 ${route} refs/tags/v1 ${zero}`, `${unseen} ${unseen} refs/heads/f ${zero}`]) expect(gate(`${line}\n`).status, line).toBe(0);
+    for (const line of [`refs/heads/f ${route} refs/heads/f ${zero}`, `(delete) ${zero} refs/heads/old ${unseen}\nrefs/heads/f ${route} refs/heads/f ${zero}`]) {
+      const r = gate(`${line}\n`);
+      expect(r.stdout, line).toContain('no screen proof');
+      expect(r.status).toBe(1);
+    }
+    sh('checkout', '-q', unseen); // HEAD is clean, the pushed branch is not
+    expect(gate(`refs/heads/f ${route} refs/heads/f ${zero}\n`).status).toBe(1);
+    sh('checkout', '-q', '-'); sh('reset', '-q', '--hard', base);
   });
 
   it('refuses a route change at each missing piece, even inside a diff large enough to break a pipe', () => {
@@ -258,6 +284,13 @@ describe('scripts/pre-push-proof.sh', () => {
     expect(existsSync(path.join(out, 'screen.png'))).toBe(false);
     await writeProofFiles(block(), out, world());
     expect(existsSync(path.join(out, 'screen.png'))).toBe(true);
+    // A link that fails, or an endless download that names no size, leaves no picture: not even the one from before.
+    const endless = new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(8 << 20)); } });
+    for (const get of [async () => { throw new Error('offline'); }, async () => new Response(endless, { headers: { 'content-type': 'image/png' } })]) {
+      writeFileSync(path.join(out, 'screen.png'), 'old');
+      await writeProofFiles(block(), out, get as unknown as typeof fetch);
+      expect(existsSync(path.join(out, 'screen.png'))).toBe(false);
+    }
   });
 });
 

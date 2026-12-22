@@ -33,6 +33,8 @@ About 15 of the audits run only here and not in CI, which is why every audit sta
 
 The first check, and the same script as the GitHub check `pre-push-proof`. No waiver.
 
+It asks for proof when the commits being pushed change something a customer sees: pages, components, the APIs they call and what those import, and the scheduled jobs that email customers with their alert, briefing, saved-search and offer code. For an email, the screenshot is the email the test account received. Staff alerts, webhooks, tests, docs, deletions and tags need none.
+
 1. Commit. On a new branch, first push an empty commit and open the draft PR, so there is a PR body.
 2. Deploy that commit to a preview: `vercel deploy`, never `--prod`.
 3. Sign in with a test account, look at the screen, upload the screenshot to the PR and put this in the PR body:

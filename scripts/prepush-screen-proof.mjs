@@ -21,11 +21,11 @@
  * What it cannot check: that the picture shows the right screen with real records. A person has to look.
  *
  * Run by scripts/pre-push-proof.sh, which passes on the hook's arguments and ref list, or `--pr <N>` on GitHub.
- *   --can-be-seen   of the paths on stdin, print those a customer could see (the exemptions have one definition: here)
+ *   --seen [args]   print the pushed files a customer sees, and check nothing (what counts has one definition: here)
  *   --from-pr <N>   copy that PR's proof block into proof/screen.txt and proof/screen.png, and check nothing
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,17 +48,18 @@ export function isScreenFile(f) {
   return SCREEN.test(f) && !NOT_SHIPPED.test(f) && !NOT_A_SCREEN_API.test(f) && !MACHINE_READ.test(f);
 }
 
-/** Could a customer see this file at all? The names scripts/pre-push-proof.sh matches also occur in tests, docs and crons. */
-export function canBeSeen(f) {
-  return /^(src|public)\//.test(f) && !/^src\/(app|components)\/admin\//.test(f) && !NOT_SHIPPED.test(f) && !NOT_A_SCREEN_API.test(f) && !MACHINE_READ.test(f);
+/** A scheduled job that emails customers: they see the email. The throughput digest goes to staff. */
+function emailsCustomers(f, text) {
+  return /^src\/app\/api\/cron\/(?!throughput-digest\/).*route\.ts$/.test(f) && /\bsendEmail\(/.test(text);
 }
+/** What such a job uses counts only where its words and choices live; the rest is plumbing (sign-in, send limits). */
+const EMAIL_CONTENT = /^src\/lib\/(alerts|briefings|saved-searches|mindy)\//;
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\(\s*)['"]([^'"]+)['"]/g;
 const SUFFIXES = ['', '.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.json', '/index.ts', '/index.tsx'];
 
-/** Every file a screen file reaches through imports, plus the screen files. `sources` maps path -> text. */
-export function customerSeen(sources) {
-  const seen = new Set([...sources.keys()].filter(isScreenFile));
+function reach(roots, sources) {
+  const seen = new Set(roots);
   const queue = [...seen];
   while (queue.length) {
     const file = queue.pop();
@@ -70,6 +71,14 @@ export function customerSeen(sources) {
     }
   }
   return seen;
+}
+
+/** Screen files and all they import, plus the jobs that email customers and their content. `sources`: path -> text. */
+export function customerSeen(sources) {
+  const files = [...sources.keys()];
+  const jobs = files.filter((f) => !NOT_SHIPPED.test(f) && emailsCustomers(f, sources.get(f)));
+  const emails = [...reach(jobs, sources)].filter((f) => jobs.includes(f) || EMAIL_CONTENT.test(f));
+  return new Set([...reach(files.filter(isScreenFile), sources), ...emails]);
 }
 
 /** The changed files a customer sees, judged on both trees so a deleted file counts too. */
@@ -176,21 +185,33 @@ export async function writeProofFiles(body, dir, get = fetch) {
   const [p] = blocks;
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, 'screen.txt'), `sha ${p.sha ?? ''}\nurl ${p.preview ?? ''}\naccount ${p.account ?? ''}\n`);
+  const file = path.join(dir, 'screen.png');
+  rmSync(file, { force: true });
   const shot = urlOf(p.screenshot);
   if (!shot || !PROOF_HOSTS.test(shot.hostname)) return;
-  const res = await get(shot.href, { signal: AbortSignal.timeout(60_000) });
-  // Read into memory only what can be proof: an image or video within GitHub's own 100 MB upload limit.
-  if (!res.ok || !/^(image|video)\//.test(res.headers.get('content-type') ?? '') || Number(res.headers.get('content-length')) > 100 * 2 ** 20) return;
-  writeFileSync(path.join(dir, 'screen.png'), Buffer.from(await res.arrayBuffer()));
+  try {
+    const res = await get(shot.href, { signal: AbortSignal.timeout(60_000) });
+    // Read into memory only what can be proof: an image or video within GitHub's own 100 MB upload limit.
+    if (!res.ok || !/^(image|video)\//.test(res.headers.get('content-type') ?? '')) { await res.body?.cancel(); return; }
+    const parts = [];
+    let size = 0;
+    for await (const part of res.body) {
+      size += part.length;
+      if (size > 100 * 2 ** 20) return; // leaving the loop cancels the download
+      parts.push(part);
+    }
+    writeFileSync(file, Buffer.concat(parts));
+  } catch (e) { console.log(`the screenshot could not be opened (${e.message})`); }
 }
 
 async function main() {
-  const [flag, number] = process.argv.slice(2);
-  if (flag === '--can-be-seen') return console.log(readFileSync(0, 'utf8').split('\n').filter(canBeSeen).join('\n'));
+  const list = process.argv[2] === '--seen';
+  const args = process.argv.slice(list ? 3 : 2);
+  const [flag, number] = args;
   const byNumber = flag === '--pr' || flag === '--from-pr';
   if (byNumber && !/^\d+$/.test(number ?? '')) throw new Error(`${flag} needs a PR number`);
-  const fromGit = !byNumber && process.argv.length > 2;
-  const url = (fromGit && process.argv[3]) || git(['remote', 'get-url', 'origin']).trim();
+  const fromGit = !byNumber && args.length > 0;
+  const url = (fromGit && args[1]) || git(['remote', 'get-url', 'origin']).trim();
   const { owner, repo } = byNumber ? repoOf(url) : {};
   const numbered = byNumber ? ghJson(`repos/${owner}/${repo}/pulls/${number}`) : null;
   if (flag === '--from-pr') return writeProofFiles(numbered.body, 'proof');
@@ -201,6 +222,7 @@ async function main() {
     const base = git(['merge-base', 'origin/main', sha]).trim();
     const changed = git(['diff', '--name-only', '--no-renames', '-z', base, sha]).split('\0').filter(Boolean);
     const seen = seenChanges(changed, readSources(base), readSources(sha));
+    if (list) { for (const f of seen) console.log(f); continue; }
     if (!seen.length) { console.log(`${branch}: no path a customer sees (${changed.length} changed file(s))`); continue; }
     console.log(`${branch}: ${seen.length} changed file(s) a customer sees:`);
     for (const f of seen.slice(0, 8)) console.log(`  ${f}`);
