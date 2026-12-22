@@ -26,6 +26,7 @@ interface ProfileStats {
 
 interface ProfileStatsResponse {
   success: boolean;
+  degraded?: boolean;
   hasProfile: boolean;
   message: string;
   stats: ProfileStats | null;
@@ -38,6 +39,8 @@ interface ProfileStatsResponse {
 export default function ProfileStatsBar({ email, onTabChange, refreshKey = 0, onOpenOpportunities }: ProfileStatsBarProps) {
   const [stats, setStats] = useState<ProfileStatsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  // Why there are no numbers to show: never rendered as 0.
+  const [problem, setProblem] = useState<'sign_in' | 'unavailable' | null>(null);
 
   useEffect(() => {
     async function fetchStats() {
@@ -46,10 +49,16 @@ export default function ProfileStatsBar({ email, onTabChange, refreshKey = 0, on
           `/api/briefings/profile-stats?email=${encodeURIComponent(email)}`,
           { headers: getMIApiHeaders(email) },
         );
-        const data = await res.json();
+        if (res.status === 401) { setStats(null); setProblem('sign_in'); return; }
+        const data: ProfileStatsResponse | null = await res.json().catch(() => null);
+        // A failed or partial count is not a number: degraded means at least one count fell back to 0.
+        if (!res.ok || !data || (!data.success) || data.degraded) { setStats(null); setProblem('unavailable'); return; }
+        setProblem(null);
         setStats(data);
       } catch {
         console.error('Failed to fetch profile stats');
+        setStats(null);
+        setProblem('unavailable');
       } finally {
         setLoading(false);
       }
@@ -68,6 +77,18 @@ export default function ProfileStatsBar({ email, onTabChange, refreshKey = 0, on
             <div className="h-4 w-48 bg-purple-700/30 rounded"></div>
             <div className="h-4 w-24 bg-purple-700/30 rounded"></div>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (problem) {
+    return (
+      <div className="bg-gradient-to-r from-purple-900/30 to-purple-800/20 border-b border-purple-500/20" data-testid="profile-stats-problem">
+        <div className="max-w-7xl mx-auto px-4 py-3 text-sm text-purple-200">
+          {problem === 'sign_in'
+            ? 'Sign in to see how many opportunities match your profile.'
+            : 'Profile match stats are unavailable right now.'}
         </div>
       </div>
     );
