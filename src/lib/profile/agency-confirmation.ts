@@ -8,10 +8,11 @@
  *   - "others too"     → the list stays a ranking boost, and the answer is remembered so we don't ask again
  * Until they answer, nothing changes.
  */
+import { AGENCY_LIST_DECISION_KEY } from '@/lib/profile/agencies-legacy-provenance';
 import { compileProfileAgencies } from '@/lib/alerts/agency-match';
 
 /** Key inside user_notification_settings.aggregated_profile. Merge-preserving like typed_code_decisions. */
-export const AGENCY_LIST_DECISION_KEY = 'agency_list_decision';
+export { AGENCY_LIST_DECISION_KEY };
 
 export interface AgencyConfirmOffer {
   /** The stored list, exactly. The confirm request sends it back, so a list that changed is never confirmed. */
