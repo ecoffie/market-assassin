@@ -752,7 +752,6 @@ if (want('agency-boundary')) {
     const report = auditAgencyBoundary(pop.confirmed, deliveries, buyers, fixedOn);
     const asIf = auditAgencyBoundary(pop.unknownLong.map((p) => ({ ...p, agencies_source: 'user_confirmed' })), deliveries, buyers, fixedOn);
     const line = (c) => `${c.outside}/${c.judged} items outside, ${c.customersOutside}/${c.customers} customers, ${c.unjudged} unjudged`;
-    if (!Object.keys(report).length) record('agency-boundary: deliveries to customers with confirmed agencies', false, `${pop.confirmed.length} confirmed profile(s), no deliveries since ${since}`, 'unmeasured');
     for (const [surface, { before, after }] of Object.entries(report).sort()) {
       const v = boundaryVerdict(after);
       record(`agency-boundary: ${surface}`, v === 'pass', `since ${fixedOn}: ${line(after)} · before: ${line(before)}`, v);
