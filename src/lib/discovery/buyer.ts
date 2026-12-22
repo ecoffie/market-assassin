@@ -119,18 +119,18 @@ function departmentName(needle: string): string {
 }
 
 /**
- * Departments whose canonical name carries the article ("Department of the Interior", "Department of the
- * Treasury"), read from the alias table's canonical values. The article follows the DEPARTMENT, not the
- * customer's wording: "Department of Interior" must still produce "INTERIOR, DEPARTMENT OF THE" (Codex P2 #3624).
+ * Executive department identity → its canonical name phrase, read from the alias table's canonical values
+ * ("health human services" → "health and human services", "interior" → "the interior"). A recognized
+ * department is ALWAYS spelled from this, never from the customer's wording: rebuilding it from the input
+ * lost the article ("Department of Interior", Codex P2 on #3624) and the "and" ("Department of Health &
+ * Human Services", Codex P2 #3), and each miss excluded the department's own records.
  */
-const THE_DEPARTMENTS = new Set(
+const CANONICAL_DEPARTMENT_NAME = new Map(
   [...new Set(Object.values((aliasData as { aliases?: Record<string, string> }).aliases || {}))]
-    .filter((v) => /\bdepartment of the\b/i.test(v))
-    .map(departmentName)
-    .filter((n) => n.startsWith('the '))
-    .map((n) => n.slice(4)),
+    .filter((v) => DEPARTMENT_FORM.test(v) && !MILITARY_DEPARTMENT.test(v))
+    .map((v) => [setKey(identityWords(v)), departmentName(v)] as const)
+    .filter(([k, n]) => k && n),
 );
-const canonicalDepartmentName = (n: string) => (!n.startsWith('the ') && THE_DEPARTMENTS.has(n) ? `the ${n}` : n);
 
 export function resolveBuyer(requested: string): ResolvedBuyer {
   const b = resolveBuyerIdentity(requested);
@@ -144,7 +144,7 @@ export function resolveBuyer(requested: string): ResolvedBuyer {
     const k = setKey(w);
     if (w.length && isDepartmentNeedle(n)) {
       anchored.add(k);
-      const name = canonicalDepartmentName(departmentName(n));
+      const name = CANONICAL_DEPARTMENT_NAME.get(k);
       if (name) names.add(name);
     }
     if (!w.length || seen.has(k)) continue;

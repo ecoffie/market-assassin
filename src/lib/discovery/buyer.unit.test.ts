@@ -422,3 +422,16 @@ describe('only the 15 executive departments are anchored; other "Department …"
     expect(buyerMatches([ed], ['DEPT OF DEFENSE', 'DEPT OF DEFENSE EDUCATION ACTIVITY (DODEA)'])).toBe(false);
   });
 });
+
+describe('a recognized department is spelled from its canonical name, never from the customer wording (Codex P2 #3 on #3624)', () => {
+  it.each([
+    ['Department of Health & Human Services', 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', 'Department of Health and Human Services'],
+    ['Department of Housing & Urban Development', 'HOUSING AND URBAN DEVELOPMENT, DEPARTMENT OF', 'Department of Housing and Urban Development'],
+    ['HEALTH HUMAN SERVICES', 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', 'Department of Health and Human Services'],
+    ['Interior', 'INTERIOR, DEPARTMENT OF THE', 'Department of the Interior'],
+  ])('%s matches the live SAM and Recompete spellings', (buyer, sam, rec) => {
+    const b = [resolveBuyer(buyer)];
+    expect(buyerMatches(b, [sam], ['department'])).toBe(true);
+    expect(buyerMatches(b, [rec], ['awarding_agency'])).toBe(true);
+  });
+});
