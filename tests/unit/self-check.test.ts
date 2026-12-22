@@ -170,6 +170,14 @@ describe('trap scan', () => {
     expect(selfReviewBlock(r.touched)).toMatch(/## Self-review[\s\S]*T1 exemption-too-broad[\s\S]*Answer:/);
   });
 
+  it('stamps the block with the commit it describes, and says so when there is none (the merge-gate rejects an unstamped block)', () => {
+    const sha = 'f'.repeat(40);
+    expect(selfReviewBlock([], [], sha)).toContain(`Head: ${sha}`);
+    expect(selfReviewBlock([], [], sha.toUpperCase())).toContain(`Head: ${sha}`);
+    expect(selfReviewBlock([], [], 'abc1234')).toContain('Head: <unstamped: commit first, then re-run>');
+    expect(selfReviewBlock([])).toContain('Head: <unstamped: commit first, then re-run>');
+  });
+
   it('#3542: research SQL using OFFSET or DISTINCT ON raises the T2 self-review question', () => {
     const r = scanTraps({ 'docs/research/forecast-clock/holdout-sample.sql': ['SELECT DISTINCT ON (contract_number) * FROM q ORDER BY contract_number, created_at OFFSET 400'] });
     expect(r.touched.map((t: Trap) => t.id)).toContain('T2 wrong-population');

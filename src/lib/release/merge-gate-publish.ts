@@ -27,6 +27,8 @@ export interface GatePull {
   merged: boolean;
   head: { sha: string };
   labels: Array<{ name: string }>;
+  /** The PR description. Proof, Self-review and the factual claims in it are checked at the head (hard-gates.ts). A missing body reads as empty and fails them. */
+  body?: string | null;
 }
 
 export interface GateCheckBody {
@@ -45,6 +47,12 @@ export interface GatePublishDeps {
   /** Commit messages of the PR, for the `Co-Authored-By:` model trailers. A rejection fails the evaluation (nothing is posted). */
   commitMessages(pr: number): Promise<string[]>;
   checkRuns(sha: string): Promise<GateCheckRun[]>;
+  /**
+   * The hard gates for this head (Proof, Self-review, body claims, notice-verify), as problems. Required, not optional: a
+   * publisher wired without it would post `success` with the gates silently off. It must not reject for a gate it could
+   * not evaluate; that is a problem in the list (hard-gates.ts), because a missing check blocks the merge but says nothing.
+   */
+  hardGates(pr: number, ctx: { headSha: string; body: string; files: ChangedFile[] }): Promise<string[]>;
   postCheck(body: GateCheckBody): Promise<void>;
   appId: string | null;
   appSlug: string | null;
@@ -65,6 +73,8 @@ export async function evaluateAndPublish(pr: number, deps: GatePublishDeps): Pro
     const headSha = pull.head.sha;
     const [files, reviews, messages, runs] = await Promise.all([deps.files(pr), deps.reviews(pr), deps.commitMessages(pr), deps.checkRuns(headSha)]);
     const verify = newestVerify(actionsCheckRuns(runs));
+    const body = pull.body ?? '';
+    const hardGateProblems = await deps.hardGates(pr, { headSha, body, files });
     const result = evaluateMergeGate({
       files,
       labels: pull.labels.map((l) => l.name),
@@ -73,12 +83,14 @@ export async function evaluateAndPublish(pr: number, deps: GatePublishDeps): Pro
       reviews,
       authorFamilies: authorFamiliesFromCommits(messages),
       codexLogin: null,
+      hardGateProblems,
     });
 
     const fresh = await deps.getPull(pr);
     if (fresh.merged || fresh.state !== 'open') return { kind: 'not_open' };
     const freshRuns = fresh.head.sha === headSha ? await deps.checkRuns(headSha) : [];
-    if (fresh.head.sha !== headSha || newestVerify(actionsCheckRuns(freshRuns)) !== verify) {
+    // An edit to the description is a new input: the Proof, Self-review and claims it carries were read from `body`.
+    if (fresh.head.sha !== headSha || (fresh.body ?? '') !== body || newestVerify(actionsCheckRuns(freshRuns)) !== verify) {
       console.log(`merge-gate inputs moved while evaluating #${pr} (attempt ${attempt}/${MAX_PUBLISH_ATTEMPTS}); evaluating again`);
       continue;
     }

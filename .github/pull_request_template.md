@@ -20,9 +20,13 @@
 
 ## Proof
 
-<!-- Tests, gates, and what was run. Screenshots for UI changes. CI green is necessary, not proof: show the customer workflow working (docs/agents/verification.md). End with **Not verified:** each gap and why, or none. -->
+<!-- Run `node scripts/proof-block.mjs "<command>" ...` on the final commit and paste what it prints. The merge-gate fails a PR whose Proof has no command with its output, no `# exit 0`, or a `Head:` stamp that is not the PR head, so regenerate it after the last push. CI green is necessary, not proof: show the customer workflow working (docs/agents/verification.md). A named file or symbol claim ("`src/lib/x.ts` does not mention `y`") is run against the file at the head: write the full path. End with **Not verified:** each gap and why, or none. -->
 
 - [ ] Bug fix: regression check added (test or gate) that fails on `main` (docs/agents/data-integrity.md)
+
+## Self-review
+
+<!-- Run `node scripts/self-check.mjs` on the final commit and paste its `## Self-review` block, with every Answer filled in. The merge-gate fails a block whose `Head:` is not the PR head, a blank Answer, or a branch file left unnamed. -->
 
 ## Risk
 

@@ -9,13 +9,16 @@
 # run for one, and the job is skipped outright for a head outside this repository.
 # The only thing a pull request can change here is which pull request number the
 # trusted workflow is asked to recheck; it never receives the pull request's code.
+#
+# ready_for_review also starts undraft-guard.yml (on main), which returns the pull request to draft when a required
+# check is not green on its head. converted_to_draft re-runs the gate so the check on the head stays current.
 name: merge-gate-on-review
 
 on:
   pull_request_review:
     types: [submitted, edited, dismissed]
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited, ready_for_review, converted_to_draft]
 
 permissions:
   actions: write
@@ -31,5 +34,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api -X POST "repos/${{ github.repository }}/actions/workflows/merge-gate.yml/dispatches" \
+            -f ref=main \
+            -f "inputs[pr]=${{ github.event.pull_request.number }}"
+      - name: Return to draft when a required check is not green
+        if: github.event.action == 'ready_for_review'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/undraft-guard.yml/dispatches" \
             -f ref=main \
             -f "inputs[pr]=${{ github.event.pull_request.number }}"

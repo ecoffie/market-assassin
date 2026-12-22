@@ -100,7 +100,7 @@ describe('merge-gate workflow cannot grade itself', () => {
 
   it('a pull request push, label change or edit re-runs the gate through the helper, without secrets or the PR head', () => {
     const triggers = code(review).match(/^on:\n(?: {2}.*\n| {4}.*\n)+/m)?.[0] ?? '';
-    expect(triggers).toMatch(/pull_request:\n {4}types: \[opened, synchronize, reopened, labeled, unlabeled, edited\]/);
+    expect(triggers).toMatch(/pull_request:\n {4}types: \[opened, synchronize, reopened, labeled, unlabeled, edited, ready_for_review, converted_to_draft\]/);
     expect(triggers).toMatch(/pull_request_review:/);
     expect(review).toMatch(/inputs\[pr\]=\$\{\{ github\.event\.pull_request\.number \}\}/);
     expect(review).toMatch(/workflows\/merge-gate\.yml\/dispatches/);

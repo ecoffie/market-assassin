@@ -1,0 +1,47 @@
+# A pull request may leave draft only when merge-gate, verify and every other required check is green on its head
+# (src/lib/release/undraft-guard.ts). GitHub has no server-side veto on "Ready for review", so this job puts a PR that left
+# draft with a required check not green straight back to draft, fails, and says why in a comment (#3627 left draft at
+# fbb5dd80 while Codex's P1 had merge-gate red).
+#
+# Runs on main only. It is started by merge-gate-on-review.yml (no secrets, `actions: write` only) on `ready_for_review`
+# and checks nothing of the pull request out: it reads check runs and converts the PR, nothing more. A required check
+# that is still running gets 15 minutes to finish; one already red sends the PR back at once.
+name: undraft-guard
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number that was just marked ready for review
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+  checks: read
+
+jobs:
+  guard:
+    name: undraft-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: undraft-guard-${{ inputs.pr }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Return to draft when a required check is not green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR: ${{ inputs.pr }}
+        run: npx tsx scripts/release/undraft-guard.ts "$PR"

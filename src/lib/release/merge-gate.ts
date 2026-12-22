@@ -72,6 +72,8 @@ export interface MergeGateInput {
   authorFamilies?: ModelFamily[];
   /** Only chatgpt-codex-connector[bot] is accepted. Empty means that bot. Any other value is refused. */
   codexLogin?: string | null;
+  /** Problems from the hard gates (src/lib/release/hard-gates.ts): Proof, Self-review, body claims, notice-verify. Any one fails the gate. */
+  hardGateProblems?: string[];
 }
 
 export interface MergeGateResult {
@@ -138,9 +140,37 @@ export function codexVerdictOn(body: string, headSha: string): 'PASS' | 'PASS WI
   return found;
 }
 
-/** A P0 or P1 badge. Body wording such as "resolved" does not clear it. */
-function hasBlockingPriority(body: string): boolean {
-  return /\bP[01]\b/.test(body);
+export type Priority = 'P0' | 'P1' | 'P2';
+
+const PRIORITY_BADGE = /!\[(P[0-3]) Badge\]|img\.shields\.io\/badge\/(P[0-3])-/g;
+const PRIORITY_LABEL = /^(?:>\s*)*(?:(?:[-*+•]|\d+[.)]|#{1,6})\s+)*[*_[(]*\s*(P[0-3](?:\s*[/,&]\s*P[0-3])*)(?![\w-])(.*)$/;
+const PRIORITY_FIELD = /\b(?:severity|priority)\**\s*[:=]\s*\**(P[0-3])(?![\w-])/gi;
+/** After a label: none, zero, or already closed. `P2 (fixed): ...` recaps a finding that is gone; `P2 (Blocking)` does not. */
+const NOT_OPEN = /^[*_\]):\s—–-]*(?:\(?\s*(?:resolved|fixed|addressed|closed|none|n\/a|nil|no|0)(?![\w-])|[—–-]\s*$)/i;
+
+/**
+ * Open P0/P1/P2 findings a review comment states, outside code: a line that LEADS with the priority (a heading, a list
+ * item, `**P2:**`, `P1/P2:`), a Codex badge image, or a `Severity: P2` field. A count ("0 P1 / 0 P2 / 3 P3"), "P1/P2: None"
+ * and a recap marked resolved or fixed are not findings, and neither is P3. No PASS WITH NITS survives a P1 or P2 (Eric,
+ * 2026-12-22): see `reviewerVerdictsOn` and `codexStatus`.
+ */
+export function openPriorityFindings(body: string): Priority[] {
+  const found = new Set<Priority>();
+  const text = withoutCode(body);
+  const add = (p: string) => { if (p === 'P0' || p === 'P1' || p === 'P2') found.add(p); };
+  for (const m of text.matchAll(PRIORITY_BADGE)) add(m[1] ?? m[2]!);
+  for (const m of text.matchAll(PRIORITY_FIELD)) add(m[1]!.toUpperCase());
+  for (const raw of text.split(/\r?\n/)) {
+    const m = PRIORITY_LABEL.exec(raw.trim());
+    if (!m || NOT_OPEN.test(m[2]!)) continue;
+    for (const p of m[1]!.split(/[/,&]/)) add(p.trim());
+  }
+  return [...found].sort();
+}
+
+/** A P0 or P1 anywhere (a bare word counts), or an open P2 finding. Body wording such as "resolved" does not clear P0/P1. */
+export function hasBlockingPriority(body: string): boolean {
+  return /\bP[01]\b/.test(body) || openPriorityFindings(body).includes('P2');
 }
 
 export type NativeCodexVerdict = 'PASS' | 'PASS WITH NITS' | 'FAIL' | null;
@@ -509,6 +539,8 @@ export interface ReviewerVerdict {
   description: string;
   /** A PASS from a reviewer whose family cannot be placed: it replaces that reviewer's earlier verdict, but earns no family credit. */
   noCredit?: boolean;
+  /** Open P0/P1/P2 findings inside a comment whose header said PASS (or PASS WITH NITS). The comment counts as a FAIL. */
+  priorities?: Priority[];
 }
 
 const VERDICT = '(PASS WITH NITS|PASS|FAIL|NEEDS CHANGES)';
@@ -725,7 +757,9 @@ export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { ve
     if (family === 'excluded') continue;
     const editedAny = !!(r.lastEditedAt || r.editUnchecked);
     const edited = parsed.verdict === 'PASS' && editedAny;
-    const noCredit = (family === 'unknown' || !!parsed.blockForm) && parsed.verdict === 'PASS' && !edited;
+    // No PASS or PASS WITH NITS stands over a P1/P2 finding in the same comment: the header is not the verdict.
+    const priorities = parsed.verdict === 'PASS' ? openPriorityFindings(r.body ?? '') : [];
+    const noCredit = (family === 'unknown' || !!parsed.blockForm) && parsed.verdict === 'PASS' && !edited && !priorities.length;
     if (noCredit) {
       const label = `Reviewer ${parsed.role} (${parsed.description.trim()})`;
       if (!unplaced.includes(label)) unplaced.push(label);
@@ -733,7 +767,7 @@ export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { ve
     // A blocker is ordered by its edit time (a comment edited into a FAIL included), so only a verdict posted AFTER the edit replaces it.
     const at = editedAny && r.lastEditedAt && r.lastEditedAt > r.submittedAt ? r.lastEditedAt : r.submittedAt;
     const sticky = !!r.editUnchecked && (edited || parsed.verdict === 'FAIL');
-    verdicts.push({ role: parsed.role, family, verdict: edited ? 'FAIL' : parsed.verdict, login: r.login, at, ...(edited ? { edited: true } : {}), ...(sticky ? { sticky: true } : {}), ...(noCredit ? { noCredit: true } : {}), description: parsed.description.trim() });
+    verdicts.push({ role: parsed.role, family, verdict: edited || priorities.length ? 'FAIL' : parsed.verdict, login: r.login, at, ...(edited ? { edited: true } : {}), ...(priorities.length ? { priorities } : {}), ...(sticky ? { sticky: true } : {}), ...(noCredit ? { noCredit: true } : {}), description: parsed.description.trim() });
   }
   return { verdicts, unplaced, unread };
 }
@@ -790,7 +824,10 @@ function newestPerReviewer(verdicts: ReviewerVerdict[]): Map<string, ReviewerVer
 }
 
 function blockerText(v: ReviewerVerdict, short: string): string {
-  return `Reviewer ${v.role} (${v.family === 'unknown' ? v.description : v.family}) ${v.edited ? 'PASS was edited after posting, so it blocks until a fresh verdict is posted' : 'FAIL'} on ${short}`;
+  const what = v.priorities?.length
+    ? `comment says PASS but states an open ${v.priorities.join('/')} finding, and no PASS WITH NITS stands over a P1 or P2, so it blocks until a fresh verdict without it is posted`
+    : v.edited ? 'PASS was edited after posting, so it blocks until a fresh verdict is posted' : 'FAIL';
+  return `Reviewer ${v.role} (${v.family === 'unknown' ? v.description : v.family}) ${what} on ${short}`;
 }
 
 /**
@@ -858,6 +895,7 @@ export function evaluateMergeGate(input: MergeGateInput): MergeGateResult {
   const merge = classifyMerge(input.files, input.labels ?? []);
   const problems: string[] = [];
   if (input.verify !== 'success') problems.push(`verify is ${input.verify}`);
+  problems.push(...(input.hardGateProblems ?? []).map((p) => p.replace(/\s+/g, ' ').trim()));
   const changes = unresolvedChangesRequested(input.reviews ?? [], input.headSha);
   if (changes) problems.push(changes);
   const unfinished = unfinishedReview(input.reviews ?? [], input.headSha, input.codexLogin);
