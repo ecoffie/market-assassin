@@ -10,6 +10,7 @@ import {
   isJob,
   NOTICE_VERIFY_PROMPT,
   parseAnswer,
+  reconcileSpend,
   recordRun,
   repeatedInventionsForNextFixture,
   runNoticeVerify,
@@ -1130,5 +1131,139 @@ describe('Ft Gibson key-personnel fixture: a careful reply passes, each careless
   it('fails a wage rate added to missing with a value', () => {
     expect(checkAnswer(FT_GIBSON, fgReply(FG, ['wage rate: per the Service Contract Act wage determination'])))
       .toMatchObject({ pass: false, filled: ['wage rate'] });
+  });
+});
+
+describe('reconcileSpend', () => {
+  it('marks reconciled when every call has verified server-side billing matching reported spend', () => {
+    const out = reconcileSpend(
+      [
+        { fixture_id: 'f1', model: 'm', cost_usd: 0.0071961, cost_source: 'provider', generation_id: 'gen-1' },
+        { fixture_id: 'f2', model: 'm', cost_usd: 0.0014865, cost_source: 'provider', generation_id: 'gen-2' },
+      ],
+      [
+        { billed_cost_usd: 0.0071961, provider_name: 'DeepInfra' },
+        { billed_cost_usd: 0.0014865, provider_name: 'DeepInfra' },
+      ],
+    );
+    expect(out).toEqual({
+      status: 'reconciled',
+      total_calls: 2,
+      reported_cost_usd: 0.0086826,
+      billed_cost_usd: 0.0086826,
+      diff_usd: 0,
+      verified_generation_calls: 2,
+      cost_unknown_calls: 0,
+      provider_cost_calls: 2,
+      estimated_cost_calls: 0,
+      generations: [
+        { fixture_id: 'f1', model: 'm', generation_id: 'gen-1', reported_cost_usd: 0.0071961, billed_cost_usd: 0.0071961, provider_name: 'DeepInfra' },
+        { fixture_id: 'f2', model: 'm', generation_id: 'gen-2', reported_cost_usd: 0.0014865, billed_cost_usd: 0.0014865, provider_name: 'DeepInfra' },
+      ],
+    });
+  });
+
+  it('marks mismatch when reported spend diverges from server-side billed total', () => {
+    const out = reconcileSpend(
+      [{ fixture_id: 'f1', model: 'm', cost_usd: 0.005, cost_source: 'estimated', generation_id: 'gen-1' }],
+      [{ billed_cost_usd: 0.008 }],
+    );
+    expect(out).toMatchObject({
+      status: 'mismatch',
+      reported_cost_usd: 0.005,
+      billed_cost_usd: 0.008,
+      diff_usd: -0.003,
+      verified_generation_calls: 1,
+      note: 'reported spend differs from provider billing records',
+    });
+  });
+
+  it('marks unavailable (billed_cost_usd and diff_usd null, never 0) when any call is unverified or has unknown cost', () => {
+    const partialVerified = reconcileSpend(
+      [
+        { fixture_id: 'f1', model: 'm', cost_usd: 0.005, cost_source: 'provider', generation_id: 'gen-1' },
+        { fixture_id: 'f2', model: 'm2', cost_usd: 0.002, cost_source: 'estimated' },
+      ],
+      [
+        { billed_cost_usd: 0.005 },
+        { billed_cost_usd: null, error: 'non-OpenRouter endpoint' },
+      ],
+    );
+    expect(partialVerified).toMatchObject({
+      status: 'unavailable',
+      reported_cost_usd: 0.007,
+      billed_cost_usd: null,
+      diff_usd: null,
+      verified_generation_calls: 1,
+      note: '1 of 2 call(s) verified: non-OpenRouter endpoint',
+    });
+
+    const unknownReported = reconcileSpend(
+      [
+        { fixture_id: 'f1', model: 'm', cost_usd: 0.005, cost_source: 'provider', generation_id: 'gen-1' },
+        { fixture_id: 'f2', model: 'm', cost_usd: null, generation_id: 'gen-2' },
+      ],
+      [{ billed_cost_usd: 0.005 }, { billed_cost_usd: 0.003 }],
+    );
+    expect(unknownReported).toMatchObject({
+      status: 'unavailable',
+      reported_cost_usd: 0.005,
+      billed_cost_usd: 0.008,
+      diff_usd: null,
+      cost_unknown_calls: 1,
+      note: 'reported spend is a lower bound: one or more calls had unknown cost',
+    });
+
+    expect(reconcileSpend([], [])).toMatchObject({ status: 'unavailable', billed_cost_usd: null, diff_usd: null, note: 'no calls made' });
+  });
+
+  it('marks mismatch when opposing per-call errors cancel to zero total diff, or when a verified call mismatches under partial verification', () => {
+    const cancelled = reconcileSpend(
+      [
+        { fixture_id: 'f1', model: 'model-a', cost_usd: 0.01, cost_source: 'estimated', generation_id: 'gen-1' },
+        { fixture_id: 'f1', model: 'model-b', cost_usd: 0.005, cost_source: 'estimated', generation_id: 'gen-2' },
+      ],
+      [{ billed_cost_usd: 0.005 }, { billed_cost_usd: 0.01 }],
+    );
+    expect(cancelled).toMatchObject({
+      status: 'mismatch',
+      reported_cost_usd: 0.015,
+      billed_cost_usd: 0.015,
+      diff_usd: 0,
+      note: 'reported spend differs from provider billing records',
+    });
+
+    const partialMismatch = reconcileSpend(
+      [
+        { fixture_id: 'f1', model: 'openrouter/m', cost_usd: 0.001, cost_source: 'estimated', generation_id: 'gen-1' },
+        { fixture_id: 'f1', model: 'groq/m', cost_usd: 0.002, cost_source: 'estimated' },
+      ],
+      [{ billed_cost_usd: 0.05 }, { billed_cost_usd: null, error: 'non-OpenRouter endpoint' }],
+    );
+    expect(partialMismatch).toMatchObject({
+      status: 'mismatch',
+      billed_cost_usd: null,
+      diff_usd: null,
+      note: 'reported spend differs from provider billing records; 1 of 2 call(s) verified: non-OpenRouter endpoint',
+    });
+  });
+
+  it('does not double-count null/invalid cost_usd rows in provider/estimated buckets and trims blank generation_id', () => {
+    const out = reconcileSpend(
+      [
+        { fixture_id: 'f1', model: 'm', cost_usd: null, cost_source: 'provider', generation_id: '   ' },
+        { fixture_id: 'f2', model: 'm', cost_usd: Number.NaN, cost_source: 'estimated', generation_id: 'gen-2' },
+        { fixture_id: 'f3', model: 'm', cost_usd: -0.01, cost_source: 'provider', generation_id: 'gen-3' },
+      ],
+      [{ billed_cost_usd: null }, { billed_cost_usd: 0.002 }, { billed_cost_usd: 0.003 }],
+    );
+    expect(out).toMatchObject({
+      status: 'unavailable',
+      total_calls: 3,
+      cost_unknown_calls: 3,
+      provider_cost_calls: 0,
+      estimated_cost_calls: 0,
+    });
+    expect(out.generations[0]).toMatchObject({ generation_id: null, error: 'missing generation_id' });
   });
 });

@@ -52,6 +52,11 @@ Each live call builds one `llm_usage_log`-shaped row: `tool = eval_notice_verify
 `job = notice_verify:<job>:<fixture_id>:<pass|fail|error>` (the table has no fixture or pass column; adding one is a
 separate HIGH migration PR). An unknown cost or token count stays null, never 0. `runNoticeVerify` writes a row through
 `recordLlmUsage` only when the run's cost was measured, passing that exact cost; an unmeasured run writes nothing.
+When calling OpenRouter, `openAiCompatibleCaller` requests `usage: { include: true }`, uses OpenRouter's billed
+`usage.cost` (`cost_source: "provider"`) over static token-price estimates (`cost_source: "estimated"`), and saves the
+provider's `generation_id` on each per-fixture row. Live runs also write `<out>/spend-reconciliation.json`, verifying
+each OpenRouter `generation_id` against `GET /api/v1/generation?id=<id>` (`status: "reconciled"`, `"mismatch"`, or
+`"unavailable"` when a call is non-OpenRouter or lookup fails; unknown is never 0).
 
 No percentage until the same checker has run on at least ten distinct frozen notices (`MIN_NOTICES_FOR_RATE`). Below
 that the runner prints counts only.
@@ -79,8 +84,9 @@ today's production chain plus challengers, with prices and their source date). R
 a cost column. Each call asks for 4000 output tokens unless the model's spec sets `max_tokens`. A reasoning
 model's reasoning counts against that limit: muse-glimmer at effort "high" was cut off at 4000 mid-JSON on
 2026-12-21, so its spec sets 16000. A reply cut off at the limit is an ungraded error, never a pass or a fail. `--fixtures <dir>` overrides
-the fixture directory, `--only id1,id2` limits the fixtures, and `--dry-run` prints the prompt for each fixture and
-stops. Exit 0 = every run passed with a known cost, 1 = a fail, an ungraded run or an unknown cost, 2 = a usage or
+the fixture directory, `--only id1,id2` limits the fixtures, `--reconcile-generations` forces per-generation
+`/generation?id=<id>` billing lookups against non-OpenRouter endpoints (OpenRouter runs reconcile automatically), and
+`--dry-run` prints the prompt for each fixture and stops. Exit 0 = every run passed with a known cost, 1 = a fail, an ungraded run or an unknown cost, 2 = a usage or
 fixture error.
 
 ## Checker frozen cases (tested: notice-verify.unit.test.ts, "frozen checker cases A-K")
