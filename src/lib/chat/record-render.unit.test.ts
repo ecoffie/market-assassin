@@ -569,3 +569,115 @@ describe('#3045 item 3: the chat renderer surfaces _meta.near_term (records left
     expect(r.text).toMatch(/not a (verified )?zero/i);
   });
 });
+
+describe('eligible_set_asides pruning is not a retrieval cap (Review B P2, PR #3618)', () => {
+  const eligibility = {
+    removed_after_lookup: 2,
+    by_set_aside: { 'BUY INDIAN SET ASIDE': 1, 'INDIAN SMALL BUSINESS ECONOMIC ENTERPRISE (ISBEE)': 1 },
+    line: 'Left out 2 contracts whose award record shows a set-aside outside WOSB (BUY INDIAN SET ASIDE: 1; INDIAN SMALL BUSINESS ECONOMIC ENTERPRISE (ISBEE): 1); their stored set-aside was blank.',
+  };
+  const pruned = (hasMore: boolean, extra: Record<string, unknown> = {}) => meta({
+    total: 5, competition: { eligibility },
+    page: { offset: 0, limit: 25, returned: 3, total: 5, has_more: hasMore, next_offset: hasMore ? 5 : null },
+    ...extra,
+  });
+  const three = [rec('A1', '2029-01-01'), rec('A2', '2029-02-01'), rec('A3', '2029-03-01')];
+
+  it('last page: no "retrieved 3 of the 5", no "narrow the filters"; the eligibility line is shown; the list is exhaustive', () => {
+    const r = renderExpiringRecords({ contracts: three, _meta: pruned(false) })!;
+    expect(r.text).toMatch(/^3 expiring records match/);
+    expect(r.text).not.toMatch(/retrieved 3 of the 5/);
+    expect(r.text).not.toMatch(/narrow the filters/);
+    expect(r.text).toContain(eligibility.line);
+    expect(r.exhaustive).toBe(true);
+    expect(r.total).toBe(3);
+    expect(r.allowedCounts).toEqual(expect.arrayContaining([2, 3]));
+  });
+
+  it('more pages remain: the retrieval wording is unchanged and the eligibility line still shows', () => {
+    const r = renderExpiringRecords({ contracts: three, _meta: pruned(true) })!;
+    expect(r.text).toMatch(/Mindy retrieved 3 of the 5/);
+    expect(r.text).toContain(eligibility.line);
+  });
+
+  it('every row left out: not "No expiring contracts match"; says the eligibility check removed them and shows the line', () => {
+    const r = renderExpiringRecords({ contracts: [], _meta: pruned(false, { grounded: false, result_state: 'none_found', total: 2 }) })!;
+    expect(r.retrieved).toBe(0);
+    expect(r.text).not.toMatch(/No expiring contracts or task orders match/);
+    expect(r.text).toMatch(/every contract found was left out by the set-aside eligibility check/);
+    expect(r.text).toContain(eligibility.line);
+  });
+
+  it('an empty page with more pages left is "not a zero" and names the next offset', () => {
+    const r = renderExpiringRecords({ contracts: [], _meta: pruned(true, { grounded: false, result_state: 'partial', total: 40 }) })!;
+    expect(r.text).toMatch(/None listed on this page .* not a zero: ask for the next page \(offset 5\)/);
+    expect(r.text).not.toMatch(/No expiring contracts or task orders match/);
+    expect(r.text).toContain(eligibility.line);
+  });
+
+  it('a later last page keeps the overall total: pruning on page 9 never reads as "all 1" (Codex P2 on #3618)', () => {
+    const m = meta({
+      total: 202, competition: { eligibility: { ...eligibility, removed_after_lookup: 1 } },
+      page: { offset: 200, limit: 25, returned: 2, total: 202, has_more: false, next_offset: null },
+    });
+    const r = renderExpiringRecords({ contracts: [rec('Z1', '2029-01-01')], _meta: m })!;
+    expect(r.total).toBe(202);
+    expect(r.exhaustive).toBe(false);
+    expect(r.text).not.toMatch(/Showing all 1\b/);
+  });
+
+  it('a later last page emptied by eligibility never says the whole search found nothing for you (Codex P2 on #3618)', () => {
+    const m = meta({
+      grounded: false, result_state: 'partial', total: 202, competition: { eligibility },
+      page: { offset: 200, limit: 25, returned: 2, total: 202, has_more: false, next_offset: null },
+    });
+    const r = renderExpiringRecords({ contracts: [], _meta: m })!;
+    expect(r.text).not.toMatch(/every contract found was left out/);
+    expect(r.text).not.toMatch(/not a match for you/);
+    expect(r.text).toMatch(/None listed on this last page/);
+    expect(r.text).toContain(eligibility.line);
+  });
+
+  it('eligibility plus a competition filter emptying the result never says every contract failed eligibility (Codex P2 on #3618)', () => {
+    const intent = { max_offers: 2, matched: 0, no_match: 1, not_reported: 0, not_checked: 0, line: 'Kept only contracts recorded as 2 or fewer offers: 0 matched; 1 did not; 0 looked up with no offer count or class reported and 0 not looked up were left out (never counted as low competition).' };
+    const m = meta({
+      grounded: false, result_state: 'none_found', total: 2,
+      competition: { eligibility: { ...eligibility, removed_after_lookup: 1, by_set_aside: { 'INDIAN SMALL BUSINESS ECONOMIC ENTERPRISE (ISBEE)': 1 } }, intent },
+      page: { offset: 0, limit: 25, returned: 2, total: 2, has_more: false, next_offset: null },
+    });
+    const r = renderExpiringRecords({ contracts: [], _meta: m })!;
+    expect(r.text).not.toMatch(/every contract found was left out by the set-aside eligibility check/);
+    expect(r.text).not.toMatch(/not a match for you/);
+    expect(r.text).toMatch(/competition filter/);
+    expect(r.text).toContain(intent.line);
+  });
+
+  it('a competition filter that left rows unchecked keeps the result visibly incomplete (Codex P2 on #3618)', () => {
+    const settled = { max_offers: 2, matched: 3, no_match: 1, not_reported: 0, not_checked: 0, line: 'Kept only contracts recorded as 2 or fewer offers: 3 matched.' };
+    for (const intent of [{ ...settled, no_match: 0, not_checked: 1 }, { ...settled, no_match: 0, not_reported: 1 }, { max_offers: 2, matched: 3, line: 'x' }]) {
+      const r = renderExpiringRecords({ contracts: three, _meta: pruned(false, { competition: { eligibility, intent } }) })!;
+      expect(r.exhaustive).toBe(false);
+      expect(r.total).toBe(5);
+      expect(r.text).not.toMatch(/^3 expiring records match/);
+    }
+    // Every row checked and the non-matches established: the pruned total stands.
+    const r = renderExpiringRecords({ contracts: three, _meta: pruned(false, { competition: { eligibility, intent: settled } }) })!;
+    expect(r.exhaustive).toBe(true);
+    expect(r.total).toBe(3);
+  });
+
+  it('an emptied page with more pages left names the next page even when near-term contracts were left out (Codex P2 on #3618)', () => {
+    for (const count of [4, null]) {
+      const m = pruned(true, { grounded: false, result_state: 'partial', total: 40, near_term: { months: 3, excluded_count: count } });
+      const r = renderExpiringRecords({ contracts: [], _meta: m })!;
+      expect(r.text).toMatch(/not a zero: ask for the next page \(offset 5\)/);
+      expect(r.text).toMatch(/within 3 months/);
+      expect(r.text).toContain(eligibility.line);
+    }
+  });
+
+  it('without eligibility pruning a shortfall is still a retrieval cap', () => {
+    const r = renderExpiringRecords({ contracts: three, _meta: meta({ total: 5 }) })!;
+    expect(r.text).toMatch(/Mindy retrieved 3 of the 5/);
+  });
+});

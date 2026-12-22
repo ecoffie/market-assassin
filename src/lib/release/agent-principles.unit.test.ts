@@ -18,6 +18,14 @@ describe('agents inherit the Mindy principles', () => {
     expect(read(entry)).toContain(PRINCIPLES);
   });
 
+  // Measured 2026-12-22 with fresh sessions: behind a "read on demand" pointer, 0 of 6 opened the principles and 0 of 2
+  // asked "is it fixed?" opened mindy-verification. Loaded by import with the skill rule, 2 of 2 opened it.
+  it('Claude Code loads the principles by import, in the always-on core, next to the skill rule', () => {
+    const core = read('CLAUDE.md').split('\n## Roles and release authority')[0];
+    expect(core).toMatch(new RegExp(`^@${PRINCIPLES}$`, 'm'));
+    expect(core).toMatch(/Open the matching skill before you act, without being asked: `mindy-verification` .*; `notice-verify` /);
+  });
+
   it('Cursor applies the principles as an owner decision, not as an optional pstack import', () => {
     const rule = read('.cursor/rules/instruction-precedence.mdc');
     expect(rule).toMatch(/owner decision: apply them as written/);
@@ -33,6 +41,12 @@ describe('agents inherit the Mindy principles', () => {
       '.cursor/skills/mindy-verification/SKILL.md',
       'a skill file existing is not the skill having run',
     ]) expect(p).toContain(s);
+  });
+
+  it('the no-invention rule covers every claim, not only notices (Eric, 2026-12-22)', () => {
+    const proof = read(PRINCIPLES).split('\n## Proof\n')[1].split('\n## ')[0];
+    expect(proof).toContain('**Every claim traces to its source, whatever the work.** Never invent a fact, number, quote or result.');
+    expect(proof).toMatch(/Say when something is missing or was not found/);
   });
 
   it.each(['.cursor/skills/mindy-verification/SKILL.md', 'docs/benchmarks/notice-verify/README.md'])(
@@ -69,6 +83,10 @@ describe('agents inherit the Mindy principles', () => {
     const skill = read('.cursor/skills/notice-verify/SKILL.md');
     expect(skill).toContain('stay separate from interpretation');
     expect(skill).toContain('Missing information is said to be missing');
+    // Eric, 2026-12-22: it covers any claim. The checker reads notices only, and the skill must say so.
+    expect(skill).toContain('Use this for any work that states facts.');
+    expect(skill).toContain('It does not check other kinds of claims.');
+    for (const doc of ['AGENTS.md', 'CLAUDE.md']) expect(read(doc), doc).toContain('any stated fact, number, quote or result');
     expect(skill).not.toMatch(/function checkAnswer|import .* from/);
     for (const doc of ['AGENTS.md', 'CLAUDE.md', 'docs/agents/engineering-workflow.md', 'docs/agents/principles.md', 'docs/agents/verification.md', 'docs/agents/evals-first.md', 'docs/benchmarks/notice-verify/README.md']) {
       expect(read(doc), doc).not.toMatch(/plugin skill|org `notice-verify`|org plugin|notice-verify:notice-verify/);

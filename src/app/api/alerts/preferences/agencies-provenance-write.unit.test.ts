@@ -135,6 +135,13 @@ describe('POST /api/alerts/preferences — agencies provenance', () => {
     expect(w.agencies_source).toBe('user_confirmed');
   });
 
+  it('records user_confirmed when a brand-new customer types their agencies at signup (no existing row)', async () => {
+    db.settings = null;
+    const w = await post({ targetAgencies: ['VA', 'DOE', 'FAA'] });
+    expect(w.agencies).toEqual(['VA', 'DOE', 'FAA']);
+    expect(w.agencies_source).toBe('user_confirmed');
+  });
+
   it('records auto_seeded when agencies are auto-filled on save without targetAgencies', async () => {
     seededAgencies = ['Department of the Navy', 'Department of the Army'];
     const w = await post({ keywords: ['cloud'] });

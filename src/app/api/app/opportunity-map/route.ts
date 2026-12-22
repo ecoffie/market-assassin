@@ -16,6 +16,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { loadProfileBoundary, MATCH_NOTHING, readProfileScopeRow, type LoadedBoundary } from '@/lib/opportunities/profile-agency-boundary';
+import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { createClient } from '@supabase/supabase-js';
 import { DIBBS_MAP_ENABLED } from '@/lib/dibbs/availability';
 import { openViewCapped } from '@/lib/opportunities/open-map-capped';
@@ -201,11 +202,21 @@ export async function GET(request: NextRequest) {
   const [west, south, east, north] = parts;
 
   // Resolve profile only when scope=profile (default is All SAM — the full 11k).
+  // Profile scope requires the signed-in owner: a profile is the caller's own, never one named in the URL. A
+  // missing or mismatched session gets a clear "sign in" refusal BEFORE any profile is read, never another
+  // person's market and never the unscoped market. Requests without scope=profile are unchanged.
   let profileNaics: string[] = [], profileStates: string[] = [];
   let profileBoundary: LoadedBoundary | null = null;
   if (p.get('scope') === 'profile') {
     const email = (p.get('email') || '').trim().toLowerCase();
-    if (email) { const prof = await loadProfile(email); profileNaics = prof.naics; profileStates = prof.states; profileBoundary = prof.boundary; }
+    const auth = await verifyUserOwnsEmail(request, email);
+    if (!auth.authenticated) {
+      return NextResponse.json(
+        { success: false, signInRequired: true, error: 'Sign in to see your profile market.' },
+        { status: 401 },
+      );
+    }
+    const prof = await loadProfile(email); profileNaics = prof.naics; profileStates = prof.states; profileBoundary = prof.boundary;
   }
 
   // ONE canonical plan for this request; the headline count, unmapped count and viewport pins

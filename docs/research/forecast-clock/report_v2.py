@@ -51,10 +51,15 @@ def inside(r, other):
     return lo <= r['pct'] <= hi
 
 
-def check(kind):
+def pick(J, kind, pub):
+    return J[kind]['all'] if pub == 'all' else J[kind]['by_publisher'].get(pub)
+
+
+def check(kind, pub='all'):
+    h, o = pick(H, kind, pub), pick(O, kind, pub)
     out = []
     for label, k, part in ROWS1_2:
-        a, b = H[kind]['all'][part][k], O[kind]['all'][part][k]
+        a, b = h[part][k], o[part][k]
         x, y = inside(a, b), inside(b, a)
         if x is None or y is None:
             out.append(f'| {label} | {cell(a)} | {cell(b)} | not compared (counts only) |')
@@ -67,9 +72,16 @@ ROWS1_2 = [(l, k, 'headline1') for l, k in ROWS1] + [('Kept on at the quarter', 
 
 for kind in ('contract', 'vehicle'):
     print(f'## {kind}s: holdout\n'); print(table(H[kind]['all'])); print()
-    print(f'### {kind}s: holdout vs original\n'); print(check(kind)); print()
+    print(f'### {kind}s: holdout vs original, all publishers\n'); print(check(kind)); print()
     print(f'### {kind}s: holdout by publisher\n')
     for p, t in H[kind]['by_publisher'].items():
+        print(f'**{p}**\n'); print(table(t)); print()
+    print(f'### {kind}s: holdout vs original, by publisher\n')
+    for p in sorted(set(H[kind]['by_publisher']) & set(O[kind]['by_publisher'])):
+        print(f'**{p}**\n'); print(check(kind, p)); print()
+    print(f'### {kind}s: original (post hoc), all publishers and by publisher\n')
+    print('**All**\n'); print(table(O[kind]['all'])); print()
+    for p, t in O[kind]['by_publisher'].items():
         print(f'**{p}**\n'); print(table(t)); print()
 print('## Data quality (holdout)\n'); print('```'); print(json.dumps(H['data_quality'], indent=1, sort_keys=True)); print('```')
 print('\n## Data quality (original, post hoc)\n'); print('```'); print(json.dumps(O['data_quality'], indent=1, sort_keys=True)); print('```')
