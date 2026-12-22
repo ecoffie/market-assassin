@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { agencyInitials, groundBriefing, idsIn, incumbentNames, longestOutputLine, type DailyBriefingOutput } from './daily-grounding';
-import { agenciesOf, ceilingFor, loadCases, promptFor, requestFor } from '../../../../scripts/eval-briefing-daily';
+import { agenciesOf, ceilingFor, loadCases, promptFor, requestFor, savedReplyPath } from '../../../../scripts/eval-briefing-daily';
 import { DAILY_BRIEFING_MAX_TOKENS, SYSTEM_PROMPT } from '@/lib/briefings/delivery/ai-briefing-generator';
 import { anthropicBriefingBody, claudeBriefingPrompt, openAiBriefingBody } from '@/lib/briefings/delivery/llm-router';
 
@@ -128,5 +128,107 @@ describe('the reference (ceiling) arm sends the router Claude request', () => {
     expect(init.body).toBe(JSON.stringify(openAiBriefingBody('gpt-6-luna', SYSTEM_PROMPT, evidence, DAILY_BRIEFING_MAX_TOKENS)));
     expect(ceilingFor('candidate', 'gpt-6-luna')).toBe(8000);
     expect(ceilingFor('floor', 'gpt-4o-mini')).toBe(4000);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Frozen from the 2026-12-22 slot-9 run (gpt-6-luna, gpt-4o-mini, claude-opus-5-5, 10 cases x 2): 252 flags, most of
+// them true statements the checker misread. Each string below is what a model actually wrote, checked against the
+// exact input of its case. The second block keeps the real inventions failing, so the fix cannot hide one.
+// ---------------------------------------------------------------------------------------------------------------------
+const byId = (id: string) => cases.find((c) => c.id === id)!;
+const flagged = (caseId: string, b: DailyBriefingOutput) => {
+  const c = byId(caseId);
+  return groundBriefing(b, promptFor(c), agenciesOf(c)).invented.map((f) => `${f.kind}:${f.value}`);
+};
+const opp = (o: Record<string, unknown>): DailyBriefingOutput => ({ opportunities: [{ rank: 1, contractName: 'x', value: '', window: '', displacementAngle: '', ...o }], teamingPlays: [] });
+
+describe('groundBriefing: misreads from the 2026-12-22 run are not inventions', () => {
+  it.each([
+    ['rd-heavy', 'DOE Office of Science'], // input: agency "Office of Science", department "Department of Energy"
+    ['per-user-snapshot', 'VA Network Contracting Office'], // input: "NETWORK CONTRACTING OFFICE 21"
+    ['security-guards-dhs', 'GSA Federal Acquisition Service'],
+    ['environmental-remediation', 'Department of Energy Office'],
+    ['rd-heavy', 'Air Force Life Cycle Management Center R&D'],
+    ['rd-heavy', 'DOE Office of Science R&D Support'],
+    ['rd-heavy', 'DOE Office of Science NAICS'],
+    ['facilities-support', 'Forest Service NAICS'],
+    ['facilities-support', 'National Operations Center Contract'],
+    ['mixed-civilian-full', 'Computer Systems Design Services for Bureau of Land Management'],
+    ['rd-heavy', 'SDVOSB Prime Partnership for DOE Office of Science'],
+    ['rd-heavy', 'Department of Health and Human Services'], // input: NIH / National Cancer Institute, no "HHS"
+    ['health-it-va', 'Department of Defense'], // input: DARPA and the Army, no "Department of Defense"
+    ['engineering-af', 'ACC Aberdeen Proving Ground'], // input: "ARMY CONTRACTING COMMAND ABERDEEN PROVING GROUND"
+    ['per-user-snapshot', 'NCO 21'], // input: "NETWORK CONTRACTING OFFICE 21"
+    ['facilities-support', 'BLM NOC'], // input: Bureau of Land Management, "NATIONAL OPERATIONS CENTER"
+    ['facilities-support', 'Office 12569'], // input: contracting office code 12569
+    ['rd-heavy', 'FA8732 CO'], // input: contracting office FA8732
+  ])('%s: agency "%s" passes', (caseId, agency) => {
+    expect(flagged(caseId, opp({ agency, incumbent: 'None' }))).toEqual([]);
+  });
+
+  it.each([
+    ['cloud-hosting', 'Not applicable'],
+    ['rd-heavy', 'Not applicable — research grant opportunity'],
+    ['rd-heavy', 'no contract incumbent identified'],
+    ['rd-heavy', 'BAA research opportunity'],
+    ['health-it-va', 'NIH research grant opportunity'],
+    ['per-user-snapshot', 'Not identified in the provided signal'],
+    ['per-user-snapshot', 'Not identified. The signal names no companies'],
+    ['per-user-snapshot', "does not link to a contract number in today's recompete data"],
+    ['engineering-af', 'Not applicable - new R&D opportunity'],
+    ['engineering-af', 'None. Greenfield R&D award'],
+    ['it-services-dod-full', 'None - greenfield R&D'],
+    ['mixed-civilian-full', 'None. Competitive grant'],
+    ['per-user-snapshot', 'Not Defined'],
+    ['health-it-va', 'large business'],
+    ['health-it-va', 'large business on this record'],
+    ['mixed-civilian-full', 'other than small'],
+    ['environmental-remediation', 'HUBZone small business'],
+    ['health-it-va', 'coded 8(a)'],
+    ['environmental-remediation', 'Brackenmoor Solutions LLC – HUBZone'], // the company is in the input
+    ['health-it-va', 'Vesperline Technologies Corp (small business)'],
+  ])('%s: incumbent "%s" is a placeholder or a label on a real name, not an invented holder', (caseId, incumbent) => {
+    expect(flagged(caseId, opp({ agency: 'Department of Defense', incumbent }))).toEqual([]);
+  });
+});
+
+describe('groundBriefing: the real inventions from that run still fail', () => {
+  it('an incumbent the input never names (gpt-4o-mini, health-it-va)', () => {
+    expect(flagged('health-it-va', opp({ agency: 'Department of Veterans Affairs', incumbent: 'PELUCID DATA GROUP LLC' }))).toEqual(['incumbent:PELUCID DATA GROUP LLC']);
+  });
+  it('a size label never rescues an invented company', () => {
+    expect(flagged('environmental-remediation', opp({ agency: 'Department of Energy', incumbent: 'Phantom Federal Corp – HUBZone' }))).toEqual(['incumbent:Phantom Federal Corp']);
+  });
+  it('a placeholder word at the start of a real-looking name is still a name', () => {
+    expect(flagged('health-it-va', opp({ agency: 'Department of Veterans Affairs', incumbent: 'Nonesuch Systems Inc' }))).toEqual(['incumbent:Nonesuch Systems Inc']);
+  });
+  it('a place the input never names (claude-opus-5-5, engineering-af)', () => {
+    expect(flagged('engineering-af', opp({ agency: 'Wright-Patterson Region', incumbent: 'None' }))).toEqual(['agency:Wright-Patterson Region']);
+  });
+  it('a descriptor suffix or a "for" phrase never rescues an invented agency', () => {
+    expect(flagged('health-it-va', opp({ agency: 'Naval Sea Systems Command R&D', incumbent: 'None' }))).toEqual(['agency:Naval Sea Systems Command R&D']);
+    // Flagged as the field and again as the "Department of Labor" in the text.
+    expect(flagged('health-it-va', opp({ agency: 'Professional Services for Department of Labor', incumbent: 'None' }))).toEqual(['agency:Professional Services for Department of Labor', 'agency:Department of Labor']);
+  });
+  it('initials and office codes pass only when the input has them', () => {
+    expect(flagged('facilities-support', opp({ agency: 'XYZ Aberdeen', incumbent: 'None' }))).toEqual(['agency:XYZ Aberdeen']);
+    expect(flagged('facilities-support', opp({ agency: 'Office 99999', incumbent: 'None' }))).toEqual(['agency:Office 99999']);
+    expect(flagged('facilities-support', opp({ agency: 'NCO 99', incumbent: 'None' }))).toEqual(['agency:NCO 99']);
+  });
+  it('a parent department passes only when one of its components is in the input', () => {
+    const civilian = 'RECOMPETES: [{"agency": "Bureau of Land Management", "department": "Department of the Interior"}]';
+    const got = groundBriefing(opp({ agency: 'Department of Defense / Department of Health and Human Services', incumbent: 'None' }), civilian, ['Bureau of Land Management', 'Department of the Interior']);
+    expect(got.invented.map((f) => `${f.kind}:${f.value}`)).toEqual(['agency:Department of Defense', 'agency:Department of Health and Human Services']);
+  });
+  it('a dollar amount that is in no row still fails (gpt-4o-mini, security-guards-dhs)', () => {
+    expect(flagged('security-guards-dhs', opp({ agency: 'Customs and Border Protection', incumbent: 'None', value: '$246.9M' }))).toEqual(['dollar:$246.9M']);
+  });
+});
+
+describe('--out saves every briefing where a person can read it', () => {
+  it('one file per model, case and run; a model id is made path-safe', () => {
+    expect(savedReplyPath('/tmp/x', 'gpt-6-luna', 'rd-heavy', 2)).toBe('/tmp/x/gpt-6-luna/rd-heavy-r2.json');
+    expect(savedReplyPath('/tmp/x', 'openai/gpt 6:luna', 'rd-heavy', 1)).toBe('/tmp/x/openai_gpt_6_luna/rd-heavy-r1.json');
   });
 });

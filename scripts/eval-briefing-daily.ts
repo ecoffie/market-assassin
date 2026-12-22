@@ -28,7 +28,8 @@
  *    as `served` is the id the response reports.
  *
  * Run (paid; needs OPENAI_API_KEY, or BRIEFING_ANTHROPIC_API_KEY / ANTHROPIC_API_KEY for a claude-* reference):
- *   npx tsx --env-file=.env.local scripts/eval-briefing-daily.ts --model gpt-6-luna [--runs 2] [--case <id>]
+ *   npx tsx --env-file=.env.local scripts/eval-briefing-daily.ts --model gpt-6-luna [--runs 2] [--case <id>] [--out <dir>]
+ * `--out <dir>` saves every briefing with the checker's verdict (savedReplyPath), so a flag can be checked by hand.
  *   npx tsx --env-file=.env.local scripts/eval-briefing-daily.ts --model claude-opus-5-5 [--runs 2]
  * Output: one line per call (tokens, finish reason, invented facts), then
  *   `longest output: N tokens over K call(s); ceiling C` — or `unknown (...)` if any call reported no usage.
@@ -38,7 +39,7 @@
  * Exit codes: 0 measured and grounded, 1 any call failed, hit the ceiling, reported no usage, returned unparsable JSON
  * or stated an invented fact, 2 bad arguments or no key.
  */
-import { readFileSync } from 'fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { jobSlots, resolveSlot } from '../src/lib/llm/model-table';
 import { recordLlmUsage } from '../src/lib/llm/usage-cost';
@@ -72,6 +73,15 @@ export function agenciesOf(c: DailyCase): string[] {
     ...d.webSignals.map((w) => w.agency ?? ''),
     ...d.multisiteOpps.flatMap((o) => [o.agency, o.subAgency ?? '']),
   ].filter(Boolean))];
+}
+
+/**
+ * Where `--out <dir>` saves one call's briefing: <dir>/<model>/<case>-r<run>.json. The raw text and the checker's verdict
+ * sit together, so any flagged fact can be checked by hand against the briefing that stated it (2026-12-22: 252 flags
+ * could only be read as one-line summaries, because no briefing was saved).
+ */
+export function savedReplyPath(out: string, model: string, caseId: string, run: number): string {
+  return join(out, model.replace(/[^\w.-]+/g, '_'), `${caseId}-r${run}.json`);
 }
 
 /** One measured call, the same fields whichever provider answered. */
@@ -121,6 +131,7 @@ async function main() {
   const model = at('--model') ?? resolveSlot(jobSlots('briefing.daily')[0]);
   const runs = Number(at('--runs') ?? '2');
   const only = at('--case');
+  const outDir = at('--out');
   if (!model || model.startsWith('--') || !Number.isInteger(runs) || runs < 1) { console.error('usage: --model <id> [--runs N>=1] [--case <id>]'); process.exit(2); }
   const arm = evalArm(model, resolveSlot(jobSlots('briefing.daily')[0]));
   // The reference arm uses the key the briefing router's Claude fallback uses.
@@ -153,9 +164,16 @@ async function main() {
       outputs.push(typeof out === 'number' ? out : undefined);
       if (finish === 'length') bad++;
       let facts = '';
+      const save = (verdict: Record<string, unknown>) => {
+        if (!outDir) return;
+        const file = savedReplyPath(outDir, model, c.id, r);
+        mkdirSync(join(file, '..'), { recursive: true });
+        writeFileSync(file, JSON.stringify({ model, arm, case: c.id, run: r, finish, outputTokens: out ?? null, ...verdict, text: j.text }, null, 2));
+      };
       try {
         const briefing = extractAndParseJSON<DailyBriefingOutput>(j.text);
         const g = groundBriefing(briefing, user, agenciesOf(c));
+        save({ invented: g.invented, unsourced: g.unsourced });
         invented += g.invented.length;
         facts = `${briefing.opportunities?.length ?? 0} opps, ${briefing.teamingPlays?.length ?? 0} plays · invented ${g.invented.length}`
           + (g.invented.length ? `: ${g.invented.map((f) => `${f.kind} ${JSON.stringify(f.value)}`).join('; ')}` : '')
@@ -163,6 +181,7 @@ async function main() {
       } catch (e) {
         if (finish !== 'length') bad++;
         facts = `UNPARSABLE: ${(e as Error).message.slice(0, 120)}`;
+        save({ unparsable: (e as Error).message.slice(0, 300) });
       }
       const served = arm === 'reference' ? ` · served ${j.servedModel ?? 'unknown'}` : '';
       console.log(armLine(arm, `${tag}: in ${j.inputTokens ?? '?'} · ${typeof out === 'number' ? `${out} tokens` : 'no usage reported'} · finish ${finish}${finish === 'length' ? ' · HIT CEILING' : ''}${served} · ${facts}`));
