@@ -23,7 +23,7 @@
  *
  * Offline and exploratory only: changes no answer, no research loop, and no benchmark acceptance criteria.
  */
-// branch-tests-ok: scorecard(), aggregateDistinctRuns(), parseAuditArgs(), loadPromptInput(), and failingClaimCount() and reviewFindingsBehindOtherStatus() branches are tested in src/lib/evals/answer-audit.unit.test.ts; main() only invokes them and prints.
+// branch-tests-ok: scorecard(), aggregateDistinctRuns(), distinctOwnFinds(), comparableCards(), parseAuditArgs(), loadPromptInput(), and failingClaimCount() and reviewFindingsBehindOtherStatus() branches are tested in src/lib/evals/answer-audit.unit.test.ts; main() only invokes them and prints.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -72,6 +72,8 @@ export interface Scorecard {
 
 const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../tests/fixtures/claude-mcp-baseline');
 const isCallError = (c: SavedCall) => Boolean(c.tool_error || c.is_error);
+/** The customer's own words (prompt + attached files): ONE extraction for scorecard() and the cross-run aggregate, so both read the same ids and companies. */
+const customerInputOf = (question: string, attachments: string | undefined) => `${question}\n${attachments ?? ''}`;
 
 /** Extract sanitized tool evidence and truncation/unrecorded flags (unparseable JSON-looking excerpts count as truncated). */
 function traceEvidence(t: Trace): { text: string; cut: boolean; unrecorded: boolean; calls: { text: string; truncated: boolean }[] } {
@@ -135,14 +137,15 @@ export function scorecard(question: string, cand: Trace, ref: Trace | null, id: 
   const candParents = parentIdvTokens(candInfo.calls);
   const refCited = new Set(ref ? recordIds(ref.answer ?? '') : []);
   // Companies (UEI/DUNS/CAGE) and fiscal periods are not records, here as in idFates and missForensics.
-  const notRecords = entityIds(`${question}\n${attachments}\n${cand.answer ?? ''}\n${candInfo.text}\n${ref?.answer ?? ''}\n${refInfo.text}`);
+  const customerInput = customerInputOf(question, attachments);
+  const notRecords = entityIds(`${customerInput}\n${cand.answer ?? ''}\n${candInfo.text}\n${ref?.answer ?? ''}\n${refInfo.text}`);
   const ownFinds = recordIds(cand.answer ?? '').filter((x) => (evIds.has(x) || candParents.has(x)) && !refCited.has(x) && !notRecords.has(x) && !DATE_LIKE.test(x));
 
-  const customerIds = idTokens(`${question}\n${attachments}`);
+  const customerIds = idTokens(customerInput);
   const refEv = ref ? new Set([...customerIds, ...returnedIn(refInfo.calls)]) : new Set<string>();
   const refParents = ref ? parentIdvTokens(refInfo.calls) : new Set<string>();
   const fates = ref
-    ? idFates(ref.answer ?? '', cand.answer ?? '', [{ text: `${question}\n${attachments}`, truncated: false }, ...candInfo.calls], candInfo.cut, refInfo.text)
+    ? idFates(ref.answer ?? '', cand.answer ?? '', [{ text: customerInput, truncated: false }, ...candInfo.calls], candInfo.cut, refInfo.text)
     : [];
   const missed: MissedId[] = [];
   const refTruncated: string[] = [];
@@ -232,7 +235,7 @@ function candidateForensicRun(t: RawTrace | null, run: number, customerInput: st
  */
 export function aggregateDistinctRuns(parts: readonly DistinctQuestionInput[]): MissForensics {
   return acrossQuestions(parts.map((q) => {
-    const customerInput = `${q.question}\n${q.attachments ?? ''}`;
+    const customerInput = customerInputOf(q.question, q.attachments);
     const customerIds = idTokens(customerInput);
     const runs = q.candidates.map((c) => candidateForensicRun(c.trace, c.run, customerInput));
     const candidateText = runs.flatMap((r) => [r.answer, ...r.calls.map((c) => c.evidence)]).join('\n');
@@ -251,6 +254,20 @@ export function aggregateDistinctRuns(parts: readonly DistinctQuestionInput[]): 
     return { id: q.id, referenceAnswer: referenceAnswers.join('\n'), referenceEvidence: referenceEvidence.join('\n'), referenceIds: [...referenceIds], runs };
   }));
 }
+
+/**
+ * Multi-run `distinct.ownFinds`: records the candidate cited from its own evidence that NO reference run of ANY question cites.
+ * scorecard() subtracts only its own run's reference answer, so a record the candidate cites in r1 and the reference cites in r2
+ * would sit in both `ownFinds` and `referenceRecords` (T9). A card with no reference trace (missing, unreadable) has nothing to
+ * compare against: its ids are unknown, never "found on its own" (T2).
+ */
+export function distinctOwnFinds(cards: readonly Scorecard[], parts: readonly DistinctQuestionInput[]): string[] {
+  const referenceCited = new Set(parts.flatMap((q) => q.references.flatMap((r) => (r.trace ? recordIds(r.trace.answer ?? '') : []))));
+  return [...new Set(comparableCards(cards).flatMap((s) => s.candidate.ownFinds))].filter((id) => !referenceCited.has(id));
+}
+
+/** Cards that have a reference trace to compare with: only these count toward any comparative "found on its own" total. */
+export const comparableCards = (cards: readonly Scorecard[]) => cards.filter((s) => s.reference !== null);
 
 /** Any trace file that parses (even errored or empty-answer: its successful tool results were still retrieved). null = missing or unreadable. */
 function loadRawTrace(runDir: string, sys: string, id: string, run: number): RawTrace | null {
@@ -347,17 +364,17 @@ function main(argv: string[]): number {
     }
     globalParts.push({ id: p.id, question, attachments, candidates: qCandidates, references: qReferences });
   }
-  const distinctOwnFinds = new Set(cards.flatMap((s) => s.candidate.ownFinds));
+  const distinctOwn = runs.length > 1 ? distinctOwnFinds(cards, globalParts) : [];
   const distinctMisses = runs.length > 1 && globalParts.length ? aggregateDistinctRuns(globalParts) : null;
   if (json) {
-    const distinct = runs.length > 1 ? { ownFinds: [...distinctOwnFinds], referenceRecords: distinctMisses?.records ?? [] } : undefined;
+    const distinct = runs.length > 1 ? { ownFinds: distinctOwn, referenceRecords: distinctMisses?.records ?? [] } : undefined;
     console.log(JSON.stringify({ candidate, reference, skipped, ...(distinct ? { distinct } : {}), cards }, null, 1));
     return cards.length ? 0 : 1;
   }
   const totals: Partial<Record<FailureCause, number>> = {};
   for (const s of cards) {
     console.log(`\n${s.id}.r${s.run}  ${candidate} (${s.candidate.calls} calls) vs ${reference} (${s.reference?.calls ?? '-'} calls)`);
-    console.log(`  found on its own (cited from its evidence, not in the reference answer): ${s.candidate.ownFinds.join(', ') || 'none'}`);
+    console.log(`  found on its own (cited from its evidence, not in the reference answer): ${s.reference ? s.candidate.ownFinds.join(', ') || 'none' : 'not compared (no reference trace)'}`);
     const by = (f: MissFate) => s.missed.filter((m) => m.fate === f).map((m) => m.id);
     console.log(`  missed: never retrieved ${by('never_retrieved').join(', ') || 'none'}; retrieved but left out ${by('retrieved_not_written').join(', ') || 'none'}; truncated ${by('unknown_truncated').join(', ') || 'none'}; unknown ${by('unknown_unrecorded').join(', ') || 'none'}`);
     if (s.refTruncated.length) console.log(`  reference truncated (not counted as misses or fabrications): ${s.refTruncated.join(', ')}`);
@@ -389,11 +406,11 @@ function main(argv: string[]): number {
   console.log(`\n${cards.length} of ${prompts.length * runs.length} questions read${skipped.length ? ` (skipped: ${skipped.join('; ')})` : ''}.`);
   const multi = runs.length > 1;
   if (multi) console.log(`Totals below are summed over ${cards.length} question-runs (${runs.length} runs per question): one record can count once per run, so they are per-run-pair totals, not distinct-record counts.`);
-  console.log(`Candidate${multi ? ` (summed over ${cards.length} question-runs)` : ''}: ${sum((s) => s.candidate.ownFinds.length)} records found on its own; ${sum((s) => failingClaimCount(s.candidate.audit))} failing claims; ${sum((s) => byStatus(s.candidate.audit, 'needs_review').length)} review rows; ${sum((s) => byStatus(s.candidate.audit, 'truncated').length)} truncated rows; ${sum((s) => byStatus(s.candidate.audit, 'unknown').length)} unknown rows; ${sum((s) => reviewFindingsBehindOtherStatus(s.candidate.audit))} more review findings inside fail / truncated / unknown rows.`);
+  console.log(`Candidate${multi ? ` (summed over ${cards.length} question-runs)` : ''}: ${sum((s) => (s.reference ? s.candidate.ownFinds.length : 0))} records found on its own${cards.some((s) => !s.reference) ? ` (${cards.filter((s) => !s.reference).length} question-runs without a reference trace not compared)` : ''}; ${sum((s) => failingClaimCount(s.candidate.audit))} failing claims; ${sum((s) => byStatus(s.candidate.audit, 'needs_review').length)} review rows; ${sum((s) => byStatus(s.candidate.audit, 'truncated').length)} truncated rows; ${sum((s) => byStatus(s.candidate.audit, 'unknown').length)} unknown rows; ${sum((s) => reviewFindingsBehindOtherStatus(s.candidate.audit))} more review findings inside fail / truncated / unknown rows.`);
   console.log(`Reference${multi ? ` (summed over ${cards.length} question-runs)` : ''}: ${sum((s) => (s.reference ? failingClaimCount(s.reference.audit) : 0))} failing claims under the same audit.`);
   if (multi) {
     const d = distinctMisses?.counts;
-    console.log(`Distinct records across all questions and runs: ${distinctOwnFinds.size} found on its own by the candidate (unique ids)${d ? `; reference records: used ${d.used}, retrieved but never used ${d.retrieved_not_used}, never retrieved in ANY run ${d.never_retrieved}, unknown (cut) ${d.unknown_truncated}` : ''}.`);
+    console.log(`Distinct records across all questions and runs: ${distinctOwn.length} found on its own by the candidate (unique ids)${d ? `; reference records: used ${d.used}, retrieved but never used ${d.retrieved_not_used}, never retrieved in ANY run ${d.never_retrieved}, unknown (cut) ${d.unknown_truncated}` : ''}.`);
   }
   console.log(`Causes (code-assigned, candidate${multi ? `, summed over ${cards.length} question-runs` : ''}): ${Object.entries(totals).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}.`);
   console.log('Exploratory offline audit only. Not decided by code: heuristic checks, ambiguous language, eligibility interpretation, weak advice, poor presentation, and whether advice helps the customer (expert review).');

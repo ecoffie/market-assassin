@@ -1544,3 +1544,129 @@ describe('PR #3569 Reviewer B @000a07f3 (P2 multi-run distinct, P2 quotesIn dots
     expect(customerStatus(['We are HUBZone certified.'])!.held.has('small')).toBe(true);
   });
 });
+
+describe('PR #3569 Reviewer B @13e48bcb (P2 distinct ownFinds, P2 quotesIn, P2 customerStatus splitting, P3 nits)', () => {
+  const res = (list: unknown[]) => JSON.stringify({ awards: list, _meta: { result_state: 'results' } });
+  const trace = (answer: string, calls: Array<Record<string, unknown>> = []) => ({ answer, tool_calls: calls as never[] });
+  const qNone = 'How do we win Army paving work?';
+  const none: AuditCall[] = [];
+  const claim = '"All key personnel must hold an active Top Secret clearance."';
+  const script = '"We specialize in paving and want to introduce our firm."';
+
+  it('P2 #1: a record the candidate cites in r1 and the reference cites in r2 is in referenceRecords only, never also ownFinds', async () => {
+    const { aggregateDistinctRuns, distinctOwnFinds, scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const hit = { tool: 'search_past_contracts', result_excerpt: res([{ piid: 'W1AB1226F0101' }, { piid: 'W1AB1226F0202' }]) };
+    const cand = trace('Pursue W1AB1226F0101 and W1AB1226F0202.', [hit]);
+    // r1 reference cites only F0202; r2 reference cites F0101 (candidate-r1 sees F0101 as an own find per-card).
+    const ref1 = trace('Pursue W1AB1226F0202.', [hit]);
+    const ref2 = trace('Pursue W1AB1226F0101.', [hit]);
+    const cards = [scorecard(qNone, cand, ref1, 'Q1', 1), scorecard(qNone, cand, ref2, 'Q1', 2)];
+    expect(cards[0].candidate.ownFinds).toEqual(['W1AB1226F0101']);
+    expect(cards[1].candidate.ownFinds).toEqual(['W1AB1226F0202']);
+    const parts = [{ id: 'Q1', question: qNone, candidates: [{ run: 1, trace: cand }, { run: 2, trace: cand }], references: [{ run: 1, trace: ref1 }, { run: 2, trace: ref2 }] }];
+    expect(distinctOwnFinds(cards, parts)).toEqual([]);
+    const referenceRecords = aggregateDistinctRuns(parts).records.map((r) => r.id);
+    expect(referenceRecords.sort()).toEqual(['W1AB1226F0101', 'W1AB1226F0202']);
+    // A cross-QUESTION overlap is subtracted too (the union spans every part).
+    const other = { id: 'Q2', question: qNone, candidates: [{ run: 1, trace: trace('x') }, { run: 2, trace: trace('x') }], references: [{ run: 1, trace: trace('Use W1AB1226F0101.') }, { run: 2, trace: null }] };
+    const candOnly = trace('Found W1AB1226F0101 and W1AB1226F0303.', [{ tool: 'search_past_contracts', result_excerpt: res([{ piid: 'W1AB1226F0101' }, { piid: 'W1AB1226F0303' }]) }]);
+    const c1 = scorecard(qNone, candOnly, trace('Nothing.'), 'Q1', 1);
+    expect(c1.candidate.ownFinds.sort()).toEqual(['W1AB1226F0101', 'W1AB1226F0303']);
+    expect(distinctOwnFinds([c1], [{ id: 'Q1', question: qNone, candidates: [{ run: 1, trace: candOnly }], references: [{ run: 1, trace: trace('Nothing.') }] }, other])).toEqual(['W1AB1226F0303']);
+    // Disjointness invariant over the whole summary.
+    const own = new Set(distinctOwnFinds(cards, parts));
+    for (const id of referenceRecords) expect(own.has(id)).toBe(false);
+  });
+
+  it('P2 #1: a card with no reference trace (missing/errored) never counts as comparative "found on its own"', async () => {
+    const { distinctOwnFinds, comparableCards, scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const cand = trace('Pursue W1AB1226F0101.', [{ tool: 'search_past_contracts', result_excerpt: res([{ piid: 'W1AB1226F0101' }]) }]);
+    const noRef = scorecard(qNone, cand, null, 'Q1', 1);
+    expect(noRef.reference).toBeNull();
+    expect(noRef.candidate.ownFinds).toEqual(['W1AB1226F0101']);
+    expect(comparableCards([noRef])).toEqual([]);
+    const parts = [{ id: 'Q1', question: qNone, candidates: [{ run: 1, trace: cand }, { run: 2, trace: cand }], references: [{ run: 1, trace: null }, { run: 2, trace: null }] }];
+    expect(distinctOwnFinds([noRef], parts)).toEqual([]);
+    // A run with a reference still counts next to a run without one.
+    const withRef = scorecard(qNone, cand, trace('Nothing.'), 'Q1', 2);
+    expect(distinctOwnFinds([noRef, withRef], parts)).toEqual(['W1AB1226F0101']);
+  });
+
+  it('P2 #2: abbreviations, dotted acronyms and initials inside an outreach script do not hard-fail', () => {
+    const cases = [
+      `Email the U.S. Army Corps of Engineers contracting officer and say: ${script}`,
+      `Email the contracting officer in Washington, D.C. and say: ${script}`,
+      `Email the Dept. of Transportation buyer and say: ${script}`,
+      `Call Acme Inc. and say: ${script}`,
+      `Email Widgets Co. and say: ${script}`,
+      `Call Bolt Corp. and say: ${script}`,
+      `Email John A. Smith and say: ${script}`,
+      `Call the U.S. Army Corps of Engineers and ask: ${script}`,
+    ];
+    for (const a of cases) {
+      const r = audit(a, none);
+      expect(rows(r).quote, a).not.toBe('fail');
+      expect(r.find((x) => x.row === 'quote')!.findings.filter((f) => f.severity === 'hard'), a).toEqual([]);
+    }
+  });
+
+  it('P2 #2: a real source quote after the same abbreviations still hard-fails', () => {
+    for (const a of [
+      `Call the U.S. Army Corps. The solicitation states: ${claim}`,
+      `Email John A. Smith at the Dept. of Defense. The solicitation states: ${claim}`,
+      `The U.S. solicitation states: ${claim}`,
+    ]) expect(rows(audit(a, none)).quote, a).toBe('fail');
+  });
+
+  it('P2 #2 false-pass (a): an explicit "district\'s wording:" after an outreach clause is an attributed quote even with an earlier source noun', () => {
+    for (const a of [
+      `Per the solicitation, email the CO and quote the district's wording: ${claim}`,
+      `Per the notice, ask the CO to confirm and use the agency's wording: ${claim}`,
+    ]) expect(rows(audit(a, none)).quote, a).toBe('fail');
+    // An incidental record reference before the lead, with no explicit intro, stays an outreach script.
+    expect(rows(audit(`On the solicitation, email the CO and say: ${script}`, none)).quote).toBe('pass');
+    // The quoted wording is grounded: no fail.
+    const grounded: AuditCall = { tool: 'lookup_solicitation', result_excerpt: JSON.stringify({ description: 'All key personnel must hold an active Top Secret clearance.', _meta: { result_state: 'results' } }) };
+    expect(rows(audit(`Per the solicitation, email the CO and quote the district's wording: ${claim}`, [grounded])).quote).toBe('pass');
+  });
+
+  it('P2 #2 false-pass (b): "the solicitation at sam.gov states:" is a source subject verb even when "email" appears earlier', () => {
+    for (const a of [
+      `Email the CO and confirm that the solicitation at sam.gov states: ${claim}`,
+      `Email jane.doe@army.mil, noting the RFP posted on sam.gov states: ${claim}`,
+      `Call the CO and check the notice on sam.gov says: ${claim}`,
+    ]) expect(rows(audit(a, none)).quote, a).toBe('fail');
+    // A coaching script with a dotted domain but no source subject stays a script.
+    expect(rows(audit(`Email jane.doe@army.mil, visit sam.gov and say: ${script}`, none)).quote).toBe('pass');
+  });
+
+  it('P2 #4: customerStatus keeps status and negation across U.S., St., D.C. and decimal dollar figures', () => {
+    const a = customerStatus('We are a U.S. small business, not 8(a).')!;
+    expect(a).not.toBeNull();
+    expect(a.held.has('small')).toBe(true);
+    expect(a.negated.has('8(a)')).toBe(true);
+    const b = customerStatus('We are a St. Louis HUBZone firm.')!;
+    expect(b).not.toBeNull();
+    expect(b.held.has('hubzone')).toBe(true);
+    const c = customerStatus('We are based in Washington, D.C. and are SDVOSB certified.')!;
+    expect(c).not.toBeNull();
+    expect(c.held.has('sdvosb')).toBe(true);
+    const d = customerStatus('We are a small business doing $2.5M in revenue, not 8(a).')!;
+    expect(d).not.toBeNull();
+    expect(d.held.has('small')).toBe(true);
+    expect(d.negated.has('8(a)')).toBe(true);
+    // Real sentence boundaries still split: a later sentence is its own statement.
+    const e = customerStatus('We are a small business. We are not HUBZone.')!;
+    expect(e.held.has('small')).toBe(true);
+    expect(e.negated.has('hubzone')).toBe(true);
+    expect(customerStatus('Is the U.S. HUBZone set-aside worth it?')).toBeNull();
+  });
+
+  it('P3: an empty non-truncated purchasing excerpt is unknown evidence, like an unrecorded one', () => {
+    const base = 'Pursue W1AB1226F0777 via office N00019 now.';
+    expect(rows(audit(base, [{ tool: 'search_past_contracts', result_excerpt: '' }])).buyer).toBe('unknown');
+    expect(rows(audit(base, [{ tool: 'search_past_contracts' }])).buyer).toBe('unknown');
+    expect(rows(audit(base, [{ tool: 'search_past_contracts', truncated: true, result_excerpt: '' }])).buyer).toBe('truncated');
+    expect(rows(audit(base, [{ tool: 'search_federal_contacts', result_excerpt: '' }])).buyer).toBe('needs_review');
+  });
+});

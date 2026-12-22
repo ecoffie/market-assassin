@@ -313,7 +313,7 @@ export function customerStatus(question: string | readonly string[]): CustomerSt
     const turnNegated = new Set<string>();
     const turnUnsure = new Set<string>();
 
-    for (const rawSentence of turn.split(/[.!?]+/)) {
+    for (const rawSentence of splitSentences(turn)) {
       const sentence = rawSentence.trim();
       if (!sentence || !SELF_IDENTITY.test(sentence)) continue;
 
@@ -438,8 +438,25 @@ export function customerPrograms(question: string | readonly string[]): Set<stri
 const stripMarkdown = (s: string) => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Split a line into sentence/clause units without splitting decimals ($7.5M), abbreviations (approx., avg., c.), or dash ranges ($1M–$2M). */
-const ABBREVIATIONS = 'approx|est|avg|vs|dr|mr|mrs|ms|jr|sr|st|ft|no|ext|prof|sgt|col|gen|lt|capt|maj';
-const CLAUSE_BREAK_G = new RegExp(String.raw`[;!?]|(?<!\b(?:${ABBREVIATIONS}|c))\.(?=\s|$)|[—–]`, 'gi');
+const ABBREVIATIONS = 'approx|est|avg|vs|dr|mr|mrs|ms|jr|sr|st|ft|mt|no|ext|prof|sgt|col|gen|lt|capt|maj|dept|inc|co|corp|ltd|univ|assn|bros';
+/**
+ * Words after which a `.` is not a sentence end: the abbreviations above and any single letter, which covers initials
+ * ("John A. Smith") and dotted acronyms ("U.S.", "D.C.", "e.g.": each dot follows a one-letter word).
+ */
+const NON_TERMINAL_WORD = String.raw`\b(?:${ABBREVIATIONS}|[a-z])`;
+const CLAUSE_BREAK_G = new RegExp(String.raw`[;!?]|(?<!${NON_TERMINAL_WORD})\.(?=\s|$)|[—–]`, 'gi');
+/** A sentence end for customer statements: `!`/`?`, or a `.` before whitespace/end that follows neither an abbreviation, an initial, nor sits inside a decimal ($2.5M) or domain. */
+const SENTENCE_END_G = new RegExp(String.raw`[!?]+|(?<!${NON_TERMINAL_WORD})\.+(?=\s|$)`, 'gi');
+function splitSentences(text: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  for (const m of text.matchAll(SENTENCE_END_G)) {
+    out.push(text.slice(start, m.index ?? 0));
+    start = (m.index ?? 0) + m[0].length;
+  }
+  out.push(text.slice(start));
+  return out;
+}
 const TRAILING_DOLLAR = /\$\s*\d[\d,.]*(?:\s*(?:thousand|million|billion|bn|mm|mn|k|m|b)\b)?[*_`]*\s*$/i;
 const LEADING_DOLLAR = /^\s*[*_`]*~?\$\s*\d|^\s*[*_`]*\d[\d,.]*\s*(?:thousand|million|billion|bn|mm|mn|k|m|b)\b/i;
 const LEADING_BARE_NUM = /^\d[\d,.]*(?:\b|%)/;
@@ -540,19 +557,21 @@ const SOURCE_NOUNS = String.raw`notices?|solicitations?|rfps?|rfqs?|rfis?|sows?|
  * honorific/abbreviation ("Ms. Smith", "(ext. 4)"). The two branches are disjoint (second needs a following space), so a bounded
  * repeat of `NO_BREAK` stays linear (T5).
  */
-const INNER_DOT = String.raw`(?:\.(?!\s|$)|(?<=\b(?:${ABBREVIATIONS}))\.(?=\s|$))`;
+const INNER_DOT = String.raw`(?:\.(?!\s|$)|(?<=${NON_TERMINAL_WORD})\.(?=\s|$))`;
 /** One character inside a single sentence/clause: never a quote, line, table pipe, or real sentence boundary. */
 const NO_BREAK = String.raw`(?:[^"\n|.!?;]|${INNER_DOT})`;
-const SENTENCE_BREAK_G = new RegExp(String.raw`[!?;|]|(?<!\b(?:${ABBREVIATIONS}))\.(?=\s|$)`, 'gi');
+const SENTENCE_BREAK_G = new RegExp(String.raw`[!?;|]|(?<!${NON_TERMINAL_WORD})\.(?=\s|$)`, 'gi');
 /** The text after the last real sentence boundary (an email, domain, honorific, or "ext." dot is not one). */
 function lastSentence(s: string): string {
   let start = 0;
   for (const m of s.matchAll(SENTENCE_BREAK_G)) start = (m.index ?? 0) + m[0].length;
   return s.slice(start);
 }
+/** "the district's wording:" / "the solicitation wording:": up to three words naming the source, then "wording" as the quote's introduction. */
+const WORDING_INTRO = /(?:\S+\s+){0,3}\bwording\s*:?\s*$/i;
 const QUOTE_ATTRIBUTION = new RegExp(String.raw`\b(?:${SOURCE_NOUNS})\b${NO_BREAK}{0,80}$`, 'i');
 /** A source document as the grammatical subject of the verb directly before the quote ("the solicitation states:", "Section L of the RFP requires:"). */
-const SOURCE_SUBJECT_VERB = new RegExp(String.raw`\b(?:${SOURCE_NOUNS})(?:['’]s)?\b(?:\s+(?!(?:and|then|to|you|we|i)\b)[\w()§-]+){0,3}?\s+${QUOTE_VERB}\s*:?\s*$`, 'i');
+const SOURCE_SUBJECT_VERB = new RegExp(String.raw`\b(?:${SOURCE_NOUNS})(?:['’]s)?\b(?:\s+(?!(?:and|then|to|you|we|i)\b)[\w()§-]+(?:\.[\w()§-]+)*){0,3}?\s+${QUOTE_VERB}\s*:?\s*$`, 'i');
 /** Customer-facing coaching words in the current sentence: a bare "say:" / "list" there introduces a script, not a record quote. */
 const COACHING_CONTEXT = /\b(?:e-?mail(?:ing)?|call(?:ing)?|phone|outreach|pitch|capability\s+statement|reach\s+out|ask(?:ing)?|tell|draft|script|template|voicemail)\b/i;
 const DRAFT_OUTREACH = String.raw`draft\s+(?:email|message|outreach|note|script|pitch|letter|question)\b`;
@@ -591,13 +610,18 @@ function quotesIn(text: string): Array<{ quote: string; line: string; attributed
         const endOutreach = OUTREACH_END_LEAD.test(before);
         const clauseOutreachMatch = OUTREACH_CLAUSE_LEAD.exec(before);
         const attrMatch = QUOTE_ATTRIBUTION.exec(before);
-        const sourceVerb = SOURCE_SUBJECT_VERB.test(before);
+        const sourceVerbMatch = SOURCE_SUBJECT_VERB.exec(before);
+        const sourceVerb = Boolean(sourceVerbMatch);
         const bareVerb = !sourceVerb && QUOTE_ATTRIBUTION_VERB.test(before);
         const coachingScript = bareVerb && (isQuestion || COACHING_CONTEXT.test(lastSentence(before)));
         // An explicit outreach lead ("draft email ...:", "email the CO ...:", "ask ...:") beats an incidental record reference
         // ("on the solicitation:") unless a source-subject verb or "wording" introduces the quote.
-        const explicitRecordIntro = sourceVerb || (Boolean(attrMatch) && /\bwording\s*:?\s*$/i.test(before));
-        const clauseOutreachWins = Boolean(clauseOutreachMatch) && (isQuestion || !attrMatch || !explicitRecordIntro || (attrMatch.index ?? 0) < (clauseOutreachMatch?.index ?? 0));
+        const wordingIntroMatch = attrMatch ? WORDING_INTRO.exec(before) : null;
+        const explicitRecordIntro = sourceVerb || Boolean(wordingIntroMatch);
+        // Where the explicit intro itself starts (not the leftmost source noun in the cell): a record reference BEFORE the outreach lead
+        // is incidental, but an intro AFTER it ("Per the solicitation, email the CO and quote the district's wording:") introduces the quote.
+        const introIndex = sourceVerbMatch?.index ?? wordingIntroMatch?.index ?? 0;
+        const clauseOutreachWins = Boolean(clauseOutreachMatch) && (isQuestion || !attrMatch || !explicitRecordIntro || introIndex < (clauseOutreachMatch?.index ?? 0));
         const directOutreach = endOutreach || clauseOutreachWins || coachingScript;
         const directAttr = sourceVerb || (bareVerb && !coachingScript) || (Boolean(attrMatch) && !directOutreach);
         const between = prevEnd >= 0 ? cell.slice(prevEnd, start) : '';
@@ -785,7 +809,8 @@ function purchasingEvidence(calls: readonly AuditCall[]): { offices: Set<string>
     if (c.is_error || c.tool_error || !PURCHASING_TOOLS.has(c.tool) || isSoftErrorExcerpt(c.result_excerpt)) continue;
     if (c.truncated) cut = true;
     if (c.result_excerpt === undefined) { if (!c.truncated) unknown = true; continue; }
-    if (!c.result_excerpt.trim()) continue;
+    // A recorded-but-empty excerpt shows no returned rows, exactly like an unrecorded one: what the call returned is unknown.
+    if (!c.result_excerpt.trim()) { if (!c.truncated) unknown = true; continue; }
 
     let parsed: unknown;
     try { parsed = JSON.parse(c.result_excerpt); } catch {

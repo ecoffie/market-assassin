@@ -326,4 +326,22 @@ describe('missForensics', () => {
     const unrun = acrossQuestions([{ id: 'AP1', referenceAnswer: answer, referenceIds: ['W1AB1226F0101'], runs: [] }, { id: 'AP2', referenceAnswer: 'x', runs }]);
     expect(unrun.records.map((r) => [r.id, r.fate])).toEqual([['W1AB1226F0101', 'unknown_truncated']]);
   });
+  it('P2 #3: vetted referenceIds with an empty referenceAnswer keep unknown_truncated when a run is incomplete (T6)', () => {
+    const incomplete: ForensicRun[] = [{ run: 'r1', answer: '', calls: [], incomplete: true }];
+    const part = { id: 'AP1', referenceAnswer: '', referenceIds: ['W1AB1226F0101'], runs: incomplete };
+    expect(acrossQuestions([part]).records.map((r) => [r.id, r.fate])).toEqual([['W1AB1226F0101', 'unknown_truncated']]);
+    // A cut result in a different part never makes this one unknown; whole evidence keeps a real miss.
+    const whole: ForensicRun[] = [{ run: 'r1', answer: 'Plan.', calls: [{ tool: 't', evidence: '{"piid":"W1AB1226F0999"}' }] }];
+    expect(acrossQuestions([{ ...part, runs: whole }]).records.map((r) => r.fate)).toEqual(['never_retrieved']);
+    // No vetted list and no answer: nothing to judge locally (unchanged default).
+    expect(acrossQuestions([{ id: 'AP1', referenceAnswer: '', runs: incomplete }]).records).toEqual([]);
+    // An explicitly empty vetted list judges nothing for that part.
+    expect(acrossQuestions([{ id: 'AP1', referenceAnswer: 'Use W1AB1226F0101.', referenceIds: [], runs: incomplete }]).records).toEqual([]);
+  });
+  it('P3: duplicate referenceIds are one record, not two', () => {
+    const runs: ForensicRun[] = [{ run: 'r1', answer: 'Plan.', calls: [{ tool: 't', evidence: '{"piid":"W1AB1226F0999"}' }] }];
+    const f = missForensics('x', runs, { referenceIds: ['W1AB1226F0101', 'W1AB1226F0101', 'W1AB1226F0777'] });
+    expect(f.records.map((r) => r.id)).toEqual(['W1AB1226F0101', 'W1AB1226F0777']);
+    expect(f.counts.never_retrieved).toBe(2);
+  });
 });

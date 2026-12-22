@@ -179,7 +179,7 @@ export function missForensics(
   const entities = entityIds([...okCalls.map((c) => c.evidence), opts.referenceEvidence ?? '', referenceAnswer].join('\n'));
   const excluded = { entity: [] as string[], date: [] as string[] };
   const cited: string[] = [];
-  for (const id of opts.referenceIds ?? recordIds(referenceAnswer)) {
+  for (const id of new Set(opts.referenceIds ?? recordIds(referenceAnswer))) {
     if (entities.has(id)) excluded.entity.push(id);
     else if (DATE_LIKE.test(id)) excluded.date.push(id);
     else cited.push(id);
@@ -240,7 +240,9 @@ export function acrossQuestions(
   // Used or retrieved: judged against every trace. Not seen anywhere: "unknown" only when a run of a question that
   // cites the record was cut or crashed, as before; one cut excerpt elsewhere must not turn every miss in the
   // benchmark into unknown (break-it pass on #3547).
-  const local = parts.filter((p) => p.runs.length && p.referenceAnswer.trim())
+  // A part judges its records by the vetted `referenceIds` when it has them (its answer text may be empty); only a part
+  // with no vetted list falls back to its answer text. Gating on the answer alone dropped `unknown_truncated` to `never_retrieved` (T6).
+  const local = parts.filter((p) => p.runs.length && (p.referenceIds ? p.referenceIds.length > 0 : Boolean(p.referenceAnswer.trim())))
     .map((p) => missForensics(p.referenceAnswer, p.runs, { referenceEvidence: p.referenceEvidence, referenceIds: p.referenceIds }));
   const records = global.records.map((r) => {
     if (r.fate === 'used' || r.fate === 'retrieved_not_used') return r;
