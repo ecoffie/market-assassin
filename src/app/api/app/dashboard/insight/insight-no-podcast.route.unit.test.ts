@@ -3,7 +3,7 @@
  * from dashboard insight too"). The podcast candidate is dropped at selection, not only hidden; a podcast insight
  * cached or snapshotted before the change is replaced, never served; the card still gets the next valid insight.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -52,6 +52,8 @@ vi.mock('@supabase/supabase-js', () => {
 const req = (qs = '') => new NextRequest(`https://getmindy.ai/api/app/dashboard/insight?email=pat@example.com&localDate=2026-11-27${qs}`);
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-27T15:00:00Z'));
   h.cached = null; h.upserts.length = 0; h.podcast.mockClear(); h.snapshot = null; h.outage = false; h.tables.length = 0; h.alert = null;
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://x.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'srk';
@@ -59,6 +61,8 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
+
+afterEach(() => { vi.useRealTimers(); });
 
 async function get(qs = '') {
   const { GET } = await import('./route');

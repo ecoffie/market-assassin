@@ -9,6 +9,7 @@
  *   node scripts/briefings-ops-report.js --json
  */
 
+/* eslint-disable @typescript-eslint/no-require-imports -- CommonJS script */
 const fs = require('fs');
 const path = require('path');
 const { createClient } = require('@supabase/supabase-js');
