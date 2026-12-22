@@ -68,6 +68,8 @@ corrected search on the 17 "not kept" contracts found none (`protested_bridges.c
   would hide a real difference.
 - **Controls needed a follow-on we could find by hand.** The protested side did not.
 - **Firms choose to protest.** Those with more to gain may be the ones who file.
+- **Clustered controls.** 8 of the 36 frozen controls (22%) come from one office (`Office of the Assistant Secretary for Administration and Management`), including 2 contracts held by the same firm (`CAREER SYSTEMS DEVELOPMENT CORPORATION`), which departs mildly from Newcombe's independence assumption.
+- **Truncated protest window for 2025 controls.** The pinned GAO dataset ends `2025-12-22`, so the 3 controls signed in 2025 (`W56KGY18C0008`, `80GSFC17C0015`, `70LGLY18CGLB00003`) are checked for 303, 258 and 187 days after signing rather than the full 365 days.
 
 ## What was seen before this plan was fixed
 

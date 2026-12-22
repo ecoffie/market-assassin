@@ -73,13 +73,16 @@ class Sides(unittest.TestCase):
 
 class Names(unittest.TestCase):
     def test_legal_forms(self):
-        for a, b in [('Acme, L.L.C.', 'ACME LLC'), ('Acme Incorporated', 'Acme Inc.'), ('Acme Corp. d/b/a Zed', 'ACME CORPORATION'), ('Acme, LC', 'Acme')]:
+        for a, b in [('Acme, L.L.C.', 'ACME LLC'), ('Acme Incorporated', 'Acme Inc.'), ('Acme Corp. d/b/a Zed', 'ACME CORPORATION'),
+                     ('Acme Corp. d.b.a. Zed', 'ACME CORPORATION'), ('Acme, LC', 'Acme')]:
             self.assertEqual(c.norm_name(a), c.norm_name(b))
         self.assertEqual(c.norm_name('L-3 Communications'), 'l 3 communications')
         self.assertNotEqual(c.norm_name('Acme Solutions'), c.norm_name('Beta Solutions'))
 
     def test_gao_captions(self):
         self.assertEqual(c.case_names('Acme, Inc.; Beta LLC--Reconsideration'), {'acme', 'beta'})
+        self.assertEqual(c.case_names('Development InfoStructure, LLC--d/b/a Devis'), {'development infostructure', 'devis'})
+        self.assertEqual(c.case_names('Acme Corp. d.b.a. Zed--Costs'), {'acme', 'zed'})
 
     def test_protest_window(self):
         r = lambda s: {'Published Date': s}
@@ -101,6 +104,17 @@ class Bridge(unittest.TestCase):
         self.assertIs(self.go([new(desc='IT')], [new()]), True)
         self.assertIsNone(self.go([new(desc='IT')], None))
         self.assertIsNone(self.go(*[[new(desc='IT')]] * 11))   # cut off: cannot say no
+
+    def test_sends_subagency_filter_and_handles_malformed_response(self):
+        seen = []
+
+        def spy(m, p, json):
+            seen.append(json['filters'])
+            return {'results': [{}], 'page_metadata': {'hasNext': False}}
+
+        self.assertIs(c.bridge_award('Beta, Inc.', 'Army', 'OLD', F, spy), False)
+        self.assertEqual(seen[0].get('agencies'), [{'type': 'awarding', 'tier': 'subtier', 'name': 'Army'}])
+        self.assertIsNone(c.bridge_award('Beta, Inc.', 'Army', 'OLD', F, lambda m, p, json: {}))
 
 
 class Stats(unittest.TestCase):

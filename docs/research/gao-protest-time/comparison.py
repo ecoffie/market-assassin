@@ -68,17 +68,25 @@ def load_protested():
 
 
 SUFFIX = r'\b(incorporated|inc|l\s*l\s*c|l\s*c|l\s*l\s*p|l\s*p|p\s*l\s*l\s*c|p\s*c|corporation|corp|company|co|limited|ltd|partnership|the)\b'
+DBA_RE = re.compile(r'\bd\s*[/.]?\s*b\s*[/.]?\s*a\.?\b', re.I)
+DASH_TAIL = re.compile(r'\s*(?:--|\u2013|\u2014)\s*')
 
 
 def norm_name(s):
     """Whole-name comparison: d/b/a part, punctuation and legal suffixes removed. 'Acme, L.L.C.' == 'ACME LLC'."""
-    s = re.split(r'\bd\s*/?\s*b\s*/?\s*a\b', (s or '').lower())[0]
+    s = DBA_RE.split((s or '').lower(), maxsplit=1)[0]
     return ' '.join(re.sub(SUFFIX, ' ', re.sub(r'[^a-z0-9]+', ' ', s)).split())
 
 
 def case_names(s):
-    """GAO 'Case Name': several protesters split on ';', and '--Reconsideration', '--Costs' tails dropped."""
-    return {n for n in (norm_name(re.split(r'\s*(?:--|\u2013|\u2014)\s*', p)[0]) for p in (s or '').split(';')) if n}
+    """GAO 'Case Name': split protesters on ';', keep both legal and d/b/a names, and drop '--Reconsideration'/'--Costs' tails."""
+    out = set()
+    for part in (s or '').split(';'):
+        for cand in DBA_RE.split(part, maxsplit=1):
+            n = norm_name(DASH_TAIL.split(cand, maxsplit=1)[0])
+            if n:
+                out.add(n)
+    return out
 
 
 def req(method, path, **k):
@@ -113,18 +121,22 @@ def bridge_award(recipient, subagency, award_id, start, call=req):
     """True / False / None (failed or truncated). A new award to the SAME firm (whole name) and sub-agency, starting
     within 550 days after start, with bridge wording. Newest first, so a firm with many old awards is not cut off."""
     stop = start + dt.timedelta(days=BRIDGE_DAYS)
+    filt = {'recipient_search_text': [recipient], 'award_type_codes': GROUPS[0],
+            'time_period': [{'start_date': str(start), 'end_date': str(stop)}]}
+    if subagency:
+        filt['agencies'] = [{'type': 'awarding', 'tier': 'subtier', 'name': subagency}]
     for page in range(1, 11):
         j = call('POST', 'search/spending_by_award/', json={
-            'filters': {'recipient_search_text': [recipient], 'award_type_codes': GROUPS[0],
-                        'time_period': [{'start_date': str(start), 'end_date': str(stop)}]},
+            'filters': filt,
             'fields': ['Award ID', 'Recipient Name', 'Start Date', 'Description', 'Awarding Sub Agency'],
             'limit': 100, 'page': page, 'sort': 'Start Date', 'order': 'desc'})
-        if j is None:
+        if not isinstance(j, dict) or 'results' not in j or 'page_metadata' not in j:
             return None
         for r in j['results']:
             s = d(r.get('Start Date'))
-            if (s and start <= s <= stop and r['generated_internal_id'] != award_id and norm_name(r['Recipient Name']) == norm_name(recipient)
-                    and r['Awarding Sub Agency'] == subagency and BRIDGE.search(r.get('Description') or '')):
+            if (s and start <= s <= stop and r.get('generated_internal_id') != award_id
+                    and norm_name(r.get('Recipient Name')) == norm_name(recipient)
+                    and r.get('Awarding Sub Agency') == subagency and BRIDGE.search(r.get('Description') or '')):
                 return True
         last = d(j['results'][-1].get('Start Date')) if j['results'] else None
         if not j['page_metadata'].get('hasNext') or (last and last < start):
