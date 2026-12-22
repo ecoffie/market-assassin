@@ -278,5 +278,5 @@ Decided: 40
 ## Still to do
 - Independent review of this write-up (Max, and Antigravity for the numbers against the frozen plan).
 - Eric's call on publishing.
-- The two minor code notes on #3550 (a wasted wait after the last retry; test globals not restored), now that the run
-  is done. They change no output; they will be reported as a post-run change.
+- Post-run change, reported as the plan requires: #3601 fixes the two minor code notes on #3550 (a wasted wait after
+  the last retry; test globals not restored). Both samples' outputs are byte-identical before and after.
