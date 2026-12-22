@@ -771,12 +771,18 @@ export async function lookupSolicitation(
         item.newer_version_note = newerVersionNote(newer);
         item.version_count = newer.family_version_count;
         item.deadline_conflict = item.deadline_conflict || newer.family_deadline_conflict;
-        // The newer version withdraws or restricts the solicitation: the older record is never biddable either.
+        // The newest version's own words decide, replacing the older record's reading in full (Codex on #3607): a
+        // newer withdrawal or restriction makes the older record unbiddable too, a newer ordinary version lifts an old
+        // restriction, and a newer unreadable one leaves it unknown.
         if (newer.notice_text) {
           const t = newer.notice_text;
-          item.not_biddable = true;
           if (t.withdrawn && item.status === 'open') item.status = 'closed';
-          const f = noticeTextFields(t).notice_text;
+          item.not_biddable = item.status !== 'open' || t.restricted;
+          delete item.notice_text;
+          delete item.notice_text_unavailable;
+          const fields = noticeTextFields(t);
+          if (fields.notice_text_unavailable) item.notice_text_unavailable = true;
+          const f = fields.notice_text;
           if (f) item.notice_text = { ...f, note: `A newer version of this solicitation (${newer.notice_id}) says: ${f.note}` };
         }
       }

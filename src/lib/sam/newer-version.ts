@@ -53,7 +53,8 @@ export function newerVersionFrom(exact: ExactNotice, family: CanonicalSolicitati
     latest_amendment: family.amendment,
     family_version_count: family.version_count,
     family_deadline_conflict: family.deadline_conflict,
-    ...(family.notice_text && (family.notice_text.withdrawn || family.notice_text.restricted) ? { notice_text: family.notice_text } : {}),
+    // Always the newest version's own reading: it replaces the older record's, adverse or not (Codex on #3607).
+    ...(family.notice_text ? { notice_text: family.notice_text } : {}),
   };
 }
 

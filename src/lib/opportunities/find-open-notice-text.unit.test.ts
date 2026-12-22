@@ -117,4 +117,19 @@ describe('Open now: the latest notice text overrides its dates', () => {
     expect(open.withdrawn_excluded?.notices.map((n) => n.notice_id)).toEqual([fx.FA251827RCNECTS.notice_id]);
     expect(open.semantics_note).toMatch(/1 notice on this page left out/);
   });
+  // Codex on #3607: the newest version's text replaces the shown one's in full, not only when it is adverse.
+  it('a newer unrestricted version lifts an older restriction, and a newer unreadable one makes it unknown', async () => {
+    const older = row(fx['1240BG27Q0004'], 'Weed thinning for Medford Forest Nursery', {
+      notice_id: 'older-1240', naics_code: '115310', psc_code: 'F114', pop_state: 'OR', posted_date: '2026-12-01T00:00:00+00:00',
+    });
+    const lifted = { ...older, notice_id: 'newer-1240', posted_date: '2026-12-10T00:00:00+00:00', description: 'Request for quotes for weed thinning. Full and open competition.' };
+    const r1 = await findOpportunities({ query: 'weed thinning', limit_per_horizon: 10, horizons: OPEN_ONLY }, { client: splitClient([older], [older, lifted]) });
+    expect(r1.horizons.open_now.items[0].not_biddable).toBeUndefined();
+    expect(r1.horizons.open_now.items[0].notice_text).toBeUndefined();
+
+    const olderPlain = { ...PLAIN, notice_id: 'older-plain', posted_date: '2026-12-01T00:00:00+00:00' };
+    const blank = { ...PLAIN, notice_id: 'newer-blank', posted_date: '2026-12-15T00:00:00+00:00', description: null };
+    const r2 = await findOpportunities({ query: 'maintenance dredging', limit_per_horizon: 10, horizons: OPEN_ONLY }, { client: splitClient([olderPlain], [olderPlain, blank]) });
+    expect(r2.horizons.open_now.items[0].notice_text_unavailable).toBe(true);
+  });
 });

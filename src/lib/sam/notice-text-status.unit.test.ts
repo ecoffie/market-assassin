@@ -105,6 +105,11 @@ describe('readNoticeText: hedged, historical and amendment wording is not a with
     'Participation is limited to contractors capable of servicing the swimming pool.',
     'Description not found',
     '[]',
+    // Codex on #3607: a past sole-source award to the incumbent is history, not this notice's intent.
+    'Background: These services are currently performed under a sole-source contract awarded to Acme Corporation in 2021. This RFI seeks industry input for a competitive follow-on. This is not a solicitation.',
+    'The predecessor contract was a sole source award to Acme Inc. under 8(a).',
+    'This solicitation is cancelled unless funds become available.',
+    'This solicitation is cancelled, subject to final approval.',
   ];
   for (const d of none) {
     it(`unchanged: ${d}`, () => {
@@ -123,6 +128,9 @@ describe('readNoticeText: other real-world withdrawal and restriction wording', 
     'The purpose of Amendment 0002 is to cancel this solicitation in its entirety.',
     'This combined synopsis/solicitation is cancelled.',
     'This sources sought notice has been cancelled.',
+    // Codex on #3607: words AFTER a definitive withdrawal never undo it.
+    'This solicitation is no longer valid and should be disregarded.',
+    'This solicitation is cancelled because the Government does not have funding for this requirement.',
   ];
   for (const d of withdrawn) {
     it(`withdrawn: ${d}`, () => {
