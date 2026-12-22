@@ -17,6 +17,16 @@
  * classified too (BUILDERS). Automatic writes go through agencies-write-guard.ts.
  * A file that writes a non-empty list must decide provenance. The scan is checked in
  * both directions: every classified file must still be found by it (#3588 Neon P1).
+ *
+ * #3596 Reviewer B P2 closed these bypass shapes (each has a fixture test below):
+ *   - a table name imported from another module (`.from(IMPORTED_TABLE)`);
+ *   - a query held in a variable (`const q = sb.from(T); q.update(...)`);
+ *   - a write and `.select(` on one line (`.update({ agencies }).select()`);
+ *   - a payload built entirely by an imported helper (the writer names no agencies key);
+ *   - a call to writeAutomaticAgencies (scripts/ included);
+ *   - an unguarded `.upsert()` in a records_provenance file;
+ *   - an aggregated_profile.agencies read by alias, destructuring, bracket access or cast,
+ *     in scripts/ as well as src/.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,6 +49,7 @@ const WRITERS: Record<string, WriterClass> = {
   'src/lib/profile/search-capture-agencies.ts': 'records_provenance',
   'src/app/api/search-capture/route.ts': 'no_agencies_write', // agencies column → captureSearchedAgency
   'scripts/set-agencies-source.ts': 'records_provenance',
+  'scripts/backfill-agencies-from-naics.ts': 'records_provenance', // writes only through writeAutomaticAgencies('auto_seeded')
   'src/lib/supabase/unified-notifications-schema.sql': 'records_provenance', // fills an empty, unconfirmed list only
   'scripts/reset-mindy-user-activity.ts': 'clears_only',
   'src/app/api/admin/backfill-alerts/route.ts': 'clears_only',
@@ -50,12 +61,18 @@ const WRITERS: Record<string, WriterClass> = {
   'src/app/api/sample-opportunities/route.ts': 'no_agencies_write', // seeds naics/keywords only
   'scripts/audit-persist-expansion.mjs': 'no_agencies_write', // a detector; the write is a self-test string
   'scripts/briefings-activation-campaign.js': 'no_agencies_write', // reads agencies from another table
+  // Found by the widened scan (writes the table with a built payload and imports a module naming `agencies`):
+  'src/app/api/cron/pursuit-changes/route.ts': 'no_agencies_write', // sms_opted_out / sms_enabled only
+  'src/app/api/stripe-webhook/route.ts': 'no_agencies_write', // alert_frequency / subscription_status / briefings flags only
+  'src/lib/admin/member-grants.ts': 'no_agencies_write', // paid_status only
+  'src/lib/supabase/briefings-entitlement.ts': 'no_agencies_write', // briefings_enabled only
 };
 
 /** Modules a writer imports that mention an agencies key: a payload spread into the write must decide provenance. */
 const BUILDERS: Record<string, 'records_provenance' | 'unrelated'> = {
   'src/lib/alerts/save-profile-patch.ts': 'records_provenance',
   'src/lib/profile/agencies-provenance.ts': 'records_provenance',
+  'src/lib/briefings/delivery/rollout.ts': 'unrelated', // briefings audience reader (isBriefingEntitled); never writes
   'src/lib/briefings/pipelines/sam-gov.ts': 'unrelated', // reads the profile's agencies for matching
   'src/lib/market/profile-from-text.ts': 'unrelated', // measured top buyers, never written to this table
   'src/lib/send-email.ts': 'unrelated', // email copy
@@ -84,20 +101,76 @@ function walk(dir: string, out: string[]): void {
 
 const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join('/');
 
-/** A code line that names an agencies key (not a type, a comment or a select list). */
-function namesAgenciesKey(raw: string): boolean {
-  return raw.split('\n').some((l) => AGENCIES_KEY.test(l) && !TYPE_DECL.test(l)
-    && !/^\s*(\/\/|\*)/.test(l) && !/\.select\(/.test(l));
+/** Drop block and line comments (a `//` inside a URL string, `://`, is kept). */
+export function stripComments(raw: string): string {
+  return raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\w'"`])\/\/.*$/gm, '$1');
 }
 
-/** `.from('user_notification_settings').update|upsert|insert(`, also via a const bound to that name. */
-export function writesSettingsTable(raw: string): boolean {
-  const flat = raw.replace(/\s+/g, ' ');
-  const re = /\.from\(\s*(['"`]user_notification_settings['"`]|([A-Za-z_$][\w$.]*))\s*\)\s*\.(update|upsert|insert)\(/g;
-  for (const m of flat.matchAll(re)) {
+const WRITE_CALL = /\.(update|upsert|insert)\(/;
+const SELECT_ARG = /\.select\(\s*(['"`])(?:(?!\1)[\s\S])*\1\s*(?:,[^)]*)?\)/g;
+const TABLE_NAME = 'user_notification_settings';
+
+/**
+ * A code line that names an agencies key (not a type, a comment or a select list). A line
+ * that both writes and selects (`.update({ agencies }).select()`) still counts: only the
+ * select's own column string is removed (#3596 Reviewer B P2).
+ */
+export function namesAgenciesKey(raw: string): boolean {
+  return raw.split('\n').some((l) => {
+    if (/^\s*(\/\/|\*)/.test(l)) return false;
+    if (/\.select\(/.test(l)) {
+      if (!WRITE_CALL.test(l)) return false;
+      l = l.replace(SELECT_ARG, '.select()');
+    }
+    return AGENCIES_KEY.test(l) && !TYPE_DECL.test(l);
+  });
+}
+
+/** A write whose payload is not a plain object literal: a variable, a call, or a spread (`{ ...build() }`). */
+export function hasBuiltPayload(raw: string): boolean {
+  const t = stripComments(raw);
+  return /\.(update|upsert|insert)\(\s*(?!\{)[A-Za-z_$(\[]/.test(t) || /\.(update|upsert|insert)\(\s*\{[^}]*\.\.\./.test(t);
+}
+
+/** Names EXPORTED bound to the table name (`export const T = '...'`): an importing file can use them. */
+export function tableAliasNames(contents: string[]): Set<string> {
+  const names = new Set<string>();
+  const re = new RegExp(`export\\s+const\\s+([A-Za-z_$][\\w$]*)(?:\\s*:\\s*string)?\\s*=\\s*['"\`]${TABLE_NAME}['"\`]`, 'g');
+  for (const raw of contents) for (const m of raw.matchAll(re)) names.add(m[1]);
+  return names;
+}
+
+/** Names this file imports under another local name (`import { TABLE as T }`), when TABLE is an alias. */
+function importedAliases(raw: string, aliases: Set<string>): Set<string> {
+  const out = new Set(aliases);
+  for (const m of raw.matchAll(/import\s*\{([^}]*)\}\s*from/g)) {
+    for (const part of m[1].split(',')) {
+      const [orig, local] = part.trim().split(/\s+as\s+/);
+      if (local && aliases.has(orig)) out.add(local);
+    }
+  }
+  return out;
+}
+
+/**
+ * The file writes user_notification_settings: a chained `.from(T).update|upsert|insert(`, or a
+ * query held in a variable (`const q = sb.from(T);`) in a file that calls update/upsert/insert.
+ * T is the literal, a const bound to it in this file, or a name bound to it anywhere (`aliases`,
+ * so an imported const is seen).
+ */
+export function writesSettingsTable(raw: string, aliases: Set<string> = new Set()): boolean {
+  const flat = stripComments(raw).replace(/\s+/g, ' ');
+  const local = importedAliases(raw, aliases);
+  const re = /\.from\(\s*(['"`]user_notification_settings['"`]|([A-Za-z_$][\w$.]*))\s*\)\s*(\.(update|upsert|insert)\(|\.(select|delete|eq|neq|in|is|or|not|order|limit|range|match|filter|then)\b|[^.\s]|$)/g;
+  const isTable = (m: RegExpMatchArray): boolean => {
     if (!m[2]) return true;
     const id = m[2].split('.').pop()!;
-    if (new RegExp(`\\b${id}\\s*[:=]\\s*['"\`]user_notification_settings['"\`]`).test(raw)) return true;
+    return local.has(id) || new RegExp(`\\b${id}\\s*[:=]\\s*['"\`]${TABLE_NAME}['"\`]`).test(raw);
+  };
+  for (const m of flat.matchAll(re)) {
+    if (!isTable(m)) continue;
+    if (m[4]) return true; // chained write
+    if (!m[5] && WRITE_CALL.test(raw)) return true; // the builder is held in a variable
   }
   return false;
 }
@@ -107,31 +180,106 @@ function sqlWritesAgencies(raw: string): boolean {
   return [...noComments.matchAll(SQL_WRITE)].some((m) => /\bagencies\b/i.test(m[0]));
 }
 
+/**
+ * records_provenance files that upsert user_notification_settings over an existing row ON PURPOSE:
+ * the customer's own save, whose payload decides agencies_source (save-profile-patch.ts /
+ * agenciesSourceForUserWrite). Anything else must use ignoreDuplicates: true.
+ */
+const CUSTOMER_UPSERTS: Record<string, string> = {
+  'src/app/api/alerts/save-profile/route.ts': 'persistSave: the customer\'s signup/profile save; payload from save-profile-patch.ts',
+  'src/lib/smart-profile/service.ts': 'updateProfile: the customer\'s edit; agencies_source from agenciesSourceForUserWrite',
+};
+
+/** The argument text of every `.from(<settings table>).upsert(...)` call in a file. */
+export function settingsUpserts(raw: string, aliases: Set<string> = new Set()): string[] {
+  const text = stripComments(raw);
+  const local = importedAliases(raw, aliases);
+  const out: string[] = [];
+  const re = /\.from\(\s*(['"`]user_notification_settings['"`]|([A-Za-z_$][\w$.]*))\s*\)\s*\.upsert\(/g;
+  for (const m of text.matchAll(re)) {
+    if (m[2]) {
+      const id = m[2].split('.').pop()!;
+      const bound = local.has(id) || new RegExp(`\\b${id}\\s*[:=]\\s*['"\`]${TABLE_NAME}['"\`]`).test(text);
+      if (!bound) continue;
+    }
+    let depth = 1;
+    let i = m.index! + m[0].length;
+    const start = i;
+    for (; i < text.length && depth > 0; i++) {
+      if (text[i] === '(') depth++;
+      else if (text[i] === ')') depth--;
+    }
+    out.push(text.slice(start, i - 1));
+  }
+  return out;
+}
+
+/** Lines that decide "the column is missing" from the error TEXT naming agencies_source. */
+export function broadAgenciesSourceErrorMatches(raw: string): string[] {
+  const NAME = 'agencies_source';
+  const shapes = [
+    new RegExp(`/[^/\\n]*${NAME}[^/\\n]*/[a-z]*\\s*\\.(test|exec)\\(`), // /agencies_source/.test(...)
+    new RegExp(`\\.(match|search|matchAll)\\(\\s*/[^/\\n]*${NAME}`), // .match(/agencies_source/)
+    new RegExp(`\\.(includes|indexOf|startsWith|endsWith|search|match)\\(\\s*['"\`][^'"\`]*${NAME}`), // .includes('agencies_source')
+    new RegExp(`new\\s+RegExp\\(\\s*['"\`][^'"\`]*${NAME}`), // new RegExp('agencies_source')
+  ];
+  return stripComments(raw).split('\n')
+    .filter((l) => !/\.select\(/.test(l) && shapes.some((re) => re.test(l)))
+    .map((l) => l.trim());
+}
+
+const allFiles = (): string[] => {
+  const out: string[] = [];
+  walk(ROOT, out);
+  return out;
+};
+
+const readSrc = (f: string) => fs.readFileSync(f, 'utf8');
+
+/** Resolve an import specifier from `from` to a repo file, or null (package / not found). */
+function resolveImport(from: string, spec: string): string | null {
+  let base: string;
+  if (spec.startsWith('@/')) base = path.join(ROOT, 'src', spec.slice(2));
+  else if (spec.startsWith('.')) base = path.resolve(path.dirname(from), spec);
+  else return null;
+  for (const ext of ['', '.ts', '.tsx', '.mts', '.mjs', '.js', '/index.ts']) {
+    const p = base + ext;
+    if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
+  }
+  return null;
+}
+
+/** Repo modules this file imports (static or dynamic). */
+function importsOf(f: string, raw: string): string[] {
+  const out: string[] = [];
+  for (const m of raw.matchAll(/from\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+    const t = resolveImport(f, m[1] || m[2]);
+    if (t) out.push(t);
+  }
+  return out;
+}
+
+const GUARD_FILE = 'src/lib/profile/agencies-write-guard.ts';
+const AUTOMATIC_WRITER_CALL = /\bwriteAutomaticAgencies\s*\(/;
+
 function scan(): { writers: string[]; builders: string[] } {
   const files: string[] = [];
   walk(ROOT, files);
+  const contents = new Map(files.map((f) => [f, readSrc(f)]));
+  const aliases = tableAliasNames([...contents.values()]);
+  const namesAgenciesViaImport = (f: string, raw: string) =>
+    importsOf(f, raw).some((t) => contents.has(t) && namesAgenciesKey(contents.get(t)!));
   const writers = files.filter((f) => {
-    const raw = fs.readFileSync(f, 'utf8');
-    return f.endsWith('.sql') ? sqlWritesAgencies(raw) : writesSettingsTable(raw) && namesAgenciesKey(raw);
+    const raw = contents.get(f)!;
+    if (f.endsWith('.sql')) return sqlWritesAgencies(raw);
+    if (rel(f) !== GUARD_FILE && AUTOMATIC_WRITER_CALL.test(raw)) return true;
+    return writesSettingsTable(raw, aliases) && (namesAgenciesKey(raw) || (hasBuiltPayload(raw) && namesAgenciesViaImport(f, raw)));
   });
-  const resolve = (from: string, spec: string): string | null => {
-    let base: string;
-    if (spec.startsWith('@/')) base = path.join(ROOT, 'src', spec.slice(2));
-    else if (spec.startsWith('.')) base = path.resolve(path.dirname(from), spec);
-    else return null;
-    for (const ext of ['', '.ts', '.tsx', '.mts', '.mjs', '.js', '/index.ts']) {
-      const p = base + ext;
-      if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
-    }
-    return null;
-  };
   const builders = new Set<string>();
   for (const w of writers.filter((f) => !f.endsWith('.sql'))) {
-    const raw = fs.readFileSync(w, 'utf8');
-    for (const m of raw.matchAll(/from\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)) {
-      const target = resolve(w, m[1] || m[2]);
-      if (!target || writers.includes(target)) continue;
-      if (namesAgenciesKey(fs.readFileSync(target, 'utf8'))) builders.add(rel(target));
+    for (const target of importsOf(w, contents.get(w)!)) {
+      if (writers.includes(target) || !contents.has(target)) continue;
+      if (namesAgenciesKey(contents.get(target)!)) builders.add(rel(target));
     }
   }
   return { writers: writers.map(rel).sort(), builders: [...builders].sort() };
@@ -195,14 +343,60 @@ describe('user_notification_settings.agencies writers are all classified', () =>
     expect(offenders).toEqual([]);
   });
 
-  it('no automatic writer retries without the confirmed-list guard on a broad error match', () => {
-    // The guard may be dropped only via isMissingAgenciesSourceColumn after a READ proved the
-    // column missing (agencies-write-guard.ts). A bare /agencies_source/ test followed by an
-    // unfiltered agencies write is the #3588 Neon P1 pattern.
-    const guarded = ['src/lib/profile/workspace-member-seed.ts', 'src/lib/profile/search-capture-agencies.ts',
-      'src/app/api/cron/aggregate-profiles/route.ts', 'src/lib/profile/agencies-write-guard.ts'];
-    const offenders = guarded.filter((f) => /\/agencies_source\/\.test\(/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+  it('no file anywhere matches an error on the column NAME (the guard drops only via isMissingAgenciesSourceColumn)', () => {
+    // #3596 Reviewer B P2: `/agencies_source/.test(error.message)` or `.includes('agencies_source')`
+    // treats a permission error, a check constraint or a stale schema cache as "column missing"
+    // and retries without provenance / without the guard. Every file in the repo is scanned
+    // (src/, scripts/, ...); only agencies-write-guard.ts may inspect the message.
+    const offenders = allFiles()
+      .filter((f) => !f.endsWith('.sql') && rel(f) !== GUARD_FILE)
+      .flatMap((f) => broadAgenciesSourceErrorMatches(readSrc(f)).map((l) => `${rel(f)}: ${l}`));
     expect(offenders).toEqual([]);
+  });
+
+  it('the broad-match detector catches every shape (and not the sanctioned helper)', () => {
+    for (const bad of [
+      "if (error && /agencies_source/.test(error.message || '')) {",
+      "if (error.message.includes('agencies_source')) {",
+      'if (err?.message?.includes("agencies_source")) retry();',
+      "if (String(e.message).indexOf(`agencies_source`) >= 0) {",
+      "const missing = /agencies_source|does not exist/i.test(msg);",
+      "if (/does not exist|agencies_source/.test(error.message)) {",
+      "const m = error.message.match(/agencies_source/);",
+      "const hit = error.message.search(/agencies_source/) !== -1;",
+      "if (new RegExp('agencies_source').test(error.message)) {",
+      "if (error.message.toLowerCase().includes('agencies_source')) {",
+      "if (/agencies_source/i.exec(error.message)) {",
+    ]) {
+      expect(broadAgenciesSourceErrorMatches(bad), bad).not.toEqual([]);
+    }
+    for (const fine of [
+      'if (isMissingAgenciesSourceColumn(error)) {',
+      "const { agencies_source: _drop, ...rest } = payload;",
+      "if ('agencies_source' in writePayload) {",
+      "// /agencies_source/.test(error.message) is the old broad match",
+      ".select('naics_codes,agencies,agencies_source,keywords')",
+    ]) {
+      expect(broadAgenciesSourceErrorMatches(fine), fine).toEqual([]);
+    }
+  });
+
+  it('records_provenance files upsert the table only with ignoreDuplicates, or are listed as a customer write', () => {
+    // An upsert over an existing row overwrites agencies/naics/keywords. In a records_provenance
+    // file it must either never replace an existing row (ignoreDuplicates: true) or be a
+    // deliberate customer write listed in CUSTOMER_UPSERTS (#3596 Reviewer B P2).
+    const aliases = tableAliasNames(allFiles().map(readSrc));
+    const unguarded = Object.entries(WRITERS)
+      .filter(([, c]) => c === 'records_provenance')
+      .map(([f]) => f)
+      .filter((f) => !f.endsWith('.sql'))
+      .filter((f) => settingsUpserts(readSrc(path.join(ROOT, f)), aliases).some((u) => !/ignoreDuplicates:\s*true/.test(u)))
+      .filter((f) => !(f in CUSTOMER_UPSERTS));
+    expect(unguarded).toEqual([]);
+    // ...and the allowlist stays honest: every entry still has an upsert that replaces a row.
+    const stale = Object.keys(CUSTOMER_UPSERTS)
+      .filter((f) => !settingsUpserts(readSrc(path.join(ROOT, f)), aliases).some((u) => !/ignoreDuplicates:\s*true/.test(u)));
+    expect(stale).toEqual([]);
   });
 });
 
@@ -213,24 +407,53 @@ describe('user_notification_settings.agencies writers are all classified', () =>
  * Every reader is classified: 'confirmed_aware' resolves through profileTargetAgencies /
  * shouldEnforceAgencyFilter; 'exempt' does not use the list as targeting (reason given).
  */
-const AGGREGATED_AGENCIES_READ = /(aggregated|Aggregated|aggregated_profile|aggregatedProfile)\??\.agencies\b|aggregated_profile\?*\.agencies/;
+const AGG = String.raw`(?:aggregated|Aggregated|aggregated_profile|aggregatedProfile)`;
+const AGGREGATED_AGENCIES_READ = new RegExp(String.raw`${AGG}\??\.agencies\b`);
+
+/**
+ * The file reads agencies out of aggregated_profile: `x.aggregated_profile.agencies`, a
+ * bracket read (`aggregated_profile['agencies']`), a cast (`(row.aggregated_profile as T).agencies`),
+ * a destructure (`const { agencies } = row.aggregated_profile`, `{ aggregated_profile: { agencies } }`)
+ * or any of those through an alias (`const ap = row.aggregated_profile; ap.agencies`).
+ */
+export function readsAggregatedAgencies(raw: string): boolean {
+  const t = stripComments(raw);
+  const direct = [
+    AGGREGATED_AGENCIES_READ,
+    new RegExp(String.raw`${AGG}\w*\)?\??\.?\[\s*['"\x60]agencies['"\x60]\s*\]`),
+    new RegExp(String.raw`aggregated(?:_profile|Profile)\b[^;\n]*\)\s*\??\.agencies\b`),
+    /\{[^}]*\bagencies\b[^}]*\}\s*=\s*[^;]*aggregated/,
+    /aggregated(?:_profile|Profile)\s*:\s*\{[^}]*\bagencies\b/,
+  ];
+  if (direct.some((re) => re.test(t))) return true;
+  for (const m of t.matchAll(/(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*[^;\n]*aggregated(?:_profile|Profile)\b/g)) {
+    const alias = m[1];
+    const viaAlias = [
+      new RegExp(String.raw`\b${alias}\??\.agencies\b`),
+      new RegExp(String.raw`\b${alias}\??\.?\[\s*['"\x60]agencies['"\x60]\s*\]`),
+      new RegExp(String.raw`\{[^}]*\bagencies\b[^}]*\}\s*=\s*${alias}\b`),
+    ];
+    if (viaAlias.some((re) => re.test(t))) return true;
+  }
+  return false;
+}
+
 const READERS: Record<string, 'confirmed_aware' | 'exempt'> = {
   'src/lib/briefings/delivery/rollout.ts': 'confirmed_aware',
   'src/lib/briefings/delivery/generator.ts': 'confirmed_aware', // buildUserProfile; confirmed list overrides it
   'src/app/api/cron/web-intelligence/route.ts': 'confirmed_aware',
   'src/lib/profile/search-capture-agencies.ts': 'confirmed_aware', // writes signal only for confirmed rows
   'src/app/api/cron/aggregate-profiles/route.ts': 'confirmed_aware', // the writer of the signal
+  'src/lib/profile/agencies-provenance.ts': 'confirmed_aware', // profileTargetAgencies: the resolver every reader goes through
   'src/app/api/admin/send-naics-reminder/route.ts': 'exempt', // "has any profile data" check only
   'src/app/api/admin/test-market-intel-pipeline/route.ts': 'exempt', // "has any profile data" check only
   'src/components/app/panels/MarketResearchPanel.tsx': 'exempt', // editable research prefill, never a filter or a send
 };
 
 describe('aggregated_profile.agencies readers are all classified', () => {
-  const files: string[] = [];
-  walk(path.join(ROOT, 'src'), files);
-  const readers = files
-    .filter((f) => !f.endsWith('.sql') && fs.readFileSync(f, 'utf8').split('\n')
-      .some((l) => AGGREGATED_AGENCIES_READ.test(l) && !/^\s*(\/\/|\*)/.test(l)))
+  // The whole repo, not just src/: a script that reads the signal is a reader too (#3596 Reviewer B P2).
+  const readers = allFiles()
+    .filter((f) => !f.endsWith('.sql') && readsAggregatedAgencies(readSrc(f)))
     .map(rel)
     .sort();
 
@@ -257,5 +480,86 @@ describe('aggregated_profile.agencies readers are all classified', () => {
       expect(raw, f).toContain('profileTargetAgencies(');
       expect(raw, f).toContain('readSettingsWithAgenciesSource(');
     }
+  });
+});
+
+/**
+ * The detectors themselves: each bypass shape named in #3596 Reviewer B P2 is a fixture that
+ * must be SEEN. A scan that misses one of these is how #3506 / #3588 shipped writers nobody
+ * had classified.
+ */
+describe('inventory detectors see every bypass shape', () => {
+  const importedConst = new Set(['SETTINGS_TABLE']);
+
+  it('writers: imported table const, aliased import, variable-held query, write + select on one line', () => {
+    const cases: Array<[string, string, boolean]> = [
+      ['imported const', "import { SETTINGS_TABLE } from './tables';\nawait sb.from(SETTINGS_TABLE).update({ agencies: x }).eq('user_email', e);", true],
+      ['aliased import', "import { SETTINGS_TABLE as T } from './tables';\nawait sb.from(T).upsert({ agencies: x });", true],
+      ['namespace member', "await sb.from(tables.SETTINGS_TABLE).insert({ agencies: x });", true],
+      ['variable-held query', "const q = sb.from('user_notification_settings');\nawait q.update({ agencies: x }).eq('user_email', e);", true],
+      ['variable-held imported const', "const q = sb.from(SETTINGS_TABLE);\nawait q.upsert({ agencies: x });", true],
+      ['comment between from and write', "sb.from('user_notification_settings')\n  // truncation-ok\n  .update({ agencies: x })", true],
+      ['unrelated imported name', "await sb.from(OTHER_TABLE).update({ agencies: x });", false],
+      ['a read held in a variable but nothing writes', "const q = sb.from('user_notification_settings');\nconst { data } = await q.select('agencies');", false],
+      ['a read chain', "sb.from('user_notification_settings')\n  // c\n  .select('agencies')", false],
+    ];
+    for (const [name, src, expected] of cases) {
+      expect(writesSettingsTable(src, importedConst), name).toBe(expected);
+    }
+  });
+
+  it('agencies key: a write and a select on one line is still a write', () => {
+    expect(namesAgenciesKey("await sb.from(T).update({ agencies: x }).select('agencies')")).toBe(true);
+    expect(namesAgenciesKey("await sb.from(T).upsert({ agencies }).select()")).toBe(true);
+    expect(namesAgenciesKey("await sb.from(T).update({ [col]: 'agencies' }).select('*')")).toBe(true);
+    expect(namesAgenciesKey("const { data } = await sb.from(T).select('agencies, agencies_source')")).toBe(false);
+    expect(namesAgenciesKey("  .select('naics_codes,agencies,agencies_source,keywords')")).toBe(false);
+  });
+
+  it('helper-built payload: a writer that names no agencies key but spreads an imported builder', () => {
+    expect(hasBuiltPayload("await sb.from(T).update(buildPatch(input)).eq('user_email', e)")).toBe(true);
+    expect(hasBuiltPayload("await sb.from(T).update(patch).eq('user_email', e)")).toBe(true);
+    expect(hasBuiltPayload("await sb.from(T).insert({ user_email: e, ...seed })")).toBe(true);
+    expect(hasBuiltPayload("await sb.from(T).update({ keywords: next }).eq('user_email', e)")).toBe(false);
+  });
+
+  it('writeAutomaticAgencies callers are writers (scripts included)', () => {
+    expect(AUTOMATIC_WRITER_CALL.test("const out = await writeAutomaticAgencies(sb, row.user_email, { agencies });")).toBe(true);
+    expect(AUTOMATIC_WRITER_CALL.test("import { writeAutomaticAgencies } from '../src/lib/profile/agencies-write-guard';")).toBe(false);
+  });
+
+  it('upserts: found by literal or imported const, with ignoreDuplicates visible in the call', () => {
+    const ups = settingsUpserts("await sb.from(SETTINGS_TABLE).upsert({ agencies: x }, { onConflict: 'user_email' });", importedConst);
+    expect(ups).toHaveLength(1);
+    expect(/ignoreDuplicates:\s*true/.test(ups[0])).toBe(false);
+    const safe = settingsUpserts("await sb.from('user_notification_settings').upsert({ user_email: e }, { onConflict: 'user_email', ignoreDuplicates: true }).select()");
+    expect(safe).toHaveLength(1);
+    expect(/ignoreDuplicates:\s*true/.test(safe[0])).toBe(true);
+    expect(settingsUpserts("await sb.from('user_business_profiles').upsert({ agencies: x })")).toEqual([]);
+  });
+
+  it('readers: alias, destructure, bracket and cast reads of aggregated_profile.agencies, not only a dotted read', () => {
+    const reads = [
+      "const a = row.aggregated_profile?.agencies;",
+      "const a = row.aggregated_profile['agencies'];",
+      'const a = row.aggregated_profile["agencies"];',
+      "const { agencies } = row.aggregated_profile;",
+      "const { agencies: inferred } = row.aggregated_profile as Record<string, string[]>;",
+      "const { aggregated_profile: { agencies } } = row;",
+      "const ap = row.aggregated_profile;\nconst a = ap.agencies;",
+      "const ap = (row.aggregated_profile ?? {}) as Agg;\nconst a = ap?.agencies;",
+      "const agg = row.aggregated_profile;\nconst a = agg['agencies'];",
+      "const agg = row.aggregated_profile;\nconst { agencies } = agg;",
+      "const a = (row.aggregated_profile as Agg).agencies;",
+    ];
+    for (const src of reads) expect(readsAggregatedAgencies(src), src).toBe(true);
+    const notReads = [
+      "const n = row.aggregated_profile?.naics_codes;",
+      "// row.aggregated_profile.agencies is the old read",
+      "const ap = row.aggregated_profile;\nconst n = ap.keywords;",
+      "const { naics_codes } = row.aggregated_profile;",
+      "const a = row.agencies;",
+    ];
+    for (const src of notReads) expect(readsAggregatedAgencies(src), src).toBe(false);
   });
 });

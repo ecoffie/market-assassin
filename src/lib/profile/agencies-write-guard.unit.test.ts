@@ -16,13 +16,14 @@ type Err = { code?: string; message: string } | null;
  * `writeError` = what a guarded write returns (e.g. a constraint error that mentions the
  * column). `beforeWrite` simulates a confirmation landing between read and write.
  */
-function fakeDb(row: Row | null, opts: { columnMissing?: boolean; writeError?: Err; beforeWrite?: (r: Row | null) => void } = {}) {
+function fakeDb(row: Row | null, opts: { columnMissing?: boolean; readError?: Err; writeError?: Err; beforeWrite?: (r: Row | null) => void } = {}) {
   const state = { row: row ? { ...row } : null as Row | null, writes: [] as Array<{ payload: Row; filtered: boolean }> };
   const missing = { code: '42703', message: 'column user_notification_settings.agencies_source does not exist' };
   const from = () => ({
     select: (cols: string) => ({
       eq: () => ({
         maybeSingle: async () => {
+          if (opts.readError && cols.includes('agencies_source')) return { data: null, error: opts.readError };
           if (opts.columnMissing && cols.includes('agencies_source')) return { data: null, error: missing };
           return { data: state.row ? { ...state.row } : null, error: null };
         },
@@ -56,7 +57,9 @@ describe('isMissingAgenciesSourceColumn — only a missing column, never any err
   it.each([
     [{ code: '42703', message: 'column user_notification_settings.agencies_source does not exist' }, true],
     [{ message: 'column "agencies_source" of relation "user_notification_settings" does not exist' }, true],
-    [{ code: 'PGRST204', message: "Could not find the 'agencies_source' column of 'user_notification_settings' in the schema cache" }, true],
+    [{ code: 'PGRST204', message: "Could not find the 'agencies_source' column of 'user_notification_settings' in the schema cache" }, false],
+    [{ message: "Could not find the 'agencies_source' column of 'user_notification_settings' in the schema cache" }, false],
+    [{ code: 'PGRST204', message: 'column user_notification_settings.agencies_source does not exist' }, false],
     [{ code: '23514', message: 'new row violates check constraint "user_notification_settings_agencies_source_check"' }, false],
     [{ code: '42501', message: 'permission denied for column agencies_source' }, false],
     [{ code: 'PGRST100', message: '"failed to parse logic tree ((agencies_source.is.null,agencies_source.neq.user_confirmed))"' }, false],
@@ -98,6 +101,15 @@ describe('writeAutomaticAgencies — an automatic list never replaces a confirme
     expect(state.writes).toEqual([]);
   });
 
+  it('a stale schema cache (PGRST204) on the provenance read is NOT a missing column: no unguarded write (#3596 Neon P2)', async () => {
+    const { sb, state } = fakeDb({ agencies: ['HHS'], agencies_source: 'user_confirmed' }, {
+      readError: { code: 'PGRST204', message: "Could not find the 'agencies_source' column of 'user_notification_settings' in the schema cache" },
+    });
+    expect(await writeAutomaticAgencies(sb, 'm@example.com', AUTO)).toBe('failed');
+    expect(state.writes).toEqual([]);
+    expect(state.row).toMatchObject({ agencies: ['HHS'], agencies_source: 'user_confirmed' });
+  });
+
   it('a column the caller already read as present is never treated as missing', async () => {
     const { sb, state } = fakeDb({ agencies: ['Old'], agencies_source: null }, {
       writeError: { code: 'PGRST204', message: "Could not find the 'agencies_source' column of 'user_notification_settings' in the schema cache" },
@@ -130,6 +142,18 @@ describe('readSettingsWithAgenciesSource', () => {
     const r = await readSettingsWithAgenciesSource(missing.sb, 'm@example.com', 'agencies');
     expect(r.error).toBeNull();
     expect(r.data).toMatchObject({ agencies: ['NASA'], agencies_source: null });
+  });
+
+  it('a stale schema cache or a permission error is returned as an error, never read as "unconfirmed"', async () => {
+    for (const readError of [
+      { code: 'PGRST204', message: "Could not find the 'agencies_source' column of 'user_notification_settings' in the schema cache" },
+      { code: '42501', message: 'permission denied for column agencies_source' },
+    ]) {
+      const db = fakeDb({ agencies: ['NASA'], agencies_source: 'user_confirmed' }, { readError });
+      const r = await readSettingsWithAgenciesSource(db.sb, 'm@example.com', 'agencies');
+      expect(r.error).toEqual(readError);
+      expect(r.data).toBeNull();
+    }
   });
 });
 

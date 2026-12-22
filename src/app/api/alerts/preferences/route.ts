@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { clearUnsubscribeSuppression, frequencyToRestore } from '@/lib/email/unsubscribe-apply';
 import { naicsSourceForUserWrite } from '@/lib/profile/naics-provenance';
 import { agenciesSourceForUserWrite } from '@/lib/profile/agencies-provenance';
-import { writeAutomaticAgencies } from '@/lib/profile/agencies-write-guard';
+import { isMissingAgenciesSourceColumn, writeAutomaticAgencies } from '@/lib/profile/agencies-write-guard';
 import { KEYWORD_MAX_COUNT, validateKeywordSave } from '@/lib/keywords/sanitize';
 import { createClient } from '@supabase/supabase-js';
 import { hashNaicsProfile } from '@/lib/briefings/naics-profile-hash';
@@ -539,7 +539,7 @@ export async function POST(request: NextRequest) {
 
     let { data, error } = await runPersist(record);
     // Column-guard: if agencies_source migration has not been applied yet, retry without it.
-    if (error && /agencies_source/.test(error.message || '')) {
+    if (isMissingAgenciesSourceColumn(error)) {
       const { agencies_source: _drop, ...withoutAgenciesSource } = record;
       void _drop;
       ({ data, error } = await runPersist(withoutAgenciesSource));

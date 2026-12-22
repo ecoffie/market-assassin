@@ -12,7 +12,7 @@
  *      list confirmed between our read and our write is not touched.
  *   2. The guard is dropped ONLY when the database has no agencies_source column yet
  *      (before migration 20261216_agencies_source_provenance.sql no list can be
- *      confirmed). That must be proved by a READ failing with a missing-column error.
+ *      confirmed). That must be proved by a READ failing with a Postgres missing-column error (42703).
  *      A write that fails for any other reason (a filter parse error, a permission or
  *      check-constraint error, a stale schema cache after the column exists) is reported
  *      as failed and never retried without the guard.
@@ -27,17 +27,20 @@ export const NOT_CONFIRMED_FILTER = 'agencies_source.is.null,agencies_source.neq
 type DbError = { message?: string; code?: string } | null | undefined;
 
 /**
- * True only for "the agencies_source column does not exist": Postgres 42703, PostgREST
- * PGRST204 / "Could not find the 'agencies_source' column", or the Postgres message.
- * Any other error that merely mentions agencies_source is NOT a missing column.
+ * True only for a genuine Postgres "the agencies_source column does not exist" error:
+ * code 42703, or (no code) the Postgres message `column ... agencies_source does not exist`.
+ * NOT a missing column, so never a reason to drop the guard or provenance:
+ *   - PostgREST PGRST204 / "Could not find the 'agencies_source' column ... in the schema
+ *     cache": a stale cache after the column was added looks exactly like this (#3596 Neon P2);
+ *   - any other error that merely names agencies_source (42501 permission, 23514 check, PGRST100).
  */
 export function isMissingAgenciesSourceColumn(err: DbError): boolean {
   if (!err) return false;
   const msg = err.message || '';
   if (!msg.includes('agencies_source')) return false;
-  if (err.code === '42703' || err.code === 'PGRST204') return true;
-  return /column\s+\S*agencies_source\S*(\s+of relation\s+\S+)?\s+does not exist/i.test(msg)
-    || /could not find the '?agencies_source'? column/i.test(msg);
+  if (err.code === '42703') return true;
+  if (err.code) return false;
+  return /column\s+\S*agencies_source\S*(\s+of relation\s+\S+)?\s+does not exist/i.test(msg);
 }
 
 /** What a read told us about the column: present, proved missing, or not read yet. */
