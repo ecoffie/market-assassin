@@ -164,3 +164,56 @@ describe('C1 — invariants over every alias key', () => {
     expect(resolveBuyer('Zzyzx Regional Authority').identity).toEqual([['zzyzx', 'regional', 'authority']]);
   });
 });
+
+/**
+ * Department boundary (Release Bay, 2026-12-22): a department named as a department ("Department of
+ * Transportation") reduced to ONE identity word, and a whole-word match on that word admitted any other
+ * agency whose name merely contains it — U.S. Transportation Command (DoD) for Transportation, the DoD
+ * Education Activity for Education, FERC for Energy, the NLRB for Labor. A department's identity now
+ * matches a column only when that column names the department and nothing else (word order free), the
+ * same anchored rule the alert boundary uses (src/lib/alerts/agency-match.ts). Its own sub-agencies still
+ * come in through the row's department column.
+ */
+describe('a department matches only a column that names that department', () => {
+  const row = (buyer: string, department: string, subTier: string | null = null) =>
+    buyerMatches([resolveBuyer(buyer)], [department, subTier]);
+
+  it.each([
+    ['Department of Transportation', 'DEPT OF DEFENSE', 'U.S. TRANSPORTATION COMMAND (USTRANSCOM)'],
+    ['Department of Transportation', 'Department of Defense', 'U.S. Transportation Command'],
+    ['DOT', 'DEPT OF DEFENSE', 'US TRANSPORTATION COMMAND'],
+    ['Transportation', 'DEPT OF DEFENSE', 'US TRANSPORTATION COMMAND'],
+    ['Department of Education', 'DEPT OF DEFENSE', 'DEPT OF DEFENSE EDUCATION ACTIVITY (DODEA)'],
+    ['Department of Education', 'Department of Defense', 'Department of Defense Education Activity'],
+    ['Department of Energy', 'FEDERAL ENERGY REGULATORY COMMISSION', 'FEDERAL ENERGY REGULATORY COMMISSION'],
+    ['Department of Labor', 'NATIONAL LABOR RELATIONS BOARD', 'NATIONAL LABOR RELATIONS BOARD'],
+  ])('%s does not admit %s / %s', (buyer, department, subTier) => {
+    expect(row(buyer, department, subTier)).toBe(false);
+  });
+
+  it.each([
+    ['Department of Transportation', 'TRANSPORTATION, DEPARTMENT OF', 'FEDERAL AVIATION ADMINISTRATION'],
+    ['Department of Transportation', 'Department of Transportation', 'Federal Highway Administration'],
+    ['DOT', 'TRANSPORTATION, DEPARTMENT OF', 'FEDERAL TRANSIT ADMINISTRATION'],
+    ['Department of Education', 'EDUCATION, DEPARTMENT OF', 'EDUCATION, DEPARTMENT OF'],
+    ['Department of Energy', 'ENERGY, DEPARTMENT OF', 'ENERGY, DEPARTMENT OF'],
+    ['Department of Labor', 'LABOR, DEPARTMENT OF', 'OCCUPATIONAL SAFETY AND HEALTH ADMINISTRATION'],
+    ['Department of Justice', 'JUSTICE, DEPARTMENT OF', 'OFFICE OF JUSTICE PROGRAMS'],
+    ['Department of the Army', 'DEPT OF DEFENSE', 'DEPT OF THE ARMY'],
+    ['Department of Health and Human Services', 'HEALTH AND HUMAN SERVICES, DEPARTMENT OF', 'NATIONAL INSTITUTES OF HEALTH'],
+    ['Department of the Interior', 'INTERIOR, DEPARTMENT OF THE', 'NATIONAL PARK SERVICE'],
+  ])('%s keeps its own work: %s / %s', (buyer, department, subTier) => {
+    expect(row(buyer, department, subTier)).toBe(true);
+  });
+
+  it('a military department keeps its own commands listed as sibling sub-agencies', () => {
+    expect(row('Department of the Army', 'Department of Defense', 'Army Corps of Engineers Civil Works')).toBe(true);
+    expect(row('Army', 'Department of Defense', 'Army Corps of Engineers Civil Works')).toBe(true);
+    expect(row('Department of the Navy', 'Department of Defense', 'Navy Field Offices')).toBe(true);
+  });
+
+  it('a buyer that is not a department still matches by whole words', () => {
+    expect(row('Federal Aviation Administration', 'TRANSPORTATION, DEPARTMENT OF', 'FEDERAL AVIATION ADMINISTRATION')).toBe(true);
+    expect(row('Defense Logistics Agency', 'DEPT OF DEFENSE', 'DEFENSE LOGISTICS AGENCY')).toBe(true);
+  });
+});

@@ -25,7 +25,34 @@ export interface ResolvedBuyer {
   needles: string[];
   /** Identity word-sets actually matched (one set per needle, ANDed within, ORed across). */
   identity: string[][];
+  /**
+   * Keys (sorted words, space-joined) of identity sets that name a DEPARTMENT ("Department of
+   * Transportation" → "transportation"). Such a set matches a column only when the column names that
+   * department and nothing else; see DEPARTMENT BOUNDARY below.
+   */
+  anchored?: string[];
 }
+
+/**
+ * DEPARTMENT BOUNDARY (Release Bay, 2026-12-22). "Department of Transportation" reduces to the single
+ * identity word "transportation", and a whole-word match on it admitted every agency whose name merely
+ * contains the word: U.S. Transportation Command (DoD) for Transportation, the DoD Education Activity for
+ * Education, FERC for Energy, the NLRB for Labor. A set that came from a department-form needle therefore
+ * matches a column only when the column's identity words are EXACTLY that set (word order free, the
+ * non-identity words and parentheticals ignored): "TRANSPORTATION, DEPARTMENT OF" yes, "US TRANSPORTATION
+ * COMMAND" no. The department's own sub-agencies still match through the row's department column
+ * (JUSTICE, DEPARTMENT OF / OFFICE OF JUSTICE PROGRAMS). Same anchored rule as the alert boundary
+ * (src/lib/alerts/agency-match.ts).
+ */
+const DEPARTMENT_FORM = /\b(department|dept)\b/i;
+/**
+ * The military departments are NOT anchored. They sit below DoD, and their own commands are listed as
+ * sibling sub-agencies that carry the service's word: "Army Corps of Engineers Civil Works", "Navy Field
+ * Offices" (USAspending award agencies, measured 2026-12-22). Anchoring them dropped that real work.
+ */
+const MILITARY_DEPARTMENT = /\b(army|navy|air\s+force)\b/i;
+const isDepartmentNeedle = (n: string) => DEPARTMENT_FORM.test(n) && !MILITARY_DEPARTMENT.test(n);
+const setKey = (w: string[]) => [...w].sort().join(' ');
 
 function identityWords(needle: string): string[] {
   return String(needle || '')
@@ -41,14 +68,19 @@ export function resolveBuyer(requested: string): ResolvedBuyer {
   const needles = b.needles.length ? b.needles : [requested];
   const seen = new Set<string>();
   const identity: string[][] = [];
+  const anchored = new Set<string>();
   for (const n of needles) {
     const w = identityWords(n);
-    const k = [...w].sort().join(' ');
+    const k = setKey(w);
+    if (w.length && isDepartmentNeedle(n)) anchored.add(k);
     if (!w.length || seen.has(k)) continue;
     seen.add(k);
     identity.push(w);
   }
-  return { requested, canonical: b.canonical, kind: b.kind, needles, identity: pruneSubsumedSingles(identity) };
+  const kept = pruneSubsumedSingles(identity);
+  const anchoredKeys = kept.map(setKey).filter((k) => anchored.has(k));
+  // Omitted when empty, so a plan with no department buyer is byte-identical to before.
+  return { requested, canonical: b.canonical, kind: b.kind, needles, identity: kept, ...(anchoredKeys.length ? { anchored: anchoredKeys } : {}) };
 }
 
 /**
@@ -70,13 +102,33 @@ function pruneSubsumedSingles(identity: string[][]): string[][] {
   return kept.length ? kept : identity;
 }
 
+const escapeRe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Postgres regex: the WHOLE column is made of these words, the non-identity words, separators and
+ * parentheticals, nothing else. ANDed with one `\\m<word>\\M` per identity word, it says "the column's
+ * identity words are exactly this set" (the SQL twin of anchoredMatch).
+ */
+export function anchoredShapeRegex(words: string[]): string {
+  const vocab = [...new Set([...words, ...NON_IDENTITY])].map(escapeRe).join('|');
+  return `^([^a-zA-Z0-9(]|\\([^)]*\\)?|\\m(${vocab})\\M)*$`;
+}
+
+/** JS twin: does this text's identity-word set equal `words` exactly? */
+function anchoredMatch(words: string[], text: string): boolean {
+  const got = identityWords(text);
+  return got.length > 0 && setKey([...new Set(got)]) === setKey(words);
+}
+
 /** One PostgREST `.or()` body over the buyer columns. Null when there is nothing to match on. */
 export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[]): string | null {
   const parts: string[] = [];
   for (const b of buyers) {
     for (const words of b.identity) {
+      const anchor = !!b.anchored?.includes(setKey(words));
       for (const c of cols) {
-        const clauses = words.map((w) => imatchClause(c, `\\m${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\M`));
+        const clauses = words.map((w) => imatchClause(c, `\\m${escapeRe(w)}\\M`));
+        if (anchor) clauses.push(imatchClause(c, anchoredShapeRegex(words)));
         parts.push(clauses.length === 1 ? clauses[0] : `and(${clauses.join(',')})`);
       }
     }
@@ -86,7 +138,10 @@ export function buyerPredicate(buyers: ResolvedBuyer[], cols: readonly string[])
 
 /** JS mirror (tests + inspection): does an agency string belong to any of these buyers? */
 export function buyerMatches(buyers: ResolvedBuyer[], texts: Array<string | null | undefined>): boolean {
-  return buyers.some((b) => b.identity.some((words) =>
-    texts.some((t) => words.every((w) => new RegExp(`\\b${w}\\b`, 'i').test(String(t || '')))),
-  ));
+  return buyers.some((b) => b.identity.some((words) => {
+    const anchor = !!b.anchored?.includes(setKey(words));
+    return texts.some((t) => anchor
+      ? anchoredMatch(words, String(t || ''))
+      : words.every((w) => new RegExp(`\\b${w}\\b`, 'i').test(String(t || ''))));
+  }));
 }
