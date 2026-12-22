@@ -382,6 +382,8 @@ export async function runResearchLoop(a: {
   let cutOffRetry = false;
   /** Any research turn: an answer cut off at max_tokens is written once more, whole, with the larger budget (unseen-12 AP-H5/AP-U2). */
   let rewrite = false;
+  /** The cut answer a rewrite replaces: returned, marked truncated, if the rewrite fails or writes nothing (Codex on #3605). */
+  let cutText: string | null = null;
   /** The turn's tool calls and results, for the harness evidence check (collected only when a harness is set). */
   const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }> = [];
 
@@ -443,7 +445,9 @@ export async function runResearchLoop(a: {
       // A null marks the per-request list incomplete, so the trace never prices the turn as if it were whole (Codex on #3384).
       if (failedRequestMayBeBilled(err)) requests.push(null);
       if (timedOut && !forced) { forced = 'deadline'; continue; }
-      if (timedOut) return { text: '', stop: forced ?? 'deadline', calls, steps, usage, requests, evidence, resultsCut };
+      if (timedOut) return { text: cutText ?? '', stop: forced ?? 'deadline', calls, steps, usage, requests, evidence, resultsCut, ...(cutText ? { truncated: true } : {}) };
+      // A failed rewrite keeps the answer it was replacing rather than failing the turn.
+      if (cutText) return { text: cutText, stop: forced ?? 'cut_off', calls, steps, usage, requests, evidence, resultsCut, truncated: true };
       // A provider failure still carries what the turn cost so far and how far it got (logged and traced by the caller).
       throw Object.assign(err instanceof Error ? err : new Error(String(err)), { researchProgress: { usage: { ...usage }, requests: [...requests], steps, calls } });
     }
@@ -510,6 +514,7 @@ export async function runResearchLoop(a: {
     // cut text is not kept. One extra step per turn at most, and only with time left for it.
     if (text && res.stop_reason === 'max_tokens' && !cutOffRetry && !rewrite && calls > 0 && left() > FINAL_RESERVE_MS) {
       rewrite = true;
+      cutText = text;
       if (!forced) cutOffRetry = true;
       const again = { type: 'text', text: '[Your answer was cut off at the length limit. Write the whole answer again from what you have gathered, complete and shorter.]' };
       const last = msgs[msgs.length - 1];
@@ -519,6 +524,7 @@ export async function runResearchLoop(a: {
     }
     // A step cut off at max_tokens never runs its (partial) tool call: stop_reason is not 'tool_use'. Its text, if any,
     // is returned marked truncated so the caller does not present it as complete.
+    if (!text && cutText) return { text: cutText, stop: forced ?? 'cut_off', calls, steps, usage, requests, evidence, resultsCut, truncated: true };
     return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, requests, evidence, resultsCut, ...(res.stop_reason === 'max_tokens' ? { truncated: true } : {}) };
   }
 }

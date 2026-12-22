@@ -184,6 +184,23 @@ describe('the loop is Claude\'s: call, read, call again, then answer', () => {
     expect(r.truncated).toBeUndefined();
   });
 
+  it('a rewrite that times out, throws or writes nothing keeps the cut answer, marked truncated (Codex on #3605)', async () => {
+    const exec = async (cs: Array<{ id: string }>) => cs.map((c) => ({ id: c.id, content: 'ok' }));
+    const tool = () => msg([toolUse('a', 'find_opportunities')], 'tool_use');
+    const cut = () => msg([text('Move 1: half')], 'max_tokens');
+    const fail = (err: Error) => {
+      let n = 0;
+      const create = vi.fn(async () => { n++; if (n === 1) return tool(); if (n === 2) return cut(); throw err; });
+      return { client: { messages: { create } } as never, create };
+    };
+    for (const err of [new Error('request timed out'), Object.assign(new Error('overloaded'), { status: 529 })]) {
+      const { client } = fail(err);
+      expect(await runResearchLoop({ ...base, client, execute: exec })).toMatchObject({ text: 'Move 1: half', truncated: true });
+    }
+    const empty = scripted([tool(), cut(), msg([], 'end_turn')]);
+    expect(await runResearchLoop({ ...base, client: empty.client, execute: exec })).toMatchObject({ text: 'Move 1: half', truncated: true });
+  });
+
   it('a cut-off answer is not rewritten with nothing gathered or with no time left', async () => {
     const exec = async (cs: Array<{ id: string }>) => cs.map((c) => ({ id: c.id, content: 'ok' }));
     const cut = msg([text('Half')], 'max_tokens');
