@@ -655,10 +655,16 @@ export async function searchAnnouncedAwards(source: DodAwardsSource | null, filt
 /** LIKE-safe substring: wildcards and PostgREST separators removed. */
 export const likeSafe = (s: string) => s.replace(/[%_\\*,()"]/g, ' ').replace(/\s+/g, ' ').trim();
 
-/** Supabase (PostgREST) source: production. Read-only. */
-export function supabaseDodAwardsSource(client: SupabaseClient): DodAwardsSource {
+/**
+ * Supabase (PostgREST) source: production. Read-only. With `signal`, every query is cancelled when it aborts, so a
+ * time-boxed caller does not leave its queries running in the background (and a query started after the abort fails).
+ */
+export function supabaseDodAwardsSource(client: SupabaseClient, opts: { signal?: AbortSignal } = {}): DodAwardsSource {
   const select = `${COLUMNS.join(',')},dod_contract_announcements!inner(announcement_date,status)`;
-  const base = () => client.from('dod_contract_awards').select(select).eq('dod_contract_announcements.status', 'accepted');
+  const base = () => {
+    const q = client.from('dod_contract_awards').select(select).eq('dod_contract_announcements.status', 'accepted');
+    return opts.signal ? q.abortSignal(opts.signal) : q;
+  };
   const finish = async (q: ReturnType<typeof base>, limit: number): Promise<DodAwardDbRow[]> => {
     const { data, error } = await q
       .order('announcement_date', { ascending: false, nullsFirst: false })
@@ -724,10 +730,13 @@ export function sqlDodAwardsSource(db: { query<T>(sql: string, params?: unknown[
   };
 }
 
-/** The production source, or null when the database is not configured (the lookup then reports `unavailable`). */
-export function defaultDodAwardsSource(): DodAwardsSource | null {
+/**
+ * The production source, or null when the database is not configured (the lookup then reports `unavailable`). Pass the
+ * time box's `signal` so its queries are cancelled when the box runs out.
+ */
+export function defaultDodAwardsSource(opts: { signal?: AbortSignal } = {}): DodAwardsSource | null {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
-  return supabaseDodAwardsSource(getReadClient());
+  return supabaseDodAwardsSource(getReadClient(), opts);
 }
 
 const GENERIC_DOD = /^(?:the\s+)?(?:u\.?s\.?\s+)?(?:department\s+of\s+(?:defense|war)|dep(?:artmen)?t\.?\s+of\s+(?:defense|war)|dod|dow|defense|war\s+department|pentagon|military|armed\s+forces|office\s+of\s+the\s+secretary\s+of\s+defense|osd)$/i;

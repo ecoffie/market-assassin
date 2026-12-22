@@ -26,6 +26,7 @@ import {
   FilterClearButton,
   FilterField,
   FilterGrid,
+  FilterMore,
   FilterInput,
   FilterLinkButton,
   FilterNote,
@@ -968,6 +969,8 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
             </span>
           </FilterQuickRow>
 
+          {/* Hick's law (UI batch 2): the five filters people use most, then Search. The rest sit
+              behind "More filters", which opens by itself when one of them is set. */}
           <FilterGrid>
             <FilterField label="Keyword">
               <FilterInput
@@ -976,15 +979,14 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
                 placeholder="Search or paste a SAM.gov link (try OTA, CSO, IDIQ)"
               />
             </FilterField>
-            <FilterField label="Notice Type">
-              <FilterSelect value={noticeType} onChange={(e) => { setNoticeType(e.target.value); setPage(1); }}>
-                <option value="">All Types</option>
-                <option value="Solicitation">Solicitation</option>
-                <option value="Combined Synopsis/Solicitation">Combined</option>
-                <option value="Sources Sought">Sources Sought</option>
-                <option value="Presolicitation">Pre-Solicitation</option>
-                <option value="Special Notice">Special Notice</option>
-              </FilterSelect>
+            <FilterField label="NAICS Code">
+              <FilterInput
+                value={naicsFilter}
+                onChange={(e) => setNaicsFilter(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="541512"
+                inputMode="numeric"
+                maxLength={6}
+              />
             </FilterField>
             <FilterField label="Set-Aside">
               <FilterSelect value={setAside} onChange={(e) => { setSetAside(e.target.value); setPage(1); }}>
@@ -1005,22 +1007,6 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
                   ))}
               </FilterSelect>
             </FilterField>
-            <FilterField label="NAICS Code">
-              <FilterInput
-                value={naicsFilter}
-                onChange={(e) => setNaicsFilter(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="541512"
-                inputMode="numeric"
-                maxLength={6}
-              />
-            </FilterField>
-            <FilterField label="Agency">
-              <FilterInput
-                value={agencyFilter}
-                onChange={(e) => setAgencyFilter(e.target.value)}
-                placeholder="Department of the Navy"
-              />
-            </FilterField>
             <FilterField label="State">
               <FilterSelect value={stateFilter} onChange={(e) => { setStateFilter(e.target.value); setPage(1); }}>
                 <option value="">All States</option>
@@ -1028,6 +1014,26 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
                   <option key={state.code} value={state.code}>{state.code} - {state.name}</option>
                 ))}
               </FilterSelect>
+            </FilterField>
+            <FilterField label="Notice Type">
+              <FilterSelect value={noticeType} onChange={(e) => { setNoticeType(e.target.value); setPage(1); }}>
+                <option value="">All Types</option>
+                <option value="Solicitation">Solicitation</option>
+                <option value="Combined Synopsis/Solicitation">Combined</option>
+                <option value="Sources Sought">Sources Sought</option>
+                <option value="Presolicitation">Pre-Solicitation</option>
+                <option value="Special Notice">Special Notice</option>
+              </FilterSelect>
+            </FilterField>
+            <FilterSubmit type="submit">Search</FilterSubmit>
+          </FilterGrid>
+          <FilterMore activeCount={(agencyFilter ? 1 : 0) + (urgency ? 1 : 0) + (sort !== 'soonest' ? 1 : 0)}>
+            <FilterField label="Agency">
+              <FilterInput
+                value={agencyFilter}
+                onChange={(e) => setAgencyFilter(e.target.value)}
+                placeholder="Department of the Navy"
+              />
             </FilterField>
             <FilterField label="Urgency">
               <FilterSelect value={urgency} onChange={(e) => { setUrgency(e.target.value); setPage(1); }}>
@@ -1046,8 +1052,7 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
                 <option value="furthest">📅 Due furthest first</option>
               </FilterSelect>
             </FilterField>
-            <FilterSubmit type="submit">Search</FilterSubmit>
-          </FilterGrid>
+          </FilterMore>
           <FilterActions>
             {hasLocalFilters && <FilterClearButton onClick={clearFilters} />}
             {hasAnyFilter && (

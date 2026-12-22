@@ -745,6 +745,24 @@ describe('projection — the live route\'s real _meta shape (annotateResultContr
     expect(p.balance).toBe('unknown');
   });
 
+  it('search_agency_opps_by_office: _meta.ignored_dodaac survives projection, so ChatGPT can say the office code was not applied', () => {
+    const raw = {
+      opportunities: [],
+      dodaacs: [],
+      _meta: {
+        grounded: false, degraded: false, anchor: 'department', dodaac_count: 0, count: 0, total: 0,
+        ignored_dodaac: { value: 'Oregon', note: '"Oregon" is not a valid office code, so it was not applied.' },
+        credits: 5, billing_outcome: 'billable_empty',
+      },
+    };
+    const p = asRouteSees('search_agency_opps_by_office', raw);
+    const meta = p._meta as Record<string, unknown>;
+    expect(meta.ignored_dodaac).toEqual({ value: 'Oregon', note: '"Oregon" is not a valid office code, so it was not applied.' });
+    expect(meta).not.toHaveProperty('credits');
+    expect(meta).not.toHaveProperty('billing_outcome');
+    expect(CHATGPT_META_ALLOW.has('ignored_dodaac')).toBe(true);
+  });
+
   it('get_contractor_profile and find_capable_contractors also derive grounding behind a route-set _meta', () => {
     expect(asRouteSees('get_contractor_profile', { ok: true, found: true, resolution: 'unique' })._meta).toMatchObject({ grounded: true, degraded: false });
     expect(asRouteSees('find_capable_contractors', { ok: true, count: 3, items: [{}, {}, {}] })._meta).toMatchObject({ grounded: true, degraded: false });

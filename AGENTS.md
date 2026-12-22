@@ -2,7 +2,7 @@
 
 Read the Mindy principles, `docs/agents/principles.md`, before starting. Working style: `.claude/skills/poteto-mode/SKILL.md`. `CLAUDE.md` and the project rules win where they differ.
 
-Two canonical verification skills, invoked autonomously when they apply: `.cursor/skills/mindy-verification/SKILL.md` (customer workflows, release outcomes) and `.cursor/skills/notice-verify/SKILL.md` (any claim from a solicitation or notice).
+Two canonical verification skills, invoked autonomously when they apply: `.cursor/skills/mindy-verification/SKILL.md` (customer workflows, release outcomes) and `.cursor/skills/notice-verify/SKILL.md` (any stated fact, number, quote or result; solicitations and notices also have a checker).
 
 ## Review guidelines
 

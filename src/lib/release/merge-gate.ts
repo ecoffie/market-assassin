@@ -547,7 +547,8 @@ const MODEL_HEAD_HEADER = new RegExp(`${STRICT_PREFIX}Reviewer\\s+([AB])\\s+[—
  * the same loose FAIL-blocking forms: a FAIL written that way blocks just like one headed `Reviewer A`. The family still
  * comes from the parenthesised model, never from the alias.
  */
-const INDEPENDENT_REVIEW_ALIAS = /^((?:#{1,6}\s*)?[*_`\s]*)Independent\s+Review\b/i;
+/** `(?:#{1,6}\s*)?[*_`\s]*` written as `#{0,6}[*_`\s]*`: the same strings, but one quantifier owns each run of spaces. */
+const INDEPENDENT_REVIEW_ALIAS = /^(#{0,6}[*_`\s]*)Independent\s+Review\b/i;
 export const normalizeReviewerHeading = (line: string): string => line.replace(INDEPENDENT_REVIEW_ALIAS, '$1Reviewer A');
 
 export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean; blockForm?: boolean } | null {
@@ -571,7 +572,9 @@ const BLOCK_VERDICT = /^[*_`\s]*verdict[*_`\s]*[:—–-]+[*_`\s]*(PASS WITH NIT
  * merge yet", "PASS with conditions") is a conditional or withheld approval, not a PASS, and never supersedes an earlier
  * negative verdict. A negative word needs no such check: it blocks whatever follows it.
  */
-const BLOCK_PASS_TAIL = /^[*_`\s]*(?:(?:@|at\s+)`?[0-9a-f]{7,40}`?|\(`?[0-9a-f]{7,40}`?\))?[*_`\s]*\.?[*_`\s]*$/i;
+// Written `W(?:sha W)?(?:\.W)?$`, which is `W(?:sha)?W\.?W$` with one quantifier per run of spaces (that form was cubic:
+// `**Verdict:** PASS` + 2,000 spaces + `x` took over a second).
+const BLOCK_PASS_TAIL = /^[*_`\s]*(?:(?:(?:@|at\s+)`?[0-9a-f]{7,40}`?|\(`?[0-9a-f]{7,40}`?\))[*_`\s]*)?(?:\.[*_`\s]*)?$/i;
 const REVIEWED_SHA_LINE = /^[*_`\s]*(?:reviewed\s+(?:sha|commit)|commit\s+sha|commit|sha)[*_`\s]*[:—–-]/i;
 const OTHER_SHA_LINE = /^[*_`\s]*(?:head\s+(?:sha|commit)|head)[*_`\s]*[:—–-]/i;
 /** The first whole-word hex token of 7-40 characters; `feedback` is a word, not the sha `feedbac`. */
@@ -588,7 +591,7 @@ const firstSha = (l: string): string | null => l.match(/\b[0-9a-f]{7,40}\b/i)?.[
  * verdict, but it never earns family credit at HIGH (only the strict one-line forms do).
  */
 function blockVerdict(heading: string, rest: string[], headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean; blockForm: true } | null {
-  const h = new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\(([^)]*)\\))?${WRAP}(?:[:—–-]+.*)?$`, 'i').exec(heading);
+  const h = new RegExp(`${LOOSE_PREFIX}${ROLE}${WRAP}(?:\\(([^)]*)\\)${WRAP})?(?:[:—–-].*)?$`, 'i').exec(heading);
   if (!h) return null;
   const block: string[] = [];
   for (const raw of rest) {
@@ -622,13 +625,24 @@ const WRAP = '[*_`\\s]*';
 const ROLE = 'Reviewer\\s+([AB])';
 /** The three places a verdict token sits. `FAIL` anywhere else on the line (a note, a hyphenated word) is not one. */
 const LABEL = '(?:verdict|re-?review|review|result)';
-const SEP = '[:—–-]*';
+/**
+ * The loose readers below block FAILs, so they must read exactly what they always read; they are only written so that
+ * each run of whitespace is claimed by ONE quantifier and a non-matching line fails in linear time. Two optional
+ * quantifiers that can both take a space, side by side (`(?:#{1,6}\s*)?[*_`\s]*`, or `[*_`\s]*[:—–-]*[*_`\s]*` with
+ * no separator), backtracked quadratically or cubically: `Reviewer B` + 2,000 spaces + `x` took 1.6-3.6 s.
+ * Each rewrite accepts the same strings with the same captures (fuzzed against the old patterns, see the PR):
+ * - LOOSE_PREFIX `^#{0,6}W` is `^(?:#{1,6}\s*)?W` (the `\s*` after the hashes is part of W).
+ * - SEP_RUN `W(?:[:—–-]+W)?` is `W[:—–-]*W`.
+ * - `W(?:\(…\)W)?` is `W(?:\(…\))?W`.
+ */
+const LOOSE_PREFIX = `^#{0,6}${WRAP}`;
+const SEP_RUN = `${WRAP}(?:[:—–-]+${WRAP})?`;
 const LOOSE_FORMS: RegExp[] = [
   // The token is the FIRST word after the header. Separator: colon, dash or plain space; bold may close before it;
   // an optional label (verdict / review / re-review / result) may sit between (Reviewer A on #3468).
-  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\([^)]*\\))?${WRAP}${SEP}${WRAP}(?:${LABEL}${WRAP}${SEP}${WRAP})?(?:delta\\s+)?${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
-  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}\\b.*?\\bverdict${WRAP}${SEP}${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
-  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}\\([^)]*\\)\\s*review at\\s+[\`]?[0-9a-f]{7,40}[\`]?\\s*:${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+  new RegExp(`${LOOSE_PREFIX}${ROLE}${WRAP}(?:\\([^)]*\\)${WRAP})?(?:[:—–-]+${WRAP})?(?:${LABEL}${SEP_RUN})?(?:delta\\s+)?${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+  new RegExp(`${LOOSE_PREFIX}${ROLE}\\b.*?\\bverdict${SEP_RUN}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+  new RegExp(`${LOOSE_PREFIX}${ROLE}${WRAP}\\([^)]*\\)\\s*review at\\s+[\`]?[0-9a-f]{7,40}[\`]?\\s*:${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
 ];
 
 /**
@@ -646,9 +660,26 @@ function looseBlockingHeader(line: string, headSha: string): { role: 'A' | 'B'; 
   const names = (line.match(/[0-9a-f]{7,40}/gi) ?? []).filter((token) => head.startsWith(token.toLowerCase()));
   if (!names.length) return null;
   const description = new RegExp(`${ROLE}[*_\`]*\\s*\\(([^)]*)\\)`, 'i').exec(line)?.[2]
-    ?? /model:\s*([^,—–]+?)\s*(?:,|\s+[—–-]+\s|$)/i.exec(line)?.[1]
+    ?? modelDescription(line)
     ?? '';
   return { role: form[1]!.toUpperCase() as 'A' | 'B', description, verdict: 'FAIL' };
+}
+
+/**
+ * What `/model:\s*([^,—–]+?)\s*(?:,|\s+[—–-]+\s|$)/i.exec(line)?.[1]` returned, linear in runs of whitespace. That pattern's lazy
+ * capture re-scanned a run of spaces at every position inside it, while its leading `\s*` backtracked over the spaces
+ * after `model:`, so `model: a` + 2,000 spaces + `x` took over a second. Its three outcomes at each `model:`, in its own
+ * order (fuzzed against it, see the PR):
+ * 1. after all the spaces, the shortest run of non-separator text that ends at a comma, the end, or ` — `; a run of
+ *    spaces inside it is one step, because ending inside one succeeds only where ending at its start already did;
+ * 2. else, if the spaces end at a comma or the end of the line, their last space;
+ * 3. else, if they are 2+ and end at dashes followed by a space, their second-to-last space.
+ * `(?=(\s+))\3` is an atomic run of spaces (JavaScript has no atomic groups): taken whole, never given back.
+ */
+const MODEL_DESCRIPTION = /model:(?:(?=(\s*))\1([^,—–\s](?:[^,—–\s]|(?=(\s+))\3)*?)(?:\s*(?:,|$)|\s+[—–-]+\s)|\s*(\s)(?:,|$)|\s*(\s)\s[—–-]+\s)/i;
+function modelDescription(line: string): string | undefined {
+  const m = MODEL_DESCRIPTION.exec(line);
+  return m ? (m[2] ?? m[4] ?? m[5]) : undefined;
 }
 
 function strictHeaderVerdict(line: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind } | null {
@@ -708,7 +739,7 @@ export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { ve
 }
 
 /** A verdict word as a reviewer writes it: upper case, a whole word (`fail-open` and prose `tests pass` are not verdicts). */
-const UNREAD_VERDICT = new RegExp(`(?<![\\w-])(?:PASS|${LOOSE_VERDICT.slice(3, -1)})${NOT_WORD}`);
+const UNREAD_VERDICT = new RegExp(`(?<![\\w-])(?:PASS|${LOOSE_VERDICT})${NOT_WORD}`);
 
 /**
  * The first line of a comment that reads like a verdict on this head, but is not a Reviewer A|B header; else null.
@@ -720,7 +751,8 @@ const UNREAD_VERDICT = new RegExp(`(?<![\\w-])(?:PASS|${LOOSE_VERDICT.slice(3, -
  * gate said only "only gpt").
  */
 export function unreadVerdictLine(body: string, headSha: string): string | null {
-  const first = body.split(/\r?\n/).find((line) => line.trim() !== '')?.trim();
+  // A bare CR is a line break too (CommonMark): a kept CR would end the code span the summary quotes this line in.
+  const first = body.split(/\r\n?|\n/).find((line) => line.trim() !== '')?.trim();
   if (!first) return null;
   // Both the verdict word and the sha must be outside code: a status note that quotes a sha in backticks is not a verdict.
   const prose = withoutCode(first);

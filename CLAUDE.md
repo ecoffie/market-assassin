@@ -36,6 +36,9 @@ Mindy (`market-assassin`): the Next.js app behind **getmindy.ai** and **mcp.getm
 8. **People and credentials:** Never enter passwords or one-time codes. Test signed in or open a Mindy sign-in link from the support test account’s own inbox. Never contact customers without Eric's explicit instruction. Exception: the customer-fix fast lane (`docs/agents/customer-fix-fast-lane.md`) lets an agent email the reporter that a LOW/MEDIUM fix is live and verified.
 9. **One fix = every surface:** an app data fix must also land in the matching MCP tool / shared lib, and the tool catalog gate must pass (`docs/agents/mcp.md`).
 10. **Self-check before review:** read the known traps (`docs/agents/known-traps.md`), run `node scripts/self-check.mjs` (push gate, eslint, trap scan), fix its findings and answer its `## Self-review` block in the PR body before asking Codex or any reviewer. A new finding becomes a test, check or trap in the same PR.
+11. **Principles and proof:** the principles below bind all work. Open the matching skill before you act, without being asked: `mindy-verification` to plan a customer fix, answer "is it fixed?" or accept a release; `notice-verify` before you state facts, numbers, quotes or results as finished work, including anything from a notice. A skill you name but did not open does not count.
+
+@docs/agents/principles.md
 
 ## Roles and release authority
 
@@ -64,7 +67,7 @@ A session never approves its own production release. When this file and a chat i
 | Verification recipes (`npm run verify:live`, `npm run db`, `npm run verify:oracles`) | `docs/agents/verification.md` |
 | Strategy spine | `docs/strategy/MINDY-OPERATING-THESIS.md` |
 | **Mindy principles (all agents, read before starting):** outcomes not methods, proof, failures become safeguards | `docs/agents/principles.md` |
-| **Canonical verification skills (invoke autonomously when applicable):** customer workflows and release outcomes → Mindy Verification; any claim from a solicitation or notice → Notice Verify | `.cursor/skills/mindy-verification/SKILL.md`, `.cursor/skills/notice-verify/SKILL.md` |
+| **Canonical verification skills (invoke autonomously when applicable):** customer workflows and release outcomes → Mindy Verification; any stated fact, number, quote or result → Notice Verify | `.cursor/skills/mindy-verification/SKILL.md`, `.cursor/skills/notice-verify/SKILL.md` |
 | Working style (engineering habits) | `.claude/skills/poteto-mode/SKILL.md` |
 | Known review traps (the mistakes Codex keeps finding) and the pre-review self-check | `docs/agents/known-traps.md` |
 | Agent skills: issue tracker, triage labels, glossary/ADRs | `docs/agents/issue-tracker.md`, `triage-labels.md`, `domain.md` |

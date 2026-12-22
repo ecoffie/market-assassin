@@ -189,9 +189,12 @@ fractions (#3364, #3484, #3502, #3512, #3516).
 
 **Rule.** Write a table test with the variants before you write the regex: case, trailing punctuation, each delimiter,
 shortest and longest valid form, compact and hyphenated, a neighbouring marker ("NAICS 56 and PSC R6"). Sort numbers
-as numbers.
+as numbers. Never put two quantifiers that can take the same character side by side when either may be empty
+(`\s*[*_\s]*`, `(?:#+\s*)?[*\s]*`, `[*\s]*[:-]*[*\s]*`): a long run of spaces then backtracks quadratically or
+cubically (the merge-gate reviewer headers took seconds on 2,000 spaces). Make each optional piece a group that starts
+with a literal (`[*\s]*(?:[:-]+[*\s]*)?`), and add a timing test on 20,000 spaces.
 
-**Ask yourself.** Which of those variants does my test table have?
+**Ask yourself.** Which of those variants does my test table have? Can two adjacent quantifiers in my regex share a run?
 
 ## T6 failure-read-as-none
 
