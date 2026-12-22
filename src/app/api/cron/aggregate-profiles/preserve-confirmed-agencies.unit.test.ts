@@ -3,7 +3,7 @@
  * `/api/cron/aggregate-profiles` must NEVER overwrite `user_confirmed` agencies
  * (or downgrade `agencies_source`) with search-derived values.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { agencyConfirmOffer, keepsOtherAgencies, mergeKeepOtherAgencies } from '@/lib/profile/agency-confirmation';
 
@@ -300,6 +300,9 @@ describe('GET /api/cron/aggregate-profiles — preserves user_confirmed agencies
 });
 
 describe('GET /api/cron/aggregate-profiles — preserves customer decisions in aggregated_profile', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-22T12:00:00.000Z')); });
+  afterEach(() => { vi.useRealTimers(); });
+
   const searchFor = (email: string) => [
     { user_email: email, search_type: 'agency', search_value: 'Department of Defense', tool: 'oh', created_at: new Date().toISOString() },
     { user_email: email, search_type: 'keyword', search_value: 'cybersecurity', tool: 'oh', created_at: new Date().toISOString() },
