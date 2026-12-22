@@ -723,8 +723,9 @@ if (want('agency-boundary')) {
       const q = sb.from('user_notification_settings').select('user_email,agencies,agencies_source').not('agencies', 'is', null);
       return (customer ? q.eq('user_email', customer) : q).order('user_email');
     });
-    // Only `confirmed` is enforced. A long list of unknown origin predates the provenance column: the customer
-    // probably chose it, and nothing protects it. Audited as if confirmed, reported apart, never a pass.
+    // Only `confirmed` is enforced. A list of unknown origin may be the customer's choice or may have been
+    // filled in automatically, and nothing tells us which. The longer ones are audited as if confirmed, to size
+    // the exposure. Reported apart, never a pass, and never a reason to mark a list confirmed.
     const pop = agencyListPopulations(everyone);
     const profiles = [...pop.confirmed, ...pop.unknownLong];
     const deliveries = [];

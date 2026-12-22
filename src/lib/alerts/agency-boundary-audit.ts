@@ -18,7 +18,10 @@ export type BuyerById = Map<string, { department: string | null; sub_tier: strin
 
 export interface BoundaryCount { customers: number; deliveries: number; judged: number; outside: number; unjudged: number; customersOutside: number }
 
-/** The automatic seeder writes at most 10 agencies, so a longer list of unknown origin was not seeded by it. */
+/**
+ * The profile seeder writes at most 10 agencies. A longer list of unknown origin is NOT proof the customer
+ * chose it: search capture appends one agency per search with no cap, and workspace defaults can be any length.
+ */
 export const AUTO_SEED_MAX = 10;
 
 /** Who has an agency list, by how it came to be set. Only `confirmed` is enforced. */
