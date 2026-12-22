@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -36,7 +37,7 @@ interface TableRow {
   updated_at: string;
 }
 
-function makeTable(rows: LegacyRow[]) {
+function makeTable(rows: LegacyRow[], stamp?: (sent: string) => string) {
   const table = new Map<string, TableRow>(
     rows.map((r) => [r.user_email, { user_email: r.user_email, agencies: [...(r.agencies ?? [])], agencies_source: r.agencies_source, updated_at: '2026-01-01T00:00:00.000Z' }]),
   );
@@ -48,13 +49,14 @@ function makeTable(rows: LegacyRow[]) {
     setSource: vi.fn(async (req: SetSourceRequest) => {
       calls.push(req);
       const row = table.get(req.email);
-      if (!row) return 0;
-      if (row.agencies_source !== req.from) return 0;
-      if (!sameSet(row.agencies, req.agencies)) return 0;
-      if (req.expectUpdatedAt !== undefined && row.updated_at !== req.expectUpdatedAt) return 0;
+      const none = { count: 0, updatedAt: null };
+      if (!row) return none;
+      if (row.agencies_source !== req.from) return none;
+      if (!sameSet(row.agencies, req.agencies)) return none;
+      if (req.expectUpdatedAt !== undefined && row.updated_at !== req.expectUpdatedAt) return none;
       row.agencies_source = req.to;
-      row.updated_at = req.updatedAt;
-      return 1;
+      row.updated_at = stamp ? stamp(req.updatedAt) : req.updatedAt;
+      return { count: 1, updatedAt: row.updated_at };
     }),
   };
   return { db, calls, table };
@@ -73,9 +75,9 @@ function makeDb(r: LegacyRow[], opts: { changed?: Set<string>; searches?: Map<st
   const db: PromotionDb = {
     readLegacyRows: async () => r,
     readAgencySearches: async () => opts.searches ?? new Map(),
-    setSource: vi.fn(async ({ email, agencies, from, to }: SetSourceRequest) => {
+    setSource: vi.fn(async ({ email, agencies, from, to, updatedAt }: SetSourceRequest) => {
       calls.push({ email, from, to, agencies });
-      return opts.changed?.has(email) ? 0 : 1;
+      return opts.changed?.has(email) ? { count: 0, updatedAt: null } : { count: 1, updatedAt: updatedAt };
     }),
   };
   return { db, calls };
@@ -204,15 +206,28 @@ describe('scripts/promote-legacy-agencies-source', () => {
 
     it('CAS filters carry a safely quoted array literal, even for commas, quotes and backslashes', async () => {
       const agencies = ['COMMERCE, DEPARTMENT OF', 'A "quoted" one', 'back\\slash', ' spaced ', ''];
-      const { client, queries } = fakeClient([{ count: 1 }]);
-      const n = await createPromotionDb(client).setSource({ email: addr('x'), agencies, from: null, to: 'user_confirmed', updatedAt: '2026-12-22T00:00:00.000Z' });
-      expect(n).toBe(1);
+      const { client, queries } = fakeClient([{ count: 1, data: [{ updated_at: '2026-12-22T00:00:00.123456+00:00' }] }]);
+      const res = await createPromotionDb(client).setSource({ email: addr('x'), agencies, from: null, to: 'user_confirmed', updatedAt: '2026-12-22T00:00:00.000Z' });
+      expect(res).toEqual({ count: 1, updatedAt: '2026-12-22T00:00:00.123456+00:00' });
+      expect(queries[0].find((c) => c.method === 'select')?.args).toEqual(['updated_at']);
       const literal = toPgArrayLiteral(agencies);
       const q = queries[0];
       expect(q.find((c) => c.method === 'contains')?.args).toEqual(['agencies', literal]);
       expect(q.find((c) => c.method === 'containedBy')?.args).toEqual(['agencies', literal]);
       expect(q.find((c) => c.method === 'is')?.args).toEqual(['agencies_source', null]);
       expect(q.some((c) => c.method === 'eq' && c.args[0] === 'updated_at')).toBe(false);
+    });
+
+    it('readAgencySearches pages by keyset on id (no OFFSET) and lowercases the email key', async () => {
+      const page1 = Array.from({ length: 500 }, (_, i) => ({ id: i + 1, user_email: 'A@x.invalid', search_value: `s${i}` }));
+      const page2 = [{ id: 501, user_email: 'b@x.invalid', search_value: 'VA' }];
+      const { client, queries } = fakeClient([{ data: page1 }, { data: page2 }]);
+      const map = await createPromotionDb(client).readAgencySearches();
+      expect(map.get('a@x.invalid')).toHaveLength(500);
+      expect(map.get('b@x.invalid')).toEqual(['VA']);
+      expect(queries[0].some((c) => c.method === 'gt')).toBe(false);
+      expect(queries[1].find((c) => c.method === 'gt')?.args).toEqual(['id', 500]);
+      expect(queries.every((q) => !q.some((c) => c.method === 'range'))).toBe(true);
     });
 
     it('rollback CAS also pins the exact updated_at the backfill wrote', async () => {
@@ -425,6 +440,39 @@ describe('scripts/promote-legacy-agencies-source', () => {
       expect(await rollback(manifest, t.db)).toEqual({ restored: 0, skipped: 0, mode: 'execute' });
       expect(t.table.get(addr('typed-1'))?.agencies_source).toBe('user_confirmed');
       expect(t.table.get(addr('typed-2'))?.agencies_source).toBe('user_confirmed');
+    });
+
+    it('a BEFORE UPDATE trigger that rewrites updated_at cannot break rollback: the manifest records what Postgres stored', async () => {
+      const t = makeTable(rows(), (sent) => `${sent.slice(0, -1)}999Z`);
+      const report = await runPromotion({ go: true, limit: null, rollback: null }, LOCAL, t.db, { manifestDir: dir, log: vi.fn() });
+      const written = readWrittenRows(report.manifestPath!).written;
+      expect(written).toHaveLength(2);
+      for (const w of written) expect(w.updated_at).toBe(t.table.get(w.user_email)!.updated_at);
+      expect(await rollback(report.manifestPath!, t.db)).toEqual({ restored: 2, skipped: 0, mode: 'execute' });
+    });
+
+    it('stops when an update succeeds but the stored updated_at is not returned (rollback would be unexact)', async () => {
+      const t = makeTable(rows());
+      const real = t.db.setSource;
+      t.db.setSource = vi.fn(async (req: SetSourceRequest) => ({ ...(await real(req)), updatedAt: null }));
+      await expect(
+        runPromotion({ go: true, limit: null, rollback: null }, LOCAL, t.db, { manifestDir: dir, log: vi.fn() }),
+      ).rejects.toThrow(/stored updated_at was not returned/);
+    });
+
+    it('rollback stops, like the backfill, when one email matches more than one row', async () => {
+      const first = await run(rows());
+      const multi = makeTable(rows());
+      multi.db.setSource = vi.fn(async () => ({ count: 2, updatedAt: null }));
+      await expect(rollback(first.report.manifestPath!, multi.db)).rejects.toThrow(/matched 2 rows/);
+    });
+
+    it('the manifest path the script writes is gitignored (it holds customer emails in a public repo)', async () => {
+      const { db, report } = await run(rows());
+      void db;
+      const rel = path.join('tmp', path.basename(report.manifestPath!));
+      expect(() => execFileSync('git', ['check-ignore', '-q', rel], { cwd: process.cwd() })).not.toThrow();
+      expect(() => execFileSync('git', ['check-ignore', '-q', 'tmp/agencies-source-promotion-2026-12-22T00-00-00-000Z.json'], { cwd: process.cwd() })).not.toThrow();
     });
 
     it('a hand-edited line that lacks written:true or an updated_at is not trusted', () => {

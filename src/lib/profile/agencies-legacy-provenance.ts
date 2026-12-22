@@ -65,9 +65,37 @@ function isTypedForm(entry: string): boolean {
   return ONBOARDING_AGENCY_CHIPS.includes(t) || /^[A-Za-z]{2,6}$/.test(t);
 }
 
-/** True when a list resolves to any DoD department or component (Army Corps, Navy, DISA ...). */
+/**
+ * DoD names the shared alias table does not map to Department of Defense: the combatant commands, the
+ * National Guard Bureau, NSA (the table maps it to ODNI) and the Department of War names (no alias at all).
+ * Kept HERE, not in `agency-aliases.json`: that table feeds Decision Makers, target events and discovery,
+ * where mapping these to DoD widened `agencySearchKeywords('SOCOM')` from a narrow keyword to the whole
+ * "Defense" department. This set only decides what the backfill must leave alone.
+ */
+const COMBATANT_COMMANDS = [
+  'AFRICOM', 'CENTCOM', 'EUCOM', 'INDOPACOM', 'PACOM', 'NORTHCOM', 'SOUTHCOM', 'SOCOM', 'USSOCOM',
+  'STRATCOM', 'TRANSCOM', 'CYBERCOM', 'SPACECOM',
+];
+const COMMAND_NAMES = [
+  'AFRICA', 'CENTRAL', 'EUROPEAN', 'INDO PACIFIC', 'PACIFIC', 'NORTHERN', 'SOUTHERN', 'SPECIAL OPERATIONS',
+  'STRATEGIC', 'TRANSPORTATION', 'CYBER', 'SPACE',
+].map((n) => `${n} COMMAND`);
+const DEFENSE_TERMS: ReadonlySet<string> = new Set([
+  ...COMBATANT_COMMANDS,
+  ...COMMAND_NAMES,
+  'NGB', 'NATIONAL GUARD', 'NATIONAL GUARD BUREAU',
+  'NSA', 'NATIONAL SECURITY AGENCY',
+  'DOW', 'DEPARTMENT OF WAR', 'WAR DEPARTMENT',
+]);
+
+/** Uppercase, drop punctuation and a leading "U.S."/"US", collapse whitespace and hyphens. */
+const defenseKey = (term: string) =>
+  term.toUpperCase().replace(/[.()]/g, ' ').replace(/-/g, ' ').replace(/\s+/g, ' ').trim().replace(/^U ?S /, '').trim();
+
+/** True when a list resolves to any DoD department or component (Army Corps, Navy, DISA, SOCOM, NGB, NSA, DoW ...). */
 export function listIncludesDefense(list: readonly string[]): boolean {
   return list.some((term) => {
+    if (DEFENSE_TERMS.has(defenseKey(term))) return true;
     const id = profileAgencyIdentity(term);
     return id.resolved && (id.toptier === DEFENSE || id.parentToptier === DEFENSE);
   });
@@ -94,10 +122,11 @@ export function planLegacyAgenciesPromotion(
   const evidence = list.filter((entry) => isTypedForm(entry) && !searched.has(norm(entry)));
   if (evidence.length === 0) return skip('no_authorship_evidence');
 
+  // Defense first: a list that names DoD is left alone whether or not its other entries resolve.
+  if (listIncludesDefense(list)) return skip('includes_defense', evidence);
+
   const compiled = compileProfileAgencies(list, { agenciesSource: 'user_confirmed' });
   if (!compiled.applied || compiled.unresolvedTerms.length > 0) return skip('unresolved_entries', evidence);
-
-  if (listIncludesDefense(list)) return skip('includes_defense', evidence);
 
   return { promote: true, reason: 'customer_authored', evidence };
 }

@@ -42,9 +42,12 @@ positive evidence the customer wrote the list.
 4. no entry resolves to a DoD component (this change is for customers who chose non-DoD agencies; a list
    naming DoD is a wider, separate decision). DoD components include the combatant commands (`SOCOM`,
    `CENTCOM`, `AFRICOM`, `EUCOM`, `INDOPACOM`/`PACOM`, `NORTHCOM`, `SOUTHCOM`, `STRATCOM`, `TRANSCOM`,
-   `CYBERCOM`, `SPACECOM`), `NGB`/National Guard and `NSA`, and the Department of War names (`DoW`,
-   "Department of War"), which are aliases of `Department of Defense` in `src/data/agency-aliases.json`.
-   Matching ignores case and surrounding whitespace.
+   `CYBERCOM`, `SPACECOM`, and their spelled-out names), `NGB`/National Guard and `NSA`, and the Department
+   of War names (`DoW`, "Department of War"). These are recognised by a local set in
+   `agencies-legacy-provenance.ts`, deliberately NOT by `src/data/agency-aliases.json`: that table also drives
+   Decision Makers search, target events and discovery, where mapping them to DoD widened e.g. `SOCOM` to the
+   whole "Defense" department. The DoD check runs before the unresolved-entry check, so a list naming `DoW`
+   or `NSA` is `includes_defense`. Matching ignores case, punctuation and surrounding whitespace.
 
 Dry run against the 1,377 production lists on 2026-12-22 (agency strings only, planner run offline), BEFORE
 the combatant-command / NGB / NSA / DoW alias fix. Re-run the dry run: lists that name those entries move
@@ -72,9 +75,10 @@ anything is read or written, so a mistyped canary can never become a full run.
 Safeguards: only `agencies_source` (and `updated_at`) is written, never `agencies`; every update is
 compare-and-set (`agencies_source IS NULL` and the list still equals the planned one, the list compared as a
 quoted Postgres array literal so commas, quotes and backslashes in an agency name cannot break the match);
-the manifest (`tmp/agencies-source-promotion-<ts>.jsonl`, gitignored, it holds emails) is written before the
+the manifest (`tmp/agencies-source-promotion-<ts>.jsonl`, gitignored and pinned by a test, it holds emails) is written before the
 first update and then gets one `written` line, carrying the exact `updated_at` the backfill stamped, after
-each update that changed a row. A crash mid-run therefore leaves an exact record of what was written. (A
+each update that changed a row; that `updated_at` is read back from the UPDATE (`RETURNING`), not taken
+from the client clock, so a `BEFORE UPDATE` trigger cannot break the rollback match. A crash mid-run therefore leaves an exact record of what was written. (A
 crash in the instant between an update and its manifest line would leave one row written but unrecorded;
 reconcile by comparing `agencies_source = 'user_confirmed'` with the manifest count after any aborted run.)
 

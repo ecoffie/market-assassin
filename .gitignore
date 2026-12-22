@@ -108,3 +108,4 @@ acceptance-out/
 
 # Operator-only manifests from scripts/promote-legacy-agencies-source.ts (hold customer emails)
 tmp/agencies-source-promotion-*.json
+tmp/agencies-source-promotion-*.jsonl

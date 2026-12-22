@@ -72,8 +72,17 @@ export interface PromotionDb {
   readLegacyRows: () => Promise<LegacyRow[]>;
   /** lowercase email -> the customer's own agency searches. */
   readAgencySearches: () => Promise<Map<string, string[]>>;
-  /** Compare-and-set. Returns the number of rows updated (0 = the row changed since it was planned). */
-  setSource: (req: SetSourceRequest) => Promise<number>;
+  /** Compare-and-set (0 rows = the row changed since it was planned). */
+  setSource: (req: SetSourceRequest) => Promise<SetSourceResult>;
+}
+
+export interface SetSourceResult {
+  count: number;
+  /**
+   * The `updated_at` Postgres actually stored, read back from the UPDATE itself. A BEFORE UPDATE
+   * trigger can rewrite the value the client sent, so rollback must CAS on this, not on the client clock.
+   */
+  updatedAt: string | null;
 }
 
 export interface PromotionReport {
@@ -225,10 +234,11 @@ export async function runPromotion(
   report.manifestPath = manifestPath;
 
   for (const p of plan) {
-    const updatedAt = now().toISOString();
-    const updated = await db.setSource({ email: p.user_email, agencies: p.agencies, from: null, to: 'user_confirmed', updatedAt });
+    const sent = now().toISOString();
+    const { count: updated, updatedAt: stored } = await db.setSource({ email: p.user_email, agencies: p.agencies, from: null, to: 'user_confirmed', updatedAt: sent });
     if (updated >= 1) {
-      appendLine(manifestPath, { kind: 'written', written: true, user_email: p.user_email, agencies: p.agencies, updated_at: updatedAt });
+      if (!stored) throw new Error('Update succeeded but the stored updated_at was not returned; stopped. Rollback needs the exact value.');
+      appendLine(manifestPath, { kind: 'written', written: true, user_email: p.user_email, agencies: p.agencies, updated_at: stored });
       report.written++;
       if (updated > 1) throw new Error(`Update matched ${updated} rows for one email; stopped. The manifest records every write so far.`);
     } else {
@@ -292,7 +302,7 @@ export async function runRollback(
   let restored = 0;
   let skipped = 0;
   for (const w of manifest.written) {
-    const updated = await db.setSource({
+    const { count: updated } = await db.setSource({
       email: w.user_email,
       agencies: w.agencies,
       from: 'user_confirmed',
@@ -300,6 +310,7 @@ export async function runRollback(
       updatedAt: now().toISOString(),
       expectUpdatedAt: w.updated_at,
     });
+    if (updated > 1) throw new Error(`Rollback matched ${updated} rows for one email; stopped after ${restored} restored.`);
     if (updated === 1) restored++;
     else skipped++;
   }
@@ -341,19 +352,26 @@ export function createPromotionDb(sb: PromotionSupabase): PromotionDb {
     },
     async readAgencySearches() {
       const map = new Map<string, string[]>();
-      for (let from = 0; ; from += PAGE) {
-        const { data, error } = await sb
+      let lastId: number | string | null = null;
+      for (;;) {
+        let q = sb
           .from('user_search_history')
-          .select('user_email, search_value')
+          .select('id, user_email, search_value')
           .eq('search_type', 'agency')
           .order('id', { ascending: true })
-          .range(from, from + PAGE - 1);
+          .limit(PAGE);
+        if (lastId !== null) q = q.gt('id', lastId);
+        const { data, error } = await q;
         if (error) throw new Error(`Search history read failed: ${error.message}`);
-        for (const r of (data ?? []) as { user_email: string; search_value: string }[]) {
+        const page = (data ?? []) as { id: number | string; user_email: string; search_value: string }[];
+        for (const r of page) {
           const key = String(r.user_email).toLowerCase();
           map.set(key, [...(map.get(key) ?? []), String(r.search_value ?? '')]);
         }
-        if (!data || data.length < PAGE) return map;
+        if (page.length < PAGE) return map;
+        const next = page[page.length - 1].id;
+        if (next === lastId) throw new Error('Search history read failed: pagination did not advance.');
+        lastId = next;
       }
     },
     async setSource({ email, agencies, from, to, updatedAt, expectUpdatedAt }) {
@@ -366,13 +384,14 @@ export function createPromotionDb(sb: PromotionSupabase): PromotionDb {
         .containedBy('agencies', literal);
       q = from === null ? q.is('agencies_source', null) : q.eq('agencies_source', from);
       if (expectUpdatedAt !== undefined) q = q.eq('updated_at', expectUpdatedAt);
-      const { error, count } = await q;
+      const { data, error, count } = await q.select('updated_at');
       if (error) throw new Error(`Update failed: ${error.message}`);
       // An unknown count is never zero: treating it as 0/1 would mis-record what was written.
       if (count === null || count === undefined) {
         throw new Error(`Update for a row returned no count; the write cannot be confirmed. Stop and inspect.`);
       }
-      return count;
+      const stored = (data as { updated_at?: string }[] | null)?.[0]?.updated_at ?? null;
+      return { count, updatedAt: stored };
     },
   };
 }

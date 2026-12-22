@@ -15,6 +15,7 @@ import {
   buildFedCivBoundarySamCorpus,
 } from '@/lib/alerts/__fixtures__/fedciv-confirmed-agency-boundary.fixture';
 import { filterByProfileAgencies } from '@/lib/alerts/agency-match';
+import { agencySearchKeywords } from '@/lib/gov-contacts/agency-search';
 import {
   ONBOARDING_AGENCY_CHIPS,
   listIncludesDefense,
@@ -77,6 +78,7 @@ describe('planLegacyAgenciesPromotion', () => {
     'SOCOM', 'USSOCOM', 'CENTCOM', 'AFRICOM', 'EUCOM', 'INDOPACOM', 'PACOM', 'NORTHCOM', 'SOUTHCOM',
     'STRATCOM', 'TRANSCOM', 'CYBERCOM', 'SPACECOM', 'NGB', 'National Guard', 'National Guard Bureau',
     'NSA', 'National Security Agency',
+    'U.S. Central Command', 'US Special Operations Command', 'Indo-Pacific Command',
   ])('%s is a DoD component: it counts as defense and its list is never promoted', (term) => {
     expect(listIncludesDefense([term])).toBe(true);
     expect(listIncludesDefense(['DHS', term])).toBe(true);
@@ -101,6 +103,22 @@ describe('planLegacyAgenciesPromotion', () => {
       expect(planLegacyAgenciesPromotion(legacy(['DHS', term])).promote).toBe(false);
     },
   );
+
+  it('a typed DoW / NSA / NGB list lands on includes_defense even though its other entries are checked second', () => {
+    for (const term of ['DoW', 'NSA', 'NGB', 'SOCOM']) {
+      expect(planLegacyAgenciesPromotion(legacy(['DHS', term]))).toMatchObject({ promote: false, reason: 'includes_defense' });
+    }
+    expect(planLegacyAgenciesPromotion(legacy(['DHS', 'GOV', 'DoW']))).toMatchObject({ reason: 'includes_defense' });
+  });
+
+  it('DoD recognition is local: it does not widen the shared alias table that Decision Makers search uses', () => {
+    // Mapping these to "Department of Defense" in agency-aliases.json turned each into the whole
+    // "Defense" department (the 56,521-row firehose). The backfill guard must not do that.
+    for (const term of ['SOCOM', 'CENTCOM', 'NGB', 'NSA', 'DOW', 'Department of War']) {
+      expect(agencySearchKeywords(term), term).not.toContain('Defense');
+    }
+    expect(agencySearchKeywords('DoD')).toContain('Defense');
+  });
 
   it('non-defense neighbours are not swept in (DHS, CISA, ODNI, NNSA, Coast Guard)', () => {
     for (const term of ['DHS', 'CISA', 'ODNI', 'NNSA', 'USCG', 'VA', 'GSA']) {
