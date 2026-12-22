@@ -39,9 +39,14 @@ import type { SurfacePolicy } from './policy';
  * admit only in a record with no airfield word (matcher.ts CONCEPTS `guarded`), matching Coming back, which leaves
  * airfield work (Y1BD) out; multi-word concept forms share prefixes in the generated regex so Open/Forecast filters
  * stay well below PostgREST/undici URL limits.
+ * v7 (2026-12-22, Release Bay, PR #3624): a cabinet-department buyer matches only a column that names that
+ * department (buyer.ts DEPARTMENT BOUNDARY), whether the needle says "Department of X" or the bare name the Map's
+ * agency presets send ("HOMELAND SECURITY", "VETERANS AFFAIRS", "HEALTH AND HUMAN SERVICES"). The same input now
+ * admits fewer rows: U.S. Transportation Command is no longer Transportation, the Office of Homeland Security and
+ * Emergency Coordination (USDA) is no longer Homeland Security. "Office of <X>" is never a department wrapper.
  * Outputs, golden plans and replays use this stamp to tell plan semantics apart.
  */
-export const DISCOVERY_PLAN_VERSION = 6;
+export const DISCOVERY_PLAN_VERSION = 7;
 export const PIPELINE = ['structured_intent', 'concept_classification', 'eligibility', 'horizon_policy', 'ranking'] as const;
 
 export const OPEN_TEXT_COLS = ['title', 'description', 'sow_text', 'department', 'solicitation_number'] as const;
