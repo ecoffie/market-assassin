@@ -476,15 +476,15 @@ export function makeTier1Tools(db: Tier1Db) {
     if (fetched.failed) {
       return { ok: false, error: 'sam_unavailable', count: 0, items: [] };
     }
-    // A notice whose own text withdraws it is excluded only after its NEWER versions are read: a later version that
-    // missed this search can reopen it (Codex round 3 on #3607).
+    // Every listing's NEWEST version decides before any offset is assigned (Codex rounds 3-4 on #3607): a later version
+    // that missed this search can withdraw, restrict or reopen it, and reading it only for the sliced page shifted
+    // listings between offsets. One unfiltered read per window, batched (latest-notice-text.ts).
     let reopenChecked = true;
     const assess = async (raw: SamRow[]) => {
       const collapsed = collapseSamVersions(raw);
-      const ownWithdrawn = collapsed.filter((r) => readNoticeText(r.description, r.solicitation_number).withdrawn);
-      const reopened = ownWithdrawn.length ? await newerVersionTexts(db, ownWithdrawn) : { checked: true, byNotice: new Map<string, { text: NoticeTextStatus }>() };
-      reopenChecked = reopened.checked;
-      return applySamNoticeText(collapsed, new Map([...reopened.byNotice].map(([id, n]) => [id, n.text])));
+      const latest = collapsed.length ? await newerVersionTexts(db, collapsed) : { checked: true, byNotice: new Map<string, { text: NoticeTextStatus }>() };
+      reopenChecked = latest.checked;
+      return applySamNoticeText(collapsed, new Map([...latest.byNotice].map(([id, n]) => [id, n.text])));
     };
     let listings = await assess(fetched.rows);
     while (
@@ -504,30 +504,16 @@ export function makeTier1Tools(db: Tier1Db) {
     const rawExhausted = rows.length < rawN;
     const withdrawn = listings.withdrawn;
     const shown = listings.rows;
-    // A newer version that missed this search's words or filters still decides (latest-notice-text.ts).
+    // Offsets are positions among standing listings, all already assessed on their newest version.
     const pageRows = shown.slice(offset, offset + limit);
-    const newer = await newerVersionTexts(db, pageRows);
-    const page = pageRows.flatMap((r) => {
-      const n = newer.byNotice.get(String(r.notice_id || ''));
-      if (!n) return [r];
-      // The newest version's text replaces the shown one's assessment in full (Codex on #3607): a newer unrestricted
-      // version lifts an old restriction, and a newer unreadable one makes the state unknown.
-      if (!n.text.withdrawn) return [{ ...r, _text: n.text }];
-      withdrawn.push({
-        notice_id: n.notice_id,
-        solicitation: r.solicitation_number ?? null,
-        quote: n.text.findings.find((f) => f.reason !== 'not_a_solicitation')!.quote,
-        replaced_by: n.text.findings.find((f) => f.replaced_by)?.replaced_by ?? null,
-      });
-      return [];
-    });
+    const page = pageRows;
     const withdrawnOut = withdrawn.length
       ? {
           withdrawn_excluded: withdrawn,
           withdrawn_note: `${withdrawn.length} matching notice${withdrawn.length === 1 ? '' : 's'} left out: the latest version's own text says ${withdrawn.length === 1 ? 'it no longer stands' : 'they no longer stand'} (no longer valid, canceled or replaced). Never present ${withdrawn.length === 1 ? 'it' : 'them'} as open.`,
         }
       : {};
-    const uncheckedOut = newer.checked && reopenChecked ? {} : { latest_version_unchecked: true, latest_version_note: 'Newer versions of these notices could not be checked: whether any was withdrawn after the version shown is unknown.' };
+    const uncheckedOut = reopenChecked ? {} : { latest_version_unchecked: true, latest_version_note: 'Newer versions of these notices could not be checked: whether any was withdrawn after the version shown is unknown.' };
     // More listings exist past this page when the listings in hand go beyond it, or the database was not read to the
     // end. A newer-version withdrawal on this page never hides that (a page may be shorter, never silently the last).
     const hasMore = shown.length > offset + limit || !rawExhausted;
@@ -613,7 +599,8 @@ export function makeTier1Tools(db: Tier1Db) {
         ...(r._text.restricted
           ? { not_biddable: true, notice_text: { restricted: true, findings: r._text.findings, note: noticeTextNote(r._text) } }
           : {}),
-        ...(r._text.state === 'unavailable' ? { notice_text_unavailable: true } : {}),
+        // Unreadable text: open by dates is unconfirmed, so never biddable (statusWithNoticeText; Codex round 4 on #3607).
+        ...(r._text.state === 'unavailable' ? { notice_text_unavailable: true, not_biddable: true, status: 'unknown' as const } : {}),
       })),
     };
   }

@@ -86,7 +86,8 @@ const RESTRICTED = new RegExp(
   'i',
 );
 /** "Only contractors holding a current MATOC contract are eligible". */
-const ONLY_HOLDERS = /\bonly\s+(?:those\s+)?(?:contractors|vendors|firms|companies|offerors|sources)\s+(?:holding|that\s+hold|who\s+hold|on)\b/i;
+/** "Only contractors holding a current MATOC contract are eligible" / "Only current BPA holders may submit quotes". */
+const ONLY_HOLDERS = /\bonly\s+(?:those\s+)?(?:(?:contractors|vendors|firms|companies|offerors|sources)\s+(?:holding|that\s+hold|who\s+hold|on)\b|(?:(?:current|existing|approved)\s+)?(?:[\w-]+\s+){0,3}?(?:holders|awardees)\b)/i;
 /** Current intent: "intends to negotiate a sole-source contract with X", "intent to sole source". */
 const SOLE_SOURCE_INTENT = new RegExp(
   `\\b(?:intends?|intent|intention|proposes?)\\s+to\\s+(?:award|issue|negotiate|enter\\s+into|procure|solicit|sole[\\s-]source)\\b${SENT}{0,160}?\\bsole[\\s-]source\\b`

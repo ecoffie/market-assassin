@@ -115,7 +115,6 @@ describe('Open now: the latest notice text overrides its dates', () => {
     const open = r.horizons.open_now;
     expect(open.items.map((i) => i.notice_id)).toEqual(['plain-dredge']);
     expect(open.withdrawn_excluded?.notices.map((n) => n.notice_id)).toEqual([fx.FA251827RCNECTS.notice_id]);
-    expect(open.semantics_note).toMatch(/1 notice on this page left out/);
   });
   // Reviewer B on #3607: a complete window's totals must not count a notice that a newer version withdrew on the page.
   it('a complete window does not count a page notice that a newer version withdrew', async () => {
@@ -132,7 +131,7 @@ describe('Open now: the latest notice text overrides its dates', () => {
     expect(open.matched_count).toBe(control.matched_count);
     expect(open.evidence_counts).toEqual(control.evidence_counts);
     expect(open.unmapped_count).toBe(control.unmapped_count);
-    expect(open.window_size).toBe(2); // paging still advances over every ranked position it examined
+    expect(open.window_size).toBe(1); // a withdrawn row leaves before ranking, so no offset counts it (Codex round 4)
   });
 
   // Codex round 3 on #3607 (1f75a8a9): a withdrawn match left before its newer versions were read.
@@ -178,7 +177,7 @@ describe('Open now: the latest notice text overrides its dates', () => {
     const olderPlain = { ...PLAIN, notice_id: 'older-plain', posted_date: '2026-12-01T00:00:00+00:00' };
     const blank = { ...PLAIN, notice_id: 'newer-blank', posted_date: '2026-12-15T00:00:00+00:00', description: null };
     const r2 = await findOpportunities({ query: 'maintenance dredging', limit_per_horizon: 10, horizons: OPEN_ONLY }, { client: splitClient([olderPlain], [olderPlain, blank]) });
-    expect(r2.horizons.open_now.items[0].notice_text_unavailable).toBe(true);
+    expect(r2.horizons.open_now.items[0]).toMatchObject({ notice_text_unavailable: true, not_biddable: true, status: 'unknown' });
   });
 
   // Codex on #3607 (86e41a05): a page whose every notice a newer version withdraws returned has_more with next_offset 0.
@@ -200,7 +199,8 @@ describe('Open now: the latest notice text overrides its dates', () => {
       expect(open.page.next_offset).toBeGreaterThan(offset);
       offset = open.page.next_offset!;
     }
+    // Withdrawn rows leave before ranking (Codex round 4), so the one standing notice is on the first page and nothing follows.
     expect(seen).toEqual(['plain-13']);
-    expect(offset).toBe(2);
+    expect(offset).toBe(0);
   });
 });

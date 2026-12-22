@@ -147,6 +147,9 @@ describe('readNoticeText: other real-world withdrawal and restriction wording', 
     'The Government intends to award a contract to Acme, Inc. on a sole-source basis.',
     'This procurement is restricted to SeaPort-NxG prime contract holders.',
     'Only contractors holding a current MATOC contract are eligible to submit proposals.',
+    // Codex round 4 on #3607: holder-only eligibility named directly.
+    'Only current BPA holders may submit quotes.',
+    'Only existing SeaPort-NxG prime contract holders may respond.',
   ];
   for (const d of restricted) {
     it(`restricted: ${d}`, () => {

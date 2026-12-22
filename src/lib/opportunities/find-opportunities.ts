@@ -430,7 +430,7 @@ export const HOST_RULES_FIND_FIRST_VALUE = [
   'COMING SOON UNAVAILABLE: if coming_soon status is unavailable because this buyer has no forecast publisher, that is coverage not established — not a measured zero. Do not invent forecast rows from parent-department feeds.',
   'COMING SOON PARTIAL: if coming_soon status is partial, its count covers only the buyers with a forecast publisher. Name the buyers listed in coverage.gaps as not measured — never say they have zero upcoming buys.',
   'COMPETITION: a Coming back item may carry `competition`, read from that award\'s own USASpending record. Use competition.label for how the current award was made, in preference to set_aside_type. not_competed rows (for example "Not competed · AbilityOne" or "8(a) sole source") are not equally realistic targets: rank them after competed and not-established rows in every list, short list or table (items already arrive in that order; never open a list with a not-competed row), and say why in plain words (an AbilityOne award goes to a nonprofit that employs people with disabilities without competition; an 8(a) sole-source award goes to one 8(a) firm without competition). unknown means not established: say "not established", never "full and open". competition describes the CURRENT award only; never say the follow-on cannot be won.',
-  'NOTICE TEXT: an Open now item with notice_text.restricted is limited by its own words to existing vehicle holders or one source — say so with its quote and never present it as open to the customer unless they hold that vehicle. open_now.withdrawn_excluded lists notices whose latest version says they no longer stand (no longer valid, canceled, replaced); never present those as open. notice_text_unavailable means the notice text could not be read — its validity is not confirmed.',
+  'NOTICE TEXT: an Open now item with notice_text.restricted is limited by its own words to existing vehicle holders or one source — say so with its quote and never present it as open to the customer unless they hold that vehicle. open_now.withdrawn_excluded lists notices whose latest version says they no longer stand (no longer valid, canceled, replaced); never present those as open. notice_text_unavailable means the notice text could not be read — its validity is not confirmed (status unknown, not_biddable): never call it open or closed.',
   'BODY-ONLY: an Open now item with match_location "description" or "statement_of_work" mentions the words only in the notice body, not in its title or codes. Never present it as core demand for what they sell or count it as a fit without reading the notice; title and code matches come first.',
   `CURRENT END: a Coming back item's current_end (relevant_date_label "current_end") is when the current period of performance ends — show it as "${CURRENT_END_LABEL} <date>" and say once: "${CURRENT_END_NOTE}" ${OPTIONS_RUN_TO_RULE} Never call it the re-bid, recompete or solicitation date, and never estimate one; capture_start_date is a suggested start, not a re-bid date either.`,
   'HOLDER_SIGNAL: a Coming back row labelled HOLDER_SIGNAL matched only on the incumbent\'s NAME (the company name contains the search words). It is NOT a direct match and NOT demand for this work — never count it with DIRECT_MATCH. At most say the holder\'s name suggests related work worth checking; the contract itself (see naics_code / psc_code) may be something else entirely.',
@@ -1154,11 +1154,11 @@ async function queryOpenNow(
     const noticeText = new Map<Record<string, unknown>, NoticeTextStatus>();
     const withdrawn: NonNullable<HorizonResult['withdrawn_excluded']>['notices'] = [];
     const collapsedRows = collapseOpenSiblings(inScopeRows);
-    // A notice whose own text withdraws it leaves only after its NEWER versions are read: a later version that missed
-    // this search's words or filters can reopen it (Codex round 3 on #3607).
-    const ownWithdrawn = collapsedRows.filter((r) => readNoticeText(r.description as string, r.solicitation_number as string).withdrawn);
-    const reopened = ownWithdrawn.length
-      ? await newerVersionTexts(client, ownWithdrawn as ShownNotice[])
+    // Every row's NEWEST version decides before ranking and paging (Codex rounds 3-4 on #3607): a later version that
+    // missed this search's words or filters can withdraw, restrict or reopen it, and reading it only for the sliced page
+    // shifted rows between offsets. One unfiltered, batched read per window (latest-notice-text.ts).
+    const reopened = collapsedRows.length
+      ? await newerVersionTexts(client, collapsedRows as ShownNotice[])
       : { checked: true, byNotice: new Map<string, { notice_id: string; text: NoticeTextStatus }>() };
     const rows = collapsedRows.filter((r) => {
       const newerText = reopened.byNotice.get(String(r.notice_id || ''));
@@ -1207,7 +1207,7 @@ async function queryOpenNow(
       if (p.company) counts.COMPANY_REGISTERED_CODE = list.filter((x) => x.label.tier === OPEN_TIER.COMPANY_CODE).length;
       return counts;
     };
-    let evidence_counts: EvidenceCounts = evidenceCountsOf(ranked);
+    const evidence_counts: EvidenceCounts = evidenceCountsOf(ranked);
     // C2: full-result groups ONLY when the classified window is the whole result (no extra query, never 0 for unknown).
     // Under a company anchor the rows are a UNION (anchored + base). The anchored count is normally a superset, but a
     // statement-timeout retry narrows only the anchored query's text columns while the base query still searches every
@@ -1219,7 +1219,7 @@ async function queryOpenNow(
     const unionExceedsAnchored = !!p.basePlan && rows.some((r) => !anchoredIds.has(String(r.notice_id)));
     const fullAnchoredWindow = count != null && primaryRows.length >= count;
     const fullWindowComplete = fullAnchoredWindow && (!p.basePlan || (!unionExceedsAnchored && !baseCapped));
-    let openMatched = count == null
+    const openMatched = count == null
       ? null
       : fullWindowComplete
         ? rows.length
@@ -1229,39 +1229,10 @@ async function queryOpenNow(
     if (fullWindowComplete) {
       unmapped = rows.filter((r) => r.map_lat == null).length;
     }
-    let evidence = openEvidenceSummary({ classes: ranked.map((x) => x.cls), matchedCount: openMatched, windowLimit: fetchCap, companyUnion: !!p.basePlan });
-    // The latest version decides even when it missed this search's words or filters: a newer version that withdraws
-    // or restricts a shown notice is read here (latest-notice-text.ts). Withdrawn ones leave the page and are named.
+    const evidence = openEvidenceSummary({ classes: ranked.map((x) => x.cls), matchedCount: openMatched, windowLimit: fetchCap, companyUnion: !!p.basePlan });
+    // Every row was already assessed on its newest version above, so a page is just its ranked positions.
     const pageRows = ranked.slice(offset, offset + limit);
-    const newer = await newerVersionTexts(client, pageRows.map((x) => x.row as ShownNotice));
-    const sliced = pageRows.filter(({ row: r }) => {
-      const n = newer.byNotice.get(String(r.notice_id || ''));
-      if (!n) return true;
-      // The newest version's text replaces the shown one's in full (Codex on #3607): a newer unrestricted version lifts an
-      // old restriction, and a newer unreadable one makes the state unknown.
-      noticeText.set(r, n.text);
-      if (!n.text.withdrawn) return true;
-      const f = n.text.findings.find((x) => x.reason !== 'not_a_solicitation')!;
-      withdrawn.push({
-        notice_id: n.notice_id,
-        solicitation_number: (r.solicitation_number as string) || null,
-        quote: f.quote,
-        replaced_by: n.text.findings.find((x) => x.replaced_by)?.replaced_by ?? null,
-      });
-      return false;
-    });
-    const withdrawnOnPage = pageRows.length - sliced.length;
-    // A complete window is counted from the rows themselves, so a page notice a newer version withdrew must leave the
-    // total, the evidence split and the unmapped count too (the window itself keeps its ranked positions for paging).
-    // An incomplete window's total comes from the database count, which cannot be adjusted for a row-level finding.
-    if (withdrawnOnPage > 0 && fullWindowComplete) {
-      const kept = new Set(sliced);
-      const standing = ranked.filter((x) => !pageRows.includes(x) || kept.has(x));
-      evidence_counts = evidenceCountsOf(standing);
-      openMatched = standing.length;
-      unmapped = standing.filter((x) => x.row.map_lat == null).length;
-      evidence = openEvidenceSummary({ classes: standing.map((x) => x.cls), matchedCount: openMatched, windowLimit: fetchCap, companyUnion: !!p.basePlan });
-    }
+    const sliced = pageRows;
     const pageWithdrawn = withdrawn.length ? { withdrawn_excluded: { count: withdrawn.length, notices: withdrawn } } : {};
     const phrase = p.searchText || 'this work';
 
@@ -1300,7 +1271,8 @@ async function queryOpenNow(
         // Restricted to existing vehicle holders / sole source by its own words: shown (it is real demand and a
         // teaming or on-ramp lead) but never as biddable.
         ...(text?.restricted && textNote ? { not_biddable: true, notice_text: { restricted: true, findings: text.findings, note: textNote } } : {}),
-        ...(text?.state === 'unavailable' ? { notice_text_unavailable: true } : {}),
+        // Unreadable text: open by dates is unconfirmed, so never biddable (statusWithNoticeText; Codex round 4 on #3607).
+        ...(text?.state === 'unavailable' ? { notice_text_unavailable: true, not_biddable: true, status: 'unknown' as const } : {}),
         notice_id: String(r.notice_id || ''),
         solicitation_number: String(r.solicitation_number || '') || null,
         response_deadline: (r.response_deadline as string) || null,
@@ -1338,12 +1310,11 @@ async function queryOpenNow(
       error: null,
       allowed_handoffs: OPEN_HANDOFFS,
       ...pageWithdrawn,
-      ...(newer.checked && reopened.checked ? {} : { latest_version_unchecked: true as const }),
+      ...(reopened.checked ? {} : { latest_version_unchecked: true as const }),
       semantics_note:
         'Canonical discovery eligibility (word-bounded). Ranked DIRECT_MATCH → RELATED_MARKET_CANDIDATE → other, then by how many of the query’s concepts a notice carries, then deadline. Geography: place-of-performance state when SAM records one; the buying-office state only when it does not (work performed in another state or territory is never shown).'
         + (p.company ? ' Company-anchored: rows recalled only by the company’s registered PSC/NAICS rank after related-market rows and are never DIRECT_MATCH. eligibility is a separate screen.' : '')
-        + (withdrawnOnPage ? ` ${withdrawnOnPage} notice${withdrawnOnPage === 1 ? '' : 's'} on this page left out: a newer version says ${withdrawnOnPage === 1 ? 'it no longer stands' : 'they no longer stand'} (see withdrawn_excluded), so the page holds fewer items.` : '')
-        + (newer.checked && reopened.checked ? '' : ' Newer versions of these notices could not be checked: whether any was withdrawn after the version shown is unknown.'),
+        + (reopened.checked ? '' : ' Newer versions of these notices could not be checked: whether any was withdrawn after the version shown is unknown.'),
       evidence_counts,
       // Release control: OPEN_EVIDENCE_GROUPS (literal 'true'). Off = output byte-identical to before C2.
       ...(evidenceGroupsEnabled() ? { evidence_counts_scope: evidence.scope, evidence_totals: evidence.totals } : {}),

@@ -296,6 +296,29 @@ describe('search_sam_opportunities — notice text overrides dates', () => {
     expect(last.note ?? '').not.toMatch(/no longer stands/);
   });
 
+  // Codex round 4 on #3607: a withdrawal found in the raw window and one found by the newer-version read must give the
+  // same listing positions, so no offset skips a live listing.
+  it('offsets are stable when a withdrawn amendment sits deep in the raw window', async () => {
+    const a1 = plainRow('A1', 'FA000027RA001', '2026-12-01');
+    const a2 = { ...plainRow('A2', 'FA000027RA001', '2026-12-05'), description: 'This solicitation is cancelled.' };
+    const search = [a1, plainRow('B', 'FA000027RB001', '2026-12-01'), plainRow('C', 'FA000027RC001', '2026-12-01'), a2];
+    const seen: string[] = [];
+    for (const offset of [0, 1, 2]) {
+      const out = await makeTier1Tools(splitDb(search, [a1, a2])).execute('search_sam_opportunities', { keyword: 'network', limit: 1, offset }) as {
+        items: Array<{ notice_id: string }>;
+      };
+      seen.push(...out.items.map((i) => i.notice_id));
+    }
+    expect(seen).toEqual(['B', 'C']);
+  });
+
+  it('a notice whose text cannot be read is listed as unknown and not biddable', async () => {
+    const out = await makeTier1Tools(splitDb([{ ...plainRow('U', 'FA000027RU001', '2026-12-01'), description: null }], [])).execute('search_sam_opportunities', { keyword: 'network' }) as {
+      items: Array<{ notice_text_unavailable?: boolean; not_biddable?: boolean; status?: string }>;
+    };
+    expect(out.items[0]).toMatchObject({ notice_text_unavailable: true, not_biddable: true, status: 'unknown' });
+  });
+
   // Codex on #3607: the newest version's text replaces the shown one's in full, not only when it is adverse.
   it('a newer unrestricted version lifts an older restriction', async () => {
     const older = row(fx['1240BG27Q0004'], { notice_id: 'older-1240', posted_date: '2026-12-01T00:00:00+00:00' });
@@ -389,7 +412,7 @@ describe('search_sam_opportunities — notice text overrides dates', () => {
     const db = stubDb([{ notice_id: 'nodesc', title: 'X', response_deadline: '2027-02-01', description: null }], { calls: [] });
     const out = await makeTier1Tools(db).execute('search_sam_opportunities', { keyword: 'x' }) as { items: Array<Record<string, unknown>> };
     expect(out.items[0].notice_text_unavailable).toBe(true);
-    expect(out.items[0].not_biddable).toBeUndefined();
+    expect(out.items[0]).toMatchObject({ not_biddable: true, status: 'unknown' }); // unreadable = unknown, never biddable (Codex round 4)
   });
 });
 
@@ -455,13 +478,13 @@ describe('search_sam_opportunities — the newest version decides, even when it 
   it('an ordinary older version followed by a newer null description reports notice_text_unavailable', async () => {
     const out = await run([older('Quotes for weed treatment services are due 1 February 2027.')], [newer(null)]);
     expect(out.items[0].notice_text_unavailable).toBe(true);
-    expect(out.items[0].not_biddable).toBeUndefined();
+    expect(out.items[0]).toMatchObject({ not_biddable: true, status: 'unknown' }); // unreadable = unknown, never biddable (Codex round 4)
   });
 
   it('an older BPA-restricted version followed by a newer null description is unknown, not still restricted', async () => {
     const out = await run([older(BPA)], [newer(null)]);
     expect(out.items[0].notice_text_unavailable).toBe(true);
-    expect(out.items[0].not_biddable).toBeUndefined();
+    expect(out.items[0]).toMatchObject({ not_biddable: true, status: 'unknown' }); // unreadable = unknown, never biddable (Codex round 4)
     expect(out.items[0].notice_text).toBeUndefined();
   });
 
