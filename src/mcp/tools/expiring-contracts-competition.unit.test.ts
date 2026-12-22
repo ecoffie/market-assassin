@@ -552,4 +552,10 @@ describe('real USASpending set-aside strings are allowed by their canonical elig
     expect(setAsideAllowed('Unrestricted', ['unrestricted'])).toBe(true);
     expect(setAsideAllowed('Unrestricted', ['SB-Total'])).toBe(false);
   });
+
+  it('setAsideAllowed: an eligible Indian-owned bidder keeps ISBEE and Buy Indian awards (Codex P2 on #3618)', () => {
+    expect(setAsideAllowed('INDIAN SMALL BUSINESS ECONOMIC ENTERPRISE (ISBEE)', ['Indian-SB'])).toBe(true);
+    expect(setAsideAllowed('BUY INDIAN SET ASIDE', ['indian-sb', 'WOSB'])).toBe(true);
+    expect(setAsideAllowed('INDIAN SMALL BUSINESS ECONOMIC ENTERPRISE (ISBEE)', ['SB-Total'])).toBe(false);
+  });
 });
