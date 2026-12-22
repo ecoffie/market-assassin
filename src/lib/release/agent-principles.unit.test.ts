@@ -19,11 +19,20 @@ describe('agents inherit the Mindy principles', () => {
   });
 
   // Measured 2026-12-22 with fresh sessions: behind a "read on demand" pointer, 0 of 6 opened the principles and 0 of 2
-  // asked "is it fixed?" opened mindy-verification. Loaded by import with the skill rule, 2 of 2 opened it.
-  it('Claude Code loads the principles by import, in the always-on core, next to the skill rule', () => {
+  // asked "is it fixed?" opened mindy-verification. Loaded by import, 2 of 2 opened it.
+  it('Claude Code loads the principles by import, in the always-on core', () => {
     const core = read('CLAUDE.md').split('\n## Roles and release authority')[0];
     expect(core).toMatch(new RegExp(`^@${PRINCIPLES}$`, 'm'));
-    expect(core).toMatch(/Open the matching skill before you act, without being asked: `mindy-verification` .*; `notice-verify` /);
+  });
+
+  // The skill rule above was still skipped on 2026-12-22 (#3631), so it was replaced by a command that fails the push.
+  it('the push rule is one line in the shared principles, copied nowhere, and no entry file says to open a skill instead', () => {
+    const rule = 'Run scripts/pre-push-proof.sh before any push. If it exits non-zero, do not push and do not undraft. The required GitHub check is the same script. Do not open SKILL.md instead.';
+    expect(read(PRINCIPLES).split('\n').filter((l) => l === rule)).toHaveLength(1);
+    for (const entry of ['CLAUDE.md', 'AGENTS.md', '.cursor/rules/instruction-precedence.mdc']) {
+      expect(read(entry)).not.toContain('pre-push-proof.sh');
+      expect(read(entry)).not.toMatch(/open the matching skill|invoked? (each )?autonomously/i);
+    }
   });
 
   it('Cursor applies the principles as an owner decision, not as an optional pstack import', () => {

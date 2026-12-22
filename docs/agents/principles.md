@@ -49,6 +49,8 @@ Freedom in execution. Discipline in verification. Permanent memory of failures.
 - Keep confirmed and inferred preferences distinct. Never silently reinterpret what the customer asked for.
 
 ## Proof
+
+Run scripts/pre-push-proof.sh before any push. If it exits non-zero, do not push and do not undraft. The required GitHub check is the same script. Do not open SKILL.md instead.
 - "It works", green CI, a merge and a successful deploy are not proof of customer value.
 - Show the intended customer workflow working, and make the check reproducible. Wherever possible, the check must not depend on a model's own judgment.
 - **Every claim traces to its source, whatever the work.** Never invent a fact, number, quote or result. Say when something is missing or was not found, and label interpretation as interpretation. **Notice Verify** (`.cursor/skills/notice-verify/SKILL.md`) is the procedure.

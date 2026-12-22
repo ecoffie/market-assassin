@@ -20,7 +20,7 @@ Two canonical standards of proof, and no third framework:
 - **Mindy Verification** (`.cursor/skills/mindy-verification/SKILL.md`) proves customer behavior and engineering changes. `/verify-mindy` is only the Claude Code command that opens it.
 - **Notice Verify** traces every stated claim to its source. It is the repo skill `.cursor/skills/notice-verify/SKILL.md`. For solicitations and notices, its deterministic checker and frozen fixtures are in `docs/benchmarks/notice-verify/README.md`.
 
-Both are model-invocable: invoke each autonomously when it applies, without waiting to be told. Claude Code finds them through `.claude/skills/` links to the same files.
+Claude Code finds them through `.claude/skills/` links to the same files.
 
 Proof recipes and the shared rules for both are in `docs/agents/verification.md`.
 

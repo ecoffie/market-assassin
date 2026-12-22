@@ -20,10 +20,11 @@
  *   3. the screenshot link opens, is an image or video, and was uploaded AFTER that commit was made
  * What it cannot check: that the picture shows the right screen with real records. A person has to look.
  *
- * Usage: called by .githooks/pre-push with git's own arguments and ref list. By hand: node scripts/prepush-screen-proof.mjs
+ * Run by scripts/pre-push-proof.sh, which passes on the hook's arguments and ref list, or `--pr <N>` on GitHub.
+ *   --from-pr <N>   copy that PR's proof block into proof/screen.txt and proof/screen.png, and check nothing
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -148,17 +149,42 @@ export function pushedRefs(stdin, head, branch) {
     .map(([, sha, ref]) => ({ sha, branch: ref.slice('refs/heads/'.length) }));
 }
 
-function openPrBody(remoteUrl, branch) {
+const ghJson = (route) => JSON.parse(execFileSync('gh', ['api', route], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+
+function repoOf(remoteUrl) {
   const m = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(remoteUrl);
   if (!m) throw new Error(`cannot tell the GitHub repository from ${remoteUrl.replace(/\/\/[^@/]*@/, '//')}`);
-  const [, owner, repo] = m;
-  const prs = JSON.parse(execFileSync('gh', ['api', `repos/${owner}/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
-  return prs.length === 1 ? { number: prs[0].number, body: prs[0].body } : null;
+  return { owner: m[1], repo: m[2] };
+}
+
+function openPr(remoteUrl, branch) {
+  const { owner, repo } = repoOf(remoteUrl);
+  const prs = ghJson(`repos/${owner}/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`);
+  return prs.length === 1 ? prs[0] : null;
+}
+
+/** The PR body's proof, as the files scripts/pre-push-proof.sh reads. Judges nothing: missing parts stay missing. */
+export async function writeProofFiles(body, dir, get = fetch) {
+  const blocks = parseProof(body);
+  if (blocks.length !== 1) return;
+  const [p] = blocks;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'screen.txt'), `sha ${p.sha ?? ''}\nurl ${p.preview ?? ''}\naccount ${p.account ?? ''}\n`);
+  const shot = urlOf(p.screenshot);
+  if (!shot || !PROOF_HOSTS.test(shot.hostname)) return;
+  const res = await get(shot.href, { signal: AbortSignal.timeout(60_000) });
+  if (res.ok) writeFileSync(path.join(dir, 'screen.png'), Buffer.from(await res.arrayBuffer()));
 }
 
 async function main() {
-  const fromGit = process.argv.length > 2;
-  const url = process.argv[3] ?? git(['remote', 'get-url', 'origin']).trim();
+  const [flag, number] = process.argv.slice(2);
+  const byNumber = flag === '--pr' || flag === '--from-pr';
+  if (byNumber && !/^\d+$/.test(number ?? '')) throw new Error(`${flag} needs a PR number`);
+  const fromGit = !byNumber && process.argv.length > 2;
+  const url = (fromGit && process.argv[3]) || git(['remote', 'get-url', 'origin']).trim();
+  const { owner, repo } = byNumber ? repoOf(url) : {};
+  const numbered = byNumber ? ghJson(`repos/${owner}/${repo}/pulls/${number}`) : null;
+  if (flag === '--from-pr') return writeProofFiles(numbered.body, 'proof');
   const head = git(['rev-parse', 'HEAD']).trim();
   const refs = pushedRefs(fromGit ? readFileSync(0, 'utf8') : null, head, git(['rev-parse', '--abbrev-ref', 'HEAD']).trim());
   let refused = false;
@@ -173,7 +199,7 @@ async function main() {
     let problems;
     if (sha !== head) problems = [`you are pushing ${sha.slice(0, 12)} but HEAD is ${head.slice(0, 12)}; check out what you push`];
     else {
-      const pr = openPrBody(url, branch);
+      const pr = numbered ?? openPr(url, branch);
       problems = pr
         ? await proofProblems({ body: pr.body, sha, committedAt: Number(git(['show', '-s', '--format=%ct', sha]).trim()) * 1000 })
         : [`no open PR for "${branch}". Push an empty first commit (git commit --allow-empty), open a draft PR, then add the proof to it`];
@@ -185,7 +211,8 @@ async function main() {
   if (refused) {
     console.log(`
 Deploy this commit to a preview (vercel deploy, never --prod), sign in with a test account, look at the screen, and
-put this in the PR body, then push again. The PR stays a draft until then.
+put this in the PR body. Then run: node scripts/prepush-screen-proof.mjs --from-pr <PR number>, and push again.
+The PR stays a draft until then.
 
 \`\`\`screen-proof
 sha: ${head}

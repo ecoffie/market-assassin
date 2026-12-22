@@ -5,13 +5,14 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { customerSeen, isScreenFile, parseProof, proofProblems, pushedRefs, seenChanges } from '../../scripts/prepush-screen-proof.mjs';
+import { customerSeen, isScreenFile, parseProof, proofProblems, pushedRefs, seenChanges, writeProofFiles } from '../../scripts/prepush-screen-proof.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/prepush-screen-proof.mjs', import.meta.url));
+const GATE = fileURLToPath(new URL('../../scripts/pre-push-proof.sh', import.meta.url));
 const HOOK = readFileSync(fileURLToPath(new URL('../../.githooks/pre-push', import.meta.url)), 'utf8');
 const SHA = 'a'.repeat(40);
 const OLD = 'b'.repeat(40);
@@ -92,13 +93,24 @@ describe('which paths a customer sees', () => {
   });
 });
 
-describe('the pre-push job', () => {
-  it('runs it before the slow steps, stops at once, and offers no way past it', () => {
-    const at = HOOK.indexOf('node scripts/prepush-screen-proof.mjs "$@"');
+describe('who runs it', () => {
+  const WORKFLOW = readFileSync(fileURLToPath(new URL('../../.github/workflows/pre-push-proof.yml', import.meta.url)), 'utf8');
+
+  it('the hook runs it before every other step, stops at once, and offers no way past it', () => {
+    const at = HOOK.indexOf('bash scripts/pre-push-proof.sh "$@"');
     expect(at).toBeGreaterThan(0);
-    for (const later of ['if ! gate_slot_acquire', 'npx tsc --noEmit', 'npx vitest']) expect(HOOK.indexOf(later), later).toBeGreaterThan(at);
+    for (const later of ['node_modules/.bin/vitest', 'if ! gate_slot_acquire', 'npx tsc --noEmit', 'npx vitest']) expect(HOOK.indexOf(later), later).toBeGreaterThan(at);
     expect(HOOK.slice(at, at + 420)).toMatch(/push refused[\s\S]*?exit 1/);
-    expect(readFileSync(SCRIPT, 'utf8')).not.toMatch(/process\.env|--no-verify/);
+    for (const f of [SCRIPT, GATE]) expect(readFileSync(f, 'utf8')).not.toMatch(/process\.env|\$\{?[A-Z]+_[A-Z]|git push --no-verify/);
+  });
+
+  it('GitHub runs the same script, from main when main has it, on the head commit, and again when the body is edited', () => {
+    expect(WORKFLOW).toMatch(/^ {4}name: pre-push-proof$/m);
+    expect(WORKFLOW).toMatch(/types: \[.*\bedited\b.*\]/);
+    expect(WORKFLOW).toContain('ref: ${{ github.event.pull_request.head.sha }}');
+    expect(WORKFLOW).toContain('git cat-file -e origin/main:scripts/pre-push-proof.sh');
+    expect(WORKFLOW).toContain('bash "$check/pre-push-proof.sh" --pr "$PR"');
+    expect(WORKFLOW).not.toMatch(/continue-on-error|npm (ci|install|run)|secrets\./);
   });
 });
 
@@ -149,5 +161,77 @@ describe('end to end, with a real repository and git\'s own ref list', () => {
     const r = push(null);
     expect(r.stdout).toContain('could not run');
     expect(r.status).toBe(1);
+  });
+});
+
+describe('scripts/pre-push-proof.sh', () => {
+  let dir = '';
+  const sh = (...a: string[]) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' }).trim();
+  const put = (file: string, text: string) => { mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); writeFileSync(path.join(dir, file), text); };
+  // gh answers "no open PR", so past the local files the only refusal left is the PR body's.
+  const gate = () => spawnSync('bash', [GATE], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${dir}/bin${path.delimiter}${process.env.PATH}` } });
+  beforeAll(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'proof-gate-'));
+    sh('init', '-q'); sh('config', 'user.email', 't@example.com'); sh('config', 'user.name', 't'); sh('config', 'commit.gpgsign', 'false'); sh('config', 'core.hooksPath', '/dev/null');
+    sh('remote', 'add', 'origin', 'https://github.com/o/r.git');
+    put('bin/gh', '#!/bin/sh\necho "[]"\n'); chmodSync(path.join(dir, 'bin/gh'), 0o755);
+    put('.gitignore', '/bin/\n/proof/\n/finding.md\n'); sh('add', '.'); sh('commit', '-qm', 'base');
+    sh('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  });
+  afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  it.each([
+    ['The buyer probably left.', 'cause has no file'],
+    ['It failed because the job was off.', 'cause has no file'],
+    ['Seen on December 22.', 'date has no query'],
+    ['Seen on 2026-12-22.', 'date has no query'],
+    ['Nobody owns this.', 'absence has no search'],
+  ])('refuses a finding that says "%s"', (line, why) => {
+    put('finding.md', `${line}\n`);
+    const r = gate();
+    expect(r.stdout).toContain(why);
+    expect(r.status).toBe(1);
+  });
+
+  it('passes a finding whose cause, date and absence each carry their evidence', () => {
+    put('finding.md', 'It failed because the job was off. file: vercel.json\nSeen 2026-12-22. query: cron_job_runs\nNobody owns it. search: git grep owner\n');
+    expect(gate().status).toBe(0);
+    rmSync(path.join(dir, 'finding.md'));
+  });
+
+  it('refuses a route change at each missing piece, even inside a diff large enough to break a pipe', () => {
+    put('src/app/api/app/a/route.ts', '1');
+    for (let i = 0; i < 3000; i++) put(`src/zz/a-long-name-so-the-list-overflows-a-pipe-buffer-${i}.txt`, '');
+    sh('add', '.'); sh('commit', '-qm', 'route');
+    const head = sh('rev-parse', 'HEAD');
+    const steps: Array<[() => void, string]> = [
+      [() => {}, 'no screen proof'],
+      [() => put('proof/screen.txt', `sha ${OLD}\nurl https://x\n`), 'proof is not this commit'],
+      [() => put('proof/screen.txt', `sha ${head}\n`), 'no preview url'],
+      [() => put('proof/screen.txt', `sha ${head}\nurl https://x\n`), 'no screenshot'],
+      [() => put('proof/screen.png', 'x'), 'no open PR'],
+    ];
+    for (const [prepare, why] of steps) {
+      prepare();
+      const r = gate();
+      expect(r.stdout).toContain(why);
+      expect(r.status).toBe(1);
+    }
+  });
+
+  it('refuses when origin/main cannot be read', () => {
+    sh('update-ref', '-d', 'refs/remotes/origin/main');
+    expect(gate().status).toBe(1);
+  });
+
+  it('fills proof/ from the PR body, and leaves out what the body lacks', async () => {
+    const out = path.join(dir, 'filled');
+    await writeProofFiles('no block', out, world());
+    expect(existsSync(out)).toBe(false);
+    await writeProofFiles(block({ screenshot: 'https://example.com/a.png' }), out, world());
+    expect(readFileSync(path.join(out, 'screen.txt'), 'utf8')).toContain(`sha ${SHA}\nurl ${PREVIEW}\n`);
+    expect(existsSync(path.join(out, 'screen.png'))).toBe(false);
+    await writeProofFiles(block(), out, world());
+    expect(existsSync(path.join(out, 'screen.png'))).toBe(true);
   });
 });

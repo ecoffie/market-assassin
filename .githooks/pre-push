@@ -101,6 +101,19 @@ echo -e "  ${BOLD}checkout${NC} $ROOT"
 echo -e "  ${BOLD}HEAD${NC}     $GATE_HEAD ($GATE_BRANCH)"
 echo -e "  ${BOLD}logs${NC}     $PREPUSH_LOG_DIR"
 
+# FIRST CHECK, NEVER CACHED, NO WAIVER (Eric, 2026-12-22): scripts/pre-push-proof.sh. Only "which checkout is this" runs
+#   before it. The required GitHub check `pre-push-proof` runs the same script, so --no-verify does not get past it. It
+#   reads git's ref list from stdin, so nothing before it may. (Replay-eval mode can only target a dummy remote; see 0a.)
+if [ "${GATE_REPLAY_EVAL:-}" != "1" ]; then
+  echo -e "  ${BOLD}proof${NC}    screen and finding proof for this commit…"
+  bash scripts/pre-push-proof.sh "$@" > "$PREPUSH_LOG_DIR/proof.log" 2>&1; proof_exit=$?
+  sed 's/^/      /' "$PREPUSH_LOG_DIR/proof.log"
+  if [ "$proof_exit" -ne 0 ]; then
+    echo -e "  ${RED}${BOLD}✗ scripts/pre-push-proof.sh failed — push refused.${NC} How to give proof: docs/agents/prepush-gate.md"
+    exit 1
+  fi
+fi
+
 # 0b) HARD BLOCK: this checkout must have its OWN dependency install.
 #     A linked worktree under .claude/worktrees/ sits INSIDE the primary checkout, so with
 #     no local node_modules Node silently resolves every package — vitest, tsc, tsx — from
@@ -120,21 +133,6 @@ if [ ! -x node_modules/.bin/vitest ] || [ ! -x node_modules/.bin/tsc ]; then
   echo -e "  ${RED}✗ this checkout has no dependency install of its own ($ROOT/node_modules).${NC}"
   echo -e "      Fix: run \`npm ci\` in $ROOT, then push again."
   exit 1
-fi
-
-# 0b2) HARD BLOCK, NEVER CACHED, NO WAIVER (Eric, 2026-12-22): a push that changes what a customer sees needs proof in
-#      the PR body, for exactly this commit, that someone looked at the signed-in screen. Runs before the slow steps and
-#      stops here: green tests are not the customer's screen. Reads git's ref list from stdin, so nothing before it may.
-#      (Replay-eval mode can only target the eval's dummy remote; see 0a.)
-if [ "${GATE_REPLAY_EVAL:-}" != "1" ]; then
-  echo -e "  ${BOLD}screen${NC}   proof of the customer's screen for this commit…"
-  if node scripts/prepush-screen-proof.mjs "$@" > "$PREPUSH_LOG_DIR/screen-proof.log" 2>&1; then
-    sed 's/^/      /' "$PREPUSH_LOG_DIR/screen-proof.log"
-  else
-    sed 's/^/      /' "$PREPUSH_LOG_DIR/screen-proof.log"
-    echo -e "  ${RED}${BOLD}✗ no proof of the customer's screen for this commit — push refused.${NC}"
-    exit 1
-  fi
 fi
 
 # 0c) Machine-wide concurrency limit (2026-11-17). Queue behind other gate runs instead of

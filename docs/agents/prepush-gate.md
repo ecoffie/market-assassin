@@ -20,7 +20,7 @@ CI `verify` (`.github/workflows/decision-chain.yml`) runs tsc and the full unit 
 | Step | Blocks | Cached |
 |---|---|---|
 | hooksPath, checkout-selection and gate-slot checks (unchanged) | yes | never |
-| **screen proof** (`scripts/prepush-screen-proof.mjs`): a changed page, component, screen API, or library one of them imports needs a `screen-proof` block in the PR body for exactly this commit. No waiver; stops the gate before the slow steps | yes | **never** |
+| **proof** (`scripts/pre-push-proof.sh`), first: see below | yes | **never** |
 | **0d secret/PII scan** of the lines this branch adds (`scripts/audit-pushed-secrets.mjs`), with its self-test | yes | **never** |
 | tsc (incremental, unchanged) | yes | through `tsconfig.tsbuildinfo` |
 | every static audit (unchanged, all 28) | yes | no (12 s together) |
@@ -28,6 +28,27 @@ CI `verify` (`.github/workflows/decision-chain.yml`) runs tsc and the full unit 
 | warn-only steps (unchanged) | no | no |
 
 About 15 of the audits run only here and not in CI, which is why every audit stays local.
+
+### Proof (`scripts/pre-push-proof.sh`)
+
+The first check, and the same script as the GitHub check `pre-push-proof`. No waiver.
+
+1. Commit. On a new branch, first push an empty commit and open the draft PR, so there is a PR body.
+2. Deploy that commit to a preview: `vercel deploy`, never `--prod`.
+3. Sign in with a test account, look at the screen, upload the screenshot to the PR and put this in the PR body:
+
+   ```text
+   sha: <full 40-character HEAD sha>
+   preview: <the preview link>
+   account: <which test account; never a customer email>
+   screenshot: <the uploaded image link>
+   ```
+
+   inside a fenced block that opens with three backticks and `screen-proof`.
+4. `node scripts/prepush-screen-proof.mjs --from-pr <PR number>` copies it into `proof/screen.txt` and `proof/screen.png` (git-ignored). Push.
+
+GitHub runs `main`'s copy of the script, so a branch cannot loosen it, and re-runs when the PR body is edited. A new commit needs new proof.
+A `finding.md` in the checkout is checked too: a cause needs `file:`, a date needs `query:`, an absence needs `search:`.
 
 ### Changed-scope tests (`scripts/prepush-scope.mjs`)
 
