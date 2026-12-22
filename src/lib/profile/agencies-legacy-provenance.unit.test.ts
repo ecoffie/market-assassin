@@ -134,6 +134,20 @@ describe('planLegacyAgenciesPromotion', () => {
     }
   });
 
+  it.each([
+    'U.S. Africa Command (AFRICOM)', 'U.S. Central Command (CENTCOM)', 'U.S. European Command (EUCOM)',
+    'U.S. Indo-Pacific Command (INDOPACOM)', 'U.S. Northern Command (NORTHCOM)', 'U.S. Southern Command (SOUTHCOM)',
+    'U.S. Special Operations Command (SOCOM)', 'U.S. Strategic Command (STRATCOM)', 'U.S. Transportation Command (TRANSCOM)',
+    'U.S. Cyber Command (CYBERCOM)', 'U.S. Space Command (SPACECOM)', 'National Security Agency (NSA)',
+    'United States Special Operations Command', 'Special Ops', 'Special Operations',
+  ])('%j skips with includes_defense beside DHS or VA and never widens the shared table to "Defense"', (term) => {
+    expect(listIncludesDefense([term])).toBe(true);
+    for (const other of ['DHS', 'VA']) {
+      expect(planLegacyAgenciesPromotion(legacy([other, term]))).toMatchObject({ promote: false, reason: 'includes_defense' });
+    }
+    expect(agencySearchKeywords(term)).not.toContain('Defense');
+  });
+
   it('non-defense neighbours are not swept in (DHS, CISA, ODNI, NNSA, Coast Guard)', () => {
     for (const term of ['DHS', 'CISA', 'ODNI', 'NNSA', 'USCG', 'VA', 'GSA']) {
       expect(listIncludesDefense([term]), term).toBe(false);
