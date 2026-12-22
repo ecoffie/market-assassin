@@ -31,6 +31,15 @@ const list = (vs: string[]) => `(${vs.map(quote).join(',')})`;
  */
 export const MATCH_NOTHING = 'notice_id.is.null';
 
+/**
+ * A sub-tier that names no agency. "Does the boundary accept this department whatever its sub-tier?" is asked with it,
+ * so a confirmed sub-agency (NIST) never widens to its whole department (Commerce) just because it is the only sub-tier
+ * active there today (Reviewer B on #3642). A department-level confirmation (Commerce) accepts it.
+ */
+const ANY_SUB_TIER = 'UNLISTED SUB-TIER (boundary probe)';
+/** Does the boundary accept every notice of this department, including sub-tiers not seen yet? */
+export const acceptsWholeDepartment = (compiled: CompiledProfileAgencies, dept: string) => compiled.matches(dept, ANY_SUB_TIER);
+
 export function compileBoundary(agencies: unknown, source: string | null | undefined): CompiledProfileAgencies {
   const listIn = Array.isArray(agencies) ? agencies.filter((a): a is string => typeof a === 'string') : [];
   return compileProfileAgencies(listIn, { agenciesSource: source ?? null });
@@ -58,7 +67,7 @@ export function boundaryPredicate(compiled: CompiledProfileAgencies, pairs: read
   const parts: string[] = [];
   for (const [dept, g] of byDept) {
     if (g.accepted.size === 0) continue;
-    if (dept !== null && g.rejected === 0) { wholeDepts.push(dept); continue; }
+    if (dept !== null && g.rejected === 0 && acceptsWholeDepartment(compiled, dept)) { wholeDepts.push(dept); continue; }
     const subs = [...g.accepted];
     const named = subs.filter((s): s is string => s !== null);
     const subClause = [
@@ -82,9 +91,11 @@ export function boundaryAdmits(compiled: CompiledProfileAgencies, pairs: readonl
   if (!compiled.applied) return true;
   const known = pairs.some(([d, s]) => (d ?? null) === (row[0] ?? null) && (s ?? null) === (row[1] ?? null));
   if (known) return compiled.matches(row[0], row[1]);
-  // An unknown pair passes only when its whole department is accepted (every known pair of it accepted).
+  // An unknown pair passes only when its whole department is accepted: every known pair of it accepted AND the
+  // boundary accepts the department whatever the sub-tier (the same rule boundaryPredicate applies).
   const same = pairs.filter(([d]) => (d ?? null) === (row[0] ?? null));
-  return row[0] !== null && same.length > 0 && same.every(([d, s]) => compiled.matches(d, s));
+  return row[0] !== null && same.length > 0 && same.every(([d, s]) => compiled.matches(d, s))
+    && acceptsWholeDepartment(compiled, row[0]);
 }
 
 // ── Server loader ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -109,8 +120,13 @@ export type LoadedBoundary =
   /** The view exists but the read failed: the boundary SHOULD apply and could not be built. */
   | { state: 'unavailable'; predicate: null; reason: string };
 
-/** PostgREST / Postgres "relation does not exist" (the view is not deployed yet). */
-const isMissingRelation = (e: DbError) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table/i.test(e.message ?? ''));
+/**
+ * The pairs view is not deployed yet: Postgres 42P01 (undefined table) or PostgREST PGRST205 (not in the schema cache).
+ * A message alone counts only when there is no code AND it names this view: "column … does not exist" (42703), a
+ * missing role or schema is a FAILURE ('unavailable'), never "not deployed" (Reviewer B on #3642).
+ */
+export const isMissingPairsView = (e: DbError) => !!e && (e.code === '42P01' || e.code === 'PGRST205'
+  || (!e.code && /sam_active_agency_pairs/i.test(e.message ?? '') && /does not exist|could not find the table/i.test(e.message ?? '')));
 
 type DbError = { code?: string; message?: string } | null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -125,6 +141,8 @@ export async function readProfileScopeRow(db: Db, email: string): Promise<{ data
 }
 
 const PAIRS_TTL_MS = 5 * 60 * 1000;
+/** PostgREST's max rows per response: a read that fills it may have been cut. */
+const PAIRS_PAGE_CAP = 1000;
 let pairsCache: { at: number; pairs: AgencyPair[] } | null = null;
 /** Test hook: forget the cached pairs. */
 export const resetAgencyPairsCache = () => { pairsCache = null; };
@@ -134,13 +152,18 @@ export async function loadActiveAgencyPairs(db: Db, now = Date.now()): Promise<{
   if (pairsCache && now - pairsCache.at < PAIRS_TTL_MS) return { pairs: pairsCache.pairs };
   let res: { data: unknown; error: DbError };
   try {
-    res = await db.from('sam_active_agency_pairs').select('department, sub_tier').range(0, 9999);
+    res = await db.from('sam_active_agency_pairs').select('department, sub_tier').range(0, PAIRS_PAGE_CAP - 1);
   } catch (e) {
     return { error: (e as Error)?.message || 'pairs read threw', missing: false };
   }
   const { data, error } = res;
-  if (error) return { error: `${error.code ?? ''} ${error.message ?? ''}`.trim() || 'pairs read failed', missing: isMissingRelation(error) };
-  const pairs = ((data ?? []) as Array<{ department: string | null; sub_tier: string | null }>).map((r) => [r.department ?? null, r.sub_tier ?? null] as const);
+  if (error) return { error: `${error.code ?? ''} ${error.message ?? ''}`.trim() || 'pairs read failed', missing: isMissingPairsView(error) };
+  const rows = (data ?? []) as Array<{ department: string | null; sub_tier: string | null }>;
+  // An empty read is not "no agencies anywhere", and a full page may be PostgREST's 1,000-row cap cutting the list:
+  // neither can build a boundary, and neither is cached (172 pairs measured 2026-12-22).
+  if (rows.length === 0) return { error: 'pairs read returned no rows', missing: false };
+  if (rows.length >= PAIRS_PAGE_CAP) return { error: `pairs read hit the ${PAIRS_PAGE_CAP}-row cap`, missing: false };
+  const pairs = rows.map((r) => [r.department ?? null, r.sub_tier ?? null] as const);
   pairsCache = { at: now, pairs };
   return { pairs };
 }

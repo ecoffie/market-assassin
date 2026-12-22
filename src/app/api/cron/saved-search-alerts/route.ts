@@ -333,15 +333,19 @@ async function evaluateSavedSearch(
         }
         return { skippedNoProfile: 1 };
       }
-      // A confirmed boundary that could not be built must not email the unbounded market: skip and retry, exactly
-      // like a failed profile read. 'not_deployed' (view not yet migrated) behaves as before the boundary existed.
-      let boundary: LoadedBoundary;
-      try { boundary = await loadProfileBoundary(db, prof); } catch (e) { boundary = { state: 'unavailable', predicate: null, reason: (e as Error)?.message || 'threw' }; }
-      if (boundary.state === 'unavailable') {
-        console.error(`[saved-search-alerts] confirmed-agency boundary unavailable for ${s.id}:`, boundary.reason);
-        return { failureClass: 'profile_query_failed' };
+      // The confirmed-agency boundary is a CANONICAL-engine input only: the legacy engine (the env rollback) never
+      // reads it, so it is not built there and its view can never stop legacy delivery (Reviewer B on #3642).
+      // Under canonical, a boundary that could not be built must not email the unbounded market: skip and retry,
+      // exactly like a failed profile read. 'not_deployed' (view not yet migrated) behaves as before the boundary.
+      let boundary: LoadedBoundary | null = null;
+      if (openEngine === 'canonical') {
+        try { boundary = await loadProfileBoundary(db, prof); } catch (e) { boundary = { state: 'unavailable', predicate: null, reason: (e as Error)?.message || 'threw' }; }
+        if (boundary.state === 'unavailable') {
+          console.error(`[saved-search-alerts] confirmed-agency boundary unavailable for ${s.id}:`, boundary.reason);
+          return { failureClass: 'profile_query_failed' };
+        }
       }
-      profileOpts = { profileNaics: pn, profileStates: ps, profileAgencyPredicate: boundary.predicate };
+      profileOpts = { profileNaics: pn, profileStates: ps, profileAgencyPredicate: boundary?.predicate ?? null };
     }
     // A stored filter the parser cannot read (sapBuyer saved as `true`, 2026-10-01) is THIS search's
     // failure, reported by id — never an anonymous unexpected_schedule_error, and nothing is stamped, so

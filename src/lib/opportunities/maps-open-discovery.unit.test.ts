@@ -2,8 +2,10 @@
  * Maps Open adapter contract (Phase C, 2026-09-22). Hermetic: a recording stub stands in for the
  * Supabase builder, so these assert exactly which predicates the route would send.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { mapsOpenRequest, applyMapsOpenFilters, mapsSurfaceScope, queryNamesMarket } from './maps-open-discovery';
+import { profileAgencyBoundaryUse, mapsOpenRequest, applyMapsOpenFilters, mapsSurfaceScope, queryNamesMarket } from './maps-open-discovery';
 import { buildSearchOr } from '@/lib/mi-dashboard/search';
 import type { PlanContext } from '@/lib/discovery';
 
@@ -125,5 +127,28 @@ describe('"my profile" is bounded by the confirmed-agency predicate (issue #3564
   });
   it('a query that names its own market drops the boundary, as it drops the profile NAICS', () => {
     expect(ors({ scope: 'profile', q: 'USDA janitorial' }, PRED)).not.toContain(PRED);
+  });
+});
+
+describe('the confirmed-agency boundary: one decision for the filter and the report (Reviewer B on #3642)', () => {
+  const PRED = 'department.in.("TRANSPORTATION, DEPARTMENT OF")';
+  const req = (params: Record<string, string>, opts: { profileNaics?: string[]; predicate?: string | null } = {}) =>
+    mapsOpenRequest((k) => (k === 'status' ? 'active' : params[k] ?? null), { profileNaics: opts.profileNaics ?? ['541512'], profileAgencyPredicate: opts.predicate === undefined ? PRED : opts.predicate, ctx: CTX });
+  it('applied when nothing replaces it', () => expect(profileAgencyBoundaryUse(req({ scope: 'profile' }))).toEqual({ applied: true, predicate: PRED }));
+  it('bypassed by an agency picked on the Map', () => expect(profileAgencyBoundaryUse(req({ scope: 'profile', agency: 'NASA' }))).toEqual({ applied: false, bypassedBy: 'agency' }));
+  it('bypassed by a query that names its own market', () => expect(profileAgencyBoundaryUse(req({ scope: 'profile', q: 'USDA janitorial' }))).toEqual({ applied: false, bypassedBy: 'query' }));
+  it('the Map route reports what it applied: "bypassed" (with why), never "applied", when the boundary was dropped', () => {
+    const route = readFileSync(join(process.cwd(), 'src/app/api/app/opportunity-map/route.ts'), 'utf8');
+    expect(route).toContain('const boundaryUse = profileAgencyBoundaryUse(openReq);');
+    expect(route).toContain("profileBoundary.state === 'applied' && !boundaryUse.applied");
+    expect(route).toContain("{ state: 'bypassed', bypassedBy: boundaryUse.bypassedBy }");
+  });
+  it('no boundary: nothing applied, nothing bypassed', () => expect(profileAgencyBoundaryUse(req({ scope: 'profile' }, { predicate: null }))).toEqual({ applied: false, bypassedBy: null }));
+  it('a confirmed-agency-only profile (no NAICS, no states) is positive scope: "my agencies minus construction" is a market', () => {
+    const r = req({ scope: 'profile', q: '-construction' }, { profileNaics: [] });
+    expect(r.input.hasSurfaceScope).toBe(true);
+    expect(r.plan.status).not.toBe('needs_positive_scope');
+    const none = req({ scope: 'profile', q: '-construction' }, { profileNaics: [], predicate: null });
+    expect(none.plan.status).toBe('needs_positive_scope');
   });
 });

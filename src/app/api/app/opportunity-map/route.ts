@@ -25,7 +25,7 @@ import { sbirExcludingFilters } from '@/lib/sbir/sbir-open-filters';
 import { sapBuyerTier } from '@/lib/opportunities/sap-friendly-agencies';
 import { computeGenome } from '@/lib/opportunities/genome';
 import { multiVal } from '@/lib/opportunities/map-filters';
-import { mapsOpenRequest, applyMapsOpenFilters, mapsOpenDiscoveryMeta } from '@/lib/opportunities/maps-open-discovery';
+import { mapsOpenRequest, applyMapsOpenFilters, profileAgencyBoundaryUse, mapsOpenDiscoveryMeta } from '@/lib/opportunities/maps-open-discovery';
 import { dedupeByListing } from '@/lib/opportunities/canonical-listing';
 import { countOpenMarket } from '@/lib/opportunities/open-market-count';
 import { decorateWithEarlySignal, filterByEarlySignal, dodaacFromSolicitation } from '@/lib/opportunities/early-signal-pins';
@@ -212,6 +212,8 @@ export async function GET(request: NextRequest) {
   // below all apply it through applyMapsOpenFilters, so they can never interpret the query apart.
   const openReq = mapsOpenRequest((k) => p.get(k), { profileNaics, profileStates, profileAgencyPredicate: profileBoundary?.predicate ?? null });
   const applyFilters = (q: any) => applyMapsOpenFilters(q, openReq); // eslint-disable-line @typescript-eslint/no-explicit-any
+  // Whether the confirmed-agency boundary is really applied here (an explicit agency or a market-naming query drops it).
+  const boundaryUse = profileAgencyBoundaryUse(openReq);
 
   try {
     const db = sb();
@@ -358,9 +360,9 @@ export async function GET(request: NextRequest) {
     // they are left out — and the response says so — instead of being presented as matches.
     // One gate (sbir-open-filters.ts): set-aside, Full & Open, NAICS, PSC, notice type, profile. The sbirNote
     // reports the set-aside / Full & Open case from the same list, so the note and the pins never disagree.
-    const sbirExcluding = sbirExcludingFilters((k) => p.get(k), { profileNaics });
+    const sbirExcluding = sbirExcludingFilters((k) => p.get(k), { profileNaics, profileAgencyBounded: boundaryUse.applied });
     const sbirExcludedBySetAside = sbirExcluding.includes('setAside') || sbirExcluding.includes('fullOpen');
-    if (wantSbirSources(p.get('sources')) && sbirExcludingFilters((k) => p.get(k), { profileNaics }).length === 0) {
+    if (wantSbirSources(p.get('sources')) && sbirExcluding.length === 0) {
       try {
         const all = await getSbirMapPins(400);
         sbirPins = all
@@ -430,7 +432,10 @@ export async function GET(request: NextRequest) {
       discovery: mapsOpenDiscoveryMeta(openReq.plan),
       // scope=profile: the confirmed-agency boundary's state. 'unavailable' = it should apply but could not be built,
       // so these results are NOT bounded by the customer's agencies (never shown as zero).
-      ...(profileBoundary ? { profileAgencyBoundary: { state: profileBoundary.state, ...(profileBoundary.state === 'applied' ? { acceptedPairs: profileBoundary.acceptedPairs } : {}) } } : {}),
+      // 'bypassed' = a confirmed boundary exists but this request's agency pick or market-naming query replaced it.
+      ...(profileBoundary ? { profileAgencyBoundary: profileBoundary.state === 'applied' && !boundaryUse.applied
+        ? { state: 'bypassed', bypassedBy: boundaryUse.bypassedBy }
+        : { state: profileBoundary.state, ...(profileBoundary.state === 'applied' ? { acceptedPairs: profileBoundary.acceptedPairs } : {}) } } : {}),
       // counts=0 (map-counts-mode.ts): the market-wide fields below are OMITTED, never 0/null — the
       // client already holds them for this exact intent. `early` totals are derived from the returned
       // pins, not from a count query, so they always ship.

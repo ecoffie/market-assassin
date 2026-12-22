@@ -97,3 +97,33 @@ describe('only a confirmed, resolvable list is a boundary', () => {
     expect(await sqlIds(b.predicate!)).toEqual([]);
   });
 });
+
+describe('a confirmed sub-agency never widens to its department (Reviewer B on #3642)', () => {
+  // Today only NIST is active under Commerce: every known Commerce pair is accepted, yet NIST is not Commerce.
+  const SINGLE: AgencyPair[] = [
+    ['COMMERCE, DEPARTMENT OF', 'NATIONAL INSTITUTE OF STANDARDS AND TECHNOLOGY'],
+    ['TRANSPORTATION, DEPARTMENT OF', 'FEDERAL AVIATION ADMINISTRATION'],
+  ];
+
+  it('NIST alone stays NIST: NOAA and a new Commerce office are not admitted, in SQL and in the JS twin', async () => {
+    const compiled = compileBoundary(['NIST'], 'user_confirmed');
+    const b = boundaryPredicate(compiled, SINGLE);
+    expect(b.predicate).toBe('and(department.eq."COMMERCE, DEPARTMENT OF",sub_tier.in.("NATIONAL INSTITUTE OF STANDARDS AND TECHNOLOGY"))');
+    const ids = await sqlIds(b.predicate!);
+    expect(ids).toContain('n2');            // NIST
+    expect(ids).not.toContain('n3');        // NOAA
+    expect(ids).not.toContain('new-commerce');
+    expect(ids).toEqual(ALL_ROWS.filter(([, r]) => boundaryAdmits(compiled, SINGLE, r)).map(([id]) => id).sort());
+  });
+
+  it('FAA alone stays FAA; a whole confirmed department still admits its new offices', async () => {
+    const faa = boundaryPredicate(compileBoundary(['FAA'], 'user_confirmed'), SINGLE);
+    const faaIds = await sqlIds(faa.predicate!);
+    expect(faaIds).toContain('n4');
+    expect(faaIds).not.toContain('n5');      // FHWA
+    expect(faaIds).not.toContain('new-dot');
+    const dot = boundaryPredicate(compileBoundary(['Department of Transportation'], 'user_confirmed'), SINGLE);
+    expect(dot.predicate).toBe('department.in.("TRANSPORTATION, DEPARTMENT OF")');
+    expect(await sqlIds(dot.predicate!)).toEqual(expect.arrayContaining(['n4', 'n5', 'new-dot']));
+  });
+});

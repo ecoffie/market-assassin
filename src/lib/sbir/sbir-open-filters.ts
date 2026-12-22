@@ -15,7 +15,7 @@ export type SbirExcludingFilter = 'setAside' | 'fullOpen' | 'naics' | 'psc' | 'n
 
 export function sbirExcludingFilters(
   get: (k: string) => string | null | undefined,
-  opts?: { profileNaics?: string[] },
+  opts?: { profileNaics?: string[]; profileAgencyBounded?: boolean },
 ): SbirExcludingFilter[] {
   const has = (k: string) => String(get(k) ?? '').split(',').some((v) => v.trim() !== '');
   const out: SbirExcludingFilter[] = [];
@@ -29,6 +29,8 @@ export function sbirExcludingFilters(
   if (nt.length && !nt.some((v) => v === 'sbir' || v === 'sttr')) out.push('noticeType');
   // "My profile" scope narrows Open to the RESOLVED profile NAICS — a topic with no NAICS cannot
   // match. Only when a profile actually resolved codes (a signed-out scope=profile narrows nothing).
-  if (String(get('scope') ?? '').trim().toLowerCase() === 'profile' && (opts?.profileNaics?.length ?? 0) > 0) out.push('profile');
+  // The same for a confirmed-agency boundary actually applied: SBIR topics are not bounded by it (Reviewer B on #3642).
+  if (String(get('scope') ?? '').trim().toLowerCase() === 'profile'
+    && ((opts?.profileNaics?.length ?? 0) > 0 || opts?.profileAgencyBounded)) out.push('profile');
   return out;
 }

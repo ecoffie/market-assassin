@@ -64,6 +64,44 @@ describe('loadProfileBoundary', () => {
   });
 });
 
+describe('a failed or partial pairs read is never "not deployed" and never cached (Reviewer B on #3642)', () => {
+  it('"column … does not exist" (42703), a missing role or schema → unavailable, not not_deployed', async () => {
+    for (const error of [
+      { code: '42703', message: 'column sam_active_agency_pairs.sub_tier does not exist' },
+      { code: '42704', message: 'role "x" does not exist' },
+      { code: '3F000', message: 'schema "y" does not exist' },
+      { message: 'function z() does not exist' },
+    ]) {
+      resetAgencyPairsCache();
+      const { db } = fakeDb({ sam_active_agency_pairs: [{ error }] });
+      expect(await loadProfileBoundary(db, CONFIRMED, 0)).toMatchObject({ state: 'unavailable', predicate: null });
+    }
+  });
+  it('PostgREST PGRST205, or a code-less message naming the view → not_deployed', async () => {
+    for (const error of [
+      { code: 'PGRST205', message: "Could not find the table 'public.sam_active_agency_pairs' in the schema cache" },
+      { message: 'relation "sam_active_agency_pairs" does not exist' },
+    ]) {
+      resetAgencyPairsCache();
+      const { db } = fakeDb({ sam_active_agency_pairs: [{ error }] });
+      expect(await loadProfileBoundary(db, CONFIRMED, 0)).toMatchObject({ state: 'not_deployed', predicate: null });
+    }
+  });
+  it('an empty read → unavailable, and it is not cached', async () => {
+    const { db, reads } = fakeDb({ sam_active_agency_pairs: [{ data: [] }, { data: PAIRS }] });
+    expect(await loadProfileBoundary(db, CONFIRMED, 0)).toMatchObject({ state: 'unavailable', predicate: null });
+    expect(await loadProfileBoundary(db, CONFIRMED, 1000)).toMatchObject({ state: 'applied' });
+    expect(reads).toHaveLength(2);
+  });
+  it('a read that fills the 1,000-row cap may be cut → unavailable, not cached', async () => {
+    const full = Array.from({ length: 1000 }, (_, i) => ({ department: `D${i}`, sub_tier: null }));
+    const { db, reads } = fakeDb({ sam_active_agency_pairs: [{ data: full }, { data: PAIRS }] });
+    expect(await loadProfileBoundary(db, CONFIRMED, 0)).toMatchObject({ state: 'unavailable', predicate: null });
+    expect(await loadProfileBoundary(db, CONFIRMED, 1000)).toMatchObject({ state: 'applied' });
+    expect(reads).toHaveLength(2);
+  });
+});
+
 describe('readProfileScopeRow', () => {
   it('reads agencies with their provenance; before the agencies_source column exists, reads without them', async () => {
     const ok = fakeDb({ user_notification_settings: [{ data: CONFIRMED }] });

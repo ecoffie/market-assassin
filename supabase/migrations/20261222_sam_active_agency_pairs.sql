@@ -22,3 +22,6 @@ COMMENT ON VIEW sam_active_agency_pairs IS
 
 REVOKE ALL ON sam_active_agency_pairs FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON sam_active_agency_pairs TO service_role;
+
+-- PostgREST reads the view only after its schema cache reloads (until then: PGRST205, read as 'not deployed').
+NOTIFY pgrst, 'reload schema';

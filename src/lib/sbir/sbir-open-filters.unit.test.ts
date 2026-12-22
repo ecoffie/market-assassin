@@ -47,10 +47,23 @@ describe('sbirExcludingFilters — filters an SBIR topic can never satisfy', () 
 describe('call site — the Open map route gates the SBIR layer on it', () => {
   it('imports the helper and skips SBIR pins (and so their count) when a filter excludes them', () => {
     expect(routeSrc).toContain("import { sbirExcludingFilters } from '@/lib/sbir/sbir-open-filters';");
-    expect(routeSrc).toMatch(
-      /if \(wantSbirSources\(p\.get\('sources'\)\) && sbirExcludingFilters\(\(k\) => p\.get\(k\), \{ profileNaics \}\)\.length === 0\)/,
-    );
+    // One list, computed once (with the profile NAICS and whether the confirmed-agency boundary is applied), gates
+    // the pins and feeds the note, so the two can never disagree.
+    expect(routeSrc).toContain('const sbirExcluding = sbirExcludingFilters((k) => p.get(k), { profileNaics, profileAgencyBounded: boundaryUse.applied });');
+    expect(routeSrc).toMatch(/if \(wantSbirSources\(p\.get\('sources'\)\) && sbirExcluding\.length === 0\)/);
     // The headline and in-view totals are built from sbirPins, so an excluded layer adds nothing.
     expect(routeSrc).toMatch(/samTotal \+ \(dlaTotal \|\| dlaPins\.length\) \+ sbirPins\.length/);
+  });
+});
+
+describe('a confirmed-agency boundary excludes SBIR like profile NAICS (Reviewer B on #3642)', () => {
+  it('scope=profile with an applied agency boundary and no profile NAICS excludes SBIR', () => {
+    expect(sbirExcludingFilters(getter('scope=profile'), { profileNaics: [], profileAgencyBounded: true })).toEqual(['profile']);
+  });
+  it('without an applied boundary (bypassed or none) and no NAICS, SBIR stays', () => {
+    expect(sbirExcludingFilters(getter('scope=profile'), { profileNaics: [], profileAgencyBounded: false })).toEqual([]);
+  });
+  it('the Map route passes whether the boundary is actually applied', () => {
+    expect(routeSrc).toContain('sbirExcludingFilters((k) => p.get(k), { profileNaics, profileAgencyBounded: boundaryUse.applied })');
   });
 });
