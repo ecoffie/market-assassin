@@ -520,9 +520,11 @@ const REVIEW_AT_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\
 /**
  * `**Reviewer B (Gemini 4 Neon) — PASS WITH NITS** at \`<sha>\` ([agent run](<url>))` (#3339): the verdict, then `at`
  * and the sha. The only thing allowed after the sha is one parenthesised markdown link (the agent-run link), so a PASS
- * followed by any other text ("— but see P1 below") is never read as a PASS.
+ * followed by any other text ("— but see P1 below") is never read as a PASS, and the link must target an http(s) URL.
+ * A run of whitespace belongs to the one optional group that needs it (link or closing bold) or to the final
+ * `\s*`), never by adjacent optional `\s*`, which backtracked cubically on a long run of spaces.
  */
-const VERDICT_AT_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s*[—–-]+\\s*${VERDICT}\\s*\\**\\s+at\\s+\`?([0-9a-f]{7,40})\`?\\s*(?:\\(\\[agent run\\]\\([^)\\s]*\\)\\))?\\s*\\**\\s*$`, 'i');
+const VERDICT_AT_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s*\\(([^)]*)\\)\\s*[—–-]+\\s*${VERDICT}(?:\\s*\\*+)?\\s+at\\s+\`?([0-9a-f]{7,40})\`?(?:\\s*\\(\\[agent run\\]\\(https?:\\/\\/[^)\\s]+\\)\\))?(?:\\s*\\*+)?\\s*$`, 'i');
 
 /** `Reviewer B — model: gemini-4-neon — head: <40-char sha> — verdict: PASS` (the dispatch format reviewers post now). */
 const MODEL_HEAD_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])\\s+[—–-]+\\s+model:\\s*(.+?)\\s+[—–-]+\\s+head:\\s*([0-9a-f]{40})\\s+[—–-]+\\s+verdict:\\s*${VERDICT}\\s*\\.?\\s*\\**\\s*$`, 'i');

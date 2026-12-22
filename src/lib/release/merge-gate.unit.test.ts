@@ -279,6 +279,35 @@ describe('Reviewer A/B verdict headers', () => {
     expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\` ([agent run](https://cursor.com/agents/bc-1))`)?.verdict).toBe('PASS');
   });
 
+  it('reads the agent-run link only when it targets an http(s) URL (#3579 Reviewer B nit)', () => {
+    const at = `**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\``;
+    expect(v(`${at} ([agent run]())`)?.verdict).not.toBe('PASS');
+    expect(v(`${at} ([agent run](not-a-url))`)?.verdict).not.toBe('PASS');
+    expect(v(`${at} ([agent run](javascript:alert(1)))`)?.verdict).not.toBe('PASS');
+    expect(v(`${at} ([agent run](https://))`)?.verdict).not.toBe('PASS');
+    expect(v(`${at} ([agent run](http://x.test/a))`)?.verdict).toBe('PASS');
+    expect(v(`${at}([agent run](https://x.test/a))`)?.verdict).toBe('PASS');
+    // The bold may close after the sha or after the link, and the short `at` sha still needs 7+ hex prefixing the head.
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS at \`${HEAD.slice(0, 7)}\` ([agent run](https://x.test/a))**`)?.verdict).toBe('PASS');
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD.slice(0, 6)}\``)?.verdict).not.toBe('PASS');
+  });
+
+  it('parses a header with a long run of whitespace in linear time, PASS or not (#3579 Reviewer B nit)', () => {
+    const ws = ' '.repeat(20_000);
+    const lines = [
+      `**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\`${ws}x`,
+      `**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\`${ws}([agent run](`,
+      `**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\`${ws}**x`,
+      `**Reviewer B (Gemini 4 Neon) — PASS${ws}**${ws}at \`${HEAD}\` x`,
+      `**Reviewer B (Gemini 4 Neon) — PASS${ws}at${ws}x`,
+    ];
+    // Before the fix, 1,600 spaces took over a second (cubic); 20,000 would take hours.
+    const started = performance.now();
+    for (const line of lines) expect(v(line)?.verdict).not.toBe('PASS');
+    expect(v(`**Reviewer B (Gemini 4 Neon) — PASS** at \`${HEAD}\`${ws}([agent run](https://x.test/a))${ws}`)?.verdict).toBe('PASS');
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it('reads the live model/head/verdict form, using the real #3468 Reviewer B comment as the fixture', () => {
     const real = `${REAL_3468_REVIEWER_B}\n\n### Findings\n\n- **P1 — \`src/lib/release/merge-gate.ts:261-274\`: \`codexStatus()\` fails open.**`;
     const fail = reviewerHeaderVerdict(real, REAL_3468_HEAD);
