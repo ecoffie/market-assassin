@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 API = 'https://api.usaspending.gov/api/v2/'
-REVIEWED = False            # set to True in the commit that records the review PASS; run() refuses until then
+REVIEWED = True             # set to True in the commit that records the review PASS; run() refuses until then
 SHORT_MONTHS = 6.0
 BRIDGE_DAYS = 550
 BRIDGE = re.compile(r'bridge|interim|extension|short.?term|stop.?gap', re.I)   # run.py's BRIDGE_AWARD wording

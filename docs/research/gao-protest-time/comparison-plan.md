@@ -1,6 +1,7 @@
 # Study 5 comparison, plan v3: protested losses against ordinary losses
 
-Status: **draft v3, for independent review before any control outcome is read.** $0: public data only.
+Status: **v3, frozen 2026-12-22.** Independent review: Max (Grok), PASS WITH NITS at commit 5a00218a. Eric approved the
+run the same day. $0: public data only. No rule or control changes after this commit.
 Replaces v2, which review rejected at commit 3cd4a8be. No control outcome was read under v1, v2 or v3.
 
 ## The question
