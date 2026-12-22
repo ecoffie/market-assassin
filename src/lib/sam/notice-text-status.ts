@@ -119,10 +119,10 @@ const HEDGED = /\b(?:if|unless|should|in\s+the\s+event|may\s+be|could\s+be|would
 const TAIL_HEDGED = /^\s*,?\s*(?:if|unless|in\s+the\s+event|subject\s+to|(?:pending|until)(?!\s+further\s+notice\b))\b/i;
 const VEHICLE_RE = new RegExp(`\\b${VEHICLE}`, 'i');
 /**
- * "Only ... holders" limits THIS notice only when it says who may respond now ("may submit", "are eligible"), never
- * when it recalls who responded before ("Only current BPA holders responded to the previous solicitation"; Codex round 5).
+ * "Only ... holders" limits THIS notice unless it recalls who took part before ("Only current BPA holders responded to
+ * the previous solicitation"; Codex round 5). Any other wording ("may submit", "need respond", "are to submit") limits it.
  */
-const ELIGIBLE_NOW = /^\s*(?:[\w./-]+\s+){0,6}?(?:may|can|shall|will|must|are\s+(?:eligible|invited|permitted|allowed|authorized|able|being\s+(?:considered|solicited))|is\s+(?:eligible|open))\b/i;
+const PAST_PARTICIPATION = /^\s*(?:[\w./-]+\s+){0,6}?(?:responded|submitted|participated|competed|bid|quoted|offered|received|won|were|was|had|have\s+(?:responded|submitted|participated|competed|bid))\b/i;
 
 /** Words whose trailing period does not end a sentence ("Corp.", "Inc.", "FAR 15.206" is handled as a decimal). */
 const ABBREVIATIONS = new Set([
@@ -270,7 +270,7 @@ export function readNoticeText(
   }
 
   const restricted = firstUnhedged(text, RESTRICTED, (_m, sentence) => VEHICLE_RE.test(sentence))
-    ?? firstUnhedged(text, ONLY_HOLDERS, (m, sentence) => VEHICLE_RE.test(sentence) && ELIGIBLE_NOW.test(text.slice(m.index + m[0].length, m.index + m[0].length + 120)));
+    ?? firstUnhedged(text, ONLY_HOLDERS, (m, sentence) => VEHICLE_RE.test(sentence) && !PAST_PARTICIPATION.test(text.slice(m.index + m[0].length, m.index + m[0].length + 120)));
   if (restricted) findings.push({ reason: 'restricted_to_holders', quote: quoteOf(restricted.m) });
   const sole = firstUnhedged(text, SOLE_SOURCE_INTENT)
     ?? firstUnhedged(text, SOLE_SOURCE_TO, (_m, sentence) => !HISTORY.test(sentence))

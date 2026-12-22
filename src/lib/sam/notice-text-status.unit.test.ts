@@ -150,6 +150,9 @@ describe('readNoticeText: other real-world withdrawal and restriction wording', 
     // Codex round 4 on #3607: holder-only eligibility named directly.
     'Only current BPA holders may submit quotes.',
     'Only existing SeaPort-NxG prime contract holders may respond.',
+    // Codex round 6 on #3607: holder-only response instructions without a modal.
+    'Only current BPA holders need respond.',
+    'Only current BPA holders are to submit quotes.',
   ];
   // Codex round 5 on #3607.
   it('a cancellation "until/pending further notice" still withdraws', () => {

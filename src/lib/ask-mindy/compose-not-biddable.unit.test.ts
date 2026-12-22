@@ -65,4 +65,16 @@ describe('rankFindResult: a notice the customer cannot bid is never a top pick',
     expect(ctx).not.toHaveProperty('not_biddable_count');
     expect(fitRankingNote(ctx)).not.toMatch(/not biddable/);
   });
+
+  // Codex round 6 on #3607: an unreadable notice is unconfirmed, never asserted as holder-only.
+  it('an unreadable notice is out of the picks and named unconfirmed, not restricted', () => {
+    const unreadable = { ...OPEN_ITEM, title: 'Unreadable planting notice', not_biddable: true, status: 'unknown', notice_text_unavailable: true };
+    const ctx = rankFindResult(find([unreadable, OPEN_ITEM]) as Find, profile, { nowMs: NOW });
+    expect(ctx.top_picks.map((p) => p.title)).toEqual([OPEN_ITEM.title]);
+    expect(ctx).not.toHaveProperty('not_biddable_count');
+    expect(ctx.unconfirmed_count).toBe(1);
+    const note = fitRankingNote(ctx)!;
+    expect(note).toMatch(/1 result\(s\) are open by their dates but their notice text could not be read/);
+    expect(note).not.toMatch(/vehicle holders or one source/);
+  });
 });
