@@ -111,6 +111,20 @@ function departmentName(needle: string): string {
   return name ? `${the ? 'the ' : ''}${name}` : '';
 }
 
+/**
+ * Departments whose canonical name carries the article ("Department of the Interior", "Department of the
+ * Treasury"), read from the alias table's canonical values. The article follows the DEPARTMENT, not the
+ * customer's wording: "Department of Interior" must still produce "INTERIOR, DEPARTMENT OF THE" (Codex P2 #3624).
+ */
+const THE_DEPARTMENTS = new Set(
+  [...new Set(Object.values((aliasData as { aliases?: Record<string, string> }).aliases || {}))]
+    .filter((v) => /\bdepartment of the\b/i.test(v))
+    .map(departmentName)
+    .filter((n) => n.startsWith('the '))
+    .map((n) => n.slice(4)),
+);
+const canonicalDepartmentName = (n: string) => (!n.startsWith('the ') && THE_DEPARTMENTS.has(n) ? `the ${n}` : n);
+
 export function resolveBuyer(requested: string): ResolvedBuyer {
   const b = resolveBuyerIdentity(requested);
   const needles = b.needles.length ? b.needles : [requested];
@@ -123,7 +137,7 @@ export function resolveBuyer(requested: string): ResolvedBuyer {
     const k = setKey(w);
     if (w.length && isDepartmentNeedle(n)) {
       anchored.add(k);
-      const name = departmentName(n);
+      const name = canonicalDepartmentName(departmentName(n));
       if (name) names.add(name);
     }
     if (!w.length || seen.has(k)) continue;

@@ -387,3 +387,16 @@ describe('"Office of <Department>" under an unrelated parent is not the departme
     }
   });
 });
+
+describe('the article comes from the department, not from how the customer typed it (Codex P2 on #3624)', () => {
+  it.each([
+    ['Department of Interior', 'INTERIOR, DEPARTMENT OF THE', 'Department of the Interior'],
+    ['Department of Treasury', 'TREASURY, DEPARTMENT OF THE', 'Department of the Treasury'],
+    ['Interior Department', 'INTERIOR, DEPARTMENT OF THE', 'Department of the Interior'],
+    ['Department of the Interior', 'INTERIOR, DEPARTMENT OF THE', 'Department of the Interior'],
+  ])('%s matches the live SAM and Recompete spellings', (buyer, sam, rec) => {
+    const b = [resolveBuyer(buyer)];
+    expect(buyerMatches(b, [sam], ['department'])).toBe(true);
+    expect(buyerMatches(b, [rec], ['awarding_agency'])).toBe(true);
+  });
+});
