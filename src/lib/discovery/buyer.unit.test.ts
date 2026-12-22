@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import aliasData from '@/data/agency-aliases.json';
 import prunedFixture from './__fixtures__/buyer-pruned-singles.json';
-import { resolveBuyer, buyerMatches } from './buyer';
+import { resolveBuyer, buyerMatches, buyerPredicate, isSamDepartmentSpelling } from './buyer';
 
 /**
  * C1 (Agent 3, 2026-11-14): a buyer's one-word identity set that is a word of its own longer name is
@@ -162,5 +162,42 @@ describe('C1 — invariants over every alias key', () => {
 
   it('an unknown buyer passes through unchanged', () => {
     expect(resolveBuyer('Zzyzx Regional Authority').identity).toEqual([['zzyzx', 'regional', 'authority']]);
+  });
+});
+
+describe('exact SAM department spelling (Codex P1, #3615)', () => {
+  const strict = { strict: true };
+  const dot = resolveBuyer('TRANSPORTATION, DEPARTMENT OF', { exact: true });
+  const edu = resolveBuyer('EDUCATION, DEPARTMENT OF', { exact: true });
+
+  it('recognises only SAM\'s "NAME, DEPARTMENT OF [THE]" spelling', () => {
+    for (const n of ['TRANSPORTATION, DEPARTMENT OF', 'INTERIOR, DEPARTMENT OF THE', 'Education, Department of', 'LABOR, DEPT OF']) expect(isSamDepartmentSpelling(n), n).toBe(true);
+    for (const n of ['Department of Defense', 'DEPT OF DEFENSE', 'Transportation', 'U.S. TRANSPORTATION COMMAND', 'USDA', '']) expect(isSamDepartmentSpelling(n), n).toBe(false);
+  });
+
+  it('the word-identity match is the leak: it admits DoD\'s sub-tiers', () => {
+    const loose = [resolveBuyer('TRANSPORTATION, DEPARTMENT OF'), resolveBuyer('EDUCATION, DEPARTMENT OF')];
+    expect(buyerMatches(loose, ['DEPT OF DEFENSE', 'U.S. TRANSPORTATION COMMAND'])).toBe(true);
+    expect(buyerMatches(loose, ['DEPT OF DEFENSE', 'DEPARTMENT OF DEFENSE EDUCATION ACTIVITY'])).toBe(true);
+  });
+
+  it('strict mode keeps TRANSPORTATION, DEPARTMENT OF away from U.S. TRANSPORTATION COMMAND', () => {
+    expect(buyerMatches([dot], ['DEPT OF DEFENSE', 'U.S. TRANSPORTATION COMMAND'], strict)).toBe(false);
+    expect(buyerMatches([dot], ['TRANSPORTATION, DEPARTMENT OF', 'FEDERAL AVIATION ADMINISTRATION'], strict)).toBe(true);
+  });
+
+  it('strict mode keeps EDUCATION, DEPARTMENT OF away from DEPARTMENT OF DEFENSE EDUCATION ACTIVITY', () => {
+    expect(buyerMatches([edu], ['DEPT OF DEFENSE', 'DEPARTMENT OF DEFENSE EDUCATION ACTIVITY'], strict)).toBe(false);
+    expect(buyerMatches([edu], ['education,  department of'], strict)).toBe(true);
+  });
+
+  it('the strict predicate is an anchored whole-value match on every column', () => {
+    const p = buyerPredicate([dot], ['department', 'sub_tier'], strict)!;
+    expect(p).toBe('department.imatch."^\\\\s*TRANSPORTATION,\\\\s+DEPARTMENT\\\\s+OF\\\\s*$",sub_tier.imatch."^\\\\s*TRANSPORTATION,\\\\s+DEPARTMENT\\\\s+OF\\\\s*$"');
+    expect(p).not.toMatch(/\\m|\\M/);
+  });
+
+  it('without strict the exact buyer plans like any other (Recompete / Forecast / MCP unchanged)', () => {
+    expect(buyerPredicate([dot], ['awarding_agency'])).toBe(buyerPredicate([resolveBuyer('TRANSPORTATION, DEPARTMENT OF')], ['awarding_agency']));
   });
 });

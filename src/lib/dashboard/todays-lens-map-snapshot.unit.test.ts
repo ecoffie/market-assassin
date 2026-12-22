@@ -52,6 +52,15 @@ SAM.push(
   agencyOpp('a4', 'COMMERCE, DEPARTMENT OF', 'NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION'),
   agencyOpp('a5', 'COMMERCE, DEPARTMENT OF', 'NATIONAL INSTITUTE OF STANDARDS AND TECHNOLOGY'),
 );
+// Cross-department sub-tiers whose NAMES contain a civilian department's identity word, on their own NAICS.
+const sharedWord = (id: string, department: string, sub_tier: string) =>
+  opp({ notice_id: id, solicitation_number: `S-${id}`, naics_code: '488119', department, sub_tier });
+SAM.push(
+  sharedWord('t1', 'TRANSPORTATION, DEPARTMENT OF', 'FEDERAL AVIATION ADMINISTRATION'),
+  sharedWord('t2', 'DEPT OF DEFENSE', 'U.S. TRANSPORTATION COMMAND'),
+  sharedWord('e1', 'EDUCATION, DEPARTMENT OF', 'FEDERAL STUDENT AID'),
+  sharedWord('e2', 'DEPT OF DEFENSE', 'DEPARTMENT OF DEFENSE EDUCATION ACTIVITY'),
+);
 const CIVILIAN = { naics_codes: ['493110'], agencies: ['GSA', 'NOAA', 'NASA'] };
 const PROFILES: Row[] = [
   { user_email: 'test-customer@example.com', naics_codes: ['541512', '238'] },
@@ -59,6 +68,7 @@ const PROFILES: Row[] = [
   { user_email: 'seeded@example.com', ...CIVILIAN, agencies_source: 'auto_seeded' },
   { user_email: 'unknown@example.com', ...CIVILIAN, agencies_source: null },
   { user_email: 'typos@example.com', naics_codes: ['493110'], agencies: ['IT services'], agencies_source: 'user_confirmed' },
+  { user_email: 'shared-word@example.com', naics_codes: ['488119'], agencies: ['Department of Transportation', 'Department of Education'], agencies_source: 'user_confirmed' },
   { user_email: 'none-open@example.com', naics_codes: ['493110'], agencies: ['NASA'], agencies_source: 'user_confirmed' },
 ];
 
@@ -70,7 +80,7 @@ function matchOr(row: Row, expr: string): boolean {
   return clauses.some((c) => {
     if (c.startsWith('and(')) return c.slice(4, -1).split(/,(?=[a-z_]+\.)/).every((x) => matchOr(row, x));
     const re = /^([a-z_]+)\.imatch\."?(.*?)"?$/.exec(c);
-    if (re) return new RegExp(re[2].replace(/\\+[mM]/g, '\\b'), 'i').test(String(row[re[1]] ?? ''));
+    if (re) return new RegExp(re[2].replace(/\\+[mM]/g, '\\b').replace(/\\\\/g, '\\'), 'i').test(String(row[re[1]] ?? ''));
     const m = /^([a-z_]+)\.(eq|like)\.(.*)$/.exec(c);
     if (!m) throw new Error(`fake: unsupported or() clause ${c}`);
     const v = String(row[m[1]] ?? '');
@@ -173,6 +183,28 @@ describe('a confirmed agency list bounds the lens, its link and the Map it opens
     expect(api.pins.map((p: { id?: string; nid?: string; sol?: string }) => p.sol).sort()).toEqual(['S-a3', 'S-a4']);
     expect(api.marketTotalForFilters).toBe(2);
     expect(lens.lensCount).toBe(2);
+  });
+
+  // Codex P1 on #3615: the link carried SAM's department name through the Map's free-text buyer path, which
+  // reduces "TRANSPORTATION, DEPARTMENT OF" to the word "transportation" and matched DoD's sub-tiers too.
+  it('a department whose name is a word inside another department\'s sub-tier stays that department', async () => {
+    const lens = await computeTodaysLens('shared-word@example.com');
+    expect(lens.totalOpen).toBe(2);                      // t1 + e1 — not USTRANSCOM, not DoDEA
+    expect(lens.lensAgencies).toEqual(['EDUCATION, DEPARTMENT OF', 'TRANSPORTATION, DEPARTMENT OF']);
+    expect(lens.lensCount).toBe(2);
+    const api = await mapApi(todaysLensMapPath(lens, { src: 'alert' }));
+    expect(api.pins.map((p: { sol?: string }) => p.sol).sort()).toEqual(['S-e1', 'S-t1']);
+    expect(api.marketTotalForFilters).toBe(2);
+    expect(lens.lensCount).toBe(api.marketTotalForFilters);
+  });
+
+  it.each([
+    ['TRANSPORTATION, DEPARTMENT OF', ['S-t1']],
+    ['EDUCATION, DEPARTMENT OF', ['S-e1']],
+  ])('the Map opened with agency=%s returns only that department', async (agency, sols) => {
+    const api = await mapApi(`/opportunity-map?strategy=repeat_buyer&naics=488119&agency=${encodeURIComponent(agency)}`);
+    expect(api.pins.map((p: { sol?: string }) => p.sol).sort()).toEqual(sols);
+    expect(api.marketTotalForFilters).toBe(1);
   });
 
   it('a chosen agency with nothing open is an honest quiet day, never the unfiltered market', async () => {

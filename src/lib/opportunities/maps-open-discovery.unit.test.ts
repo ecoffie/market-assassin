@@ -107,3 +107,25 @@ describe('profile scope is suppressed only when the query names a market', () =>
     expect(hasProfile(ors)).toBe(true);
   });
 });
+
+describe('confirmed agencies in SAM spelling stay whole departments (Codex P1, #3615)', () => {
+  it('Open matches the whole department / sub_tier value, never the words left after "department of"', () => {
+    const { ors } = run({ agency: 'TRANSPORTATION, DEPARTMENT OF|EDUCATION, DEPARTMENT OF', status: 'active' });
+    const buyer = ors.find((e) => /department\.imatch/.test(e))!;
+    expect(buyer).toBeTruthy();
+    expect(buyer).not.toMatch(/\\\\m/);
+    expect(buyer.match(/\^/g)).toHaveLength(4);        // two departments x (department, sub_tier), each anchored
+  });
+  it('a free-text buyer keeps the word-identity match; the two kinds OR together', () => {
+    const { ors, r } = run({ agency: 'USDA|INTERIOR, DEPARTMENT OF' });
+    expect(r.plan.buyers.map((b) => b.requested)).toEqual(['USDA', 'INTERIOR, DEPARTMENT OF']);
+    expect(r.plan.buyers.map((b) => !!b.exact)).toEqual([false, true]);
+    expect(ors.some((e) => /\\\\m/.test(e) && /\^/.test(e))).toBe(true);
+  });
+  it('Recompete keeps the identity words for the same buyer (USASpending spells it differently)', () => {
+    const { r } = run({ agency: 'TRANSPORTATION, DEPARTMENT OF' });
+    const rc = r.plan.horizons.recompete.ops.map((o) => (o.op === 'or' ? o.expr : '')).join(' ');
+    expect(rc).toMatch(/awarding_agency/);
+    expect(rc).not.toMatch(/\^/);
+  });
+});
