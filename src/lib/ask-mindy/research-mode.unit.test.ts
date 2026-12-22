@@ -323,6 +323,13 @@ describe('instructions', () => {
     expect(sys).toContain('No homework');
     expect(sys).toContain('Lead with the decision');
   });
+  it('a request for a plan or first steps is researched, not answered with one FIND and a wait (unseen AP-H4, 2026-12-22)', () => {
+    // Opus 5.5 and Fable 5.2 both stopped "What should my first steps be to win work at DISA?" after one
+    // find_opportunities call: the first-turn rule applied, and the FIND result says ONE FIND / WAIT.
+    expect(RESEARCH_INSTRUCTIONS).toMatch(/Nor when the customer asks for a plan, first steps, next steps or what to do to win work/);
+    expect(RESEARCH_INSTRUCTIONS).toMatch(/ONE FIND \/ WAIT lines in a find_opportunities result are for a first-value turn, not for a plan/);
+    expect(RESEARCH_INSTRUCTIONS).toMatch(/applies to broad market questions/);
+  });
   it('buyer problems come from cited sources; reported officers are worded as reported and verified', () => {
     expect(RESEARCH_INSTRUCTIONS).toMatch(/LEGACY_MANUAL or unsourced is a hypothesis to verify, never evidence/);
     expect(RESEARCH_INSTRUCTIONS).toMatch(/strategic plans and budget justifications on the agency's own site/);
