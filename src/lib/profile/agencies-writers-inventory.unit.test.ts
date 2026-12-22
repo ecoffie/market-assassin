@@ -433,7 +433,7 @@ describe('user_notification_settings.agencies writers are all classified', () =>
   });
 
   it('removing ignoreDuplicates from a get-or-create upsert is counted as a replacing upsert', () => {
-    const getOrCreate = "await sb.from('user_notification_settings').upsert({ user_email: e }, { onConflict: 'user_email', ignoreDuplicates: true }).select()";
+    const getOrCreate = "await sb.from('user_notification_settings').upsert({ user_email: e }, { onConflict: 'user_email', ignoreDuplicates: true })";
     const regressed = getOrCreate.replace(', ignoreDuplicates: true', '');
     expect(settingsUpserts(getOrCreate).filter(isReplacingUpsert)).toHaveLength(0);
     expect(settingsUpserts(regressed).filter(isReplacingUpsert)).toHaveLength(1);
