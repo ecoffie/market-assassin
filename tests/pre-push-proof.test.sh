@@ -223,6 +223,13 @@ screen; proof; save p; want 0 "$OK" "hook accepts good proof" --draft
 free_draft() { repo; put docs/x.md; save x; want 0 "$OK" "hook: no proof needed" --draft; }; free_draft
 screen; proof; makepng proof/screen.png "wrong checksum"; save p; want 1 "$BAD" "hook stops: broken screenshot" --draft
 screen; proof "" "http://x"; save p; want 1 "no preview url" "hook stops: bad preview address" --draft
+# Out-of-date or half-missing proof is still checked for what is there.
+later() { save p; put src/app/x/page.tsx later; save later; }
+screen; proof; echo text >proof/screen.png; later; want 1 "$BAD" "hook stops: stale proof, broken screenshot" --draft
+screen; proof "" "http://x"; later; want 1 "no preview url" "hook stops: stale proof, bad preview address" --draft
+screen; proof; rm proof/screen.png; later; want 0 "WARNING: proof is not this commit" "hook warns: stale proof, no screenshot" --draft
+screen; mkdir proof; echo text >proof/screen.png; save p; want 1 "$BAD" "hook stops: broken screenshot, no screen.txt" --draft
+screen; png; save p; both "no screen proof" "screenshot without screen.txt"
 repo; put src/app/x/page.tsx; put finding.md 'because of luck'; save x
 want 1 "cause has no file and line" "hook stops: finding failure behind missing proof" --draft
 repo; put src/app/x/page.tsx; save x; git update-ref -d refs/remotes/origin/main; git checkout -q --orphan alone; save y; git branch -D main -q

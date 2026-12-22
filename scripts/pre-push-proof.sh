@@ -17,8 +17,9 @@ fail() { echo "$1"; exit 1; }
 draft=no
 case "$#:${1:-}" in 0:) ;; 1:--draft) draft=yes ;; *) fail "unknown option: $*" ;; esac
 owed=""
-# Screen proof that is missing or out of date. Returns only for a draft push.
-no_proof() { test "$draft" = yes || fail "$1"; owed="$1"; }
+# Screen proof that is missing or out of date. Returns only for a draft push, and whatever proof is there is still
+# checked after it.
+no_proof() { test "$draft" = yes || fail "$1"; owed="${owed:-$1}"; }
 
 # Plain bytes, so that a stray character cannot change what a pattern matches.
 export LC_ALL=C
@@ -54,18 +55,20 @@ visible="$(grep -E "$visible_paths" <<<"$changed" | grep -Ev "$hidden_paths" || 
 published="$(grep -E '^src/content/.*\.mdx?$' <<<"$changed" || true)"
 
 check_screen() {
-  git show "$head:proof/screen.txt" 2>/dev/null | tr -d '\r' >"$tmp/screen.txt" \
-    || { no_proof "no screen proof"; return 0; }
-  # Committing the proof makes a new commit, so the proof may name an earlier commit only if nothing outside proof/
-  # changed since then.
-  sha="$(awk '$1 == "sha" && NF == 2 { print $2; exit }' "$tmp/screen.txt")"
-  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$sha" "$head" 2>/dev/null \
-    && git diff --quiet "$sha" "$head" -- . ':(exclude)proof' \
-    || { no_proof "proof is not this commit"; return 0; }
-  url='^url https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:[0-9]+)?([/?#][^[:space:]]*)?$'
-  test -n "$(grep -E "$url" "$tmp/screen.txt" || true)" || fail "no preview url"
-  git show "$head:proof/screen.png" >"$tmp/screen.png" 2>/dev/null \
-    || { no_proof "no screenshot"; return 0; }
+  local sha url
+  if git show "$head:proof/screen.txt" 2>/dev/null | tr -d '\r' >"$tmp/screen.txt"; then
+    # Committing the proof makes a new commit, so the proof may name an earlier commit only if nothing outside proof/
+    # changed since then.
+    sha="$(awk '$1 == "sha" && NF == 2 { print $2; exit }' "$tmp/screen.txt")"
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$sha" "$head" 2>/dev/null \
+      && git diff --quiet "$sha" "$head" -- . ':(exclude)proof' \
+      || no_proof "proof is not this commit"
+    url='^url https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:[0-9]+)?([/?#][^[:space:]]*)?$'
+    test -n "$(grep -E "$url" "$tmp/screen.txt" || true)" || fail "no preview url"
+  else
+    no_proof "no screen proof"
+  fi
+  git show "$head:proof/screen.png" >"$tmp/screen.png" 2>/dev/null || { no_proof "no screenshot"; return 0; }
   command -v node >/dev/null || fail "cannot check the screenshot: node is not installed"
   node - "$tmp/screen.png" <<'JS' >/dev/null 2>&1 || fail "screenshot is not a readable PNG at least 300 by 300"
 // Decodes the whole image: every block's checksum and order, then the pixel data, which must fill the stated size
