@@ -174,7 +174,8 @@ export function orderLookupCandidates(
 /**
  * Pure. Is a set-aside read from the award record one the caller named in eligible_set_asides? Same exact-code rule as
  * the stored-value filter (queryExpiringContracts), plus two spellings of one program: "8(a) Sole Source" is the 8(a)
- * program and "Full & Open (no set-aside)" is "Full & Open". Empty / unknown is never ineligible.
+ * program, "Full & Open (no set-aside)" is "Full & Open", and an Indian program spelled out on the record (ISBEE, Buy Indian)
+ * is "Indian-SB". Empty / unknown is never ineligible.
  */
 export function setAsideAllowed(setAside: string | null | undefined, eligible: string[] | null | undefined): boolean {
   const v = (setAside || '').trim();
@@ -184,6 +185,8 @@ export function setAsideAllowed(setAside: string | null | undefined, eligible: s
   if (elig.has(u)) return true;
   if (/^8\s*\(A\)\s*SOLE SOURCE$/.test(u) && elig.has('8(A)')) return true;
   if (/FULL\s*(&|AND)\s*OPEN|NO SET.?ASIDE/.test(u) && [...elig].some((e) => /FULL\s*(&|AND)\s*OPEN|UNRESTRICTED/.test(e))) return true;
+  // The award record spells the Indian programs out (ISBEE, Buy Indian); the caller's code for them is Indian-SB.
+  if (/\bINDIAN\b|\bISBEE\b/.test(u) && elig.has('INDIAN-SB')) return true;
   return false;
 }
 

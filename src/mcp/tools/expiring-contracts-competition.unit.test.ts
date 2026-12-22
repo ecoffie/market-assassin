@@ -361,4 +361,10 @@ describe('eligible_set_asides after the award-record lookup (unseen AP-H1, 2026-
     expect(setAsideAllowed(null, ['WOSB'])).toBe(true);
     expect(setAsideAllowed('HUBZone', [])).toBe(true);
   });
+
+  it('setAsideAllowed: an eligible Indian-owned bidder keeps ISBEE and Buy Indian awards (Codex P2 on #3618)', () => {
+    expect(setAsideAllowed('INDIAN SMALL BUSINESS ECONOMIC ENTERPRISE (ISBEE)', ['Indian-SB'])).toBe(true);
+    expect(setAsideAllowed('BUY INDIAN SET ASIDE', ['indian-sb', 'WOSB'])).toBe(true);
+    expect(setAsideAllowed('INDIAN SMALL BUSINESS ECONOMIC ENTERPRISE (ISBEE)', ['SB-Total'])).toBe(false);
+  });
 });
