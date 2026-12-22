@@ -49,6 +49,14 @@ describe('auditAgencyBoundary', () => {
     expect(boundaryVerdict(run([clean, sent([], 0)])['daily alert'].after)).toBe('pass');
   });
 
+  it('items counted but not recorded are unjudged; a hidden match does not stand in for one', () => {
+    const sent = (items: unknown[], count: number) => run([{ user_email: 'c@example.com', at: '2026-01-11', surface: 'weekly alert', items, count }])['weekly alert'].after;
+    const gsa = { noticeId: 'gsa' };
+    expect(sent([gsa, gsa, gsa, gsa, gsa], 15)).toMatchObject({ judged: 5, outside: 0, unjudged: 10 });
+    expect(sent([gsa, { ...gsa, hiddenMatch: true }], 2)).toMatchObject({ judged: 2, unjudged: 1 });
+    expect(sent([gsa, { ...gsa, hiddenMatch: true }], 1)).toMatchObject({ judged: 2, unjudged: 0 });
+  });
+
   it('judges a weekly briefing item by its logged agency when its source id is not a SAM notice', () => {
     const weekly = (agency: string, subAgency?: string) => ({ user_email: 'c@example.com', at: '2026-01-11', surface: 'weekly briefing', items: [{ contractName: 'x', sourceId: 'PIID-1', agency, subAgency }] });
     expect(run([weekly('Department of the Navy')])['weekly briefing'].after).toMatchObject({ judged: 1, outside: 1, unjudged: 0 });

@@ -5,7 +5,7 @@
  *
  * An item is judged by its SAM notice (department + sub-tier). Without one (weekly briefing items may
  * carry another source id) the logged agency decides, but only if it names a known agency. Anything else,
- * including a sent row that logged a count and no items, is `unjudged`, never counted as clean.
+ * including items a row counted but did not record, is `unjudged`, never counted as clean.
  *
  * The confirmed list is today's list. A customer who changed it since a delivery is judged by the new one.
  */
@@ -66,7 +66,9 @@ export function auditAgencyBoundary(
     c.customers.add(d.user_email);
     c.deliveries++;
     const items = deliveredItems(d.items);
-    if (!items.length && (d.count ?? 1) > 0) c.unjudged++; // sent, but what was sent is not recorded
+    // Sent but not recorded: weekly alerts log 5 of up to 15 items. Hidden matches are logged outside the count.
+    const recorded = items.filter((i) => !(i as { hiddenMatch?: unknown }).hiddenMatch).length;
+    c.unjudged += Math.max(0, (d.count ?? (items.length ? 0 : 1)) - recorded);
     for (const item of items) {
       const buyer = buyers.get(deliveredNoticeId(item) ?? '');
       let inside: boolean;
