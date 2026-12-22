@@ -55,7 +55,41 @@ const CLEAR_ESTIMATE = /\b(?:estimat\w*|expect\w*|likely|probabl\w*|project(?:ed
 /** Ambiguous conditional/modal wording around a figure or date (flagged for review, never hard fail). */
 const AMBIGUOUS_CONDITIONAL = /\b(?:could|might|if)\b/i;
 const AMBIGUOUS_MODAL_MAY = /\bmay\s+(?:be|come|open|drop|close|release|issue|slip|shift|land|fall|expire|end|award|recompete|follow)\b/;
+/** A bound or range is not an exact figure ("up to $2 million", "between $1 million and $2 million"). Dollar figures only: "between June and July" never hedges a date. */
+const BOUND_HEDGE = /\bup\s+to\b|\bat\s+(?:most|least)\b|\bno\s+(?:more|less)\s+than\b|\bbetween\s+[*_`~(]*\$|\bfrom\s+[*_`~(]*\$[^.;]*?\bto\b|\b(?:in\s+the\s+range\s+of|range\s+(?:of|from)|ranging\s+from)\b/i;
 const isHedgedOrAmbiguous = (clause: string) => CLEAR_ESTIMATE.test(clause) || AMBIGUOUS_CONDITIONAL.test(clause) || AMBIGUOUS_MODAL_MAY.test(clause);
+const isHedgedFigureSegment = (segment: string) => isHedgedOrAmbiguous(segment) || BOUND_HEDGE.test(segment);
+
+/**
+ * A hedge belongs to the statement it is in. "Estimated value is $1M-$2M and the exact fee is $9 million" is two
+ * statements: the estimate hedges the range, never the exact fee. Splits only at a coordinating conjunction (and, but,
+ * while, whereas, though, although, however, yet); a conjunction between two figures ("$1 million and $2 million",
+ * "$2M and an additional $500,000") joins the bounds of one range or list, so it does not split.
+ */
+const STATEMENT_JOINERS_G = /,?\s+\b(?:and|but|while|whereas|though|although|however|yet)\b\s+/gi;
+const ENDS_WITH_FIGURE = /(?:\$\s*\d[\d,.]*|\b\d[\d,.]*\s*%?)\s*(?:thousand|million|billion|bn|mm|mn|k|m|b)?[*_`]*\s*$/i;
+const STARTS_WITH_FIGURE = /^(?:(?:an?\s+additional|another|also|a\s+further)\s+)?[*_`~(]*\$\s*\d/i;
+function statementSegments(clause: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  for (const m of clause.matchAll(STATEMENT_JOINERS_G)) {
+    const idx = m.index ?? 0;
+    const before = clause.slice(start, idx);
+    const after = clause.slice(idx + m[0].length);
+    if (ENDS_WITH_FIGURE.test(before) && STARTS_WITH_FIGURE.test(after)) continue;
+    out.push(before);
+    start = idx + m[0].length;
+  }
+  out.push(clause.slice(start));
+  return out;
+}
+/** Is every occurrence of `figure` in `clause` inside a hedged statement? (An unhedged occurrence anywhere keeps the figure a hard error.) */
+function figureIsHedged(clause: string, figure: string): boolean {
+  const re = figureTokenRe(figure);
+  const mine = statementSegments(clause).filter((seg) => re.test(seg) || re.test(stripMarkdown(seg)));
+  if (!mine.length) return isHedgedFigureSegment(clause);
+  return mine.every(isHedgedFigureSegment);
+}
 
 /** Always-computed/aggregated wording for a dollar figure (routed to needs_review rather than hard fail). */
 const ALWAYS_DERIVED_FIGURE = /\b(?:combined|sum(?:med|ming)?|together|altogether|overall|average(?:s|d)?|avg\.?|mean|median|per\s+(?:year|month|quarter|week|award|order|contract)|annually|annualized|cumulative|across\s+(?:the|all|\d+)|between\s+them)\b/i;
@@ -81,10 +115,10 @@ const RECOMMENDS = /\b(?:pursue|bid|submit|respond|compete|go after|target|prior
 /** Hard eligibility fails require directing the customer to bid on or pursue restricted set-aside work (not outreach/liaisons). */
 const PURSUE_WORK = /\b(?:pursue|bid|submit|compete|go after|go for|apply)\b/i;
 const RESTRICTED_WORK = /\b(?:set[- ]?asides?|sole[- ]?source|orders?|contracts?|awards?|solicitations?|rfps?|rfqs?|opportunit(?:y|ies)|procurements?)\b/i;
-/** Explicit non-prime route or exclusion on a recommendation clause. Bare "prime" and "don't wait" never qualify. A bare "instead" never qualifies ("Instead, pursue ..." recommends). */
-const SAFE_QUALIFIES = /\b(?:not eligible|ineligible|can(?:'|no)t bid|cannot bid|only\s+(?:if|as|by|through|via)|teaming|team(?:s|ed)?\s+(?:up|with|as)|to\s+team|partner\w*|subcontract\w*|joint venture|JV|mentor|skip|avoid|(?:don'?t|do not)\s+(?:bid|pursue|apply|target|submit|compete|go after|go for|chase|focus)|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
+/** Explicit non-prime route or exclusion on a recommendation clause. Bare "prime", "as a prime", "to team" and "don't wait" never qualify. A bare "instead" never qualifies ("Instead, pursue ..." recommends). */
+const SAFE_QUALIFIES = /\b(?:not eligible|ineligible|can(?:'|no)t bid|cannot bid|only\s+(?:if|as|by|through|via)|(?:teaming|team(?:s|ed)?)\s+(?:up|with|as\s+(?:an?\s+)?(?:sub\w*|partner\w*|protege|mentee))\b|teaming(?!\s+as\s+(?:an?\s+)?prime)|to\s+team\s+(?:up|with)|partner\w*|subcontract\w*|joint venture|JV|mentor|skip|avoid|(?:don'?t|do not)\s+(?:bid|pursue|apply|target|submit|compete|go after|go for|chase|focus)|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
 /** Routes that change HOW a following bid is made ("team with a prime and bid the order"); the next action inherits them. Exclusions never carry over. */
-const ROUTE_QUALIFIES = /\b(?:only\s+(?:if|as|by|through|via)|teaming|team(?:s|ed)?\s+(?:up|with|as)|to\s+team|partner\w*|subcontract\w*|joint venture|JV|mentor|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
+const ROUTE_QUALIFIES = /\b(?:only\s+(?:if|as|by|through|via)|(?:teaming|team(?:s|ed)?)\s+(?:up|with|as\s+(?:an?\s+)?(?:sub\w*|partner\w*|protege|mentee))\b|teaming(?!\s+as\s+(?:an?\s+)?prime)|to\s+team\s+(?:up|with)|partner\w*|subcontract\w*|joint venture|JV|mentor|(?:with|under)\s+an?\s+(?:[\w()/-]+\s+){0,2}prime)\b/i;
 /** An alternative the answer turns down ("... instead of unrestricted work"): what follows names the rejected option, not the recommendation. */
 const REJECTED_ALTERNATIVE = /\b(?:instead\s+of|rather\s+than|in\s+place\s+of|as\s+opposed\s+to)\b/i;
 const NEXT_ACTION = String.raw`(?:pursue|bid|submit|respond|compete|go after|go for|apply|target|prioriti[sz]e|focus on|start with|skip|avoid|don'?t|do not|team|partner|subcontract|mentor)\b`;
@@ -432,8 +466,8 @@ const unescapeJsonText = (s: string) => s.replace(/\\(?:r\\n|n|r|t|")/g, ' ');
 /** Comparison operators are meaning-bearing in requirements (">= 5 years" is not "<= 5 years"): kept as their own tokens. */
 const OPERATOR = /!=|≠|≥|≤|[<>]=?|=[<>]|=/g;
 const canonicalOperator = (op: string) => (op === '≥' ? '>=' : op === '≤' ? '<=' : op === '!=' || op === '≠' ? 'notequal' : op);
-/** A leading minus sign on a number is meaning-bearing ("-5 percent" is not "5 percent"); a hyphen between words or figures is not. */
-const SIGNED_NUMBER = /(?<![a-z0-9])[-\u2212](?=\$?\d)/g;
+/** A leading minus sign on a number is meaning-bearing ("-5 percent" is not "5 percent"); a hyphen between words or figures is not, spaced on one side or both ("5-10", "5 - 10", "5 -10"). */
+const SIGNED_NUMBER = /(?<![a-z0-9]|\d%?\s)[-\u2212](?=\$?\d)/g;
 const words = (s: string) =>
   unescapeJsonText(s).toLowerCase().replace(SIGNED_NUMBER, ' minus ').replace(/\.(?!\d)/g, ' ').replace(OPERATOR, (op) => ` ${canonicalOperator(op)} `).replace(/[^a-z0-9$%.<>=]+/g, ' ').trim();
 
@@ -707,7 +741,7 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
   for (const f of ungroundedFiguresInText(answer, evidence)) {
     if (f.includes('$')) {
       for (const { clause, line } of clausesWith(answer, f, true)) {
-        if (isHedgedOrAmbiguous(clause) || PUBLIC_THRESHOLD.test(clause) || isDerivedFigure(clause)) {
+        if (figureIsHedged(clause, f) || PUBLIC_THRESHOLD.test(clause) || isDerivedFigure(clause)) {
           review.value.push({ row: 'value', severity: 'review', text: f, line });
         } else {
           hard.value.push({ row: 'value', severity: 'hard', text: f, line });
@@ -759,7 +793,7 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
           } else if (status.held.has(k)) {
             continue;
           } else if (status.negated.has(k) && directsRestrictedWork) {
-            review.constraint.push({ row: 'constraint', severity: 'review', text: `${k} set-aside; customer explicitly stated they do not hold it`, line: line.trim() });
+            review.constraint.push({ row: 'constraint', severity: 'review', text: `${k} set-aside; the customer's wording appears to negate this status (verify the customer's actual status)`, line: line.trim() });
           } else {
             review.constraint.push({ row: 'constraint', severity: 'review', text: `${k} mentioned on recommending clause; verify eligibility/intent`, line: line.trim() });
           }
@@ -772,7 +806,7 @@ export function auditAnswer(input: { question: string; attachments?: string; ans
           } else if (status.held.has('small')) {
             continue;
           } else if (status.negated.has('small') && directsRestrictedWork) {
-            review.constraint.push({ row: 'constraint', severity: 'review', text: 'small business set-aside; customer explicitly stated they are not a small business', line: line.trim() });
+            review.constraint.push({ row: 'constraint', severity: 'review', text: 'small business set-aside; the customer\'s wording appears to negate small business status (verify the customer\'s actual size status)', line: line.trim() });
           } else {
             review.constraint.push({ row: 'constraint', severity: 'review', text: 'small business set-aside mentioned; verify eligibility/intent', line: line.trim() });
           }

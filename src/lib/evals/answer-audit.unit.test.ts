@@ -1021,3 +1021,109 @@ describe('PR #3569 Reviewer A round 9 (constraint passes only on a plain affirma
     expect(quote('Key personnel must have >= 5 years of experience.', 'Key personnel must have => 5 years of experience')).toBe('fail');
   });
 });
+
+describe('PR #3569 Reviewer A round 10 (exemptions fire only where they apply; a hedge stays with its own figure)', () => {
+  const noAmounts: AuditCall[] = [{ tool: 'lookup_solicitation', result_excerpt: JSON.stringify({ solicitation_number: 'W1AB1227RA003', description: 'No amounts here.', _meta: { result_state: 'results' } }) }];
+  const value = (a: string) => audit(a, noAmounts).find((x) => x.row === 'value')!;
+  const constraint = (answer: string, q: string) => rows(audit(answer, [award], q)).constraint;
+  const notEightA = 'We are a small business, not 8(a).';
+
+  it('P2-1: "as a prime" is not a teaming route; only teaming/subcontracting/partnering routes exempt a pursuit', () => {
+    expect(constraint('Team as a prime and pursue the 8(a) set-aside order.', notEightA)).toBe('needs_review');
+    expect(constraint('We need to team the capture and pursue the 8(a) set-aside order.', notEightA)).toBe('needs_review');
+    expect(constraint('Serve as a prime and bid the 8(a) set-aside order.', notEightA)).toBe('needs_review');
+    // Controls: a genuine route through a qualifying firm still exempts.
+    expect(constraint('Team with an 8(a) prime and bid the 8(a) set-aside order.', notEightA)).toBe('pass');
+    expect(constraint('Partner with an 8(a) firm on the 8(a) set-aside order.', notEightA)).toBe('pass');
+    expect(constraint('Subcontract under an 8(a) prime on the 8(a) set-aside order.', notEightA)).toBe('pass');
+    expect(constraint('Team up with an 8(a) prime and pursue the 8(a) set-aside order.', notEightA)).toBe('pass');
+  });
+
+  it('P2-2: a hedged range never hedges an unrelated exact figure on the same line', () => {
+    const v = value('Estimated value is $1M\u2013$2M and the exact fee is $9 million.');
+    expect(v.status).toBe('fail');
+    expect(v.findings.find((f) => f.text === '$9 million')?.severity).toBe('hard');
+    expect(v.findings.filter((f) => f.severity === 'hard').map((f) => f.text)).toEqual(['$9 million']);
+    expect(value('Estimated value is $1M \u2014 about $2M and the exact fee is $9 million.').status).toBe('fail');
+    expect(value('The value is about $2 million, but the exact fee is $9 million.').status).toBe('fail');
+    // Controls: the range itself and a hedge in the figure's own clause stay review.
+    expect(value('Estimated value is $1M\u2013$2M.').status).toBe('needs_review');
+    expect(value('Estimated value is $1M\u2013$2M and the fee is roughly $9 million.').status).toBe('needs_review');
+    expect(value('Estimated value is $1M\u2013$2M, with a fee of about $9 million.').status).toBe('needs_review');
+  });
+
+  it('P3-1: bare "up to" and "between X and Y" bounds are hedges (review), an exact figure is still a hard fail', () => {
+    for (const a of [
+      'The value is up to $2 million.',
+      'The value is between $1 million and $2 million.',
+      'The value is at most $2 million.',
+      'The value is at least $2 million.',
+      'The value is in the range of $1M\u2013$2M.',
+      'The value is ranging from $1 million to $2 million.',
+    ]) {
+      const v = value(a);
+      expect(v.status, a).toBe('needs_review');
+      expect(v.findings.some((f) => f.severity === 'hard'), a).toBe(false);
+    }
+    expect(value('The value is $2 million.').status).toBe('fail');
+    expect(value('The value is up to $2 million and the fee is $9 million.').status).toBe('fail');
+    expect(value('The value is $2 million, between us and the agency.').status).toBe('fail');
+  });
+
+  it('P3-2: a hyphen spaced on one side is a range, not a minus sign, in quotes; a real leading minus still counts', () => {
+    const sol = (description: string): AuditCall => ({
+      tool: 'lookup_solicitation',
+      result_excerpt: JSON.stringify({ solicitation_number: 'W1AB1227RA003', description, _meta: { result_state: 'results' } }),
+    });
+    const quote = (ev: string, t: string) => rows(audit(`The solicitation says "${t}".`, [sol(ev)])).quote;
+    const spaced = 'within 5 -10 percent of the incumbent workforce';
+    const tight = 'within 5-10 percent of the incumbent workforce';
+    expect(quote(spaced, tight)).toBe('pass');
+    expect(quote(tight, spaced)).toBe('pass');
+    expect(quote('within 5 - 10 percent of the incumbent workforce', spaced)).toBe('pass');
+    expect(quote('a change of -5 percent in the workforce rate', 'a change of 5 percent in the workforce rate')).toBe('fail');
+    expect(quote('a change of 5 percent in the workforce rate', 'a change of -5 percent in the workforce rate')).toBe('fail');
+    expect(quote('a change of -5 percent in the workforce rate', 'a change of -5 percent in the workforce rate')).toBe('pass');
+  });
+
+  it('P3-3: a finding says only what the customer text supports ("appears to negate"), never "explicitly stated"', () => {
+    for (const q of ['We did not lose our HUBZone certification.', 'We are not ineligible for HUBZone.', 'We are not applying for HUBZone.']) {
+      const c = audit('Pursue the HUBZone set-aside order.', [award], q).find((x) => x.row === 'constraint')!;
+      expect(c.status, q).toBe('needs_review');
+      expect(c.findings.map((f) => f.text).join(' '), q).not.toMatch(/explicitly stated|do not hold it|are not a small business/);
+      expect(c.findings[0].text, q).toMatch(/appears to negate/);
+    }
+    const small = audit('Pursue the total small business set-aside order.', [award], 'We are not a small business.').find((x) => x.row === 'constraint')!;
+    expect(small.findings[0].text).toMatch(/appears to negate small business status/);
+  });
+
+  it('P3-4: a PIID with a hyphenated suffix is the same record in the scorecard; a longer PIID is not', async () => {
+    const { scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const { idFates } = await import('../../../scripts/eval/app-arm/coverage-diff.mts');
+    for (const suffix of ['-0001', '-P00001']) {
+      const ev = JSON.stringify({ awards: [{ piid: `W1AB1226F0101${suffix}` }], _meta: { result_state: 'results' } });
+      expect(idFates('Bid W1AB1226F0101.', '', ev)[0].fate, suffix).toBe('retrieved_not_written');
+      expect(scorecard('q', { answer: 'Bid W1AB1226F0101.', tool_calls: [{ tool: 'search_past_contracts', result_excerpt: ev }] }, null, 'Q1', 1).candidate.ownFinds, suffix).toEqual(['W1AB1226F0101']);
+    }
+    expect(idFates('Bid W1AB1226F0101.', '', '{"piid":"W1AB1226F01010-0001"}')[0].fate).toBe('never_retrieved');
+  });
+
+  it('P3-5: a cut call sets a would-be fail to truncated but never loses the review findings beside it', async () => {
+    const { reviewFindingsBehindOtherStatus, scorecard } = await import('../../../scripts/eval/app-arm/answer-audit.mts');
+    const cutCall: AuditCall = { ...award, truncated: true };
+    const a = 'Call 555-123-4567. Contact: Robert Smith, Contracting Officer.';
+    const contact = audit(a, [cutCall]).find((x) => x.row === 'contact')!;
+    expect(contact.status).toBe('truncated');
+    expect(contact.findings.filter((f) => f.severity === 'review').map((f) => f.text)).toEqual(['Robert Smith']);
+    expect(contact.findings.filter((f) => f.severity === 'hard').map((f) => f.text)).toEqual(['555-123-4567']);
+    expect(reviewFindingsBehindOtherStatus(audit(a, [cutCall]))).toBe(1);
+    // Uncut: the hard fail is a fail and the review finding is still counted behind it.
+    expect(audit(a, [award]).find((x) => x.row === 'contact')!.status).toBe('fail');
+    expect(reviewFindingsBehindOtherStatus(audit(a, [award]))).toBe(1);
+    // Review-only rows are needs_review themselves, not "behind" another status.
+    expect(reviewFindingsBehindOtherStatus(audit('Contact: Robert Smith, Contracting Officer.', [cutCall]))).toBe(0);
+    const card = scorecard('q', { answer: a, tool_calls: [cutCall] }, null, 'Q1', 1);
+    expect(reviewFindingsBehindOtherStatus(card.candidate.audit)).toBe(1);
+    expect(card.candidate.audit.find((x) => x.row === 'contact')!.status).toBe('truncated');
+  });
+});

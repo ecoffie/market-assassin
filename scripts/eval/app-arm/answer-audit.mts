@@ -23,7 +23,7 @@
  *
  * Offline and exploratory only: changes no answer, no research loop, and no benchmark acceptance criteria.
  */
-// branch-tests-ok: scorecard(), parseAuditArgs(), loadPromptInput(), and failingClaimCount() branches are tested in src/lib/evals/answer-audit.unit.test.ts; main() only invokes them and prints.
+// branch-tests-ok: scorecard(), parseAuditArgs(), loadPromptInput(), and failingClaimCount() and reviewFindingsBehindOtherStatus() branches are tested in src/lib/evals/answer-audit.unit.test.ts; main() only invokes them and prints.
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -79,6 +79,13 @@ function traceEvidence(t: Trace): { text: string; cut: boolean; unrecorded: bool
     if (san.text) parts.push(san.text);
   }
   return { text: parts.join('\n'), cut, unrecorded };
+}
+
+/** Review findings sitting in a row whose status is not needs_review (a cut or unrecorded call, or a hard fail, sets the row status; the review items still need an expert). */
+export function reviewFindingsBehindOtherStatus(audit: readonly AuditResult[]): number {
+  return audit
+    .filter((r) => r.status !== 'needs_review')
+    .reduce((n, r) => n + r.findings.filter((f) => f.severity === 'review').length, 0);
 }
 
 /** Count ONLY hard findings on failing rows (review findings on a mixed row never enter cause or fail totals). */
@@ -234,14 +241,15 @@ function main(argv: string[]): number {
     if (s.refUnknown.length) console.log(`  reference evidence unrecorded (not counted as misses or fabrications): ${s.refUnknown.join(', ')}`);
     if (s.refUnsupported.length) console.log(`  cited by the reference but not in its own evidence (not counted as misses): ${s.refUnsupported.join(', ')}`);
     for (const r of s.candidate.audit.filter((x) => x.status !== 'pass')) {
-      if (r.status === 'fail') {
-        const hardF = r.findings.filter((f) => f.severity === 'hard');
-        const revF = r.findings.filter((f) => f.severity === 'review');
-        if (hardF.length) console.log(`  WRONG ${r.row}: ${hardF.map((f) => f.text).join(' | ')}`);
-        if (revF.length) console.log(`  REVIEW ${r.row}: ${revF.map((f) => f.text).join(' | ')}`);
-      } else {
-        console.log(`  ${STATUS_TAG[r.status as Exclude<AuditStatus, 'pass'>]} ${r.row}: ${r.findings.map((f) => f.text).join(' | ')}`);
+      const revF = r.findings.filter((f) => f.severity === 'review');
+      const mainF = r.findings.filter((f) => f.severity !== 'review');
+      if (r.status === 'needs_review') {
+        console.log(`  ${STATUS_TAG.needs_review} ${r.row}: ${r.findings.map((f) => f.text).join(' | ')}`);
+        continue;
       }
+      // A row has one status, so a review finding beside a fail / truncated / unknown one is printed under its own tag.
+      if (mainF.length) console.log(`  ${r.status === 'fail' ? 'WRONG' : STATUS_TAG[r.status as Exclude<AuditStatus, 'pass'>]} ${r.row}: ${mainF.map((f) => f.text).join(' | ')}`);
+      if (revF.length) console.log(`  ${STATUS_TAG.needs_review} ${r.row}: ${revF.map((f) => f.text).join(' | ')}`);
     }
     if (s.reference) {
       const refNotes = [
@@ -256,7 +264,7 @@ function main(argv: string[]): number {
   }
   const sum = (f: (s: Scorecard) => number) => cards.reduce((n, s) => n + f(s), 0);
   console.log(`\n${cards.length} of ${prompts.length * runs.length} questions read${skipped.length ? ` (skipped: ${skipped.join('; ')})` : ''}.`);
-  console.log(`Candidate: ${sum((s) => s.candidate.ownFinds.length)} records found on its own; ${sum((s) => failingClaimCount(s.candidate.audit))} failing claims; ${sum((s) => byStatus(s.candidate.audit, 'needs_review').length)} review rows; ${sum((s) => byStatus(s.candidate.audit, 'truncated').length)} truncated rows; ${sum((s) => byStatus(s.candidate.audit, 'unknown').length)} unknown rows.`);
+  console.log(`Candidate: ${sum((s) => s.candidate.ownFinds.length)} records found on its own; ${sum((s) => failingClaimCount(s.candidate.audit))} failing claims; ${sum((s) => byStatus(s.candidate.audit, 'needs_review').length)} review rows; ${sum((s) => byStatus(s.candidate.audit, 'truncated').length)} truncated rows; ${sum((s) => byStatus(s.candidate.audit, 'unknown').length)} unknown rows; ${sum((s) => reviewFindingsBehindOtherStatus(s.candidate.audit))} more review findings inside fail / truncated / unknown rows.`);
   console.log(`Reference: ${sum((s) => (s.reference ? failingClaimCount(s.reference.audit) : 0))} failing claims under the same audit.`);
   console.log(`Causes (code-assigned, candidate): ${Object.entries(totals).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}.`);
   console.log('Exploratory offline audit only. Not decided by code: heuristic checks, ambiguous language, eligibility interpretation, weak advice, poor presentation, and whether advice helps the customer (expert review).');
