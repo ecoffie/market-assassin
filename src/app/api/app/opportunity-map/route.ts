@@ -15,7 +15,7 @@
  * hideCommodity (default FALSE — nothing is self-filtered; the user opts to hide FSC micro-buys).
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { loadProfileBoundary, readProfileScopeRow, type LoadedBoundary } from '@/lib/opportunities/profile-agency-boundary';
+import { loadProfileBoundary, MATCH_NOTHING, readProfileScopeRow, type LoadedBoundary } from '@/lib/opportunities/profile-agency-boundary';
 import { createClient } from '@supabase/supabase-js';
 import { DIBBS_MAP_ENABLED } from '@/lib/dibbs/availability';
 import { openViewCapped } from '@/lib/opportunities/open-map-capped';
@@ -214,6 +214,16 @@ export async function GET(request: NextRequest) {
   const applyFilters = (q: any) => applyMapsOpenFilters(q, openReq); // eslint-disable-line @typescript-eslint/no-explicit-any
   // Whether the confirmed-agency boundary is really applied here (an explicit agency or a market-naming query drops it).
   const boundaryUse = profileAgencyBoundaryUse(openReq);
+  // A confirmed-agency boundary that SHOULD apply here (not replaced by an agency pick or a market-naming query) but
+  // could not be built: answer "unavailable" rather than show other agencies' work as "matched to my profile". The Map
+  // reads a non-success answer as "couldn't load" (never 0) and never caches it. Same rule as the alerts cron, which
+  // skips such a search (Codex on #3642).
+  if (profileBoundary?.state === 'unavailable' && profileAgencyBoundaryUse({ ...openReq, profileAgencyPredicate: MATCH_NOTHING }).applied) {
+    return NextResponse.json(
+      { success: false, profileBoundaryUnavailable: true, error: 'Your confirmed agencies could not be loaded right now. Try again shortly.' },
+      { status: 503 },
+    );
+  }
 
   try {
     const db = sb();
