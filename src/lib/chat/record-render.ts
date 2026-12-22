@@ -355,8 +355,8 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   const records = collectExpiringRecords(result);
   const retrieved = records.length;
   const reportedTotal = num(meta.total);
-  // eligible_set_asides leaves out rows whose looked-up award record names a set-aside the caller did not name. On the
-  // last page (nothing left to read) the gap between the tool's total and the rows listed is that pruning, not a
+  // eligible_set_asides leaves out rows whose looked-up award record names a set-aside the caller did not name. On a
+  // single complete page (offset 0, nothing left to read) the gap between the tool's total and the rows listed is that pruning, not a
   // retrieval cap: the eligible total is what was retrieved, and the tool's own line says what was left out.
   const compMeta = (meta.competition && typeof meta.competition === 'object' ? meta.competition : null) as Rec | null;
   const elig = (compMeta?.eligibility && typeof compMeta.eligibility === 'object' ? compMeta.eligibility : null) as Rec | null;
@@ -365,7 +365,10 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   const eligLine = elig && eligHas ? str(elig.line) : '';
   const pageMeta = (meta.page && typeof meta.page === 'object' ? meta.page : null) as Rec | null;
   const hasMore = pageMeta?.has_more === true;
-  const eligPruned = eligHas && !hasMore;
+  // Only a response that covers the whole result (first page, nothing left) can replace the tool's total with the rows
+  // listed: a later page's has_more=false says that page reached the end, not that the earlier pages are in this response.
+  // An unreported offset is not assumed to be the first page.
+  const eligPruned = eligHas && !hasMore && num(pageMeta?.offset) === 0;
   // The tool's total counts matching rows; never show a total smaller than what was retrieved.
   const total = eligPruned ? retrieved : Math.max(reportedTotal ?? retrieved, retrieved);
   const state = str(meta.result_state);

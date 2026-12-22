@@ -615,6 +615,17 @@ describe('eligible_set_asides pruning is not a retrieval cap (Review B P2, PR #3
     expect(r.text).toContain(eligibility.line);
   });
 
+  it('a later last page keeps the overall total: pruning on page 9 never reads as "all 1" (Codex P2 on #3618)', () => {
+    const m = meta({
+      total: 202, competition: { eligibility: { ...eligibility, removed_after_lookup: 1 } },
+      page: { offset: 200, limit: 25, returned: 2, total: 202, has_more: false, next_offset: null },
+    });
+    const r = renderExpiringRecords({ contracts: [rec('Z1', '2029-01-01')], _meta: m })!;
+    expect(r.total).toBe(202);
+    expect(r.exhaustive).toBe(false);
+    expect(r.text).not.toMatch(/Showing all 1\b/);
+  });
+
   it('without eligibility pruning a shortfall is still a retrieval cap', () => {
     const r = renderExpiringRecords({ contracts: three, _meta: meta({ total: 5 }) })!;
     expect(r.text).toMatch(/Mindy retrieved 3 of the 5/);
