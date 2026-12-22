@@ -76,6 +76,12 @@ Renames and copies are scanned as a delete plus an add (`--no-renames`). A file 
 
 A reviewed false positive carries `secret-scan: allow` on its line, visible in the diff. Over that same week of main the credential rules found 7 hits, all deliberately fake keys in one redaction test. An unknown merge base fails CLOSED.
 
+## Screen proof is public
+
+`proof/screen.txt` and `proof/screen.png` are committed on the pull request's branch (Eric, 2026-12-22, "Commit
+screenshots"). This repository is public and git keeps every version, so capture from a test account only, with no
+customer name, email address or data visible, and crop out the account menu. The script cannot check this.
+
 ## Replay-eval mode
 
 `GATE_BASE_REF` points the scope and the scan at a synthetic base, but only together with `GATE_REPLAY_EVAL=1`, which the gate's own eval sets. It never applies to a real push:
