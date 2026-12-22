@@ -115,7 +115,8 @@ def history(number, gid):
                     os.remove(os.path.join(v1.CACHE, number + '.csv'))
                 except OSError:
                     pass
-            time.sleep(30)
+            if attempt < TRIES - 1:  # no wait after the last try
+                time.sleep(30)
         return None
 
 

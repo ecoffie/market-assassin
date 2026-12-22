@@ -1,5 +1,6 @@
 """Unit tests for outcome_v2.py (plan-v2.md rules). Fixed dates, no network.  python3 -m unittest test_outcome_v2"""
 import datetime as dt, importlib.util, os, unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('o2', os.path.join(HERE, 'outcome_v2.py'))
@@ -97,7 +98,7 @@ class Finding(unittest.TestCase):
         self.assertEqual(o2.find(n, lambda x: hits.get(x, [])), ('found', 'g', '75H71221F80018', 'split_head'))
 
     def test_lookup_error_stops_at_once(self):
-        o2.time.sleep = lambda s: None
+        self.enterContext(mock.patch.object(o2.time, 'sleep', lambda s: None))
         calls = []
         def s(x):
             calls.append(x); raise RuntimeError('503')
@@ -111,8 +112,8 @@ class Finding(unittest.TestCase):
 class History(unittest.TestCase):
     def test_empty_history_retried_and_concurrent_same_number_serialized(self):
         import tempfile, threading
-        o2.time.sleep = lambda s: None
-        o2.v1.CACHE = tempfile.mkdtemp()
+        self.enterContext(mock.patch.object(o2.time, 'sleep', lambda s: None))
+        self.enterContext(mock.patch.object(o2.v1, 'CACHE', tempfile.mkdtemp()))
         calls, active, worst = [], [0], [0]
         def fake(number, gid):
             active[0] += 1; worst[0] = max(worst[0], active[0])
@@ -120,7 +121,7 @@ class History(unittest.TestCase):
             out = [] if len(calls) == 1 else [{'action_date': '2024-01-01'}]
             active[0] -= 1
             return out
-        o2.v1.history = fake
+        self.enterContext(mock.patch.object(o2.v1, 'history', fake))
         res = []
         ts = [threading.Thread(target=lambda: res.append(o2.history('N1', 'g'))) for _ in range(4)]
         [t.start() for t in ts]; [t.join() for t in ts]
@@ -128,9 +129,11 @@ class History(unittest.TestCase):
         self.assertEqual(worst[0], 1)  # never two at once for the same number
 
     def test_all_empty_is_failure(self):
-        o2.time.sleep = lambda s: None
-        o2.v1.history = lambda n, g: []
+        sleeps = []
+        self.enterContext(mock.patch.object(o2.time, 'sleep', sleeps.append))
+        self.enterContext(mock.patch.object(o2.v1, 'history', lambda n, g: []))
         self.assertIsNone(o2.history('N2', 'g'))
+        self.assertEqual(sleeps, [30, 30])  # 3 tries, no wait after the last
 
 
 class Report(unittest.TestCase):
