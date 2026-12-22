@@ -701,7 +701,7 @@ export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { ve
 }
 
 /** A verdict word as a reviewer writes it: upper case, a whole word (`fail-open` and prose `tests pass` are not verdicts). */
-const UNREAD_VERDICT = new RegExp(`(?<![\\w-])(?:PASS|${LOOSE_VERDICT.slice(3, -1)})${NOT_WORD}`);
+const UNREAD_VERDICT = new RegExp(`(?<![\\w-])(?:PASS|${LOOSE_VERDICT})${NOT_WORD}`);
 
 /**
  * The first line of a comment that reads like a verdict on this head, but is not a Reviewer A|B header; else null.
@@ -713,7 +713,8 @@ const UNREAD_VERDICT = new RegExp(`(?<![\\w-])(?:PASS|${LOOSE_VERDICT.slice(3, -
  * gate said only "only gpt").
  */
 export function unreadVerdictLine(body: string, headSha: string): string | null {
-  const first = body.split(/\r?\n/).find((line) => line.trim() !== '')?.trim();
+  // A bare CR is a line break too (CommonMark): a kept CR would end the code span the summary quotes this line in.
+  const first = body.split(/\r\n?|\n/).find((line) => line.trim() !== '')?.trim();
   if (!first) return null;
   // Both the verdict word and the sha must be outside code: a status note that quotes a sha in backticks is not a verdict.
   const prose = withoutCode(first);
