@@ -32,6 +32,7 @@ import { ungroundedContactsInText, ungroundedFiguresInText } from '@/lib/ask-min
 import { officeOf } from '@/lib/ask-mindy/harness/digest';
 import { ungroundedOffices, ungroundedPeople } from '@/lib/ask-mindy/harness/grounding';
 import { ROW_ARRAYS, recordKeys } from '@/lib/records/record-keys';
+import { DATE_LIKE, recordIds } from '@/lib/evals/miss-forensics';
 
 export const AUDIT_ROWS = ['value', 'buyer', 'contact', 'date', 'constraint', 'quote'] as const;
 export type AuditRow = (typeof AUDIT_ROWS)[number];
@@ -96,14 +97,15 @@ const ALWAYS_DERIVED_FIGURE = /\b(?:combined|sum(?:med|ming)?|together|altogethe
 /** "total/aggregate" wording: derived unless explicitly stating one specific record's own value. */
 const TOTAL_WORDING = /\b(?:total(?:s|ed|ing)?|aggregate(?:d)?)\b/i;
 const MULTI_RECORD_CUE = /\b(?:two|three|four|five|six|seven|eight|nine|ten|\d+|both|all|several|multiple|these|those|the)\s+(?:orders|awards|contracts|notices|solicitations|records|years)\b|\b(?:orders|awards|contracts|notices|solicitations)\b/i;
-const SINGLE_RECORD_ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z0-9_-]*[A-Z][A-Z0-9_-]*[A-Z])[A-Z0-9][A-Z0-9_-]{6,38}[A-Z0-9](?![A-Za-z0-9_-])/;
+/** A record id (shared rule: reports, standards and dates are not records) names one specific record. */
+const namesOneRecord = (clause: string) => recordIds(clause).some((id) => !DATE_LIKE.test(id));
 const SINGLE_RECORD_NOUN = /\b(?:this|the|each|a|an)\s+(?:contract|award|order|solicitation|notice|idv)\b/i;
 function isDerivedFigure(clause: string): boolean {
   if (ALWAYS_DERIVED_FIGURE.test(clause)) return true;
   if (!TOTAL_WORDING.test(clause)) return false;
   if (MULTI_RECORD_CUE.test(clause)) return true;
   // A single record's own stated total ("Contract W1AB1226F0101 has a total value of $2.4M") is NOT a derived sum.
-  if (SINGLE_RECORD_ID.test(clause) || SINGLE_RECORD_NOUN.test(clause)) return false;
+  if (namesOneRecord(clause) || SINGLE_RECORD_NOUN.test(clause)) return false;
   return true;
 }
 

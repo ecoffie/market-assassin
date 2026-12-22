@@ -1126,4 +1126,11 @@ describe('PR #3569 Reviewer A round 10 (exemptions fire only where they apply; a
     expect(reviewFindingsBehindOtherStatus(card.candidate.audit)).toBe(1);
     expect(card.candidate.audit.find((x) => x.row === 'contact')!.status).toBe('truncated');
   });
+
+  it('P3-6: a report number or a fiscal-quarter token does not make a total a single record\'s own value (shared record-id rule)', () => {
+    const v = (a: string) => value(a);
+    expect(v('Contract W1AB1226F0106 has a total value of $2.4M.').status).toBe('fail');
+    expect(v('The GAO-26-107850 report cites a total of $2.4M.').status).toBe('needs_review');
+    expect(v('The FY2026-Q3 total was $2.4M.').status).toBe('needs_review');
+  });
 });
