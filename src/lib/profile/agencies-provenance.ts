@@ -73,3 +73,26 @@ export function agenciesForDefaultsSeed(
   if (list.length === 0) return {};
   return { agencies: list, agencies_source: 'auto_seeded' };
 }
+
+/**
+ * The target agencies a profile READER should use (briefing prompts, web intelligence,
+ * research prefill). A customer-confirmed list is the customer's own and always wins:
+ * search-derived agencies in aggregated_profile are signal, never a replacement for it
+ * (#3588 review). Unconfirmed rows keep the legacy order: aggregated_profile.agencies
+ * when present, else the stored list.
+ */
+export function profileTargetAgencies(row: {
+  agencies?: unknown;
+  agencies_source?: unknown;
+  aggregated_profile?: unknown;
+} | null | undefined): string[] {
+  const toList = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(x)) : []);
+  if (!row) return [];
+  if (shouldEnforceAgencyFilter(typeof row.agencies_source === 'string' ? row.agencies_source : null)) {
+    return toList(row.agencies);
+  }
+  const aggregated = row.aggregated_profile && typeof row.aggregated_profile === 'object'
+    ? (row.aggregated_profile as Record<string, unknown>).agencies
+    : undefined;
+  return toList(aggregated || row.agencies);
+}

@@ -18,6 +18,7 @@ import { noticeIdFromSamLink } from '@/lib/sam/sam-link';
 import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
 import { compileProfileAgencies } from '@/lib/alerts/agency-match';
 import { scanAgencyScopedStats, DEFAULT_MAX_STATS_SCAN, type StatsScanRow } from '@/lib/mi-dashboard/agency-stats';
+import { isMissingAgenciesSourceColumn } from '@/lib/profile/agencies-write-guard';
 
 // Lazy initialization to avoid build-time errors
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -293,7 +294,7 @@ export async function GET(request: NextRequest) {
         .select('naics_codes, location_states, psc_codes, keywords, agencies, agencies_source')
         .eq('user_email', profileEmail)
         .maybeSingle();
-      if (profileErr && /agencies_source/.test(profileErr.message || '')) {
+      if (isMissingAgenciesSourceColumn(profileErr)) {
         const retry = await supabase
           .from('user_notification_settings')
           .select('naics_codes, location_states, psc_codes, keywords, agencies')

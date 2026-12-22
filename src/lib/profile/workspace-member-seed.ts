@@ -10,19 +10,22 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { agenciesForDefaultsSeed } from './agencies-provenance';
+import {
+  isMissingAgenciesSourceColumn,
+  writeAutomaticAgencies,
+  type ProvenanceColumn,
+} from './agencies-write-guard';
+
+export { NOT_CONFIRMED_FILTER } from './agencies-write-guard';
 
 const TABLE = 'user_notification_settings';
-/** Rows whose agency list was NOT confirmed by the customer. */
-export const NOT_CONFIRMED_FILTER = 'agencies_source.is.null,agencies_source.neq.user_confirmed';
 
 export type MemberSeedOutcome =
   | 'skipped_has_own_naics'
   | 'inserted'
-  | 'updated'
-  | 'read_failed';
-
-const missingProvenanceColumn = (e: { message?: string } | null | undefined) =>
-  !!e && /agencies_source/.test(e.message || '');
+  | 'updated' // settings written; agencies written or deliberately left alone
+  | 'read_failed'
+  | 'write_failed';
 
 export async function seedMemberWorkspaceDefaults(
   sb: SupabaseClient,
@@ -35,8 +38,10 @@ export async function seedMemberWorkspaceDefaults(
     .select('user_email, naics_codes, agencies, agencies_source')
     .eq('user_email', memberEmail)
     .maybeSingle();
+  let column: ProvenanceColumn = 'present';
   // Pre-migration column guard: without agencies_source no list can be confirmed yet.
-  if (missingProvenanceColumn(curErr)) {
+  if (isMissingAgenciesSourceColumn(curErr)) {
+    column = 'missing';
     const retry = await sb.from(TABLE).select('user_email, naics_codes, agencies').eq('user_email', memberEmail).maybeSingle();
     cur = retry.data ? { ...retry.data, agencies_source: null } : null;
     curErr = retry.error;
@@ -59,31 +64,32 @@ export async function seedMemberWorkspaceDefaults(
   const agencySeed = agenciesForDefaultsSeed(defaults.target_agencies, cur);
 
   if (!cur) {
-    let { error } = await sb.from(TABLE).insert({ user_email: memberEmail, ...settings, ...agencySeed });
-    if (missingProvenanceColumn(error)) {
-      const { agencies_source: _drop, ...withoutSource } = agencySeed;
-      void _drop;
-      ({ error } = await sb.from(TABLE).insert({ user_email: memberEmail, ...settings, ...withoutSource }));
+    // A new row cannot be confirmed. Without the column (proved by the read) the
+    // provenance is simply not recorded.
+    const seed = column === 'missing' ? { agencies: agencySeed.agencies } : agencySeed;
+    const { error } = await sb.from(TABLE).insert({ user_email: memberEmail, ...settings, ...(seed.agencies ? seed : {}) });
+    if (error) {
+      console.error('[workspace] member seed insert error:', error.message);
+      return 'write_failed';
     }
-    if (error) console.error('[workspace] member seed insert error:', error.message);
     return 'inserted';
   }
 
   const { error: settingsErr } = await sb.from(TABLE).update(settings).eq('user_email', memberEmail);
-  if (settingsErr) console.error('[workspace] member seed update error:', settingsErr.message);
+  if (settingsErr) {
+    console.error('[workspace] member seed update error:', settingsErr.message);
+    return 'write_failed';
+  }
 
   if (agencySeed.agencies) {
-    // The confirmed-list guard, enforced at write time.
-    let { error } = await sb
-      .from(TABLE)
-      .update({ agencies: agencySeed.agencies, agencies_source: agencySeed.agencies_source })
-      .eq('user_email', memberEmail)
-      .or(NOT_CONFIRMED_FILTER);
-    if (missingProvenanceColumn(error)) {
-      // Before the migration no list can be confirmed, so the unfiltered write is safe.
-      ({ error } = await sb.from(TABLE).update({ agencies: agencySeed.agencies }).eq('user_email', memberEmail));
-    }
-    if (error) console.error('[workspace] member agency seed error:', error.message);
+    // The confirmed-list guard, enforced at write time (agencies-write-guard.ts).
+    const outcome = await writeAutomaticAgencies(
+      sb,
+      memberEmail,
+      { agencies: agencySeed.agencies, agencies_source: 'auto_seeded' },
+      column,
+    );
+    if (outcome === 'failed') return 'write_failed';
   }
   return 'updated';
 }

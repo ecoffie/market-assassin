@@ -26,6 +26,7 @@ import {
 } from '@/lib/cta/opportunity-tags';
 import { runwayLabel, runwayTier, runwayRank, hasRunway } from '@/lib/opportunities/runway';
 import { compileProfileAgencies } from '@/lib/alerts/agency-match';
+import { isMissingAgenciesSourceColumn } from '@/lib/profile/agencies-write-guard';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -379,7 +380,7 @@ export async function GET(request: NextRequest) {
       .maybeSingle();
 
     // Column-guard: if agencies_source migration has not been applied yet, retry without it.
-    if (profileErr && /agencies_source/.test(profileErr.message || '')) {
+    if (isMissingAgenciesSourceColumn(profileErr)) {
       const retry = await supabase
         .from('user_notification_settings')
         .select('naics_codes,agencies,keywords,business_type,set_aside_preferences,location_states')

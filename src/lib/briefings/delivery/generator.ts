@@ -24,6 +24,8 @@ import { ContractorRecord } from '../pipelines/contractor-db';
 import { calculateWinProbability } from '../win-probability';
 import { getBriefingProfile } from '../../smart-profile';
 import { getMindyFeedbackSignals, scoreOpportunityWithMindyFeedback } from '../../mindy/feedback-scoring';
+import { profileTargetAgencies, shouldEnforceAgencyFilter } from '@/lib/profile/agencies-provenance';
+import { readSettingsWithAgenciesSource } from '@/lib/profile/agencies-write-guard';
 
 const MAX_TOP_ITEMS = 5;
 const MAX_PER_CATEGORY = 3;
@@ -103,11 +105,11 @@ export async function generateBriefing(
     // surface { error }: a dropped/renamed column here nulls the WHOLE query →
     // silent fallback to generic defaults for every user (the swallowed-error class,
     // tasks/smart-profile-dead-table-findings.md).
-    const { data: notificationSettings, error: profileErr } = await supabase
-      .from('user_notification_settings')
-      .select('naics_codes, agencies, keywords, aggregated_profile')
-      .eq('user_email', userEmail)
-      .maybeSingle();
+    const { data: notificationSettings, error: profileErr } = await readSettingsWithAgenciesSource(
+      supabase,
+      userEmail,
+      'naics_codes, agencies, keywords, aggregated_profile',
+    );
     if (profileErr) console.error(`[BriefingGen] profile query error for ${userEmail}:`, profileErr.message);
 
     let profileData;
@@ -156,7 +158,15 @@ export async function generateBriefing(
           watched_contracts: profileData.watched_contracts || [],
         };
 
-    const userProfile = buildUserProfile(profileSource as Record<string, unknown>);
+    // A confirmed agency list wins over search-derived agencies in the JSONB (#3588).
+    const confirmedAgencies = notificationSettings
+      && shouldEnforceAgencyFilter(notificationSettings.agencies_source as string | null)
+      ? { agencies: profileTargetAgencies(notificationSettings) }
+      : {};
+    const userProfile = buildUserProfile({
+      ...(profileSource as Record<string, unknown>),
+      ...confirmedAgencies,
+    });
 
     // Check if profile has any meaningful data - use fallback if empty
     if (userProfile.naics_codes.length === 0 && userProfile.agencies.length === 0 && userProfile.keywords.length === 0) {

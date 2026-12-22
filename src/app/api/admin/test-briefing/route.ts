@@ -40,11 +40,17 @@ function getSupabase() {
 
   try {
     // Ensure user has a notification settings profile (auto-create default if missing)
-    const { data: existingProfile } = await getSupabase()
+    // A failed read is UNKNOWN, not "no profile": stop rather than write a default
+    // profile over a real one.
+    const { data: existingProfile, error: existingErr } = await getSupabase()
       .from('user_notification_settings')
       .select('user_email')
       .eq('user_email', email)
-      .single();
+      .maybeSingle();
+    if (existingErr) {
+      console.error('[TestBriefing] profile read error:', existingErr.message);
+      return NextResponse.json({ success: false, error: 'Could not read the notification profile' }, { status: 500 });
+    }
 
     if (!existingProfile) {
       console.log(`[TestBriefing] Creating default notification profile for ${email}`);
@@ -67,7 +73,9 @@ function getSupabase() {
         is_active: true,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-      }, { onConflict: 'user_email' });
+      // ignoreDuplicates: insert only. A row created meanwhile (possibly with a
+      // customer-confirmed agency list) is never overwritten by these defaults.
+      }, { onConflict: 'user_email', ignoreDuplicates: true });
     }
 
     console.log(`[TestBriefing] Generating briefing for ${email}...`);

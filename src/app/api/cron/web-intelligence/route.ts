@@ -20,6 +20,8 @@ import {
   WebIntelUserProfile,
 } from '@/lib/briefings/web-intel';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { profileTargetAgencies, shouldEnforceAgencyFilter } from '@/lib/profile/agencies-provenance';
+import { isMissingAgenciesSourceColumn } from '@/lib/profile/agencies-write-guard';
 
 const BATCH_SIZE = 10; // Process users in batches
 const MAX_USERS_PER_RUN = 100; // Safety limit
@@ -49,7 +51,7 @@ function getSupabase() {
   const startTime = Date.now();
   let usersProcessed = 0;
   let totalSignals = 0;
-  let errors: string[] = [];
+  const errors: string[] = [];
 
   console.log('[WebIntel Cron] Starting...');
   console.log(`[WebIntel Cron] Serper configured: ${isSerperConfigured()}`);
@@ -62,11 +64,18 @@ function getSupabase() {
     }
 
     // Step 2: Get active briefing profiles
-    const { data: profiles, error: profileError } = await getSupabase()
+    // agencies + agencies_source so a customer-confirmed agency list wins over the
+    // search-derived agencies in aggregated_profile (#3588). Before the provenance
+    // migration the column is missing: re-read without it (unknown = legacy behaviour).
+    const readProfiles = (cols: string) => getSupabase()
       .from('user_notification_settings')
-      .select('user_email, aggregated_profile')
+      .select(cols)
       .not('aggregated_profile', 'is', null)
       .limit(MAX_USERS_PER_RUN);
+    let { data: profiles, error: profileError } = await readProfiles('user_email, aggregated_profile, agencies, agencies_source');
+    if (isMissingAgenciesSourceColumn(profileError)) {
+      ({ data: profiles, error: profileError } = await readProfiles('user_email, aggregated_profile, agencies'));
+    }
 
     if (profileError) {
       throw new Error(`Failed to fetch profiles: ${profileError.message}`);
@@ -89,9 +98,12 @@ function getSupabase() {
     for (let i = 0; i < profiles.length; i += BATCH_SIZE) {
       const batch = profiles.slice(i, i + BATCH_SIZE);
 
-      const batchPromises = batch.map(async (profile: { user_email: string; aggregated_profile: Record<string, unknown> }) => {
+      const batchPromises = batch.map(async (profile: WebIntelProfileRow) => {
         try {
           const userProfile = buildWebIntelProfile(profile.aggregated_profile);
+          if (shouldEnforceAgencyFilter(typeof profile.agencies_source === 'string' ? profile.agencies_source : null)) {
+            userProfile.agencies = profileTargetAgencies(profile);
+          }
 
           // Run appropriate pipeline
           const result = isSerperConfigured()
@@ -152,6 +164,13 @@ function getSupabase() {
     );
   }
 }
+
+type WebIntelProfileRow = {
+  user_email: string;
+  aggregated_profile: Record<string, unknown>;
+  agencies?: unknown;
+  agencies_source?: unknown;
+};
 
 /**
  * Build WebIntelUserProfile from aggregated profile

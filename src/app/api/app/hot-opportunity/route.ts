@@ -26,6 +26,7 @@ import { isDistinctiveKeyword } from '@/lib/market/keyword-sanitize';
 import { naicsSubsectorPrefixes } from '@/lib/utils/naics-expansion';
 import { hasRunway, runwayRank } from '@/lib/opportunities/runway';
 import { compileProfileAgencies } from '@/lib/alerts/agency-match';
+import { isMissingAgenciesSourceColumn } from '@/lib/profile/agencies-write-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,7 +52,7 @@ async function getViewerProfile(profileEmail: string): Promise<ViewerProfile> {
       .select('naics_codes, keywords, psc_codes, agencies, agencies_source')
       .eq('user_email', profileEmail)
       .maybeSingle();
-    if (error && /agencies_source/.test(error.message || '')) {
+    if (isMissingAgenciesSourceColumn(error)) {
       const retry = await sb()
         .from('user_notification_settings')
         .select('naics_codes, keywords, psc_codes, agencies')

@@ -2,6 +2,7 @@ import { kv } from '@vercel/kv';
 import { createHash } from 'crypto';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { shouldEnforceAgencyFilter, type AgenciesProvenance } from '@/lib/profile/agencies-provenance';
+import { isMissingAgenciesSourceColumn } from '@/lib/profile/agencies-write-guard';
 
 const DEFAULT_PAGE_SIZE = 1000;
 const DEFAULT_MAX_AUDIENCE = 20000;
@@ -346,7 +347,7 @@ async function fetchNotificationSettings(supabase: SupabaseClient): Promise<Noti
       // Column-guard: if agencies_source migration has not been applied yet, retry the
       // FULL query without agencies_source (never fall back to the minimal query that
       // omits keywords/agencies).
-      if (error.message.includes('agencies_source')) {
+      if (isMissingAgenciesSourceColumn(error)) {
         const { data: noSourceData, error: noSourceError } = await supabase
           .from('user_notification_settings')
           .select('user_email, naics_codes, keywords, agencies, location_states, business_type, timezone, sms_enabled, phone_number, aggregated_profile, briefings_enabled')
