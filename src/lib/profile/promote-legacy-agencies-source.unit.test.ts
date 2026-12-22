@@ -317,6 +317,7 @@ describe('scripts/promote-legacy-agencies-source', () => {
     expect(byReason).toMatchObject({
       customer_authored: 2,
       no_authorship_evidence: 1,
+      includes_searched: 0,
       includes_defense: 1,
       empty_list: 1,
     });

@@ -65,6 +65,9 @@ describe('planLegacyAgenciesPromotion', () => {
 
   it('an agency the customer only SEARCHED is an inferred preference, not evidence', () => {
     expect(planLegacyAgenciesPromotion(legacy(['VA']), ['va']).reason).toBe('no_authorship_evidence');
+    // A typed entry does not vouch for one search capture may have appended (Codex on #3614).
+    expect(planLegacyAgenciesPromotion(legacy(['HHS', 'VA']), ['VA'])).toMatchObject({ promote: false, reason: 'includes_searched' });
+    expect(planLegacyAgenciesPromotion(legacy(['HHS', 'VA']), ['NASA']).promote).toBe(true);
     expect(planLegacyAgenciesPromotion(legacy(['VA']), []).promote).toBe(true);
   });
 
