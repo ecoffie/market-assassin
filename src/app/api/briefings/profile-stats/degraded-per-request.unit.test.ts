@@ -20,7 +20,11 @@ const PROFILES: Record<string, { naics_codes: string[] }> = {
 // Every count query waits here until both requests have issued their first one, so the two
 // requests are guaranteed to be in flight together (not run back to back by scheduling luck).
 const barrier = vi.hoisted(() => {
-  const state = { waiting: 0, need: 2, release: () => {}, gate: Promise.resolve() };
+  const state = {
+    waiting: 0, need: 2, release: () => {}, gate: Promise.resolve(),
+    // null: every count of the failing profile fails. N: only its Nth count query (0-based) fails.
+    failOnly: null as number | null, seen: 0,
+  };
   state.gate = new Promise<void>((r) => { state.release = r; });
   return state;
 });
@@ -55,7 +59,9 @@ vi.mock('@supabase/supabase-js', () => {
     barrier.waiting += 1;
     if (barrier.waiting >= barrier.need) barrier.release();
     await barrier.gate;
-    const failing = q.filters.some((f) => f.includes(FAIL_NAICS));
+    const forFailProfile = q.filters.some((f) => f.includes(FAIL_NAICS));
+    const index = forFailProfile ? barrier.seen++ : -1;
+    const failing = forFailProfile && (barrier.failOnly === null || barrier.failOnly === index);
     return failing
       ? { count: null, error: { message: 'canceling statement due to statement timeout' } }
       : { count: 7, error: null };
@@ -84,5 +90,23 @@ describe('GET /api/briefings/profile-stats: degraded is per request', () => {
     expect(ok.hasProfile).toBe(true);
     expect(ok.degraded).toBeUndefined();
     expect(ok.stats.totalActiveMatching).toBe(7);
+  });
+
+  // Five count queries (this week, last week, today, forecasts, total active). A failure at ANY one of
+  // them must surface, so a later success can never reset the flag.
+  it.each([0, 1, 2, 3, 4])('a failure at count site %i alone still reports degraded', async (n) => {
+    barrier.release();
+    barrier.failOnly = n;
+    barrier.seen = 0;
+    try {
+      const { GET } = await import('./route');
+      const { NextRequest } = await import('next/server');
+      const res = await GET(new NextRequest('http://localhost/api/briefings/profile-stats?email=fail%40example.com'));
+      const body = await res.json();
+      expect(barrier.seen).toBe(5);
+      expect(body.degraded).toBe(true);
+    } finally {
+      barrier.failOnly = null;
+    }
   });
 });

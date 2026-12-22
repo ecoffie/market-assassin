@@ -53,16 +53,16 @@ describe('profile-stats binds the error on every count', () => {
   });
 
   it('binds countErr at every call site', () => {
-    const bound = SRC.match(/if \(countErr\) degraded = true;/g) || [];
+    const bound = SRC.match(/if \(countErr\) statsDegraded = true;/g) || [];
     expect(bound.length).toBe(5);
   });
 
   it('keeps the flag per request, never module-level', () => {
     // A module-level `let` is shared by concurrent requests on a warm lambda: one request's reset or
     // failure clobbered another's. Behavioural proof: profile-stats/degraded-per-request.unit.test.ts.
-    expect(SRC).toMatch(/export async function GET\([^)]*\) \{\s*let degraded = false;/);
-    expect(SRC).not.toMatch(/^let \w*[dD]egraded\b/m);
-    expect(SRC).toMatch(/degraded \? \{ degraded: true \}/);
+    expect(SRC).toMatch(/export async function GET\([^)]*\) \{\s*let statsDegraded = false;/);
+    expect(SRC).not.toMatch(/^(export\s+)?(let|var)\s+\w*[dD]egraded\b/m);
+    expect(SRC).toMatch(/statsDegraded \? \{ degraded: true \}/);
   });
 });
 

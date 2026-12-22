@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
   // and the UI renders "0 opportunities match your profile" either way — so the caller has to
   // be told which one it is. Local to this request: a warm lambda serves concurrent callers
   // from one module, so a module-level flag let one request's reset or failure clobber another's.
-  let degraded = false;
+  let statsDegraded = false;
   const { searchParams } = new URL(request.url);
   const email = searchParams.get('email')?.toLowerCase().trim();
 
@@ -186,7 +186,7 @@ export async function GET(request: NextRequest) {
       const { count, error: countErr } = await query;
       // Bind the error: `count || 0` renders "0 opportunities match your profile"
       // on a query FAILURE, which reads as "your market is empty" and is a lie.
-      if (countErr) degraded = true; else samThisWeekCount = count || 0;
+      if (countErr) statsDegraded = true; else samThisWeekCount = count || 0;
     }
 
     // Last week (for comparison)
@@ -207,7 +207,7 @@ export async function GET(request: NextRequest) {
       const { count, error: countErr } = await query;
       // Bind the error: `count || 0` renders "0 opportunities match your profile"
       // on a query FAILURE, which reads as "your market is empty" and is a lie.
-      if (countErr) degraded = true; else samLastWeekCount = count || 0;
+      if (countErr) statsDegraded = true; else samLastWeekCount = count || 0;
     }
 
     // Today
@@ -227,7 +227,7 @@ export async function GET(request: NextRequest) {
       const { count, error: countErr } = await query;
       // Bind the error: `count || 0` renders "0 opportunities match your profile"
       // on a query FAILURE, which reads as "your market is empty" and is a lie.
-      if (countErr) degraded = true; else samTodayCount = count || 0;
+      if (countErr) statsDegraded = true; else samTodayCount = count || 0;
     }
 
     // Query forecasts matching user's NAICS codes AND states
@@ -251,7 +251,7 @@ export async function GET(request: NextRequest) {
       const { count, error: countErr } = await query;
       // Bind the error: `count || 0` renders "0 opportunities match your profile"
       // on a query FAILURE, which reads as "your market is empty" and is a lie.
-      if (countErr) degraded = true; else forecastCount = count || 0;
+      if (countErr) statsDegraded = true; else forecastCount = count || 0;
     }
 
     // Calculate trend
@@ -282,7 +282,7 @@ export async function GET(request: NextRequest) {
       const { count, error: countErr } = await query;
       // Bind the error: `count || 0` renders "0 opportunities match your profile"
       // on a query FAILURE, which reads as "your market is empty" and is a lie.
-      if (countErr) degraded = true; else totalActiveMatching = count || 0;
+      if (countErr) statsDegraded = true; else totalActiveMatching = count || 0;
     }
 
     // Get recent briefings count
@@ -296,7 +296,7 @@ export async function GET(request: NextRequest) {
       success: true,
       // A count query failed, so at least one number below is a fallback zero rather than a
       // measurement. The UI must not say "0 opportunities match your profile" on this.
-      ...(degraded ? { degraded: true } : {}),
+      ...(statsDegraded ? { degraded: true } : {}),
       hasProfile: true,
       profileSummary: {
         naicsCount: naicsCodes.length,
