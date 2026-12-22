@@ -231,7 +231,7 @@ describe('scripts/promote-legacy-agencies-source', () => {
     });
 
     it('rollback CAS also pins the exact updated_at the backfill wrote', async () => {
-      const { client, queries } = fakeClient([{ count: 1 }]);
+      const { client, queries } = fakeClient([{ count: 1, data: [{ updated_at: '2026-12-23T00:00:00.000000+00:00' }] }]);
       await createPromotionDb(client).setSource({
         email: addr('x'), agencies: ['DHS'], from: 'user_confirmed', to: null,
         updatedAt: '2026-12-23T00:00:00.000Z', expectUpdatedAt: '2026-12-22T00:00:00.000Z',
@@ -246,6 +246,16 @@ describe('scripts/promote-legacy-agencies-source', () => {
       await expect(
         createPromotionDb(client).setSource({ email: addr('x'), agencies: ['DHS'], from: null, to: 'user_confirmed', updatedAt: 't' }),
       ).rejects.toThrow(/no count/);
+    });
+
+    it('setSource returns the updated_at Postgres returned, and refuses a returned-row count that disagrees with the update count', async () => {
+      const ok = fakeClient([{ count: 1, data: [{ updated_at: '2026-12-22T12:00:00.123456+00:00' }] }]);
+      expect(await createPromotionDb(ok.client).setSource({ email: addr('x'), agencies: ['DHS'], from: null, to: 'user_confirmed', updatedAt: '2026-12-22T12:00:00.000Z' }))
+        .toEqual({ count: 1, updatedAt: '2026-12-22T12:00:00.123456+00:00' });
+      const bad = fakeClient([{ count: 1, data: [] }]);
+      await expect(
+        createPromotionDb(bad.client).setSource({ email: addr('x'), agencies: ['DHS'], from: null, to: 'user_confirmed', updatedAt: 't' }),
+      ).rejects.toThrow(/cannot be confirmed/);
     });
 
     it('a PostgREST error is thrown, not swallowed', async () => {

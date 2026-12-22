@@ -391,8 +391,11 @@ export function createPromotionDb(sb: PromotionSupabase): PromotionDb {
       if (count === null || count === undefined) {
         throw new Error(`Update for a row returned no count; the write cannot be confirmed. Stop and inspect.`);
       }
-      const stored = (data as { updated_at?: string }[] | null)?.[0]?.updated_at ?? null;
-      return { count, updatedAt: stored };
+      const returned = (data ?? []) as { updated_at?: string }[];
+      if (returned.length !== count) {
+        throw new Error(`Update reported ${count} rows but returned ${returned.length}; the write cannot be confirmed. Stop and inspect.`);
+      }
+      return { count, updatedAt: count === 1 ? returned[0].updated_at ?? null : null };
     },
   };
 }
