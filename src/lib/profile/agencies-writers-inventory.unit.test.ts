@@ -50,6 +50,7 @@ const WRITERS: Record<string, WriterClass> = {
   'src/lib/profile/search-capture-agencies.ts': 'records_provenance',
   'src/app/api/search-capture/route.ts': 'no_agencies_write', // agencies column → captureSearchedAgency
   'scripts/set-agencies-source.ts': 'records_provenance',
+  'scripts/promote-legacy-agencies-source.ts': 'records_provenance', // sets 'user_confirmed' only on provable customer-typed lists, compare-and-set
   'scripts/backfill-agencies-from-naics.ts': 'records_provenance', // writes only through writeAutomaticAgencies('auto_seeded')
   'src/lib/supabase/unified-notifications-schema.sql': 'records_provenance', // fills an empty, unconfirmed list only
   'scripts/reset-mindy-user-activity.ts': 'clears_only',
@@ -73,6 +74,7 @@ const WRITERS: Record<string, WriterClass> = {
 const BUILDERS: Record<string, 'records_provenance' | 'unrelated'> = {
   'src/lib/alerts/save-profile-patch.ts': 'records_provenance',
   'src/lib/profile/agencies-provenance.ts': 'records_provenance',
+  'src/lib/profile/agencies-legacy-provenance.ts': 'records_provenance', // decides which legacy NULL rows may become user_confirmed
   'src/lib/briefings/delivery/rollout.ts': 'unrelated', // briefings audience reader (isBriefingEntitled); never writes
   'src/lib/briefings/pipelines/sam-gov.ts': 'unrelated', // reads the profile's agencies for matching
   'src/lib/market/profile-from-text.ts': 'unrelated', // measured top buyers, never written to this table
@@ -497,6 +499,7 @@ const READERS: Record<string, 'confirmed_aware' | 'exempt'> = {
  * what it does with aggregated_profile (#3596 Reviewer B P2, helper-parameter shape).
  */
 const OTHER_AGGREGATED_USERS: Record<string, string> = {
+  'scripts/promote-legacy-agencies-source.ts': 'reads only agency_list_decision.keep_others (never promotes over an answer)',
   'scripts/repro-paid-surfaces.ts': 'alert mode only',
   'src/app/api/admin/debug-profile/route.ts': 'admin diagnostic view',
   'src/app/api/alerts/preferences/route.ts': 'priorities + alert mode',
@@ -507,6 +510,7 @@ const OTHER_AGGREGATED_USERS: Record<string, string> = {
   'src/app/api/search-capture/route.ts': 'agencies go through captureSearchedAgency',
   'src/components/app/panels/UnifiedSettingsPanel.tsx': 'priorities + alert mode',
   'src/lib/access-codes.ts': 'writes a default aggregated_profile',
+  'src/lib/profile/agencies-legacy-provenance.ts': 'reads only agency_list_decision.keep_others (never promotes over an answer)',
   'src/lib/briefings/chat/engine.ts': 'context.agencies = the stored list',
   'src/lib/briefings/delivery/ai-briefing-generator.ts': 'resolves agencies through profileTargetAgencies',
   'src/lib/briefings/delivery/weekly-briefing-generator.ts': 'resolves agencies through profileTargetAgencies',

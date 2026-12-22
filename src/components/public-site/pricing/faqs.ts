@@ -61,7 +61,7 @@ export const COVERAGE_FAQ: { q: string; a: string } = {
 };
 
 /** The /mcp/pricing FAQ — credit plans only (no app trial or app prices). */
-export function mcpPricingFaqs(c: { signupCredits: number; proCredits: number; teamCredits: number }): { q: string; a: string }[] {
+export function mcpPricingFaqs(c: { signupCredits: number; proCredits: number }): { q: string; a: string }[] {
   const n = (x: number) => x.toLocaleString('en-US');
   return [
     {
@@ -91,7 +91,7 @@ export function mcpPricingFaqs(c: { signupCredits: number; proCredits: number; t
     },
     {
       q: 'I already pay for Mindy Pro or Team. Do I need this?',
-      a: `Probably not. Pro includes ${n(c.proCredits)} credits a month and Team includes ${n(c.teamCredits)}. A credit plan only makes sense if you use more than that, or don't want the app.`,
+      a: `Probably not. Pro includes ${n(c.proCredits)} credits a month. Team includes ${n(TEAM_SEAT_CREDITS_PER_USER)} a month per user, shared by the team: ${n(2 * TEAM_SEAT_CREDITS_PER_USER)} for 2 users up to ${n(5 * TEAM_SEAT_CREDITS_PER_USER)} for 5. A credit plan only makes sense if you use more than that, or don't want the app.`,
     },
     {
       q: 'What is your refund policy?',

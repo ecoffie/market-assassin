@@ -26,22 +26,18 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchAwardDetailChecked, resolvePiidToIdChecked, type AwardDetail } from '@/lib/usaspending/award-detail';
-import { withTimeout } from '@/lib/usaspending/with-timeout';
 import { buildRecordChecksBlock, fetchParentAwardContext } from '@/lib/usaspending/award-detail-context';
-import {
-  ANNOUNCED_NOT_PUBLISHED_LABEL,
-  ANNOUNCED_SOURCE_TAG,
-  defaultDodAwardsSource,
-  resolveAnnouncedForContract,
-} from '@/lib/dod-contracts/lookup';
-import { announcementForAward, isDefenseAward, type AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
+import { ANNOUNCED_NOT_PUBLISHED_LABEL, ANNOUNCED_SOURCE_TAG, defaultDodAwardsSource } from '@/lib/dod-contracts/lookup';
+import type { AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
+import { timedAnnouncementForAward, timedResolveAnnounced, type DodSourceFor } from '@/lib/dod-contracts/timed-check';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
 // Worst case: PIID search budget (6s) + detail (5s) + DoD check (2.5s) + parent lookup (4s) = 17.5s, inside maxDuration,
-// so a slow upstream answers "unavailable" from this route instead of a platform FUNCTION_INVOCATION_TIMEOUT.
-const DOD_CHECK_TIMEOUT_MS = 2_500;
+// so a slow upstream answers "unavailable" from this route instead of a platform FUNCTION_INVOCATION_TIMEOUT. The DoD
+// check's box (DOD_CHECK_TIMEOUT_MS) and its cancellation are shared with MCP get_award_detail (timed-check.ts, rule 9).
+const dodSource: DodSourceFor = (signal) => defaultDodAwardsSource({ signal });
 
 // Small in-process cache — award detail is stable; avoids re-hitting USASpending
 // on repeat opens of the same award in a session.
@@ -51,33 +47,18 @@ const _cache = new Map<string, { at: number; detail: AwardDetail; announcement: 
 
 /** The DoD announcement beside a Defense award; null when not a Defense award. A failed check is still reported. */
 async function announcementBlock(detail: AwardDetail, piid: string | null): Promise<AwardAnnouncement | null> {
-  try {
-    // Time-boxed like the USAspending calls: a slow check reads as unavailable (never cached), never a platform 504.
-    const block = await withTimeout(DOD_CHECK_TIMEOUT_MS, () => announcementForAward(defaultDodAwardsSource(), detail, piid || detail.awardId));
-    return block.check === 'not_applicable' ? null : block;
-  } catch (err) {
-    console.error('[award-detail] DoD announcement check failed:', err);
-    // Unknown is not "not applicable": null is cached for an hour as no announcement. A Defense award (or one we cannot
-    // classify) reports the failed check, which is never cached and is retried on the next open.
-    let defense = true;
-    try { defense = isDefenseAward(detail); } catch { /* unclassifiable: treat as Defense so the failure is shown */ }
-    return defense
-      ? { check: 'unavailable', matched: null, fields: [], related: [], note: 'The DoD contract announcements could not be checked right now.', source: ANNOUNCED_SOURCE_TAG }
-      : null;
-  }
+  // Time-boxed like the USAspending calls: a slow check reads as unavailable (never cached), never a platform 504.
+  // Unknown is not "not applicable": null is cached for an hour as no announcement, so a failed check on a Defense
+  // award (or one we cannot classify) is reported, never cached, and retried on the next open.
+  const block = await timedAnnouncementForAward(dodSource, detail, piid || detail.awardId);
+  return block.check === 'not_applicable' ? null : block;
 }
 const TTL = 60 * 60 * 1000; // 1h
 
 async function announcedResponse(piid: string, notFound: NextResponse): Promise<NextResponse> {
-  let r: Awaited<ReturnType<typeof resolveAnnouncedForContract>> | null = null;
-  let failure = '';
-  try {
-    r = await withTimeout(DOD_CHECK_TIMEOUT_MS, () => resolveAnnouncedForContract(defaultDodAwardsSource(), piid));
-  } catch (err) {
-    failure = (err as Error)?.message || String(err);
-  }
-  if (!r || r.check === 'unavailable') {
-    console.error('[award-detail] announced awards unavailable:', r?.unavailable_reason ?? failure);
+  const r = await timedResolveAnnounced(dodSource, piid);
+  if (r.check === 'unavailable') {
+    console.error('[award-detail] announced awards unavailable:', r.unavailable_reason);
     return NextResponse.json({
       success: false,
       announced_check: 'unavailable',

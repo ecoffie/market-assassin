@@ -17,6 +17,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
+import { verifyClaimedIdentity, identityFailureResponse } from '@/lib/api-auth';
+import { ciEmailPattern } from '@/lib/email-ci-pattern';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,6 +55,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Email required' }, { status: 400 });
   }
 
+  // Profile stats are the signed-in owner's own: the email is only a claim that must match the verified
+  // session (Mindy session token, Supabase session or signed link). A missing or mismatched session gets
+  // 401 before any profile is read. Coach Mode is checked below against this verified email.
+  const identity = await verifyClaimedIdentity(request, email);
+  if (identity.status !== 'verified') return identityFailureResponse(identity);
+
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -66,14 +74,21 @@ export async function GET(request: NextRequest) {
   const profileEmail = asClient ? clientNotificationEmail(workspaceId) : email;
 
   try {
-    // Get user's profile settings (case-insensitive email match)
-    const { data: profile, error: profileError } = await supabase
-      .from('user_notification_settings')
-      .select('naics_codes, keywords, agencies, location_states')
-      .ilike('user_email', profileEmail)
-      .maybeSingle();
+    // Get user's profile settings: an EXACT, case-insensitive email match (ciEmailPattern escapes the LIKE
+    // wildcards; an address with PostgREST's unescapable `*` uses an exact .eq instead).
+    const pattern = ciEmailPattern(profileEmail);
+    const settings = supabase.from('user_notification_settings').select('naics_codes, keywords, agencies, location_states');
+    const { data: profile, error: profileError } = await (pattern === null
+      ? settings.eq('user_email', profileEmail)
+      : settings.ilike('user_email', pattern)
+    ).maybeSingle();
 
-    if (profileError || !profile) {
+    // A failed read is not "no profile": say the stats are unavailable rather than hiding them as empty.
+    if (profileError) {
+      return NextResponse.json({ success: false, error: 'Profile stats are unavailable right now' }, { status: 503 });
+    }
+
+    if (!profile) {
       return NextResponse.json({
         success: true,
         hasProfile: false,
