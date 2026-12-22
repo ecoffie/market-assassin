@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import aliasData from '@/data/agency-aliases.json';
 import prunedFixture from './__fixtures__/buyer-pruned-singles.json';
-import { resolveBuyer, buyerMatches, buyerPredicate } from './buyer';
+import { resolveBuyer, buyerMatches, buyerPredicate, departmentRegex } from './buyer';
 
 /**
  * C1 (Agent 3, 2026-11-14): a buyer's one-word identity set that is a word of its own longer name is
@@ -230,5 +230,17 @@ describe('department anchoring adds one shape clause per column, however many de
   });
   it('a plan with no department buyer has no shape clause at all', () => {
     expect(buyerPredicate([resolveBuyer('NASA'), resolveBuyer('Defense Logistics Agency')], ['department', 'sub_tier'])).not.toMatch(/imatch\."\^/);
+  });
+});
+
+describe('the department clause stays cheap to evaluate', () => {
+  // Measured 2026-12-22 on the preview: a whole-value regex with a word alternation under a star cost 15 s
+  // at 45 agencies (4.6 s on main) and hit the 8 s statement timeout at 51. The name clause has no repeated
+  // group: it is one anchored alternation of department names.
+  it('has no repeated group', () => {
+    const re = departmentRegex(['transportation', 'health and human services', 'interior']);
+    expect(re).not.toMatch(/\)[*+]/);
+    expect(re.startsWith('^')).toBe(true);
+    expect(re.endsWith('$')).toBe(true);
   });
 });
