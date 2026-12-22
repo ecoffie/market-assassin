@@ -16,9 +16,9 @@
  * actually surfaces.
  */
 
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { compileProfileAgencies } from '@/lib/alerts/agency-match';
-import { isMissingAgenciesSourceColumn } from '@/lib/profile/agencies-write-guard';
+import { readSettingsWithAgenciesSource } from '@/lib/profile/agencies-write-guard';
 import { canonicalListingKey } from '@/lib/opportunities/canonical-listing';
 import { countOpenMarketForMapParams } from '@/lib/opportunities/open-market-count';
 import { todaysLensMapPath } from './todays-lens-link';
@@ -107,11 +107,11 @@ function likeClausesForNaics(codes: string[]): string {
  */
 export async function computeTodaysLens(email: string): Promise<TodaysLens> {
   // The user's profile NAICS (scopes the corpus to "their market"). Bind + surface the error.
-  const readProfile = (cols: string) => sb()
-    .from('user_notification_settings').select(cols).eq('user_email', email.toLowerCase()).maybeSingle();
-  let { data: profile, error: profErr } = await readProfile('naics_codes, agencies, agencies_source');
-  // Column-guard: before the agencies_source migration no list is confirmed, so none is enforced.
-  if (isMissingAgenciesSourceColumn(profErr)) ({ data: profile, error: profErr } = await readProfile('naics_codes, agencies'));
+  // Shared column-guard read: only a proven-missing agencies_source column (42703) is read again without
+  // it (no list can be confirmed yet). Any other error (PGRST204, 42501, ...) fails CLOSED here.
+  const { data: profile, error: profErr } = await readSettingsWithAgenciesSource(
+    sb() as unknown as SupabaseClient, email.toLowerCase(), 'naics_codes, agencies',
+  );
   if (profErr) throw new Error(`profile read failed: ${profErr.message}`);
   const prof = profile as { naics_codes?: string[]; agencies?: string[] | null; agencies_source?: string | null } | null;
   const rawCodes = ((prof?.naics_codes as string[]) || []).filter(Boolean);

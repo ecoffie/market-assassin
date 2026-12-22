@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { todaysLensMapPath } from './todays-lens-link';
 
-const LENS = { lensStrategy: 'repeat_buyer,sb_friendly,sources_sought', lensNaics: ['236220', '541330', '238'], lensCount: 13 };
+const LENS = { lensStrategy: 'repeat_buyer,sb_friendly,sources_sought', lensNaics: ['236220', '541330', '238'], lensAgencies: [] as string[], lensCount: 13 };
 const params = (path: string) => new URL(path, 'https://getmindy.ai').searchParams;
 
 describe('todaysLensMapPath — the link carries the population its count describes', () => {
@@ -47,7 +47,7 @@ describe('todaysLensMapPath — the link carries the population its count descri
 
   it('junk codes, strands and dates are dropped, duplicates collapsed', () => {
     const p = params(todaysLensMapPath(
-      { lensStrategy: 'repeat_buyer,DROP TABLE,sb_friendly', lensNaics: ['236220', 'abc', '1', '236220', '2362201'], lensCount: 5 },
+      { lensStrategy: 'repeat_buyer,DROP TABLE,sb_friendly', lensNaics: ['236220', 'abc', '1', '236220', '2362201'], lensAgencies: [], lensCount: 5 },
       { src: 'alert', sentOn: 'yesterday' },
     ));
     expect(p.get('strategy')).toBe('repeat_buyer,sb_friendly');
@@ -56,7 +56,51 @@ describe('todaysLensMapPath — the link carries the population its count descri
   });
 
   it('no strands → the plain map (nothing to scope; never a half-built lens)', () => {
-    expect(todaysLensMapPath({ lensStrategy: '', lensNaics: ['236220'], lensCount: 3 }, { src: 'alert' }))
+    expect(todaysLensMapPath({ lensStrategy: '', lensNaics: ['236220'], lensAgencies: ['GENERAL SERVICES ADMINISTRATION'], lensCount: 3 }, { src: 'alert' }))
       .toBe('/opportunity-map?src=alert');
+  });
+
+  it('no confirmed agencies → no agency= param (an unbounded lens never invents a boundary)', () => {
+    expect(params(todaysLensMapPath(LENS, { src: 'alert' })).has('agency')).toBe(false);
+  });
+});
+
+describe('todaysLensMapPath — the agency boundary travels with the count', () => {
+  const AG = ['GENERAL SERVICES ADMINISTRATION', 'NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION'];
+
+  it('agency= is pipe-joined, in the order given, and sits between naics and lens_n', () => {
+    expect(todaysLensMapPath({ ...LENS, lensAgencies: AG }, { src: 'alert', sentOn: '2026-01-21' })).toBe(
+      '/opportunity-map?strategy=repeat_buyer%2Csb_friendly%2Csources_sought&naics=236220%2C541330%2C238'
+      + '&agency=GENERAL%20SERVICES%20ADMINISTRATION%7CNATIONAL%20OCEANIC%20AND%20ATMOSPHERIC%20ADMINISTRATION'
+      + '&lens_n=13&lens_on=2026-01-21&src=alert',
+    );
+    expect(params(todaysLensMapPath({ ...LENS, lensAgencies: AG }, { src: 'alert' })).get('agency')).toBe(AG.join('|'));
+  });
+
+  it('a single sub-agency is one entry, verbatim (no pipe, no rewrite)', () => {
+    const p = params(todaysLensMapPath({ ...LENS, lensAgencies: ['TRANSPORTATION SECURITY ADMINISTRATION'] }, { src: 'alert' }));
+    expect(p.get('agency')).toBe('TRANSPORTATION SECURITY ADMINISTRATION');
+  });
+
+  it('a "|" inside a name is stripped so it can never split one agency into two', () => {
+    const p = params(todaysLensMapPath({ ...LENS, lensAgencies: ['A|B AGENCY'] }, { src: 'alert' }));
+    expect(p.get('agency')).toBe('A B AGENCY');
+    expect(p.get('agency')!.split('|')).toHaveLength(1);
+  });
+
+  it('duplicates collapse and blanks drop', () => {
+    const p = params(todaysLensMapPath({ ...LENS, lensAgencies: ['NASA', ' NASA ', '', '   ', 'NASA'] }, { src: 'alert' }));
+    expect(p.get('agency')).toBe('NASA');
+  });
+
+  it('SAM names keep their commas (the reason the separator is a pipe)', () => {
+    const p = params(todaysLensMapPath({ ...LENS, lensAgencies: ['COMMERCE, DEPARTMENT OF', 'STATE, DEPARTMENT OF'] }, { src: 'alert' }));
+    expect(p.get('agency')).toBe('COMMERCE, DEPARTMENT OF|STATE, DEPARTMENT OF');
+  });
+
+  it('a missing list (older cached payload) is treated as no boundary, not a crash', () => {
+    const bad = { ...LENS } as unknown as Parameters<typeof todaysLensMapPath>[0];
+    delete (bad as { lensAgencies?: string[] }).lensAgencies;
+    expect(params(todaysLensMapPath(bad, { src: 'alert' })).has('agency')).toBe(false);
   });
 });

@@ -63,6 +63,7 @@ describe('both surfaces build the lens link with the shared helper', () => {
   });
   it("Today's Intel hero", () => {
     const src = read('src/components/app/panels/TodaysLensHero.tsx');
+    expect(src).toContain('lensAgencies: data.lensAgencies || []');
     expect(src).toContain("{ src: 'todays_intel' }");
     expect(src).toContain('todaysLensMapPath(');
     expect(src).not.toMatch(/`\/opportunity-map\?strategy=\$\{encodeURIComponent\(data\.lensStrategy\)\}`/);
@@ -70,6 +71,7 @@ describe('both surfaces build the lens link with the shared helper', () => {
   it('the hero API returns the scope the link needs', () => {
     const src = read('src/app/api/app/todays-lens/route.ts');
     expect(src).toContain('lensNaics: lens.lensNaics');
+    expect(src).toContain('lensAgencies: lens.lensAgencies');
     expect(src).toContain('lensCount: lens.lensCount');
   });
 });

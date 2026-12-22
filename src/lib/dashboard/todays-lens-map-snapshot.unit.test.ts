@@ -78,6 +78,8 @@ function matchOr(row: Row, expr: string): boolean {
   });
 }
 let sourceColumnMissing = false;
+let profileReadError: { code: string; message: string } | null = null;
+const profileReads: string[] = [];
 function from(table: string) {
   const src = table === 'sam_opportunities' ? SAM : table === 'user_notification_settings' ? PROFILES : [];
   const preds: Array<(r: Row) => boolean> = [];
@@ -97,7 +99,9 @@ function from(table: string) {
     order: () => q,
     limit: (n: number) => { hi = Math.min(hi, n - 1); return q; },
     range: (a: number, b: number) => { lo = a; hi = b; return q; },
-    maybeSingle: async () => sourceColumnMissing && cols.includes('agencies_source')
+    maybeSingle: async () => table === 'user_notification_settings' && (profileReads.push(cols), profileReadError)
+      ? { data: null, error: profileReadError }
+      : sourceColumnMissing && cols.includes('agencies_source')
       ? { data: null, error: { code: '42703', message: 'column user_notification_settings.agencies_source does not exist' } }
       : ({ data: pick(src.filter((r) => preds.every((p) => p(r)))[0]), error: null }),
     then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => {
@@ -121,7 +125,7 @@ const { computeTodaysLens } = await import('./todays-lens');
 const { todaysLensMapPath } = await import('./todays-lens-link');
 const { GET } = await import('@/app/api/app/opportunity-map/route');
 
-beforeEach(() => { sourceColumnMissing = false; process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://t.supabase.co'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'k'; });
+beforeEach(() => { sourceColumnMissing = false; profileReadError = null; profileReads.length = 0; process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://t.supabase.co'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'k'; });
 
 async function mapApi(path: string) {
   const u = new URL(path, 'https://getmindy.ai');
@@ -197,5 +201,26 @@ describe('a confirmed agency list bounds the lens, its link and the Map it opens
     const lens = await computeTodaysLens('confirmed@example.com');
     expect(lens.totalOpen).toBe(5);
     expect(lens.lensAgencies).toEqual([]);
+  });
+
+  // The boundary is a hard customer choice. Only a PROVEN missing column (42703) may be read around; every
+  // other failure must surface, never silently become "no agencies chosen" (the unfiltered market).
+  it.each([
+    ['PGRST204', "Could not find the 'agencies_source' column of 'user_notification_settings' in the schema cache"],
+    ['42501', 'permission denied for table user_notification_settings (agencies_source)'],
+    ['PGRST100', 'failed to parse select parameter (agencies_source)'],
+  ])('a profile read failing with %s fails closed: it throws, and never re-reads without agencies_source', async (code, message) => {
+    profileReadError = { code, message };
+    await expect(computeTodaysLens('confirmed@example.com')).rejects.toThrow(`profile read failed: ${message}`);
+    expect(profileReads).toHaveLength(1);
+    expect(profileReads[0]).toContain('agencies_source');
+  });
+
+  it('only 42703 re-reads without the column (and then enforces nothing)', async () => {
+    sourceColumnMissing = true;
+    await computeTodaysLens('confirmed@example.com');
+    expect(profileReads).toHaveLength(2);
+    expect(profileReads[0]).toContain('agencies_source');
+    expect(profileReads[1]).not.toContain('agencies_source');
   });
 });

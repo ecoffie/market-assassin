@@ -1800,10 +1800,17 @@ const VIEWPORT_JS = `<script>
   // (an Industry/chip sync that re-orders codes is the same population). horizons = the set the painted
   // round loaded (window.__roundEnabled, written in _paintRoundNow beside __mapMatchTotals), so a total
   // that adds Recompete/Forecast is never shown against the lens's Open-only count.
+  // agency is a normalized SORTED SET too (case-insensitive, deduped) — the Agency pill, the Filters input and
+  // a saved restore order the same needles differently, and the lens counted ONE agency boundary.
+  window.__agencyKey=function(v){
+    var seen={}, out=[];
+    String(v||'').split('|').forEach(function(a){ a=a.trim().toLowerCase(); if(a&&!seen[a]){ seen[a]=1; out.push(a); } });
+    return out.sort().join('|');
+  };
   window.__lensFilters=function(){
     var nx=String(FILT.naics||'').split(',').map(function(c){ return c.trim(); }).filter(Boolean).sort().join(',');
     var hz=(window.__roundEnabled||[]).slice().sort().join(',');
-    return { strategy:(FILT.strategy||[]).slice().sort().join(','), naics:nx, horizons:hz };
+    return { strategy:(FILT.strategy||[]).slice().sort().join(','), naics:nx, agency:window.__agencyKey(FILT.agency), horizons:hz };
   };
   window.__mindyViewCtx = function(){
     function pick(){ for(var i=0;i<arguments.length;i++){ var v=arguments[i]; if(v!=null&&v!=='') return v; } return ''; }
@@ -4341,10 +4348,17 @@ const VIEWPORT_JS = `<script>
     // ALL checked or NONE → no filter (whole map). A strict subset → pipe-joined match needles.
     function filterVal(names){ var total=allNames().length; if(names.length===0 || (total>0 && names.length===total))return '';
       var seen={}, out=[]; names.forEach(function(nm){ var m=matchFor(nm); if(m&&!seen[m]){seen[m]=1;out.push(m);} }); return out.join('|'); }
+    // Needles in FILT.agency that are NOT one of the presets (a sub-agency like NOAA, a free-text name). The
+    // pill names them rather than showing only the presets it can tick, so "GSA + NOAA" never reads as "GSA".
+    var extras=[];
+    function clip(t){ t=String(t); return t.length>30 ? t.slice(0,29)+'\\u2026' : t; }
     function setLabel(){
-      var names=committedNames(), total=allNames().length; var isAll = total>0 && names.length===total;
-      lbl.textContent = (names.length===0 || isAll) ? 'Agency' : (names.length===1 ? names[0] : ('Agency \\u00b7 '+names.length));
-      btn.classList.toggle('hasfilt', !isAll && names.length>0);
+      var names=committedNames(), total=allNames().length, ex=extras.length, n=names.length+ex;
+      var isAll = total>0 && names.length===total && !ex;
+      var one = ex ? clip(extras[0]) : names[0];
+      lbl.textContent = (n===0 || isAll) ? 'Agency' : (n===1 ? one : ('Agency \\u00b7 '+n));
+      btn.title = (ex && n>0) ? ('Agency: '+names.concat(extras).join(', ')) : '';
+      btn.classList.toggle('hasfilt', !isAll && n>0);
     }
     function syncHdr(){ if(!hdr)return; var total=allNames().length, n=Object.keys(working).length; hdr.textContent = (total>0 && n===total) ? 'Deselect all' : 'Select all'; }
     var built=false;
@@ -4373,6 +4387,7 @@ const VIEWPORT_JS = `<script>
     function open(){ ensureInit(); buildList(); working={}; committedNames().forEach(function(nm){ working[nm]=true; }); reflectWorking(); if(window.__closeHznPops)window.__closeHznPops(); setOpen(true); }
     function commit(){
       window.__agSel={}; Object.keys(working).forEach(function(nm){ window.__agSel[nm]=true; });
+      extras=[];
       FILT.agency = filterVal(committedNames());
       // Mirror into the Filters-panel Agency input so a later Filters "Apply" (readDeep reads mfAgency)
       // doesn't wipe this selection. (Two controls, one FILT.agency.)
@@ -4388,10 +4403,11 @@ const VIEWPORT_JS = `<script>
     document.addEventListener('click',function(e){ if(!pop.hidden && !e.target.closest('#agencyWrap'))setOpen(false); });
     document.addEventListener('keydown',function(e){ if(e.key==='Escape' && !pop.hidden)setOpen(false); });
     // Clear-all → back to DEFAULT = all agencies checked = whole map.
-    window.__agencyReset=function(){ ensureInit(); var A=allNames(); window.__agSel={}; A.forEach(function(n){ window.__agSel[n]=true; }); working={}; A.forEach(function(n){ working[n]=true; }); FILT.agency=''; setLabel(); if(built)reflectWorking(); };
+    window.__agencyReset=function(){ ensureInit(); var A=allNames(); window.__agSel={}; A.forEach(function(n){ window.__agSel[n]=true; }); working={}; A.forEach(function(n){ working[n]=true; }); extras=[]; FILT.agency=''; setLabel(); if(built)reflectWorking(); };
     // Restore from a saved search's FILT.agency (pipe-joined needles) → check matching presets + label.
-    window.__agSetFromVal=function(val){ var need={}; String(val||'').split('|').map(function(s){return s.trim();}).filter(Boolean).forEach(function(m){ need[m]=1; });
-      window.__agSel={}; presets().forEach(function(p){ if(need[p.match])window.__agSel[p.name]=true; }); working={}; Object.keys(window.__agSel).forEach(function(n){ working[n]=true; }); setLabel(); if(built)reflectWorking(); };
+    window.__agSetFromVal=function(val){ var need={}, hit={}; String(val||'').split('|').map(function(s){return s.trim();}).filter(Boolean).forEach(function(m){ need[m]=1; });
+      window.__agSel={}; presets().forEach(function(p){ if(need[p.match]){ window.__agSel[p.name]=true; hit[p.match]=1; } });
+      extras=Object.keys(need).filter(function(m){ return !hit[m]; }); working={}; Object.keys(window.__agSel).forEach(function(n){ working[n]=true; }); setLabel(); if(built)reflectWorking(); };
     ensureInit(); setLabel();
   })();
   // INDUSTRY multi-select — Zillow "Home Type" checkbox dropdown (Eric 2026-08-01). Check ANY set of
@@ -10381,6 +10397,21 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
   // remembered market." So a reload after typing restores the query only — by design.
   // The scope-link trigger, published so the ?strategy= handler uses the SAME test (one list, no drift):
   // true when this URL carries any key the scope handler below applies.
+  // The ONE resolver for an ?agency= link value, shared by the scope handler (which writes FILT.agency) and
+  // the Today's Lens pill (which compares against it). Each pipe-separated entry resolves by EXACT preset
+  // name or match only; anything else passes through verbatim as the ilike needle. NEVER a substring
+  // fallback: SAM sub-agencies embed department words ("TRANSPORTATION SECURITY ADMINISTRATION" contains
+  // TRANSPORTATION, "DEFENSE LOGISTICS AGENCY" contains DEFENSE), so a substring rewrite silently widened a
+  // single-agency lens link to the whole parent department. A single agency is a one-entry set.
+  window.__resolveAgencyParam=function(raw){
+    var pres=window.__AGENCY_PRESETS||[], seen={}, out=[];
+    String(raw||'').split('|').forEach(function(a){ a=a.trim(); if(!a)return;
+      var r=a;
+      for(var k=0;k<pres.length;k++){ var n=String(pres[k].name||''), m=String(pres[k].match||'');
+        if(n.toLowerCase()===a.toLowerCase()||(m&&m.toLowerCase()===a.toLowerCase())){ r=m||a; break; } }
+      var key=r.toLowerCase(); if(!seen[key]){ seen[key]=1; out.push(r); } });
+    return out.join('|');
+  };
   window.__scopeLinkPresent=function(){
     var qs=location.search||'';
     return ['agency','naics','state','setAside','psc','q','posted','mode','horizon','office','subAgency','subagency','vehicle','parent','work']
@@ -10417,24 +10448,7 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
       // display names ("Department of Defense"), so resolve through __AGENCY_PRESETS first and
       // fall back to the raw string for the long tail (the free-text Agency input accepts it).
       if(agency){
-        var pres=window.__AGENCY_PRESETS||[], needle='';
-        for(var i=0;i<pres.length;i++){
-          var nm=String(pres[i].name||''), mt=String(pres[i].match||'');
-          if(nm.toLowerCase()===agency.toLowerCase()||mt.toLowerCase()===agency.toLowerCase()){ needle=mt; break; }
-        }
-        if(!needle)for(var j=0;j<pres.length;j++){
-          var mt2=String(pres[j].match||'');
-          if(mt2&&agency.toUpperCase().indexOf(mt2.toUpperCase())>=0){ needle=mt2; break; }
-        }
-        f.agency=needle||agency;
-        // A pipe-joined set (the URL writer emits FILT.agency verbatim) resolves per needle — the
-        // substring fallback above would otherwise collapse "DEFENSE|ENERGY" to DEFENSE alone.
-        if(agency.indexOf('|')>=0){
-          f.agency=agency.split('|').map(function(a){ a=a.trim(); if(!a)return '';
-            for(var k=0;k<pres.length;k++){ var n2=String(pres[k].name||''), m2=String(pres[k].match||'');
-              if(n2.toLowerCase()===a.toLowerCase()||m2.toLowerCase()===a.toLowerCase())return m2; }
-            return a; }).filter(Boolean).join('|');
-        }
+        f.agency=window.__resolveAgencyParam(agency);
       }
       if(naics)f.naics=naics;            // comma-joined, the shape FILT.naics already uses
       if(psc)f.psc=psc;
@@ -10710,6 +10724,10 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
     var onLabel=''; var dm=lensOn.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/); if(dm&&+dm[2]>=1&&+dm[2]<=12)onLabel=MON[+dm[2]-1]+' '+(+dm[3]);
     // The link's NAICS as a SORTED SET, compared with __lensFilters().naics (also a sorted set).
     var linkNaics=qp('naics').split(',').map(function(c){ return c.trim(); }).filter(Boolean).sort().join(',');
+    // The link's AGENCY boundary, resolved by the SAME resolver the scope handler applied, as a sorted set.
+    // An absent ?agency= is the empty set: a lens that counted no boundary is "now" only while none is set.
+    var agM=(location.search||'').match(/[?&]agency=([^&]+)/);
+    var linkAgencyRaw=agM?decodeURIComponent(agM[1].split('+').join(' ')).trim():'';
     function drawPill(applied){
       try{
         // ANCHOR: .mapwrap (position:relative, the map's own box). The original selector
@@ -10755,9 +10773,11 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
           if(!document.getElementById('todaysLensPill'))return;
           var nowTxt='';
           var lf=(typeof window.__lensFilters==='function')?window.__lensFilters():null;
-          // Same lens = same strands, same NAICS set, and the painted round loaded ONLY Open (the lens
-          // counts Open listings; a total that adds Recompete/Forecast describes a different population).
-          var same=!!lf&&lf.strategy===wantStrat&&(!linkNaics||lf.naics===linkNaics)&&lf.horizons==='open';
+          // Same lens = same strands, same NAICS set, same agency set, and the painted round loaded ONLY Open
+          // (the lens counts Open listings; a total that adds Recompete/Forecast describes a different
+          // population). Clearing or changing the Agency filter withdraws "N match now".
+          var linkAgency=(typeof window.__agencyKey==='function')?window.__agencyKey(window.__resolveAgencyParam(linkAgencyRaw)):'';
+          var same=!!lf&&lf.strategy===wantStrat&&(!linkNaics||lf.naics===linkNaics)&&(lf.agency||'')===linkAgency&&lf.horizons==='open';
           var t=window.__mapMatchTotals;
           if(!same) nowTxt='';                                   // filters changed — the "now" number would describe a different set
           else if(!t||!t.settled) nowTxt=' \\u00b7 counting now\\u2026';

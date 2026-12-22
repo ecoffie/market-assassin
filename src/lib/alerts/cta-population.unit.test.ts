@@ -70,7 +70,12 @@ describe('the copy names both populations', () => {
 
   it('hides the second line when it would not be a real narrowing', () => {
     // If the slice equals the market, two identical numbers stacked is noise, not clarity.
-    expect(EMAIL).toMatch(/lensN < \(Number\(lens\.totalOpen\) \|\| 0\)/);
+    expect(EMAIL).toContain('const totalOpenN = Number(lens.totalOpen) || 0;');
+    expect(EMAIL).toMatch(/lensN > 0 && lensN < totalOpenN/);
+  });
+
+  it('never names a recommended slice larger than the market total printed above it', () => {
+    expect(EMAIL).toMatch(/lensN > 0 && lensN <= totalOpenN\)\s*\? `Explore/);
   });
 });
 

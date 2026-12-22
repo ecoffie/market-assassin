@@ -111,10 +111,13 @@ export function renderTodaysLensEmailBlock(
   // lensCount is null when the count failed. Then the CTA drops the number rather than
   // guessing — an unnumbered link is honest, a wrong number is not.
   const lensN = lens.lensCount;
-  const lensLine = (typeof lensN === 'number' && lensN > 0 && lensN < (Number(lens.totalOpen) || 0))
+  const totalOpenN = Number(lens.totalOpen) || 0;
+  const lensLine = (typeof lensN === 'number' && lensN > 0 && lensN < totalOpenN)
     ? `<p style="color:#475569;font-size:14px;font-weight:700;line-height:1.45;margin:6px 0 0 0;">${lensN.toLocaleString('en-US')} match today's recommended strategies</p>`
     : '';
-  const ctaLabel = (typeof lensN === 'number' && lensN > 0)
+  // A recommended slice larger than the market it sits in contradicts "N active opportunities" printed
+  // above it (the two counts came from different snapshots or populations). Drop the number, never print both.
+  const ctaLabel = (typeof lensN === 'number' && lensN > 0 && lensN <= totalOpenN)
     ? `Explore ${lensN.toLocaleString('en-US')} recommended`
     : 'Explore this market';
   // (1) These count OPPORTUNITIES CARRYING A SIGNAL, not distinct organizations. VERIFIED
