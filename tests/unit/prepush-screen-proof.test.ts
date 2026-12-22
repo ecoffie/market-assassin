@@ -9,9 +9,13 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sanitizedGitEnv } from '../../src/lib/agent-tasks/git-evidence';
 import { customerSeen, isScreenFile, parseProof, proofProblems, pushedRefs, seenChanges, writeProofFiles } from '../../scripts/prepush-screen-proof.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/prepush-screen-proof.mjs', import.meta.url));
+// A hook exports GIT_DIR, which wins over cwd: without this, the fixtures below committed to, re-initialised and
+// reconfigured the real repository under `git push` (2026-12-22). docs/agents/release-and-worktrees.md, fixture rules.
+const ENV: NodeJS.ProcessEnv = { ...sanitizedGitEnv(), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
 const GATE = fileURLToPath(new URL('../../scripts/pre-push-proof.sh', import.meta.url));
 const HOOK = readFileSync(fileURLToPath(new URL('../../.githooks/pre-push', import.meta.url)), 'utf8');
 const SHA = 'a'.repeat(40);
@@ -104,6 +108,12 @@ describe('who runs it', () => {
     for (const f of [SCRIPT, GATE]) expect(readFileSync(f, 'utf8')).not.toMatch(/process\.env|\$\{?[A-Z]+_[A-Z]|git push --no-verify/);
   });
 
+  it('the hook clears the git variables it inherits before anything runs, so no test can reach the real repository', () => {
+    const at = HOOK.search(/^unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE /m);
+    expect(at).toBeGreaterThan(HOOK.indexOf('cd "$ROOT"'));
+    expect(at).toBeLessThan(HOOK.indexOf('bash scripts/pre-push-proof.sh "$@"'));
+  });
+
   it('GitHub runs the same script, from main when main has it, on the head commit, and again when the body is edited', () => {
     expect(WORKFLOW).toMatch(/^ {4}name: pre-push-proof$/m);
     expect(WORKFLOW).toMatch(/types: \[.*\bedited\b.*\]/);
@@ -116,12 +126,12 @@ describe('who runs it', () => {
 
 describe('end to end, with a real repository and git\'s own ref list', () => {
   let dir = '';
-  const sh = (...a: string[]) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' }).trim();
+  const sh = (...a: string[]) => execFileSync('git', a, { cwd: dir, encoding: 'utf8', env: ENV }).trim();
   const push = (body: string | null, over: { sha?: string } = {}) => {
     writeFileSync(path.join(dir, 'pr.json'), JSON.stringify(body === null ? [] : [{ number: 7, body }]));
     return spawnSync(process.execPath, [SCRIPT, 'origin', 'https://github.com/o/r.git'], {
       cwd: dir, encoding: 'utf8', input: `refs/heads/f ${over.sha ?? sh('rev-parse', 'HEAD')} refs/heads/f ${'0'.repeat(40)}\n`,
-      env: { ...process.env, PATH: `${dir}/bin${path.delimiter}${process.env.PATH}` },
+      env: { ...ENV, PATH: `${dir}/bin${path.delimiter}${process.env.PATH}` },
     });
   };
   const commit = (file: string, text: string) => {
@@ -166,10 +176,10 @@ describe('end to end, with a real repository and git\'s own ref list', () => {
 
 describe('scripts/pre-push-proof.sh', () => {
   let dir = '';
-  const sh = (...a: string[]) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' }).trim();
+  const sh = (...a: string[]) => execFileSync('git', a, { cwd: dir, encoding: 'utf8', env: ENV }).trim();
   const put = (file: string, text: string) => { mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); writeFileSync(path.join(dir, file), text); };
   // gh answers "no open PR", so past the local files the only refusal left is the PR body's.
-  const gate = () => spawnSync('bash', [GATE], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${dir}/bin${path.delimiter}${process.env.PATH}` } });
+  const gate = () => spawnSync('bash', [GATE], { cwd: dir, encoding: 'utf8', env: { ...ENV, PATH: `${dir}/bin${path.delimiter}${process.env.PATH}` } });
   beforeAll(() => {
     dir = mkdtempSync(path.join(tmpdir(), 'proof-gate-'));
     sh('init', '-q'); sh('config', 'user.email', 't@example.com'); sh('config', 'user.name', 't'); sh('config', 'commit.gpgsign', 'false'); sh('config', 'core.hooksPath', '/dev/null');

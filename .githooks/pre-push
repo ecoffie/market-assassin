@@ -74,6 +74,12 @@ if ! ROOT="$("$HOOK_DIR/resolve-checkout.sh" "$HOOK_DIR")"; then
 fi
 cd "$ROOT" || { echo "✗ pre-push gate: cannot enter $ROOT — blocking." >&2; exit 1; }
 
+# Git exports GIT_DIR and friends to a hook, and they beat both cwd and `git -C`. A test that builds a throwaway repository
+# then writes to the REAL one: it was made bare, given junk commits and had its hooks turned off, twice (last 2026-12-22).
+# From here on everything runs in $ROOT, so git finds the checkout by itself. The core.hooksPath check above needed them.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR \
+      GIT_PREFIX GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+
 # ── Per-run diagnostics directory ─────────────────────────────────────────────
 # Every log used to be a FIXED name ($PREPUSH_LOG_DIR/unit.log …). With several
 # worktrees/agents pushing at once, one run overwrote another's logs mid-read, so a
