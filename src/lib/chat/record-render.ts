@@ -402,16 +402,22 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
     lines.push(`Expiring-contract lookup failed (${filters}). This is not a zero: the data could not be retrieved. Try again.`);
   } else if (state === 'filter_not_applied' && retrieved === 0) {
     lines.push(`Expiring-contract search was not run as asked (${filters}).`);
+  } else if (retrieved === 0 && hasMore) {
+    // More pages remain: the continuation comes first, so later pages are never traded for a different window.
+    lines.push(`None listed on this page (${filters}), but more matching records remain on later pages, so this is not a zero: ask for the next page${pageMeta && num(pageMeta.next_offset) !== null ? ` (offset ${num(pageMeta.next_offset)})` : ''}. Source: Mindy recompete data (USASpending).`);
+    if (nt && ntCount !== 0) {
+      lines.push(ntUnknown
+        ? `Contracts ending within ${ntMonths} months were also left out (${ntWhy}); how many match could not be confirmed. To see them, ${ntHow}.`
+        : `${ntCount} more matching record${ntCount === 1 ? '' : 's'} end${ntCount === 1 ? 's' : ''} within ${ntMonths} months and ${ntCount === 1 ? 'is' : 'are'} not listed (${ntWhy}); ${ntHow}.`);
+    }
   } else if (retrieved === 0 && nt && ntCount !== 0) {
     lines.push(ntUnknown
       ? `None listed (${filters}). Contracts ending within ${ntMonths} months were left out (${ntWhy}), and how many match could not be confirmed, so this is not a zero: ${ntHow}. Source: Mindy recompete data (USASpending).`
       : `None listed (${filters}), but ${ntCount} matching record${ntCount === 1 ? '' : 's'} end${ntCount === 1 ? 's' : ''} within ${ntMonths} months (${ntWhy}); ${ntHow}. Source: Mindy recompete data (USASpending).`);
   } else if (retrieved === 0 && state === 'not_reported') {
     lines.push(`No expiring records came back (${filters}), but Mindy could not confirm the match count, so this is not a verified zero. Try again or narrow the filters. Source: Mindy recompete data (USASpending).`);
-  } else if (retrieved === 0 && (eligHas || hasMore)) {
-    lines.push(hasMore
-      ? `None listed on this page (${filters}), but more matching records remain on later pages, so this is not a zero: ask for the next page${pageMeta && num(pageMeta.next_offset) !== null ? ` (offset ${num(pageMeta.next_offset)})` : ''}. Source: Mindy recompete data (USASpending).`
-      : firstPage && intentLine
+  } else if (retrieved === 0 && eligHas) {
+    lines.push(firstPage && intentLine
         ? `None listed (${filters}): each contract found was left out either by the set-aside eligibility check or by the competition filter asked for (both below); a contract left out by the competition filter may still be one you can bid. Source: Mindy recompete data (USASpending).`
       : firstPage
         ? `None listed (${filters}): every contract found was left out by the set-aside eligibility check below, so this is not a match for you. Source: Mindy recompete data (USASpending).`

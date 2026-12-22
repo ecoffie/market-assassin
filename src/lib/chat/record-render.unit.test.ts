@@ -652,6 +652,16 @@ describe('eligible_set_asides pruning is not a retrieval cap (Review B P2, PR #3
     expect(r.text).toContain(intent.line);
   });
 
+  it('an emptied page with more pages left names the next page even when near-term contracts were left out (Codex P2 on #3618)', () => {
+    for (const count of [4, null]) {
+      const m = pruned(true, { grounded: false, result_state: 'partial', total: 40, near_term: { months: 3, excluded_count: count } });
+      const r = renderExpiringRecords({ contracts: [], _meta: m })!;
+      expect(r.text).toMatch(/not a zero: ask for the next page \(offset 5\)/);
+      expect(r.text).toMatch(/within 3 months/);
+      expect(r.text).toContain(eligibility.line);
+    }
+  });
+
   it('without eligibility pruning a shortfall is still a retrieval cap', () => {
     const r = renderExpiringRecords({ contracts: three, _meta: meta({ total: 5 }) })!;
     expect(r.text).toMatch(/Mindy retrieved 3 of the 5/);
