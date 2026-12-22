@@ -668,16 +668,21 @@ function strictHeaderVerdict(line: string, headSha: string): { role: 'A' | 'B'; 
  * objection never disappears over a header the gate cannot read. Its PASS is kept too (`noCredit`), so a re-review
  * replaces its own earlier FAIL. An edited blocker is dated by its edit, so only a verdict posted after it clears it.
  */
-export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { verdicts: ReviewerVerdict[]; unplaced: string[] } {
+export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { verdicts: ReviewerVerdict[]; unplaced: string[]; unread: string[] } {
   const verdicts: ReviewerVerdict[] = [];
   const unplaced: string[] = [];
+  const unread: string[] = [];
   for (const r of reviews) {
     const login = r.login.toLowerCase();
     const wantType = REVIEWER_POSTERS[login];
     if (!wantType || r.userType !== wantType) continue;
     if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) continue;
     const parsed = reviewerHeaderVerdict(r.body ?? '', headSha);
-    if (!parsed) continue;
+    if (!parsed) {
+      const looks = unreadVerdictLine(r.body ?? '', headSha);
+      if (looks && !unread.includes(looks)) unread.push(looks);
+      continue;
+    }
     const family = modelFamilyOf(parsed.description);
     if (family === 'excluded') continue;
     const editedAny = !!(r.lastEditedAt || r.editUnchecked);
@@ -692,7 +697,31 @@ export function reviewerVerdictsOn(reviews: PullReview[], headSha: string): { ve
     const sticky = !!r.editUnchecked && (edited || parsed.verdict === 'FAIL');
     verdicts.push({ role: parsed.role, family, verdict: edited ? 'FAIL' : parsed.verdict, login: r.login, at, ...(edited ? { edited: true } : {}), ...(sticky ? { sticky: true } : {}), ...(noCredit ? { noCredit: true } : {}), description: parsed.description.trim() });
   }
-  return { verdicts, unplaced };
+  return { verdicts, unplaced, unread };
+}
+
+/** A verdict word as a reviewer writes it: upper case, a whole word (`fail-open` and prose `tests pass` are not verdicts). */
+const UNREAD_VERDICT = new RegExp(`(?<![\\w-])(?:PASS|${LOOSE_VERDICT.slice(3, -1)})${NOT_WORD}`);
+
+/**
+ * The first line of a comment that reads like a verdict on this head, but is not a Reviewer A|B header; else null.
+ * "Reads like a verdict": an upper-case verdict word (PASS, FAIL, NEEDS CHANGES, NEEDS WORK, CHANGES REQUESTED, ISSUES
+ * FOUND) and a whole-word sha of 7+ characters that prefixes the head, both outside code spans. The line is returned safe to
+ * quote in a Markdown code span: backticks and double quotes become `'`, and it is cut to 80 characters (whole code points). It is
+ * REPORTED only, never credited and never blocking: the gate says why the review did not count instead of leaving the
+ * reviewer to guess (#3590, 2026-12-21: two real PASS reviews headed `PASS WITH NITS @<sha>` earned no credit and the
+ * gate said only "only gpt").
+ */
+export function unreadVerdictLine(body: string, headSha: string): string | null {
+  const first = body.split(/\r?\n/).find((line) => line.trim() !== '')?.trim();
+  if (!first) return null;
+  // Both the verdict word and the sha must be outside code: a status note that quotes a sha in backticks is not a verdict.
+  const prose = withoutCode(first);
+  if (!UNREAD_VERDICT.test(prose)) return null;
+  const head = headSha.toLowerCase();
+  if (!(prose.match(/\b[0-9a-f]{7,40}\b/gi) ?? []).some((token) => head.startsWith(token.toLowerCase()))) return null;
+  const safe = Array.from(first.replace(/[`"]/g, "'"));
+  return safe.length > 80 ? `${safe.slice(0, 77).join('')}...` : safe.join('');
 }
 
 export interface CrossFamilyResult {
@@ -740,7 +769,7 @@ export function reviewBlockers(reviews: PullReview[], headSha: string, codexLogi
 export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts: { codexLogin?: string | null; authorFamilies?: ModelFamily[] } = {}): CrossFamilyResult {
   const short = headSha.slice(0, 9);
   const authors = new Set(opts.authorFamilies ?? []);
-  const { verdicts, unplaced } = reviewerVerdictsOn(reviews, headSha);
+  const { verdicts, unplaced, unread } = reviewerVerdictsOn(reviews, headSha);
   const newest = newestPerReviewer(verdicts);
   const failed = [...newest.values()].filter((v) => v.verdict === 'FAIL');
   const codex = codexStatus(reviews, opts.codexLogin, headSha);
@@ -762,6 +791,8 @@ export function crossFamilyApproval(reviews: PullReview[], headSha: string, opts
       families.length ? `only ${families.join(', ')}` : 'none',
       ...(sameAsAuthor.size ? [`${[...sameAsAuthor].sort().join(', ')} wrote the PR, so does not count`] : []),
       ...(unplaced.length ? [`${unplaced.join(', ')} names no single model family`] : []),
+      // The line has no backticks (unreadVerdictLine), so one backtick pair makes it literal: no HTML, emphasis or link in it renders.
+      ...unread.map((line) => `a comment starting \`${line}\` names this head but its first line is not a \`Reviewer A|B (<model>) — PASS|FAIL @<sha>\` header, so it does not count; post a new comment with that header`),
     ];
     problems.push(`needs PASS verdicts at ${short} from two different model families (${notes.join('; ')})`);
   }
