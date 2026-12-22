@@ -43,7 +43,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { loadProfileBoundary, readProfileScopeRow, type LoadedBoundary } from '@/lib/opportunities/profile-agency-boundary';
 import { createClient } from '@supabase/supabase-js';
 import { multiVal } from '@/lib/opportunities/map-filters';
-import { openEngineChanged, resolveOpenEngine, savedSearchOpenEvaluation, type SavedSearchOpenEngine } from '@/lib/saved-searches/open-evaluator';
+import { openEngineChanged, resolveOpenEngine, savedSearchOpenEvaluation, savedSearchUsesAgencyBoundary, type SavedSearchOpenEngine } from '@/lib/saved-searches/open-evaluator';
 import { sendEmail } from '@/lib/send-email';
 import { savedSearchWantsOpen } from '@/lib/saved-searches/alert-scope';
 import type { SavedSearchMode } from '@/lib/saved-searches/constants';
@@ -323,27 +323,30 @@ async function evaluateSavedSearch(
       }
       const pn = (prof?.naics_codes as string[] | null) || [];
       const ps = (prof?.location_states as string[] | null) || [];
-      // No profile codes = no way to honour the scope. Skip rather than silently widen to
-      // everything: an alert claiming to be "your market" must not be the whole corpus.
-      if (!pn.length) {
+      // The confirmed-agency boundary is a CANONICAL-engine input only: the legacy engine (the env rollback) never
+      // reads it, so it is not built there and its view can never stop legacy delivery (Reviewer B on #3642). Under
+      // canonical it is built only when it would actually APPLY to this search: an explicit agency or a market-naming
+      // query drops it, so such a search never depends on the view (Codex on #3642). A boundary that should apply but
+      // could not be built must not email the unbounded market: skip and retry, exactly like a failed profile read.
+      // 'not_deployed' (view not yet migrated) behaves as before the boundary existed.
+      let boundary: LoadedBoundary | null = null;
+      if (openEngine === 'canonical' && savedSearchUsesAgencyBoundary(savedFilters, { profileNaics: pn, profileStates: ps })) {
+        try { boundary = await loadProfileBoundary(db, prof); } catch (e) { boundary = { state: 'unavailable', predicate: null, reason: (e as Error)?.message || 'threw' }; }
+        if (boundary.state === 'unavailable') {
+          console.error(`[saved-search-alerts] confirmed-agency boundary unavailable for ${s.id}:`, boundary.reason);
+          return { failureClass: 'profile_query_failed' };
+        }
+      }
+      // No profile codes AND no applied agency boundary = no way to honour the scope. Skip rather than silently widen
+      // to everything: an alert claiming to be "your market" must not be the whole corpus. A confirmed-agency-only
+      // profile is a bounded market under canonical, as it is on the Map (Codex on #3642).
+      if (!pn.length && boundary?.state !== 'applied') {
         console.warn(`[saved-search-alerts] skipping ${s.id}: scope=profile but no profile NAICS for ${s.user_email}`);
         if (!preview) {
           const stamped = await stampSearchEvaluation(db, s.id, {});
           if (!stamped) return { failureClass: 'state_update_failed' };
         }
         return { skippedNoProfile: 1 };
-      }
-      // The confirmed-agency boundary is a CANONICAL-engine input only: the legacy engine (the env rollback) never
-      // reads it, so it is not built there and its view can never stop legacy delivery (Reviewer B on #3642).
-      // Under canonical, a boundary that could not be built must not email the unbounded market: skip and retry,
-      // exactly like a failed profile read. 'not_deployed' (view not yet migrated) behaves as before the boundary.
-      let boundary: LoadedBoundary | null = null;
-      if (openEngine === 'canonical') {
-        try { boundary = await loadProfileBoundary(db, prof); } catch (e) { boundary = { state: 'unavailable', predicate: null, reason: (e as Error)?.message || 'threw' }; }
-        if (boundary.state === 'unavailable') {
-          console.error(`[saved-search-alerts] confirmed-agency boundary unavailable for ${s.id}:`, boundary.reason);
-          return { failureClass: 'profile_query_failed' };
-        }
       }
       profileOpts = { profileNaics: pn, profileStates: ps, profileAgencyPredicate: boundary?.predicate ?? null };
     }

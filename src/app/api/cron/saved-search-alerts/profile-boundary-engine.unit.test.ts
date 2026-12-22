@@ -9,7 +9,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 type Row = Record<string, unknown>;
-const state = { tables: [] as string[], searches: [] as Row[] };
+const state = {
+  tables: [] as string[],
+  searches: [] as Row[],
+  profile: {} as Row,
+  pairsFail: true,
+};
+const CONFIRMED_NIST = { naics_codes: ['541512'], location_states: [], agencies: ['NIST'], agencies_source: 'user_confirmed' };
 
 function builder(table: string) {
   state.tables.push(table);
@@ -21,10 +27,14 @@ function builder(table: string) {
     },
   });
   b.maybeSingle = () => Promise.resolve(table === 'user_notification_settings'
-    ? { data: { naics_codes: ['541512'], location_states: [], agencies: ['NIST'], agencies_source: 'user_confirmed' }, error: null }
+    ? { data: state.profile, error: null }
     : { data: null, error: null });
   b.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => {
-    if (table === 'sam_active_agency_pairs') return Promise.resolve({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }).then(resolve, reject);
+    if (table === 'sam_active_agency_pairs') {
+      return Promise.resolve(state.pairsFail
+        ? { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }
+        : { data: [{ department: 'COMMERCE, DEPARTMENT OF', sub_tier: 'NATIONAL INSTITUTE OF STANDARDS AND TECHNOLOGY' }], error: null }).then(resolve, reject);
+    }
     if (table === 'saved_searches') return Promise.resolve({ data: state.searches, error: null, count: 1 }).then(resolve, reject);
     return Promise.resolve({ data: [], error: null, count: 0 }).then(resolve, reject);
   };
@@ -39,6 +49,8 @@ vi.mock('@/lib/cron-self-report', async (importOriginal) => ({
 vi.mock('@/lib/send-email', () => ({ sendEmail: vi.fn(async () => true) }));
 
 const { GET } = await import('./route');
+const { resetAgencyPairsCache } = await import('@/lib/opportunities/profile-agency-boundary');
+const withFilters = (filters: Row) => { state.searches = state.searches.map((r) => ({ ...r, filters })); };
 const dispatch = async () => (await GET(new NextRequest('https://x/api/cron/saved-search-alerts?limit=50', { headers: { 'x-cron-dispatch': '1' } }))).json();
 
 // A fixed clock: the search was last alerted the day before "now".
@@ -48,6 +60,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   state.tables = [];
+  state.profile = CONFIRMED_NIST;
+  state.pairsFail = true;
+  resetAgencyPairsCache();
   state.searches = [{
     id: '4651ee1d-0000-4000-8000-0000000000aa', user_email: 'customer@example.com', name: 'My market', mode: 'open',
     filters: { scope: 'profile' }, alert_frequency: 'daily', last_seen_notice_ids: [], total_alerts_sent: 0, last_alerted_at: '2026-12-21T11:00:00Z',
@@ -68,5 +83,42 @@ describe('saved-search-alerts: the agency boundary belongs to the canonical engi
     const body = await dispatch();
     expect(state.tables).toContain('sam_active_agency_pairs');
     expect(body.failuresByClass?.profile_query_failed).toBeGreaterThan(0);
+  });
+});
+
+describe('saved-search-alerts: the boundary is read only when it would apply (Codex on #3642)', () => {
+  it('canonical, a saved agency pick replaces the boundary: the failing view is never read and the search is not failed', async () => {
+    vi.stubEnv('SAVED_SEARCH_OPEN_CANONICAL', 'true');
+    withFilters({ scope: 'profile', agency: 'NASA' });
+    const body = await dispatch();
+    expect(state.tables).not.toContain('sam_active_agency_pairs');
+    expect(body.failuresByClass?.profile_query_failed).toBeUndefined();
+  });
+
+  it('canonical, a confirmed-agency-only profile (no NAICS) is a bounded market: evaluated, not skipped', async () => {
+    vi.stubEnv('SAVED_SEARCH_OPEN_CANONICAL', 'true');
+    state.profile = { ...CONFIRMED_NIST, naics_codes: [] };
+    state.pairsFail = false;
+    const body = await dispatch();
+    expect(state.tables).toContain('sam_active_agency_pairs');
+    expect(state.tables).toContain('sam_opportunities');
+    expect(body.skippedNoProfile ?? 0).toBe(0);
+    expect(body.failuresByClass?.profile_query_failed).toBeUndefined();
+  });
+
+  it('canonical, no NAICS and no applied boundary: still skipped as before', async () => {
+    vi.stubEnv('SAVED_SEARCH_OPEN_CANONICAL', 'true');
+    state.profile = { naics_codes: [], location_states: [], agencies: ['NIST'], agencies_source: 'auto_seeded' };
+    const body = await dispatch();
+    expect(body.skippedNoProfile).toBeGreaterThan(0);
+    expect(state.tables).not.toContain('sam_opportunities');
+  });
+
+  it('legacy, a confirmed-agency-only profile: unchanged, skipped as before', async () => {
+    vi.stubEnv('SAVED_SEARCH_OPEN_CANONICAL', '');
+    state.profile = { ...CONFIRMED_NIST, naics_codes: [] };
+    const body = await dispatch();
+    expect(state.tables).not.toContain('sam_active_agency_pairs');
+    expect(body.skippedNoProfile).toBeGreaterThan(0);
   });
 });
