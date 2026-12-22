@@ -2,6 +2,26 @@
 
 Status: **third registered pass complete (protocol v3, amendment 2). Target of 150 decidable cases NOT met (93 reached across all passes; Stratum B exhausted and Rule 4 failed validation gate).**
 
+## Correction (2026-12-22): wrong contracts removed
+
+**Quote these figures, not the ones further down.** Each of the 93 decided cases was read against its GAO decision
+(`contract-audit-v3.csv`): 60 have the right contract, **19 the wrong one, 14 are doubtful**. Only the 60 are counted here.
+
+| Group | Decided before | Confirmed | Any extension | Excl. option-only | Median months added |
+|---|---|---|---|---|---|
+| Stratum A, original 100 | 38 | 22 | 15/22, 68.2% (47.3-83.6%) | 12/19, 63.2% (41.0-80.9%) | 4.0 |
+| Stratum A, new | 44 | 30 | 23/30, 76.7% (59.1-88.2%) | 16/23, 69.6% (49.1-84.4%) | 3.0 |
+| **Stratum A, total (headline)** | 82 | **52** | **38/52, 73.1%** (59.7-83.2%) | **28/42, 66.7%** (51.6-79.0%); was 59.7% | **4.0**; was 5.0 |
+| Stratum B | 11 | 8 | 7 of 8 | 5 of 6 | too few to rate |
+
+Reproduce: `python3 contract_audit_score.py` (it also prints the old figures from the same files).
+
+- **Cause, file: `scripts/gao-protest-time/identify.mts:65-66`** (office rule: firm name, office code and dates) and `identify.mts:83` (pilot match: firm name and a full contract number). Neither compares the work, place or customer. Example: B-414621 is about a USAID program in Zambia; the contract used was in Ghana.
+- **How it was read:** two readers, each with half the cases, were not given outcomes. Their company searches showed some later awards, so the check was not perfectly blind. One reader judged each contract. All 19 "wrong" calls were checked again: 16 are plain from the text; 3 rest on inference (B-404740, B-407079.2, B-420967).
+- **Bridge awards:** all 8 behind the confirmed "yes" cases match the same firm, service and place.
+- **Also affected:** the Rule 4 validation gate below used these contract matches as the right answers, so its 48% precision figure is not reliable. Rule 4 stays unused. The tables by type and by GAO outcome below still include the wrong contracts.
+- **Unchanged:** this does not show that a protest causes the extra time.
+
 ## Third registered pass: protocol v3, amendment 2 — wider population + two strata (2026-12-12)
 
 **The target of 150 decidable cases was not met: 93 decidable at-risk cases across all passes (first pass `v2` = 36, second pass `v2b` = 2, third pass `v3` = 55).** The protocol was registered before any v3 query or download ([`protocol-v3-amendment-2.md`](protocol-v3-amendment-2.md), commit `85a2bb522`). Outputs: [`candidates-v3.json`](candidates-v3.json), [`population-v3.json`](population-v3.json), [`rule4-validation-v3.json`](rule4-validation-v3.json), [`identified-v3.json`](identified-v3.json), [`history-v3.json`](history-v3.json), [`cases-v3.csv`](cases-v3.csv), [`score-v3.json`](score-v3.json). Zero live SAM.gov calls were made. BigQuery queries were `SELECT` only, dry-run first, totalling **26.577 GB** (`26,576,970,806` bytes across 3 queries; single-query max `10.528 GB`, well under the 100 GB / 1 TB caps).
