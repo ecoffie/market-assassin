@@ -716,12 +716,13 @@ if (want('agency-boundary')) {
     const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
     const fixedOn = arg('--fixed-on') || '2026-12-22'; // first sends after the reporting customer's list was enforced (12-20 and 12-21 still leaked)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fixedOn)) throw new Error('--fixed-on must be YYYY-MM-DD');
-    const customer = arg('--customer')?.toLowerCase();
+    const customer = arg('--customer')?.trim();
+    const escapeLike = (v) => v.replace(/[\\%_]/g, '\\$&');
     const since = new Date(Date.parse(fixedOn) - 14 * 86400000).toISOString().slice(0, 10);
     const everyone = await fetchAllPaged(() => {
       // unranged-ok: fetchAllPaged ranges every page
       const q = sb.from('user_notification_settings').select('user_email,agencies,agencies_source').not('agencies', 'is', null);
-      return (customer ? q.eq('user_email', customer) : q).order('user_email');
+      return (customer ? q.ilike('user_email', escapeLike(customer)) : q).order('user_email');
     });
     // Only `confirmed` is enforced. A list of unknown origin may be the customer's choice or may have been
     // filled in automatically, and nothing tells us which. The longer ones are audited as if confirmed, to size
@@ -730,19 +731,20 @@ if (want('agency-boundary')) {
     const profiles = [...pop.confirmed, ...pop.unknownLong];
     const deliveries = [];
     for (let i = 0; i < profiles.length; i += 50) {
-      const emails = profiles.slice(i, i + 50).map((p) => p.user_email);
+      // user_email is stored as typed in some tables: query both the raw and the lowercased form.
+      const emails = Array.from(new Set(profiles.slice(i, i + 50).flatMap((p) => [p.user_email, p.user_email.trim().toLowerCase()])));
       const [alerts, briefs] = await Promise.all([
         // unranged-ok: fetchAllPaged ranges every page
         fetchAllPaged(() => sb.from('alert_log').select('user_email,alert_date,sent_at,alert_type,opportunities_count,opportunities_data').in('user_email', emails)
           .eq('delivery_status', 'sent').gte('alert_date', since).order('user_email').order('alert_date').order('alert_type'), 200),
         // unranged-ok: fetchAllPaged ranges every page
-        fetchAllPaged(() => sb.from('briefing_log').select('user_email,briefing_date,email_sent_at,briefing_type,items_count,opportunities:briefing_content->opportunities').in('user_email', emails)
+        fetchAllPaged(() => sb.from('briefing_log').select('user_email,briefing_date,email_sent_at,briefing_type,items_count,opportunities:briefing_content->opportunities,deadlines:briefing_content->deadlinesThisWeek').in('user_email', emails)
           .eq('delivery_status', 'sent').gte('briefing_date', since).order('user_email').order('briefing_date').order('briefing_type'), 200),
       ]);
       for (const a of alerts) deliveries.push({ user_email: a.user_email, at: a.sent_at || a.alert_date, surface: `${a.alert_type} alert`, items: a.opportunities_data, count: a.opportunities_count });
-      for (const b of briefs) deliveries.push({ user_email: b.user_email, at: b.email_sent_at || b.briefing_date, surface: `${b.briefing_type} briefing`, items: b.opportunities, count: b.items_count });
+      for (const b of briefs) deliveries.push({ user_email: b.user_email, at: b.email_sent_at || b.briefing_date, surface: `${b.briefing_type} briefing`, items: b.opportunities, extraItems: b.deadlines, count: b.items_count });
     }
-    const ids = deliveries.flatMap((d) => deliveredItems(d.items).map(deliveredNoticeId)).filter(Boolean);
+    const ids = deliveries.flatMap((d) => [...deliveredItems(d.items), ...deliveredItems(d.extraItems)].map(deliveredNoticeId)).filter(Boolean);
     // unranged-ok: notice_id is unique, so a chunk of 150 ids returns at most 150 rows
     const { data: notices, error: nErr } = await fetchAllByKeys(ids, (chunk) => sb.from('sam_opportunities').select('notice_id,department,sub_tier').in('notice_id', chunk), 150);
     if (nErr) throw new Error(`notice lookup failed: ${nErr}`);

@@ -41,12 +41,14 @@ describe('auditAgencyBoundary', () => {
     expect(boundaryVerdict(run([row('c@example.com', '2026-01-09', ['navy'])])['daily alert'].after)).toBe('unmeasured');
   });
 
-  it('a sent row that recorded a count but no items is unjudged; a sent row with none is not', () => {
+  it('a sent row that recorded no items is unjudged, even when its count is 0 (an empty alert is logged as skipped)', () => {
     const sent = (items: unknown, count: number | null) => ({ user_email: 'c@example.com', at: '2026-01-11', surface: 'daily alert', items, count });
     const clean = row('c@example.com', '2026-01-11', ['gsa']);
     expect(boundaryVerdict(run([clean, sent(null, 3)])['daily alert'].after)).toBe('unmeasured');
     expect(boundaryVerdict(run([clean, sent([], null)])['daily alert'].after)).toBe('unmeasured');
-    expect(boundaryVerdict(run([clean, sent([], 0)])['daily alert'].after)).toBe('pass');
+    expect(boundaryVerdict(run([clean, sent([], 0)])['daily alert'].after)).toBe('unmeasured');
+    expect(run([clean, sent([], 0)])['daily alert'].after.unjudged).toBe(1);
+    expect(boundaryVerdict(run([clean, { ...clean, items: [{ noticeId: 'gsa' }], count: 1 }])['daily alert'].after)).toBe('pass');
   });
 
   it('items counted but not recorded are unjudged; a hidden match does not stand in for one', () => {
@@ -64,6 +66,59 @@ describe('auditAgencyBoundary', () => {
     expect(run([weekly('Department of Commerce')])['weekly briefing'].after).toMatchObject({ judged: 0, unjudged: 1 }); // could be NOAA
     expect(run([weekly('Department of Commerce', 'National Institute of Standards and Technology')])['weekly briefing'].after).toMatchObject({ judged: 1, outside: 1 });
     expect(run([weekly('Somebody')])['weekly briefing'].after).toMatchObject({ judged: 0, unjudged: 1 });
+  });
+
+  describe('fallback agency matcher', () => {
+    const only = (agencies: string[], item: Record<string, unknown>) => auditAgencyBoundary(
+      [{ user_email: 'c@example.com', agencies, agencies_source: 'user_confirmed' }],
+      [{ user_email: 'c@example.com', at: '2026-01-11', surface: 'weekly briefing', items: [{ contractName: 'x', sourceId: 'PIID-1', ...item }] }],
+      buyers, '2026-01-10',
+    )['weekly briefing'].after;
+
+    it('a sibling sub-agency of a chosen one is outside, not unjudged', () => {
+      const army = only(['Army'], { agency: 'Department of the Navy' });
+      expect(army).toMatchObject({ judged: 1, outside: 1, unjudged: 0 });
+      expect(boundaryVerdict(army)).toBe('fail');
+      const noaa = only(['NOAA'], { agency: 'NIST' });
+      expect(noaa).toMatchObject({ judged: 1, outside: 1, unjudged: 0 });
+      expect(boundaryVerdict(noaa)).toBe('fail');
+    });
+
+    it('a bare department that could contain the chosen sub-agency stays unjudged', () => {
+      expect(only(['NOAA'], { agency: 'Department of Commerce' })).toMatchObject({ judged: 0, outside: 0, unjudged: 1 });
+    });
+
+    it('judges a daily briefing item by parentAgency when subAgency is absent', () => {
+      expect(only(['GSA'], { agency: 'MICC FORT BRAGG', parentAgency: 'DEPT OF DEFENSE' })).toMatchObject({ judged: 1, outside: 1, unjudged: 0 });
+      expect(only(['Department of Defense'], { agency: 'MICC FORT BRAGG', parentAgency: 'DEPT OF DEFENSE' })).toMatchObject({ judged: 1, outside: 0, unjudged: 0 });
+    });
+  });
+
+  it('matches a customer across email case', () => {
+    const mixed = [{ user_email: 'Mixed.Case@Example.com', agencies: AG, agencies_source: 'user_confirmed' }];
+    const r = auditAgencyBoundary(mixed, [row('mixed.case@example.com', '2026-01-11', ['navy', 'gsa']), row(' MIXED.CASE@example.com ', '2026-01-11', ['navy'])], buyers, '2026-01-10');
+    expect(r['daily alert'].after).toEqual({ customers: 1, deliveries: 2, judged: 3, outside: 2, unjudged: 0, customersOutside: 1 });
+    const lower = [{ user_email: 'mixed.case@example.com', agencies: AG, agencies_source: 'user_confirmed' }];
+    expect(auditAgencyBoundary(lower, [row('MIXED.CASE@EXAMPLE.COM', '2026-01-11', ['navy'])], buyers, '2026-01-10')['daily alert'].after.outside).toBe(1);
+  });
+
+  describe('extra delivered items (deadlines this week)', () => {
+    const briefing = (items: unknown[], extraItems: unknown, count: number) => run([{ user_email: 'c@example.com', at: '2026-01-11', surface: 'daily briefing', items, count, extraItems }])['daily briefing'].after;
+
+    it('an off-agency item that appears only in the deadlines fails the audit', () => {
+      const after = briefing([{ noticeId: 'gsa' }], [{ noticeId: 'W912-SOL', samNoticeId: 'navy', title: 'd' }], 1);
+      expect(after).toMatchObject({ judged: 2, outside: 1, unjudged: 0 });
+      expect(boundaryVerdict(after)).toBe('fail');
+    });
+
+    it('an item in both lists is judged once, and extras never change the counted-vs-recorded check', () => {
+      expect(briefing([{ noticeId: 'navy' }], [{ noticeId: 'x', samNoticeId: 'navy' }, { noticeId: 'navy' }], 1)).toMatchObject({ judged: 1, outside: 1, unjudged: 0 });
+      expect(briefing([{ noticeId: 'gsa' }], [{ noticeId: 'gsa' }, { noticeId: 'gsa' }], 1)).toMatchObject({ judged: 1, outside: 0, unjudged: 0 });
+    });
+
+    it('a malformed extras payload is ignored', () => {
+      expect(briefing([{ noticeId: 'gsa' }], null, 1)).toMatchObject({ judged: 1, unjudged: 0 });
+    });
   });
 
   it('splits on the time it was sent', () => {

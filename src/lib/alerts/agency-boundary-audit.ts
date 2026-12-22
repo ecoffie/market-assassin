@@ -12,8 +12,12 @@
 import { compileProfileAgencies, profileAgencyIdentity } from './agency-match';
 
 export interface BoundaryProfile { user_email: string; agencies: string[] | null; agencies_source: string | null }
-/** `at` = when it was actually sent (a retry keeps its original alert_date). `count` = items the row says it had. */
-export interface DeliveryRow { user_email: string; at: string; surface: string; items: unknown; count?: number | null }
+/**
+ * `at` = when it was actually sent (a retry keeps its original alert_date). `count` = items the row says it had.
+ * `extraItems` = delivered items the row's `count` does not cover (a briefing's deadlines-this-week). They are
+ * judged like `items`, de-duplicated against them, and never change the recorded-vs-counted check.
+ */
+export interface DeliveryRow { user_email: string; at: string; surface: string; items: unknown; count?: number | null; extraItems?: unknown }
 export type BuyerById = Map<string, { department: string | null; sub_tier: string | null }>;
 
 export interface BoundaryCount { customers: number; deliveries: number; judged: number; outside: number; unjudged: number; customersOutside: number }
@@ -53,39 +57,67 @@ export function deliveredItems(items: unknown): unknown[] {
     : [];
 }
 
+const key = (e: string) => String(e ?? '').trim().toLowerCase();
+
+const itemKey = (item: unknown): string => {
+  const id = deliveredNoticeId(item);
+  if (id) return `id:${id}`;
+  const title = (item as { title?: unknown } | null)?.title;
+  return typeof title === 'string' && title ? `title:${title}` : '';
+};
+
 /** Per surface, before and from `fixedOn` (ISO date or time, inclusive in `after`). Only enforceable profiles count. */
 export function auditAgencyBoundary(
   profiles: BoundaryProfile[], deliveries: DeliveryRow[], buyers: BuyerById, fixedOn: string,
 ): Record<string, { before: BoundaryCount; after: BoundaryCount }> {
   const compiled = new Map(profiles
-    .map((p) => [p.user_email, compileProfileAgencies(p.agencies, { agenciesSource: p.agencies_source })] as const)
+    .map((p) => [key(p.user_email), compileProfileAgencies(p.agencies, { agenciesSource: p.agencies_source })] as const)
     .filter(([, c]) => c.applied));
   const empty = () => ({ customers: new Set<string>(), outsideBy: new Set<string>(), deliveries: 0, judged: 0, outside: 0, unjudged: 0 });
   const acc: Record<string, { before: ReturnType<typeof empty>; after: ReturnType<typeof empty> }> = {};
   for (const d of deliveries) {
-    const boundary = compiled.get(d.user_email);
+    const customer = key(d.user_email);
+    const boundary = compiled.get(customer);
     if (!boundary) continue;
     const c = (acc[d.surface] ??= { before: empty(), after: empty() })[d.at >= fixedOn ? 'after' : 'before'];
-    c.customers.add(d.user_email);
+    c.customers.add(customer);
     c.deliveries++;
     const items = deliveredItems(d.items);
     // Sent but not recorded: weekly alerts log 5 of up to 15 items. Hidden matches are logged outside the count.
+    // An empty alert is logged as skipped, never sent, so a sent row that recorded nothing is never a clean one.
     const recorded = items.filter((i) => !(i as { hiddenMatch?: unknown }).hiddenMatch).length;
-    c.unjudged += Math.max(0, (d.count ?? (items.length ? 0 : 1)) - recorded);
-    for (const item of items) {
+    const counted = d.count ?? 0;
+    c.unjudged += recorded === 0 ? Math.max(1, counted) : Math.max(0, counted - recorded);
+    const seen = new Set(items.map(itemKey).filter(Boolean));
+    const extra = deliveredItems(d.extraItems).filter((i) => {
+      const k = itemKey(i);
+      if (!k) return true;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    for (const item of [...items, ...extra]) {
       const buyer = buyers.get(deliveredNoticeId(item) ?? '');
       let inside: boolean;
       if (buyer && (buyer.department || buyer.sub_tier)) inside = boundary.matches(buyer.department, buyer.sub_tier);
       else {
-        const agency = String((item as { agency?: unknown }).agency ?? '').trim();
-        const sub = String((item as { subAgency?: unknown }).subAgency ?? '').trim();
+        const o = item as { agency?: unknown; subAgency?: unknown; parentAgency?: unknown };
+        let agency = String(o.agency ?? '').trim();
+        let sub = String(o.subAgency ?? '').trim();
+        const parent = String(o.parentAgency ?? '').trim();
+        // A daily briefing item logs the office in `agency` and its department in `parentAgency`.
+        if (!sub && parent && agency && parent.toLowerCase() !== agency.toLowerCase()) { sub = agency; agency = parent; }
         inside = !!agency && boundary.matches(agency, sub);
         // A bare department cannot rule out a chosen sub-agency, so it is only outside when none was chosen there.
-        const top = agency ? profileAgencyIdentity(agency).parentToptier : null;
-        if (!inside && (!top || (!sub && boundary.resolved.some((r) => r.parentToptier === top)))) { c.unjudged++; continue; }
+        const id = agency ? profileAgencyIdentity(agency) : null;
+        const isBareDept = Boolean(id?.toptier) && !sub;
+        if (!inside && (!id?.parentToptier || (isBareDept && boundary.resolved.some((r) => r.parentToptier === id.toptier)))) {
+          c.unjudged++;
+          continue;
+        }
       }
       c.judged++;
-      if (!inside) { c.outside++; c.outsideBy.add(d.user_email); }
+      if (!inside) { c.outside++; c.outsideBy.add(customer); }
     }
   }
   const out = (c: ReturnType<typeof empty>): BoundaryCount => ({
