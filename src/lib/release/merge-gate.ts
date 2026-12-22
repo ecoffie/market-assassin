@@ -540,7 +540,7 @@ const MODEL_HEAD_HEADER = new RegExp(`^(?:#{1,6}\\s*)?\\**\\s*Reviewer\\s+([AB])
  * the same loose FAIL-blocking forms: a FAIL written that way blocks just like one headed `Reviewer A`. The family still
  * comes from the parenthesised model, never from the alias.
  */
-const INDEPENDENT_REVIEW_ALIAS = /^((?:#{1,6}\s*)?[*_`\s]*)Independent\s+Review\b/i;
+const INDEPENDENT_REVIEW_ALIAS = /^((?:#{1,6})?[*_`\s]*)Independent\s+Review\b/i;
 export const normalizeReviewerHeading = (line: string): string => line.replace(INDEPENDENT_REVIEW_ALIAS, '$1Reviewer A');
 
 export function reviewerHeaderVerdict(body: string, headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean; blockForm?: boolean } | null {
@@ -564,7 +564,7 @@ const BLOCK_VERDICT = /^[*_`\s]*verdict[*_`\s]*[:—–-]+[*_`\s]*(PASS WITH NIT
  * merge yet", "PASS with conditions") is a conditional or withheld approval, not a PASS, and never supersedes an earlier
  * negative verdict. A negative word needs no such check: it blocks whatever follows it.
  */
-const BLOCK_PASS_TAIL = /^[*_`\s]*(?:(?:@|at\s+)`?[0-9a-f]{7,40}`?|\(`?[0-9a-f]{7,40}`?\))?[*_`\s]*\.?[*_`\s]*$/i;
+const BLOCK_PASS_TAIL = /^[*_`\s]*(?:(?:(?:@|at\s+)`?[0-9a-f]{7,40}`?|\(`?[0-9a-f]{7,40}`?\))[*_`\s]*)?(?:\.[*_`\s]*)?$/i;
 const REVIEWED_SHA_LINE = /^[*_`\s]*(?:reviewed\s+(?:sha|commit)|commit\s+sha|commit|sha)[*_`\s]*[:—–-]/i;
 const OTHER_SHA_LINE = /^[*_`\s]*(?:head\s+(?:sha|commit)|head)[*_`\s]*[:—–-]/i;
 /** The first whole-word hex token of 7-40 characters; `feedback` is a word, not the sha `feedbac`. */
@@ -581,7 +581,7 @@ const firstSha = (l: string): string | null => l.match(/\b[0-9a-f]{7,40}\b/i)?.[
  * verdict, but it never earns family credit at HIGH (only the strict one-line forms do).
  */
 function blockVerdict(heading: string, rest: string[], headSha: string): { role: 'A' | 'B'; description: string; verdict: ReviewerVerdictKind; strict: boolean; blockForm: true } | null {
-  const h = new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\(([^)]*)\\))?${WRAP}(?:[:—–-]+.*)?$`, 'i').exec(heading);
+  const h = new RegExp(`${LOOSE_PREFIX}${ROLE}${WRAP}(?:\\(([^)]*)\\)${WRAP})?(?:[:—–-]+.*)?$`, 'i').exec(heading);
   if (!h) return null;
   const block: string[] = [];
   for (const raw of rest) {
@@ -615,13 +615,23 @@ const WRAP = '[*_`\\s]*';
 const ROLE = 'Reviewer\\s+([AB])';
 /** The three places a verdict token sits. `FAIL` anywhere else on the line (a note, a hyphenated word) is not one. */
 const LABEL = '(?:verdict|re-?review|review|result)';
-const SEP = '[:—–-]*';
+/**
+ * Linear-time building blocks (#3604 follow-up). A wrapper run, an optional group and another wrapper run side by side
+ * (`[*_`\s]*(…)?[*_`\s]*`, a wrapper, an optional `[:—–-]*` and a wrapper, or `(?:#{1,6}\s*)?[*_`\s]*`) let one run
+ * of spaces, `*`, `_` or backticks split across several quantifiers, which backtracked quadratically or cubically: on main,
+ * `Reviewer B` and 2,000 spaces took 3.6 s. Each optional group below starts with a character the wrapper cannot match
+ * and owns the wrapper after it, so a run is matched in one place. Each accepts exactly the strings the old spelling
+ * did, so no FAIL goes unread: LOOSE_PREFIX is `^(?:#{1,6}\s*)?` plus a wrapper, SEP_WRAP is `[:—–-]*` plus a wrapper
+ * (the wrapper before either is already in place).
+ */
+const LOOSE_PREFIX = `^(?:#{1,6})?${WRAP}`;
+const SEP_WRAP = `(?:[:—–-]+${WRAP})?`;
 const LOOSE_FORMS: RegExp[] = [
   // The token is the FIRST word after the header. Separator: colon, dash or plain space; bold may close before it;
   // an optional label (verdict / review / re-review / result) may sit between (Reviewer A on #3468).
-  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}(?:\\([^)]*\\))?${WRAP}${SEP}${WRAP}(?:${LABEL}${WRAP}${SEP}${WRAP})?(?:delta\\s+)?${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
-  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}\\b.*?\\bverdict${WRAP}${SEP}${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
-  new RegExp(`^(?:#{1,6}\\s*)?${WRAP}${ROLE}${WRAP}\\([^)]*\\)\\s*review at\\s+[\`]?[0-9a-f]{7,40}[\`]?\\s*:${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+  new RegExp(`${LOOSE_PREFIX}${ROLE}${WRAP}(?:\\([^)]*\\)${WRAP})?${SEP_WRAP}(?:${LABEL}${WRAP}${SEP_WRAP})?(?:delta\\s+)?${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+  new RegExp(`${LOOSE_PREFIX}${ROLE}\\b.*?\\bverdict${WRAP}${SEP_WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
+  new RegExp(`${LOOSE_PREFIX}${ROLE}${WRAP}\\([^)]*\\)\\s*review at\\s+[\`]?[0-9a-f]{7,40}[\`]?\\s*:${WRAP}${LOOSE_VERDICT}${NOT_WORD}`, 'i'),
 ];
 
 /**

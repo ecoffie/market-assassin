@@ -320,6 +320,33 @@ describe('Reviewer A/B verdict headers', () => {
     expect(reviewerHeaderVerdict(`Reviewer A — model: grok — head: ${HEAD.slice(0, 12)} — verdict: PASS`, HEAD)).toBeNull();
   });
 
+  it('reads the loose FAIL forms, the block form and the alias in linear time, and a padded FAIL still blocks', () => {
+    const ws = ' '.repeat(20_000);
+    const wrap = '* _`'.repeat(5_000);
+    const nothing = [
+      `Reviewer B${ws}x`,
+      `Reviewer B${'*'.repeat(20_000)}x`,
+      `Reviewer B${wrap}x`,
+      `Reviewer B (g)${ws}:${ws}x`,
+      `Reviewer B (g) verdict${ws}:${ws}x`,
+      `Reviewer A note verdict${ws}:${ws}x`,
+      `Reviewer A${ws}—${ws}x\n**Verdict:** PASS${ws}.${ws}x`,
+      `Reviewer A\n**Verdict:** PASS${ws}@${HEAD}${ws}.${ws}x`,
+    ];
+    // On main, 1,000 spaces already took 0.2-0.6 s on these shapes (cubic); 20,000 would take hours.
+    const started = performance.now();
+    for (const body of nothing) expect(v(body)).toBeNull();
+    // The same shapes with a real verdict still read: a FAIL blocks however much padding surrounds it.
+    expect(v(`Reviewer B${wrap}FAIL @${HEAD}`)).toMatchObject({ role: 'B', verdict: 'FAIL' });
+    expect(v(`Reviewer B (gemini)${ws}:${ws}NEEDS CHANGES ${HEAD}`)).toMatchObject({ role: 'B', verdict: 'FAIL' });
+    expect(v(`Reviewer A (grok) verdict${ws}—${ws}**FAIL** @${HEAD}`)).toMatchObject({ role: 'A', verdict: 'FAIL' });
+    expect(v(`Reviewer A note${ws}verdict${ws}:${ws}FAIL ${HEAD}`)).toMatchObject({ role: 'A', verdict: 'FAIL' });
+    expect(v(`Independent Review${ws}(Max, Grok)${ws}—${ws}FAIL @${HEAD}`)).toMatchObject({ role: 'A', verdict: 'FAIL' });
+    expect(v(`Reviewer A${ws}—${ws}re-review\n**Verdict:** NEEDS WORK${ws}@${HEAD}`)).toMatchObject({ role: 'A', verdict: 'FAIL' });
+    expect(v(`Reviewer A\n**Verdict:** PASS${ws}@${HEAD}${ws}.${ws}`)).toMatchObject({ role: 'A', verdict: 'PASS', blockForm: true });
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it('counts and blocks in the live form: a PASS pair passes, and a FAIL in that form blocks', () => {
     const live = (role: string, model: string, verdict: string, over: Partial<PullReview> = {}) =>
       reviewer({ text: `Reviewer ${role} — model: ${model} — head: ${HEAD} — verdict: ${verdict}\n\nbody`, ...over });
