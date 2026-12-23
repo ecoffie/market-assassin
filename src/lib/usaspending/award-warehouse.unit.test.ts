@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fetchAwardDetailOrWarehouse, warehouseAwardDetail, warehouseCandidateForPiid } from './award-warehouse';
 import { getAwardDetail } from '@/mcp/tools/award-detail';
+import { announcementFields } from '@/lib/dod-contracts/award-fill';
 import { classifyBillingOutcome } from '@/lib/mcp/credit-integrity';
 
 const ID = 'CONT_AWD_SYNTH25F0013_9506_SYNTHV18D00JZ_4732';
@@ -37,6 +38,13 @@ describe('warehouseAwardDetail', () => {
     const r = await warehouseAwardDetail(ID, deps([{ ...ROW, obligation_amount: null }]));
     expect(r.state === 'found' && r.value.obligated).toBeNull();
   });
+  it.each(['2012-03-01', null])('an award started before the warehouse begins (%s) has no total: the sum would be partial', async (start) => {
+    const r = await warehouseAwardDetail(ID, deps([{ ...ROW, pop_start_date: start }]));
+    if (r.state !== 'found') throw new Error(r.state);
+    expect(r.value.obligated).toBeNull();
+    expect(r.value.currentValue).toBeNull();
+    expect(r.value.notInWarehouse).toContain('total obligated');
+  });
   it('a failed or hung query is unavailable, never not_found', async () => {
     expect((await warehouseAwardDetail(ID, { query: (async () => { throw new Error('quota'); }) as never, lastModified: async () => null })).state).toBe('unavailable');
     expect((await warehouseAwardDetail(ID, { query: (() => new Promise(() => {})) as never, lastModified: async () => null, timeoutMs: 30 })).state).toBe('unavailable');
@@ -65,6 +73,13 @@ describe('fetchAwardDetailOrWarehouse', () => {
     const r = await fetchAwardDetailOrWarehouse(ID, http(status), { warehouse: fromWarehouse });
     expect(r.state === 'found' && r.value.dataSource).toBe('mindy_warehouse');
   });
+  it('one quick refusal is retried live before the weekly copy is used', async () => {
+    let n = 0;
+    const flaky = ((...a: Parameters<typeof fetch>) => (++n === 1 ? http(503) : http(200))(...a)) as unknown as typeof fetch;
+    const r = await fetchAwardDetailOrWarehouse(ID, flaky, { warehouse: fromWarehouse });
+    expect(r.state === 'found' && r.value.recipientName).toBe('LIVE FIRM');
+    expect(n).toBe(2);
+  });
   it('a slow live call starts one warehouse read beside it, and uses it when live runs out of time', async () => {
     const w = vi.fn(fromWarehouse);
     const hangs = (() => new Promise(() => {})) as unknown as typeof fetch;
@@ -79,7 +94,7 @@ describe('fetchAwardDetailOrWarehouse', () => {
 });
 
 describe('get_award_detail when USAspending does not answer', () => {
-  const call = (input: { id?: string; piid?: string }, candidate = async () => null as never) => getAwardDetail(input, {
+  const call = (input: Parameters<typeof getAwardDetail>[0], candidate = async () => null as never) => getAwardDetail(input, {
     now: new Date('2025-06-15T12:00:00Z'), fetcher: http(503), announcedSource: null, warehouse: { detail: fromWarehouse, candidate },
   });
   it('by id: returns the warehouse award with holder, vehicle, set-aside and dates, labelled and not charged', async () => {
@@ -99,5 +114,20 @@ describe('get_award_detail when USAspending does not answer', () => {
     expect(r.disambiguation).toContain('not confirmed');
     expect(r._meta).toMatchObject({ grounded: false, degraded: true });
     expect(classifyBillingOutcome(r)).toBe('nonbillable_system_failure');
+  });
+  it.each([{ parent_piid: 'OTHERVEHICLE1' }, { recipient: 'ZETA CORP' }, { recipient_uei: 'OTHERUEI0001' }, { agency: 'NAVY' }])('offers no candidate when %o contradicts it or cannot be checked', async (filter) => {
+    const candidate = (async (p: string) => warehouseCandidateForPiid(p, deps([{ award_id: ID, piid: 'SYNTH25F0013', recipient_name: 'SYNTHETIC FIRM LLC' }]))) as never;
+    const r = await call({ piid: 'SYNTH25F0013', ...filter }, candidate);
+    expect(r.candidates).toBeUndefined();
+    expect(r._meta.degraded).toBe(true);
+  });
+});
+
+describe('announcementFields on a warehouse award', () => {
+  it('does not call the offer count empty: the copy has none, the live record may', () => {
+    const a = { description: '7 bids were received', offers_received: 7, contractors: [], corrections: [] } as never;
+    const offers = (dataSource?: string) => announcementFields({ competition: { offers_received: null }, dataSource } as never, a).find((f) => f.field === 'offers');
+    expect(offers()).toMatchObject({ official: null, filled: true });
+    expect(offers('mindy_warehouse')).toMatchObject({ official: null, filled: false, note: expect.stringContaining('not available') });
   });
 });

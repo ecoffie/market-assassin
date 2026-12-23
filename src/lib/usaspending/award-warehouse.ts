@@ -36,6 +36,9 @@ export const NOT_IN_WAREHOUSE = [
   'ceiling', 'option end date', 'offers received', 'how it was competed', 'recipient congressional district', 'funding account',
 ] as const;
 
+/** The warehouse holds actions from FY2016 on (scripts/usaspending-ingest/build-manifest.sh). An older award's sum is partial. */
+const WAREHOUSE_FROM = '2015-10-01';
+
 type Query = typeof bqQuery;
 export interface WarehouseDeps { query?: Query; lastModified?: (table: string) => Promise<string | null>; timeoutMs?: number }
 
@@ -64,6 +67,9 @@ export async function warehouseAwardDetail(generatedId: string, deps: WarehouseD
     const r = rows[0];
     if (!r) return { state: 'not_found' };
     const piid = text(r.piid);
+    // Started before the warehouse begins, or start unknown: its sum would be a partial total, so the total is unknown.
+    const wholeHistory = text(r.pop_start_date) >= WAREHOUSE_FROM;
+    const obligated = wholeHistory ? reportedAmount(r.obligation_amount) : null;
     const value: AwardDetail = {
       awardId: piid || generatedId,
       generatedId,
@@ -73,8 +79,8 @@ export async function warehouseAwardDetail(generatedId: string, deps: WarehouseD
       recipientState: text(r.recipient_state),
       recipientCongressionalDistrict: '',
       recipientUei: text(r.recipient_uei),
-      obligated: reportedAmount(r.obligation_amount),
-      currentValue: reportedAmount(r.obligation_amount),
+      obligated,
+      currentValue: obligated,
       ceiling: 0,
       ceilingSource: 'not_reported',
       parentIdvId: parentIdFromGeneratedId(generatedId, piid),
@@ -99,7 +105,7 @@ export async function warehouseAwardDetail(generatedId: string, deps: WarehouseD
       popCountry: text(r.pop_country) || null,
       dataSource: 'mindy_warehouse',
       dataAsOf: builtAt ? builtAt.slice(0, 10) : null,
-      notInWarehouse: [...NOT_IN_WAREHOUSE],
+      notInWarehouse: [...(wholeHistory ? [] : ['total obligated']), ...NOT_IN_WAREHOUSE],
     };
     value.recipientMasked = isMaskedRecipient(value.recipientName);
     value.recordChecks = checkAwardRecord({
@@ -108,6 +114,8 @@ export async function warehouseAwardDetail(generatedId: string, deps: WarehouseD
       recipientCity: value.recipientCity, recipientState: value.recipientState, popCity: value.popCity, popState: value.popState,
       awardingOffice: value.awardingOffice, offersReceived: null,
     });
+    // Offers are listed in notInWarehouse. "The record does not report them" would be a claim about the live record.
+    value.recordChecks.not_checked = value.recordChecks.not_checked.filter((f) => f !== 'number_of_offers');
     return { state: 'found', value };
   } catch (err) {
     return { state: 'unavailable', reason: `warehouse: ${(err as Error)?.message || String(err)}` };
@@ -152,7 +160,11 @@ export async function fetchAwardDetailOrWarehouse(
   let stored: Promise<AwardLookup<AwardDetail>> | null = null;
   const start = () => (stored ??= (opts.warehouse ?? warehouseAwardDetail)(generatedId));
   const timer = setTimeout(start, opts.startMs ?? WAREHOUSE_START_MS);
-  const live = await fetchAwardDetailChecked(generatedId, fetcher, { timeoutMs: opts.timeoutMs ?? INTERACTIVE_AWARD_DETAIL_TIMEOUT_MS });
+  const ask = () => fetchAwardDetailChecked(generatedId, fetcher, { timeoutMs: opts.timeoutMs ?? INTERACTIVE_AWARD_DETAIL_TIMEOUT_MS });
+  const startedAt = Date.now();
+  let live = await ask();
+  // One quick refusal (a 403 or 5xx) must not swap live data for the weekly copy: ask once more first.
+  if (live.state === 'unavailable' && !live.timedOut && Date.now() - startedAt < RETRY_REFUSAL_WITHIN_MS) live = await ask();
   clearTimeout(timer);
   if (live.state !== 'unavailable') return live;
   console.error('[award-detail] USASpending unavailable, reading the warehouse:', live.reason);

@@ -32,6 +32,12 @@ describe('include_status', () => {
     expect(r.status_checks).toEqual([{ award_id: 'N0018921F3006', status: 'expired', days_until_end: -105, end_date: '2026-07-31', successor: { state: 'candidates', candidates: [{ award_id: 'N0018926FD111' }] } }]);
     expect(r._meta.applied_filters).toMatchObject({ include_status: true });
   });
+  it('says when a status came from the weekly warehouse, so its date is not read as a live one', async () => {
+    searchMock.mockResolvedValue(result([row('A1')]));
+    detailMock.mockResolvedValue({ status: 'expired', days_until_end: -5, status_basis: { end_date_used: '2025-06-01' }, successor: null, _meta: { data_source: 'mindy_warehouse', warehouse_as_of: '2025-06-02' } });
+    const r = await searchPastContracts({ keyword: 'x', include_status: true });
+    expect(r.status_checks![0]).toMatchObject({ data_source: 'mindy_warehouse', warehouse_as_of: '2025-06-02', note: expect.stringContaining('weekly warehouse') });
+  });
   it('checks at most STATUS_CHECK_MAX awards and isolates a failed check', async () => {
     searchMock.mockResolvedValue(result(['A1', 'A2', 'A3', 'A4', 'A5'].map(row)));
     detailMock.mockImplementation(async ({ piid }: { piid: string }) => {

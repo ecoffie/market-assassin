@@ -14,6 +14,7 @@
  * (mcpFlags.aiHint). credits: 10 (a resolve + a detail fetch; both free upstream).
  */
 import {
+  matchesNarrowing,
   resolvePiidToIdChecked,
   type AwardCandidate,
   type AwardDetail,
@@ -220,7 +221,11 @@ export async function getAwardDetail(
     if (unavailableReason) {
       console.error('[mcp:get_award_detail] USASpending unavailable:', unavailableReason);
       // The number could not be searched live. The warehouse keeps one award per number, so it can only offer a candidate.
-      if (!id && piid) warehouseCandidate = await (opts.warehouse?.candidate ?? warehouseCandidateForPiid)(piid);
+      // A filter the stored award contradicts, or cannot confirm (it holds no UEI or agency here), means no candidate.
+      if (!id && piid) {
+        const stored = await (opts.warehouse?.candidate ?? warehouseCandidateForPiid)(piid);
+        if (stored && matchesNarrowing(stored, narrowing)) warehouseCandidate = stored;
+      }
       degraded = true;
     }
   } catch (err) {

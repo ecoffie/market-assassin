@@ -633,7 +633,8 @@ export function renderStatusChecks(result: Rec): RenderedRecords | null {
       : st === 'active'
         ? `ACTIVE: ends ${end}${days != null ? ` (${days} days left)` : ''}`
         : st === 'not_started' ? `not started yet (ends ${end})` : `status unknown${c.error ? ` (${clip(str(c.error), 60)})` : ''}`;
-    lines.push(`${i + 1}. ${str(c.award_id)} · ${title(str(a.recipientName)) || 'recipient not reported'}${a.description ? ` · ${clip(str(a.description), 70)}` : ''} · ${statusText} · ${successorText(c.successor)}`);
+    const copy = c.data_source === 'mindy_warehouse' ? ` (from Mindy's weekly copy${c.warehouse_as_of ? ` built ${str(c.warehouse_as_of)}` : ''}; live USAspending did not answer, option years unknown)` : '';
+    lines.push(`${i + 1}. ${str(c.award_id)} · ${title(str(a.recipientName)) || 'recipient not reported'}${a.description ? ` · ${clip(str(a.description), 70)}` : ''} · ${statusText}${copy} · ${successorText(c.successor)}`);
   });
   if (total > checks.length) {
     lines.push('');

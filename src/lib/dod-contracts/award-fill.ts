@@ -37,6 +37,8 @@ export interface OfficialAwardFields {
   awardingAgency?: string | null;
   /** Offers received, as the record reports them (null = not reported). */
   competition?: { offers_received?: number | null } | null;
+  /** 'mindy_warehouse' = the weekly copy, which holds no offer counts: the record's own count is unknown, not empty. */
+  dataSource?: string;
   /** The parent vehicle (IDV) this award was placed under, when the record names one. */
   parentIdvPiid?: string | null;
 }
@@ -140,7 +142,8 @@ export function announcementFields(award: OfficialAwardFields, a: AnnouncedAward
     const word = /\bbids?\b/i.test(a.description) ? 'bid' : /\bproposals?\b/i.test(a.description) ? 'proposal' : 'offer';
     const off = award.competition?.offers_received;
     const announcedText = plural(a.offers_received, word);
-    const field: AnnouncementField = { field: 'offers', official: off == null ? null : plural(off, 'offer'), announced: announcedText, filled: off == null, source };
+    const field: AnnouncementField = { field: 'offers', official: off == null ? null : plural(off, 'offer'), announced: announcedText, filled: off == null && award.dataSource !== 'mindy_warehouse', source };
+    if (off == null && award.dataSource === 'mindy_warehouse') field.note = "official record: not available right now (Mindy's weekly copy has no offer counts)";
     if (off != null && off !== a.offers_received) { field.conflict = true; field.note = `official record: ${plural(off, 'offer')}; DoD announcement: ${announcedText}`; }
     out.push(field);
   }
