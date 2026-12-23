@@ -5,6 +5,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { renderMindyEmailLogo } from '@/lib/mindy/email-branding';
 import { sendEmail } from '@/lib/send-email';
+import { previewSignInOrigin, previewSignInUrl } from '@/lib/mindy/preview-signin';
 import { ensureAuthUserForEmail, findAuthUserByEmail, isKnownMindyAccount } from '@/lib/mindy/known-accounts';
 
 export const MAGIC_LINK_SUCCESS_MESSAGE =
@@ -40,6 +41,14 @@ export async function generateMagicLinkSignIn(email: string): Promise<string> {
   const url = data?.properties?.action_link;
   if (error || !url) {
     throw new Error(error?.message || 'Unable to generate sign-in link');
+  }
+
+  // A Vercel preview links to its own sign-in page (src/lib/mindy/preview-signin.ts). Production: unchanged.
+  const previewOrigin = previewSignInOrigin();
+  if (previewOrigin) {
+    const hashed = data?.properties?.hashed_token;
+    if (!hashed) throw new Error('Unable to generate preview sign-in link');
+    return previewSignInUrl(previewOrigin, hashed);
   }
 
   return url;
