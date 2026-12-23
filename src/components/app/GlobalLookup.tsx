@@ -5,6 +5,7 @@
  * Ambiguous single words (e.g. "Excel") disambiguate: contractor vs market.
  */
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, X, Building2, BarChart3, ChevronRight } from 'lucide-react';
 import AwardDetailDrawer from './awards/AwardDetailDrawer';
 import { isAwardChoice } from './awards/AwardCandidateChooser';
@@ -333,7 +334,9 @@ export default function GlobalLookup({ email }: { email: string | null }) {
         )}
       </form>
 
-      {openPiid && (
+      {/* Rendered on the page body: this bar sits in the app's top bar, whose `backdrop-blur` makes a `fixed` child
+          size itself to the bar, so the panel showed as an 80px strip and could not be read. */}
+      {openPiid && createPortal(
         <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/70 backdrop-blur-sm p-4">
           <div className="relative my-12 w-full max-w-2xl rounded-2xl border border-hairline bg-ground shadow-2xl">
             <div className="flex items-center justify-between border-b border-surface px-5 py-4">
@@ -360,7 +363,8 @@ export default function GlobalLookup({ email }: { email: string | null }) {
               />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
