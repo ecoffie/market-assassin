@@ -27,6 +27,9 @@ import { getCached, setCached } from '@/lib/mcp/external-cache';
 import { fetchAndExtractNoticeFiles, normalizeNoticeId, MAX_EXTRACTED_TEXT_CHARS } from '@/lib/sam/fetch-pursuit-docs';
 import { classifyExtraction, readableRatio, type ExtractionQuality } from '@/lib/sam/extraction-quality';
 import { isNoticeUuid, resolveSolicitation } from '@/lib/sam/resolve-solicitation';
+import { findNewerVersionChecked, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
+import { noticeTextNote, readNoticeText } from '@/lib/sam/notice-text-status';
+import type { LookupItem } from '@/lib/sam/lookup-solicitation';
 import {
   assembleNoticeSourceText,
   attachmentLocationNote,
@@ -176,6 +179,23 @@ export interface SolicitationDocumentsResult {
    * claimed by several solicitations). No documents are returned for it: these are other notices.
    */
   mentioned_in?: MentionedNotice[];
+  /**
+   * #3279 disclosure: set when the caller passed an OLDER amendment's notice_id UUID and a newer
+   * amendment of the same solicitation_number exists in Mindy. Never silently swaps the pinned UUID.
+   */
+  newer_version?: NewerVersion;
+  /** Plain-English disclosure matching lookup_solicitation when newer_version is set. */
+  newer_version_note?: string;
+  /**
+   * The notice's own words (this version's, or a newer version's) withdraw it (no longer valid / canceled / replaced)
+   * or restrict it (existing vehicle holders / sole source). Same shape as lookup_solicitation's notice_text.
+   */
+  notice_text?: LookupItem['notice_text'];
+  /** The latest version's text could not be read: whether it withdrew or restricted the notice is unknown. */
+  notice_text_unavailable?: true;
+  /** The read for newer versions failed: the pinned record's own text is not the latest version's (#3607). */
+  latest_version_unchecked?: true;
+  latest_version_note?: string;
 }
 
 export interface MentionedNotice {
@@ -564,12 +584,14 @@ export async function getSolicitationDocuments(
 
   // ── Base fields from the opportunity cache (title + inline body/SOW text) ──
   const OPP_COLS =
-    'notice_id, title, solicitation_number, department, agency_hierarchy, description, sow_text, attachments, raw_data';
-  let { data: opp, error: oppError } = await supabase
+    'notice_id, title, solicitation_number, posted_date, department, agency_hierarchy, description, sow_text, attachments, raw_data';
+  const oppRes = await supabase
     .from('sam_opportunities')
     .select(OPP_COLS)
     .eq('notice_id', noticeId)
     .maybeSingle();
+  let opp = oppRes.data;
+  const oppError = oppRes.error;
   if (oppError) {
     console.error('[getSolicitationDocuments] notice_id', oppError.message);
     base.degraded = true;
@@ -665,6 +687,48 @@ export async function getSolicitationDocuments(
     const sCap = cap(opp.sow_text, inlineCap);
     base.sow_text = sCap.text;
     base.sow_text_truncated = sCap.truncated;
+
+    const ownText = readNoticeText(descriptionText, opp.solicitation_number);
+    const ownNote = noticeTextNote(ownText);
+    if (ownNote) base.notice_text = { withdrawn: ownText.withdrawn, restricted: ownText.restricted, findings: ownText.findings, note: ownNote };
+
+    // #3279 parity: when the caller passed an exact notice UUID that belongs to a solicitation family,
+    // keep the pinned record intact (#1557) but disclose if a newer amendment already exists in Mindy.
+    if (isNoticeUuid(noticeId) && opp.solicitation_number) {
+      const { newer, checked } = await findNewerVersionChecked(
+        {
+          notice_id: opp.notice_id,
+          solicitation_number: opp.solicitation_number,
+          posted_date: (opp as { posted_date?: string | null }).posted_date ?? null,
+        },
+        { client: supabase },
+      );
+      if (newer) {
+        base.newer_version = newer;
+        base.newer_version_note = newerVersionNote(newer);
+        // The newest version's own words replace this record's reading in full (Codex on #3607): a newer withdrawal or
+        // restriction is said on the older record too, and a newer ordinary version lifts an older restriction.
+        const nt = newer.notice_text;
+        if (nt) {
+          const note = noticeTextNote(nt);
+          if (note) {
+            base.notice_text = { withdrawn: nt.withdrawn, restricted: nt.restricted, findings: nt.findings, note: `A newer version of this solicitation (${newer.notice_id}) says: ${note}` };
+          } else {
+            delete base.notice_text;
+            // An unreadable newer version neither confirms nor lifts the older reading: it is unknown, said so
+            // (Neon review on #3607), never a silent clean record.
+            if (nt.state === 'unavailable') base.notice_text_unavailable = true;
+          }
+        }
+      } else if (!checked && !base.notice_text?.withdrawn) {
+        // The family read failed: the pinned record's restriction is not the latest version's, and whether a newer
+        // version withdrew it is unknown. Same as lookup_solicitation (Neon review on #3607). Its own withdrawal stands.
+        delete base.notice_text;
+        base.notice_text_unavailable = true;
+        base.latest_version_unchecked = true;
+        base.latest_version_note = 'Newer versions of this solicitation could not be checked: whether one withdrew or restricted it is unknown.';
+      }
+    }
   }
 
   // ── Layer 1: WARM — notice-level dedup already in pursuit_documents ────────

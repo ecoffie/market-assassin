@@ -1,0 +1,2 @@
+sha f43490b430f1eeca8194b5bf877cc3c5099e16ef
+url https://market-assassin-git-claude-project-edc5f8-eric-coffies-projects.vercel.app/app?panel=chat

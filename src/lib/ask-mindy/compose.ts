@@ -71,6 +71,13 @@ export interface AnswerContext {
   top_picks: TopPick[];
   /** Results in the related band (40 to 59), for "show more". */
   related_count: number;
+  /**
+   * Results the notice's own words make unbiddable for the customer (existing vehicle holders only, or sole source):
+   * never a top pick, never a prime first move. Absent when none.
+   */
+  not_biddable_count?: number;
+  /** Open by dates but its text could not be read: unconfirmed, never asserted as restricted (Codex round 6 on #3607). */
+  unconfirmed_count?: number;
   /** Per horizon: grounded / empty / unavailable, with any coverage note. Unavailable is never zero. */
   horizons: Array<{ horizon: HorizonKey; status: string; matched_count: number | null; coverage_note?: string }>;
   /** Profile fields to show once on the profile page (never inside the answer body). */
@@ -116,6 +123,8 @@ export function rankFindResult(
   const candidates: TopPick[] = [];
   let related = 0;
   const horizons: AnswerContext['horizons'] = [];
+  let notBiddable = 0;
+  let unconfirmed = 0;
 
   for (const key of HORIZON_KEYS) {
     const h = result?.horizons?.[key];
@@ -126,6 +135,12 @@ export function rankFindResult(
     const w = scoreFindHorizon({ items: h.items, matched_count: matched }, fitProfile, opts.nowMs);
     horizons.push({ horizon: key, status, matched_count: matched, ...(w.coverage_note ? { coverage_note: w.coverage_note } : {}) });
     for (const { item, fit } of w.ranked) {
+      // A notice limited to vehicle holders or one source is real demand but not a bid for this customer: out of the
+      // picks and the related count, said once in the ranking note (Reviewer B on #3607, 1240BG27Q0004).
+      // An unreadable notice is out of the picks too, but it is unconfirmed, not restricted: counted apart so the note
+      // never asserts a holder-only limit the text was not read for (Codex round 6 on #3607).
+      if (item.not_biddable === true && (item.notice_text_unavailable === true || item.status === 'unknown')) { unconfirmed++; continue; }
+      if (item.not_biddable === true) { notBiddable++; continue; }
       if (fit.band === 'related') related++;
       if (fit.band !== 'show' || fit.score === null) continue;
       candidates.push({
@@ -145,6 +160,8 @@ export function rankFindResult(
   return {
     top_picks: candidates.sort((a, b) => b.score - a.score).slice(0, MAX_TOP_PICKS),
     related_count: related,
+    ...(notBiddable ? { not_biddable_count: notBiddable } : {}),
+    ...(unconfirmed ? { unconfirmed_count: unconfirmed } : {}),
     horizons,
     profile_gaps: { unknown: profile.unknown, unavailable: profile.unavailable ?? [] },
     next_steps: profileIsEmpty(profile) ? [PROFILE_COMPLETION_STEP] : [],
@@ -170,7 +187,9 @@ export interface FitRankingNoteOpts {
 export function fitRankingNote(ctx: Omit<AnswerContext, 'not_checked'>, opts: FitRankingNoteOpts = {}): string | null {
   const unavailable = ctx.horizons.filter((h) => h.status === 'unavailable').map((h) => HORIZON_WORDS[h.horizon]);
   const notes = ctx.horizons.filter((h) => h.coverage_note).map((h) => `${HORIZON_WORDS[h.horizon]}: ${h.coverage_note}`);
-  if (!ctx.top_picks.length && !ctx.related_count && !unavailable.length) return null;
+  const notBiddable = ctx.not_biddable_count ?? 0;
+  const unconfirmed = ctx.unconfirmed_count ?? 0;
+  if (!ctx.top_picks.length && !ctx.related_count && !unavailable.length && !notBiddable && !unconfirmed) return null;
   const strategy = opts.mode === 'strategy_input';
   const lines = [
     strategy
@@ -183,6 +202,8 @@ export function fitRankingNote(ctx: Omit<AnswerContext, 'not_checked'>, opts: Fi
       : 'No result cleared the fit threshold for this company. Say so plainly; do not present weaker results as top picks.',
     ...ctx.top_picks.map((p, i) => `${i + 1}. ${p.title}${p.buyer ? `, ${p.buyer}` : ''} [${HORIZON_WORDS[p.horizon]}${p.date_label ? `; ${p.date_label}` : ''}${p.value_label ? `; ${p.value_label}` : ''}]. Why: ${p.why}${p.route === 'subcontract' ? ' (Subcontract route: do not present this as work the company can bid as prime.)' : ''}${p.evidence_note ? ` Note: ${p.evidence_note}.` : ''}`),
     ...(ctx.related_count ? [`${ctx.related_count} more result(s) are related but a weaker fit: mention they exist and offer to show them; do not list them.`] : []),
+    ...(notBiddable ? [`${notBiddable} result(s) are not biddable for this customer: the notice's own words limit them to existing vehicle holders or one source. They are not top picks and not prime first moves; mention them only as teaming or on-ramp leads, never as work to bid.`] : []),
+    ...(unconfirmed ? [`${unconfirmed} result(s) are open by their dates but their notice text could not be read, so whether they are still open, or open to this customer, is unknown. They are not top picks; mention them only as unconfirmed, to check on SAM.gov before any bid decision. Never call them restricted, open or closed.`] : []),
     ...(unavailable.length ? [`Could not be checked this turn (unavailable, not zero): ${unavailable.join(', ')}.`] : []),
     ...notes,
     ...(ctx.next_steps.length ? [`Optional next step to offer at the end (never before the answer): ${ctx.next_steps.join('; ')}.`] : []),
@@ -279,6 +300,8 @@ export interface DeepDiveContext {
     identifiers?: string[];
     status?: string;
     not_biddable?: boolean;
+    /** The notice's own latest words override its dates (lookup_solicitation notice_text): withdrawn or restricted. */
+    notice_text?: { withdrawn: boolean; restricted: boolean; quote: string; replaced_by?: string };
     response_deadline?: string | null;
     /** Whole days from now to the response deadline (negative = passed). Absent when the deadline is unknown. */
     days_to_deadline?: number;
@@ -314,6 +337,17 @@ type IncumbentLike = {
 
 const DAY_MS = 86_400_000;
 
+function noticeTextOf(v: unknown): Pick<DeepDiveContext['notice'], 'notice_text'> {
+  const t = v as { withdrawn?: unknown; restricted?: unknown; findings?: Array<{ reason?: string; quote?: unknown; replaced_by?: unknown }> } | null;
+  if (!t || !Array.isArray(t.findings)) return {};
+  const withdrawn = t.withdrawn === true;
+  const restricted = t.restricted === true;
+  const f = t.findings.find((x) => x.reason !== 'not_a_solicitation' && typeof x.quote === 'string');
+  if ((!withdrawn && !restricted) || !f) return {};
+  const replaced = t.findings.find((x) => typeof x.replaced_by === 'string')?.replaced_by as string | undefined;
+  return { notice_text: { withdrawn, restricted, quote: f.quote as string, ...(replaced ? { replaced_by: replaced } : {}) } };
+}
+
 /** Opportunity deep dive: notice facts, the incumbent finding exactly as the tool states it, and what was not checked. */
 export function composeDeepDive(run: RecipeRun, nowMs: number = Date.now()): DeepDiveContext {
   const notice = stepOf(run, 'notice');
@@ -332,6 +366,7 @@ export function composeDeepDive(run: RecipeRun, nowMs: number = Date.now()): Dee
       identifiers: Array.isArray(i.identifiers) ? (i.identifiers as string[]) : [],
       status: typeof i.status === 'string' ? i.status : undefined,
       not_biddable: i.not_biddable === true,
+      ...noticeTextOf(i.notice_text),
       response_deadline: deadline,
       ...(Number.isFinite(t) ? { days_to_deadline: Math.floor((t - nowMs) / DAY_MS) } : {}),
       latest_amendment: (i.latest_amendment as string | null) ?? null,

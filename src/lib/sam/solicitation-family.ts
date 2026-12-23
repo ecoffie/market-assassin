@@ -20,6 +20,7 @@ import {
   type SolicitationStatus,
   type SolicitationVersionRow,
 } from '@/lib/sam/resolve-solicitation';
+import { readNoticeText, statusWithNoticeText } from '@/lib/sam/notice-text-status';
 
 export const FAMILY_EVIDENCE = {
   CONFIRMED_IDENTITY: 'CONFIRMED_IDENTITY',
@@ -410,7 +411,11 @@ export function buildFamilyView(
     identity_key,
     canonical_solicitation_number: canonicalSol,
     current_notice_id: current.notice_id,
-    current_status: deriveSolicitationStatus(current, now),
+    // The latest version's own words (no longer valid / canceled / replaced) close it whatever its dates say.
+    current_status: statusWithNoticeText(
+      deriveSolicitationStatus(current, now),
+      readNoticeText(current.description, current.solicitation_number),
+    ).status,
     current_deadline: current.response_deadline,
     current_amendment: extractAmendmentLabel(current.description),
     current_set_aside: current.set_aside_description,

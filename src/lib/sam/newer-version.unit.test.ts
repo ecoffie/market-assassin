@@ -21,6 +21,10 @@ describe('newerVersionFrom', () => {
     expect(newerVersionFrom({ ...exact, solicitation_number: null }, fam('new', '2025-06-11T00:00:00Z', null))).toBeNull();
     expect(newerVersionFrom(exact, null)).toBeNull();
   });
+  // Codex round 8 on #3607: the canonical version wins posted_date ties by notice_id, so a tie is still a later version.
+  it('a family version posted at the same moment with a different notice_id is still the later version', () => {
+    expect(newerVersionFrom(exact, fam('zz-canonical', exact.posted_date, null))?.notice_id).toBe('zz-canonical');
+  });
   it('an unstated deadline is said as such, never invented', () => {
     expect(newerVersionNote(newerVersionFrom(exact, fam('new', '2025-06-11T00:00:00Z', null))!)).toMatch(/deadline is not stated/);
   });

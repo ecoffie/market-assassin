@@ -3,6 +3,7 @@
  * No emails in assertion messages.
  */
 import { describe, expect, it } from 'vitest';
+import noticeTextCases from '@/lib/sam/__fixtures__/notice-text/regression-cases.json';
 import {
   classifySolicitationIntent,
   firstTurnToolFor,
@@ -22,7 +23,7 @@ import {
 import { creditsFor, isMcpTool, listMcpTools, TOOL_CREDITS } from '@/lib/mcp/tool-registry';
 import { P2_FIRST_TURN_INSTRUCTIONS } from '@/lib/mcp/potato-journey';
 import { MCP_CONNECTOR_INSTRUCTIONS } from '@/lib/mcp/schedule-discovery';
-import type { SolicitationVersionRow } from '@/lib/sam/resolve-solicitation';
+import { deriveSolicitationStatus, type SolicitationVersionRow } from '@/lib/sam/resolve-solicitation';
 
 const NOW = new Date('2026-09-18T18:00:00.000Z');
 
@@ -158,6 +159,8 @@ function makeDb(opts?: {
   sam?: typeof CORPUS;
   pipeline?: Array<{ user_email: string; notice_id: string; title?: string; agency?: string }>;
   docs?: Array<{ user_email: string; notice_id: string; filename?: string }>;
+  /** The family read by solicitation_number times out (Codex round 9 on #3607). */
+  failFamilyRead?: boolean;
 }) {
   const sam = opts?.sam ?? CORPUS;
   const pipeline = opts?.pipeline ?? [];
@@ -196,7 +199,9 @@ function makeDb(opts?: {
         rows = rows.filter((r) => set.has(String(r[col] ?? '')));
         return self;
       };
+      let failed = false;
       self.ilike = (col, pat) => {
+        if (opts?.failFamilyRead && col === 'solicitation_number') failed = true;
         rows = rows.filter((r) => ilikeMatch(r[col], pat));
         return self;
       };
@@ -218,7 +223,7 @@ function makeDb(opts?: {
         return self;
       };
       self.then = (resolve, reject) =>
-        Promise.resolve({ data: rows, error: table === 'user_saved_opportunities' ? null : null }).then(resolve, reject);
+        Promise.resolve(failed ? { data: null, error: { message: 'timeout' } } : { data: rows, error: table === 'user_saved_opportunities' ? null : null }).then(resolve, reject);
       return self;
     },
   };
@@ -714,5 +719,168 @@ describe('lookup tool contract', () => {
     const prompt = pickHandoff([item], false);
     expect(prompt).toMatch(/award isn't in Mindy yet/i);
     expect(prompt).not.toMatch(/debrief/i);
+  });
+
+  // Reviewer B on #3607: an unconfirmed active notice is not "awaiting an award".
+  describe('handoff for a not-biddable item that has not ended', () => {
+    const closedItem = (extra: Partial<LookupItem>): LookupItem => ({
+      kind: 'RESOLVED_SOLICITATION', title: MASA_TITLE, identifiers: [MASA_SOL], status: 'closed', award_status: 'AWARD_NOT_ESTABLISHED',
+      latest_amendment: null, response_deadline: null, posted_date: null, archive_date: null, buyer: null, office_dodaac: null,
+      naics: null, psc: null, contact: null, notice_id: AMD3_ID, why_matched: ['exact_identifier'], provenance: 'sam_opportunities',
+      not_biddable: true, version_count: 1, deadline_conflict: false, deadline_conflict_reasons: [], lot_deadlines: [], ...extra,
+    });
+    it('unknown status (text unreadable) asks to confirm, never says an award is pending', () => {
+      const prompt = pickHandoff([closedItem({ status: 'unknown', notice_text_unavailable: true })], false)!;
+      expect(prompt).toMatch(/couldn't confirm this notice is still open/i);
+      expect(prompt).not.toMatch(/award/i);
+    });
+    it('a notice its own text withdrew has no award coming', () => {
+      const prompt = pickHandoff([closedItem({ notice_text: { withdrawn: true, restricted: false, findings: [], note: 'n' } })], false);
+      expect(prompt ?? '').not.toMatch(/award/i);
+    });
+    it('a closed or archived notice still asks about the award', () => {
+      expect(pickHandoff([closedItem({ status: 'closed' })], false)).toMatch(/award isn't in Mindy yet/i);
+      expect(pickHandoff([closedItem({ status: 'archived' })], false)).toMatch(/award isn't in Mindy yet/i);
+    });
+    it('the host rules say unknown + not_biddable is unconfirmed, not closed', async () => {
+      const result = await lookupSolicitation({ query: '70RTAC26R00000007', client: makeDb() as never, now: NOW });
+      expect(result.host_rules.join('\n')).toMatch(/unconfirmed, not closed/);
+    });
+  });
+});
+
+// Regression case notice-body-overrides-status (2026-12-22). Real notice text, frozen in the fixture.
+describe('lookup_solicitation: the latest notice text overrides its dates', () => {
+  const NOW_DEC = new Date('2026-12-20T12:00:00Z');
+  const rowFor = (c: (typeof noticeTextCases)[number], extra: Record<string, unknown> = {}) => masaRow({
+    notice_id: c.notice_id,
+    solicitation_number: c.solicitation_number,
+    title: c.case,
+    notice_type: c.notice_type,
+    active: c.active,
+    response_deadline: c.response_deadline,
+    archive_date: c.archive_date,
+    posted_date: '2026-12-11T00:00:00+00:00',
+    description: c.description,
+    ...extra,
+  });
+
+  for (const c of noticeTextCases) {
+    it(`${c.case}: never open and biddable, with the notice's own words`, async () => {
+      // An older version with ordinary text: the latest version's text must win.
+      const older = rowFor(c, { notice_id: `old${c.notice_id}`.slice(0, 32), posted_date: '2026-10-01T00:00:00+00:00', description: 'Request for proposals.' });
+      const result = await lookupSolicitation({ query: c.solicitation_number, client: makeDb({ sam: [older, rowFor(c)] as never }) as never, now: NOW_DEC });
+      const item = result.items[0];
+      expect(item.notice_id).toBe(c.notice_id);
+      expect(item.not_biddable).toBe(true);
+      if (c.expect.withdrawn) expect(item.status).toBe('closed');
+      expect(item.notice_text).toBeDefined();
+      for (const f of item.notice_text!.findings) expect(c.description).toContain(f.quote);
+      expect(result.host_rules.some((r) => r.includes('notice_text'))).toBe(true);
+    });
+  }
+
+  it('an OLDER version looked up by its UUID is not biddable when the newer version withdraws the solicitation', async () => {
+    const c = noticeTextCases.find((x) => x.case === 'FA251827RCNECTS')!;
+    const oldId = 'abcdefabcdefabcdefabcdefabcdef12';
+    const older = rowFor(c, { notice_id: oldId, posted_date: '2026-10-01T00:00:00+00:00', description: 'Request for proposals for CNECTS.' });
+    const result = await lookupSolicitation({ query: oldId, client: makeDb({ sam: [older, rowFor(c)] as never }) as never, now: NOW_DEC });
+    const item = result.items[0];
+    expect(item.notice_id).toBe(oldId); // #1557: the exact record stays the record
+    expect(item.newer_version?.notice_id).toBe(c.notice_id);
+    expect(item.not_biddable).toBe(true);
+    expect(item.status).toBe('closed');
+    expect(item.notice_text?.note).toContain(c.notice_id);
+    expect(item.notice_text?.findings[0].quote).toBe('This posting is no long valid.');
+  });
+
+  // Codex on #3607: the newest version's text replaces the older record's in full, not only when it is adverse.
+  it('an OLDER restricted version looked up by its UUID is lifted when the newer version is unrestricted', async () => {
+    const c = noticeTextCases.find((x) => x.case === '1240BG27Q0004')!;
+    const oldId = 'abcdefabcdefabcdefabcdefabcdef34';
+    const older = rowFor(c, { notice_id: oldId, posted_date: '2026-10-01T00:00:00+00:00' });
+    const newer = rowFor(c, { description: 'Request for quotes for weed thinning. Full and open competition.' });
+    const result = await lookupSolicitation({ query: oldId, client: makeDb({ sam: [older, newer] as never }) as never, now: NOW_DEC });
+    const item = result.items[0];
+    expect(item.notice_id).toBe(oldId);
+    expect(item.newer_version?.notice_id).toBe(c.notice_id);
+    expect(item.notice_text).toBeUndefined();
+    expect(item.not_biddable).toBe(item.status !== 'open');
+  });
+
+  // Codex round 9 on #3607: a failed family read is "not checked", never "no newer version".
+  it('an exact UUID whose family read fails is unknown and not biddable, and says so', async () => {
+    const c = noticeTextCases.find((x) => x.case === 'FA251827RCNECTS')!;
+    const id = 'abcdefabcdefabcdefabcdefabcdef78';
+    const row = rowFor(c, { notice_id: id, description: 'Request for proposals for CNECTS.', response_deadline: '2027-02-01T18:00:00+00:00', active: true });
+    const result = await lookupSolicitation({ query: id, client: makeDb({ sam: [row] as never, failFamilyRead: true }) as never, now: NOW_DEC });
+    const item = result.items[0];
+    expect(item.notice_id).toBe(id);
+    expect(item.status).toBe('unknown');
+    expect(item.not_biddable).toBe(true);
+    expect(item.latest_version_unchecked).toBe(true);
+    // Codex round 10: the pinned record's own restriction is not presented as the latest version's.
+    const bpaRow = { ...row, description: 'Only current BPA holders may submit quotes.' };
+    const bpa = (await lookupSolicitation({ query: id, client: makeDb({ sam: [bpaRow] as never, failFamilyRead: true }) as never, now: NOW_DEC })).items[0];
+    expect(bpa.status).toBe('unknown');
+    expect(bpa.not_biddable).toBe(true);
+    expect(bpa.notice_text).toBeUndefined();
+    expect(bpa.notice_text_unavailable).toBe(true);
+    // Control: the same record with a working family read is open.
+    const ok = (await lookupSolicitation({ query: id, client: makeDb({ sam: [row] as never }) as never, now: NOW_DEC })).items[0];
+    expect(ok.status).toBe('open');
+    expect(ok.latest_version_unchecked).toBeUndefined();
+  });
+
+  // Codex on #3607 round 2: unreadable text never reads as open.
+  it('a notice whose latest text cannot be read is unknown, never open and biddable', async () => {
+    const c = noticeTextCases.find((x) => x.case === 'FA251827RCNECTS')!;
+    const result = await lookupSolicitation({ query: c.solicitation_number, client: makeDb({ sam: [rowFor(c, { description: null })] as never }) as never, now: NOW_DEC });
+    const item = result.items[0];
+    expect(item.status).toBe('unknown');
+    expect(item.not_biddable).toBe(true);
+    expect(item.notice_text_unavailable).toBe(true);
+  });
+
+  // Reviewer B on #3607 (c060ff46): the newest version's text replaces the older record's reading, in BOTH directions.
+  it('an OLDER readable open version is unknown, not biddable, when the newer version has no readable text', async () => {
+    const c = noticeTextCases.find((x) => x.case === 'FA251827RCNECTS')!;
+    for (const description of [null, 'https://api.sam.gov/prod/opportunities/v1/noticedesc?noticeid=abc']) {
+      const oldId = 'abcdefabcdefabcdefabcdefabcdef56';
+      const older = rowFor(c, { notice_id: oldId, posted_date: '2026-10-01T00:00:00+00:00', description: 'Request for proposals for CNECTS.' });
+      const newer = rowFor(c, { description });
+      const result = await lookupSolicitation({ query: oldId, client: makeDb({ sam: [older, newer] as never }) as never, now: NOW_DEC });
+      const item = result.items[0];
+      expect(item.notice_id).toBe(oldId);
+      expect(item.newer_version?.notice_id).toBe(c.notice_id);
+      expect(item.status).toBe('unknown');
+      expect(item.not_biddable).toBe(true);
+      expect(item.notice_text_unavailable).toBe(true);
+      expect(item.notice_text).toBeUndefined();
+    }
+  });
+
+  it('an OLDER unreadable version is open and biddable when the newer version is readable and ordinary', async () => {
+    const c = noticeTextCases.find((x) => x.case === '1240BG27Q0004')!;
+    const oldId = 'abcdefabcdefabcdefabcdefabcdef78';
+    const older = rowFor(c, { notice_id: oldId, posted_date: '2026-10-01T00:00:00+00:00', description: null });
+    const newer = rowFor(c, { description: 'Request for quotes for weed thinning. Full and open competition.' });
+    const result = await lookupSolicitation({ query: oldId, client: makeDb({ sam: [older, newer] as never }) as never, now: NOW_DEC });
+    const item = result.items[0];
+    expect(item.notice_id).toBe(oldId);
+    expect(item.newer_version?.notice_id).toBe(c.notice_id);
+    const dateStatus = deriveSolicitationStatus(older as never, NOW_DEC);
+    expect(dateStatus).toBe('open');
+    expect(item.status).toBe('open');
+    expect(item.not_biddable).toBe(false);
+    expect(item.notice_text_unavailable).toBeUndefined();
+    expect(item.notice_text).toBeUndefined();
+  });
+
+  it('the open control with ordinary text stays open', async () => {
+    const result = await lookupSolicitation({ query: '70RTAC26R00000007', client: makeDb() as never, now: NOW });
+    expect(result.items[0].status).toBe('open');
+    expect(result.items[0].not_biddable).toBe(false);
+    expect(result.items[0].notice_text).toBeUndefined();
   });
 });

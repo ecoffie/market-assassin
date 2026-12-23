@@ -195,6 +195,15 @@ describe('composeDeepDive', () => {
     expect(d.notice.contact).toEqual({ name: 'Contracting Officer', email: null, phone: null });
   });
 
+  it('the notice\'s own words (lookup notice_text) are carried with the quote; "not a solicitation" alone is not', () => {
+    const quote = 'This procurement is restricted to those approved companies eligible for call orders under the Example BPA.';
+    const restricted = composeDeepDive(ddRun({ notice: { state: 'ok', value: { items: [item({ not_biddable: true, notice_text: {
+      withdrawn: false, restricted: true, note: 'x', findings: [{ reason: 'not_a_solicitation', quote: 'This is not a solicitation.' }, { reason: 'restricted_to_holders', quote }],
+    } })] } } }), NOW_DD);
+    expect(restricted.notice.notice_text).toEqual({ withdrawn: false, restricted: true, quote });
+    expect(composeDeepDive(ddRun({ notice: { state: 'ok', value: { items: [item()] } } }), NOW_DD).notice.notice_text).toBeUndefined();
+  });
+
   it('ambiguous and not-found lookups are said as such; a failed lookup is unavailable', () => {
     expect(composeDeepDive(ddRun({ notice: { state: 'ok', value: { items: [item(), item({ identifiers: ['X2'] })] } } })).notice)
       .toEqual({ state: 'ambiguous', identifiers: ['36C24927Q0113', 'X2'] });

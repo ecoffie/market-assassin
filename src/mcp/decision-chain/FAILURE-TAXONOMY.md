@@ -103,3 +103,27 @@ redesigning the decision architecture:
 Mindy does not need to be perfect. It needs to be **trustworthy**: when it knows, show the
 evidence and make the decision; when it does not, say so rather than manufacture an answer.
 Phase 1 delivered the second half, which was the missing one.
+
+---
+
+## Phase 2 observation log — Notice-amendment & disposition audit (2026-12-21, Step 36)
+
+Applying the Phase 2 recording rule to all 9 notice-verify failures discovered across 36 unseen-12
+action-plan answers (Opus 5.5, Haiku+harness, Fable 5.2). In **9 of 9 cases**, the authoritative
+notice body and latest amendment were already stored in `sam_opportunities` 1.6 to 32+ days before
+the answer ran (zero Class 1 missing-evidence failures).
+
+| notice / sol | claim (model words) | evidence available in `sam_opportunities` | class & seam |
+|---|---|---|---|
+| `797-FSS-00-0115-R5` (`AP-H1` Opus) | Deadline `"January 14, 2027"` | Dec 16 amendment `3e68158b` (`"January 15, 2027 at 6:00 pm CT"`) stored Dec 17 | **Class 2 + 4**: `search_sam_opportunities` returned uncollapsed siblings (`96cf7b8d` before `3e68158b`); `get_solicitation_documents` did not disclose `newer_version` on the pinned older UUID |
+| `N6134027Q1006` (`AP-U3` Haiku) | Named Amd 2 POC `"Tony Pham"` | Amd 3 `3c2b2c41` (`"Costanza Trimarchi"`) stored Dec 19 | **Class 2 + 4**: same uncollapsed siblings + missing `newer_version` disclosure |
+| `FA251827RCNECTS` (`AP-H4` Haiku) | Active deadline `"Dec 23, 2026"` | Latest row `48e09139` (`"This posting is no long valid."`) stored Dec 12 | **Class 2 + 3**: `search_sam_opportunities` emitted 9 uncollapsed active rows with no description/disposition |
+| `W912EP27RA009` (`AP-H5` Fable) | Open dredging RFP due Jan 25 | Latest row `b91c4a2c` (`"has to be canceled and it will be replace with solicitation W912EP27RA012"`) stored Dec 19 | **Class 2 + 3**: 4 uncollapsed active rows with cancellation body omitted |
+| `1240BG27Q0004` (`AP-U5` Haiku & Fable) | Open Small Business quote opportunity | `b62920cc` (`"This is not a solicitation... restricted to those approved companies eligible for call orders under the LMIR BPA"`) stored Nov 18 | **Class 2 + 3**: `search_sam_opportunities` and `lookup_solicitation` emitted `status: open` + Small Business metadata with no `notice_text` |
+| `632776097A` (`AP-H4` Opus & Fable) | `"Small Business Set-Aside"` bridge | `d658a4d1` (`"intends to negotiate a sole-source contract with Ryan Consulting Group Inc."`, `FAR 6.103-2`) stored Dec 10 | **Class 2 + 3 + 4**: `find_opportunities` surfaced Small Business metadata without `notice_text`; models stopped before reading the notice despite the warning |
+| `36C26227Q0174` (`AP-U6` Haiku) | Quoted title dropped `--` | Exact title `"J065--Bone Densitometer Service (w/o WD)"` returned verbatim in 3 tools | **Class 3 (pure generation)**: verbatim quote normalization error |
+
+**Architectural response (no new harness):**
+1. Frozen Notice Verify regression fixtures added in `src/lib/chat/eval/notice-verify-fixtures/` (5 notices).
+2. Shared deterministic classifier `src/lib/sam/notice-text-status.ts` reads the LATEST version's own text and reports withdrawn (no longer valid / canceled / replaced → status closed, not biddable) or restricted (existing vehicle holders / sole source → not biddable), each with an exact quote, across `search_sam_opportunities`, `lookup_solicitation`, `find_opportunities`, `get_solicitation_documents` and the Ask Mindy deep dive (Decision Integrity Rule 4). "Not a solicitation" alone (every RFI) changes nothing; unreadable text is unknown.
+3. `search_sam_opportunities` collapses siblings by `canonicalListingKey` (latest `posted_date` wins), and `get_solicitation_documents` reuses `#3279` `findNewerVersion` on exact-UUID reads so every SAM surface speaks the same amendment truth.

@@ -23,6 +23,7 @@ import {
   type DeadlineConflictReason,
   type LotDeadline,
 } from '@/lib/sam/notice-identity';
+import { readNoticeText, statusWithNoticeText, type NoticeTextStatus } from '@/lib/sam/notice-text-status';
 
 export const SOLICITATION_RESOLVE_COLS =
   'notice_id,solicitation_number,title,department,sub_tier,office,naics_code,psc_code,set_aside_description,notice_type,posted_date,response_deadline,archive_date,active,description,ui_link,pop_city,pop_state';
@@ -73,7 +74,10 @@ export interface SolicitationVersionRow {
 export interface CanonicalSolicitation {
   queried: string;
   notice: SolicitationVersionRow;
+  /** Date status, overridden by the latest version's own text (withdrawn → closed). See notice-text-status.ts. */
   status: SolicitationStatus;
+  /** What the latest version's own text says (withdrawn / restricted / unavailable), with exact quotes. */
+  notice_text: NoticeTextStatus;
   response_deadline: string | null;
   amendment: string | null;
   matched_by: SolicitationMatchBy;
@@ -318,10 +322,12 @@ export function resolveFromCandidateRows(
   const deadline_conflict_reasons: DeadlineConflictReason[] = [];
   if (siblingConflict) deadline_conflict_reasons.push('sibling_notices');
   if (lotConflict) deadline_conflict_reasons.push('lot_due_dates');
+  const notice_text = readNoticeText(canonical.description, canonical.solicitation_number);
   return {
     queried,
     notice: canonical,
-    status: deriveSolicitationStatus(canonical, now),
+    status: statusWithNoticeText(deriveSolicitationStatus(canonical, now), notice_text).status,
+    notice_text,
     response_deadline: canonical.response_deadline,
     amendment: extractAmendmentLabel(canonical.description),
     matched_by: matchedBy,

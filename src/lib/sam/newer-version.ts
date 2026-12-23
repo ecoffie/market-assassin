@@ -9,6 +9,7 @@
  * Shared by MCP `lookup_solicitation` (src/lib/sam/lookup-solicitation.ts) and the app's pasted-link search
  * (src/app/api/mi-dashboard/route.ts) so both surfaces say the same thing (rule 9).
  */
+import type { NoticeTextStatus } from '@/lib/sam/notice-text-status';
 import { resolveCanonicalSolicitation, type CanonicalSolicitation, type SolicitationStatus } from './resolve-solicitation';
 
 export interface NewerVersion {
@@ -20,6 +21,8 @@ export interface NewerVersion {
   /** Versions of this solicitation number in the family, and whether their deadlines disagree. */
   family_version_count: number;
   family_deadline_conflict: boolean;
+  /** What the newer version's own text says, when it withdraws or restricts the solicitation (notice-text-status.ts). */
+  notice_text?: NoticeTextStatus;
 }
 
 /** The exact record a user looked up: only what the decision needs. */
@@ -41,7 +44,9 @@ export function newerVersionFrom(exact: ExactNotice, family: CanonicalSolicitati
   if (family.notice.notice_id === exact.notice_id) return null;
   const a = exact.posted_date ? Date.parse(exact.posted_date) : NaN;
   const b = family.notice.posted_date ? Date.parse(family.notice.posted_date) : NaN;
-  if (Number.isFinite(a) && Number.isFinite(b) && b <= a) return null;
+  // The canonical version wins ties on posted_date by notice_id (selectCanonicalVersion), so an equal timestamp with a
+  // different notice_id is still the later version and its text decides (Codex round 8 on #3607).
+  if (Number.isFinite(a) && Number.isFinite(b) && b < a) return null;
   return {
     notice_id: family.notice.notice_id,
     posted_date: family.notice.posted_date,
@@ -50,7 +55,27 @@ export function newerVersionFrom(exact: ExactNotice, family: CanonicalSolicitati
     latest_amendment: family.amendment,
     family_version_count: family.version_count,
     family_deadline_conflict: family.deadline_conflict,
+    // Always the newest version's own reading: it replaces the older record's, adverse or not (Codex on #3607).
+    ...(family.notice_text ? { notice_text: family.notice_text } : {}),
   };
+}
+
+/**
+ * Resolve the family by solicitation_number and decide, saying whether the read succeeded: a failed family read is
+ * "not checked", never "no newer version" (Codex round 9 on #3607). Never throws.
+ */
+export async function findNewerVersionChecked(
+  exact: ExactNotice,
+  opts: Parameters<typeof resolveCanonicalSolicitation>[1],
+): Promise<{ newer: NewerVersion | null; checked: boolean }> {
+  const sol = exact.solicitation_number?.trim();
+  if (!sol) return { newer: null, checked: true };
+  try {
+    return { newer: newerVersionFrom(exact, await resolveCanonicalSolicitation(sol, opts)), checked: true };
+  } catch (err) {
+    console.warn('[newer-version] family read failed:', err instanceof Error ? err.message : err);
+    return { newer: null, checked: false };
+  }
 }
 
 /** Resolve the family by solicitation_number and decide. Never throws: a failed family read means no disclosure. */
@@ -58,14 +83,7 @@ export async function findNewerVersion(
   exact: ExactNotice,
   opts: Parameters<typeof resolveCanonicalSolicitation>[1],
 ): Promise<NewerVersion | null> {
-  const sol = exact.solicitation_number?.trim();
-  if (!sol) return null;
-  try {
-    return newerVersionFrom(exact, await resolveCanonicalSolicitation(sol, opts));
-  } catch (err) {
-    console.warn('[newer-version] family read failed:', err instanceof Error ? err.message : err);
-    return null;
-  }
+  return (await findNewerVersionChecked(exact, opts)).newer;
 }
 
 /** Plain-English disclosure, the same wording on every surface. */

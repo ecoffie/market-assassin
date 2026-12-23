@@ -1,0 +1,77 @@
+[
+  {
+    "case": "FA251827RCNECTS",
+    "source": "SAM notice 48e091398b8c4a81890dc6395133ece9 (latest of 25 versions, posted 2026-12-11), text as stored in Mindy 2026-12-22",
+    "notice_id": "48e091398b8c4a81890dc6395133ece9",
+    "solicitation_number": "FA251827RCNECTS",
+    "notice_type": "Special Notice",
+    "active": true,
+    "response_deadline": "2027-01-08T21:00:00+00:00",
+    "archive_date": "2027-01-08T00:00:00+00:00",
+    "description": "This posting is no long valid.",
+    "expect": {
+      "withdrawn": true,
+      "restricted": false,
+      "reasons": [
+        "no_longer_valid"
+      ]
+    }
+  },
+  {
+    "case": "W912EP27RA009",
+    "source": "SAM notice b91c4a2c324e4b298e0914f7e8f9f456 (latest of 4 versions, posted 2026-12-18), text as stored in Mindy 2026-12-22",
+    "notice_id": "b91c4a2c324e4b298e0914f7e8f9f456",
+    "solicitation_number": "W912EP27RA009",
+    "notice_type": "Presolicitation",
+    "active": true,
+    "response_deadline": "2027-01-25T18:00:00+00:00",
+    "archive_date": "2027-12-18T00:00:00+00:00",
+    "description": "The Small Business Regional Dredging MATOC was awarded on 17 July 2025 for one base year and includes four option years for a maximum total period of five years. Option year one was exercised and the period is from July 17, 2026, through July 16, 2027. The MATOC will have a maximum combined capacity of $400M and the remaining capacity of $358M. Pool of contractors will be awarded contracts, based on the small business size standard for NAICS Code 237990, Dredging and Surface Cleanup Activities. Task orders for work that has been historically set-aside for small business will be set-aside under the small business MATOC pool in accordance with RFO 19.111-2. Task orders will range in value from $1M to $25M. The Request for Proposals (RFP) will be issued on or about 23 December 2026 and proposals will be due on or about 25 January 2027. NAICS Code 237990, Dredging and Surface Cleanup Activities. The Small Business Standard is $37 million. The Price Target Range is between $1,000,000.00 and $25,000,000.00. THIS IS A TOTAL SMALL BUSINESS SET-ASIDE REQUIREMENT. Note: Contractors who received an award from original solicitation W912EP25R0010 are not require to submit a proposal to remain in the pool. The following contracts were awarded from solicitation W912EP25R0010: W912EP25D0011 AGM Marine Contractors Inc., W912EP25D0012 AHTNA Marine and Construction Company, LLC, W912EP25D0013 Atlantic and Gulf Dredging and Marine LLC, W912EP25D0014 Coastal Dredging Co, Inc, W912EP25D0015 Cottrell Contracting Corporation, W912EP25D0016 Next Generation Logistics, LLC, W912EP25D0017 Southern Dredging Co Inc., W912EP25D0018 Southwind Construction Corp, W912EP25D0019 Waterfront Property Services, LLC. Note: Solicitation W912EP27RA009 has to be canceled and it will be replace with solicitation W912EP27RA012. Advertisement remains 23 December 2026.",
+    "expect": {
+      "withdrawn": true,
+      "restricted": false,
+      "reasons": [
+        "canceled",
+        "replaced"
+      ],
+      "replaced_by": "W912EP27RA012"
+    }
+  },
+  {
+    "case": "1240BG27Q0004",
+    "source": "SAM notice b62920cc6c2c49029fdc6f0af3cd4a50 (Special Notice, posted 2026-11-17), text as stored in Mindy 2026-12-22",
+    "notice_id": "b62920cc6c2c49029fdc6f0af3cd4a50",
+    "solicitation_number": "1240BG27Q0004",
+    "notice_type": "Special Notice",
+    "active": true,
+    "response_deadline": "2026-12-21T20:00:00+00:00",
+    "archive_date": "2027-01-05T00:00:00+00:00",
+    "description": "The USDA Forest Service (FS), Procurement & Property Services (PPS) is issuing this special notice as a means of complying with the USDA&rsquo;s policy in the Contracting Desk Book, SUBPART 413.3&mdash;SIMPLIFIED ACQUISITION METHODS, 413.303 Blanket Purchase Agreements (BPAs). The USDA FS intends on awarding a competitive BPA Call Order against the LMIR BPA to Secure services that requires hand-planting and related work in compliance with its terms, specifications, and provisions. This includes furnishing labor, equipment, supervisors, transportation, operating supplies and incidentals. All planting sites are located within the Umpqua National Forest on the Tiller Ranger District, Tiller, OR.\n\n The Land Management Integrated Resources BPA (LMIR) is a National BPA that consist of a large variety of work including Professional Services, Natural Resources Restoration, Engineering, Project Management, NEPA, Communications, and more. The BPA can be utilized on all Forests and Grasslands and is available for all federal agencies to utilize.\n\n This is not a solicitation. This synopsis notification of intent to award a BPA Call order does not constitute a request for proposals or submission of any information in response to this notification.\n\n This procurement is restricted to those approved companies eligible for call orders under the Land Management Integrated Resources BPA (LMIR) for USFS. There are currently 297 businesses that will receive this solicitation. The Call Order shall be issued via email to those companies listed on the BPA. Any changes to the Call Order RFQ shall also be emailed to those companies listed on the BPA. Point of Contact is sm.fs.lmirbpa@usda.gov.\n\n This requirement will be competitively awarded as a BPA Call Order against the aforementioned multiple award schedule BPAs continuously solicited on the Government Point of Entry (GPE) at: SAM.gov. The government will not provide feedback or evaluations to companies regarding their submissions in response to this notice, however, the LMIR BPA is an open continuous BPA that allows us to accept responses for the life of the BPA. Search &ldquo;Contracts&rdquo; on sam.gov using solicitation number &ldquo;12363N23Q4023&rdquo;. The LMIR BPA has a continuous pre-solicitation sharing so that contractors may submit a proposal to join the BPA at any point in time by reaching out to the LMIR Team at SM.FS.lmirbpa@usda.gov.",
+    "expect": {
+      "withdrawn": false,
+      "restricted": true,
+      "reasons": [
+        "restricted_to_holders",
+        "not_a_solicitation"
+      ]
+    }
+  },
+  {
+    "case": "632776097A",
+    "source": "SAM notice d658a4d13451455aa37ec173a98fc9b3 (DISA/DCMA IT Operations Bridge, Special Notice), text frozen in src/lib/chat/eval/notice-verify-fixtures/disa-dcma-sole-source-632776097a-2026-12.json (Eric's worktree, 2026-12-21); response_deadline and archive_date are synthetic test inputs so the date status reads open",
+    "notice_id": "d658a4d13451455aa37ec173a98fc9b3",
+    "solicitation_number": "632776097A",
+    "notice_type": "Special Notice",
+    "active": true,
+    "response_deadline": "2026-12-26T21:00:00+00:00",
+    "archive_date": "2027-01-10T00:00:00+00:00",
+    "description": "NOTICE OF INTENT - SOURCES SOUGHT - Tracking # 632776097\n\nThe Defense Information Systems Agency/Defense Information Technology Contracting Organization intends to negotiate a sole-source contract with Ryan Consulting Group Inc. A sole source Justification and Approval (J&A) is being coordinated and, upon approval, a redacted copy of the J&A will be made publicly available on SAM.gov in accordance with Federal Acquisition Regulation (FAR) 6.301.\n\nThe proposed contract action will continue providing information technology (IT) operations infrastructure sustainment support to ensure the availability, reliability, integrity, and security of the Defense Contract Management Agency's (DCMA) production IT systems, including the maintenance of data centers and the Agency Test Center, including servers, storage, and applications. The objective is to ensure uninterrupted DCMA operations. This requirement is to allow DCMA to obtain necessary support to achieve state-of-the-art, dependable, and secure IT systems within DCMA's data centers, to include IT assets managed at multiple locations. These systems support Agency employees and external business partners worldwide 24 hours a day, seven days a week.\n\nAt this time, Ryan Consulting Group Inc. is the incumbent contractor and is the only known source capable of providing these required services within the required transition period without the risk of a substantial break in service and support. The Government has determined that the need for these services is of such unusual and compelling urgency that the Government would be seriously injured, financially or otherwise, unless the agency is permitted to limit the number of sources from which it solicits proposals. In these circumstances, it has been determined by the Government that limiting competition to one source would be in the best interest of the Government. This requirement must be awarded by 13 MAR 2027 to continue critical services while DCMA revises their acquisition approach to execute the following guidance, executive order, and memorandums moving forward:\n\n“Fourth Estate Network Optimization Execution Guidance”, dated 19 AUG 2019\n\n“Secretary of War Memorandum, “Implementation of Executive Order 1422 – Department of Government Efficiency Cost Efficiency Initiative”, dated 27 MAY 2025\n\n“Combatant Command Network Optimization Execution Guidance”, dated 22 MAY 2026\n\nCurrently, the incumbent contractor possesses specialized, non-prevalent technical expertise and institutional knowledge of DCMA’s unique network topology, cloud infrastructure, and security posture. Delays and break-in service will result in an immediate and severe degradation of 24/7 enterprise network administration, cloud hosting, and help desk support for over 9,000 users, resulting in the halting of critical communications. In addition, delays and breaks in services will increase the likelihood of permanent data loss when it comes to automated database backups, disaster recovery services, and system health monitoring. The cessation of continuous cybersecurity monitoring, vulnerability patching, and risk management framework compliance tasks will result in immediate exposure of the network to sever cyber threats. This requirement will only provide the continuation of critical services to prevent injury to the Government and to mitigate severe mission degradation while the acquisition package for the competitive follow-on requirement is being finalized. The follow-on requirement will include significant increases in scope and complexity due to the implementation of the Deputy Secretary of Defense’s “Fourth Estate Network Optimization Execution Guidance” memorandum, and it is anticipated to be vastly different in nature from the current requirement.\n\nThe statutory authority permitting other than full and open competition is 10 U.S.C. § 3204(a)(2), as implemented by FAR 6.103-2. The Government has determined that these services are of such unusual and compelling urgency that the Government would be seriously injured, financially or otherwise, unless this requirement limits the number of sources from which it solicits proposals to one source.\n\nResponsible sources that believe it can satisfy this requirement must submit a written expression of interest with a detailed capability statement within 15 calendar days of the date of this notice. The Government will not reimburse respondents for any costs incurred in preparing or submitting capability information. All timely responses from responsible sources will be considered when determining whether to proceed with the contemplated sole-source contract.\n\nThis notice of intent is not a request for quotations or proposals. Quotations or proposals submitted in response to this notice will not be accepted. A solicitation will not be posted to SAM.gov because of the contemplated sole-source nature of the requirement.\n\nThe applicable North American Industry Classification System (NAICS) code is 541512, Computer Systems Design Systems, which will be used to determine business size status.\n\nCONTRACT/PROGRAM BACKGROUND:\n\nContract/Order Number: 47QTCA19D004B/ HC104723F0034\n\nContract Type: Firm-Fixed-Price\n\nIncumbent and their size and CAGE: Ryan Consulting Group, Inc/Small Business, Small Business/3F4P0\n\nMethod of previous acquisition: 100% Small Business Set-Aside\n\nPeriod of performance: 13 SEP 2023 – 12 MAR 2027\n\nSPECIAL REQUIREMENTS: Secret Facility Clearance\n\nPoints of Contact: ramona.y.lin.civ@mail.mil and maola.w.masafu.civ@mail.mil\n\nFor information on DISA’s requirements, you can find current information on our home page: www.disa.mil – that includes current forecast and the current acquisition strategies. If there is no information regarding the requirement you may be inquiring about, then there is no additional publicly available information. Please continue to review www.disa.mil.",
+    "expect": {
+      "withdrawn": false,
+      "restricted": true,
+      "reasons": [
+        "sole_source"
+      ]
+    }
+  }
+]

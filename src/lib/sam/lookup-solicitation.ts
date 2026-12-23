@@ -4,7 +4,14 @@
  * Closed ≠ gone. Does not scan sow_text. Does not call external APIs.
  * Reuses #1557 resolveCanonicalSolicitation for identifiers and family upgrade.
  */
-import { findNewerVersion, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
+import {
+  noticeTextNote,
+  readNoticeText,
+  statusWithNoticeText,
+  type NoticeTextFinding,
+  type NoticeTextStatus,
+} from '@/lib/sam/notice-text-status';
+import { findNewerVersion, findNewerVersionChecked, newerVersionNote, type NewerVersion } from '@/lib/sam/newer-version';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { canonicalListingKey } from '@/lib/opportunities/canonical-listing';
 import { isValidDodaac } from '@/lib/gov-contacts/agency-key';
@@ -92,6 +99,13 @@ export interface LookupItem {
   why_matched: WhyMatched[];
   provenance: string;
   not_biddable: boolean;
+  /**
+   * What this version's own text says when it overrides its dates: withdrawn (no longer valid / canceled / replaced)
+   * or restricted (existing vehicle holders only / sole source). Absent when the text changes nothing.
+   */
+  notice_text?: { withdrawn: boolean; restricted: boolean; findings: NoticeTextFinding[]; note: string };
+  /** Set when the notice text could not be read: whether it was withdrawn or restricted is UNKNOWN. */
+  notice_text_unavailable?: true;
   version_count: number;
   deadline_conflict: boolean;
   deadline_conflict_reasons: DeadlineConflictReason[];
@@ -103,6 +117,9 @@ export interface LookupItem {
   newer_version?: NewerVersion;
   /** Plain-English disclosure to say when newer_version is set. */
   newer_version_note?: string;
+  /** The family read for newer versions failed: the latest text is unknown, so an open record is unknown (#3607). */
+  latest_version_unchecked?: true;
+  latest_version_note?: string;
 }
 
 export interface LookupSolicitationResult {
@@ -170,7 +187,7 @@ export interface LookupNeedles {
   tokens: string[];
 }
 
-export function parseLookupQuery(raw: string, _now: Date = new Date()): LookupNeedles {
+export function parseLookupQuery(raw: string): LookupNeedles {
   const q = String(raw || '').trim();
   const identifiers = extractIdentifierTokens(q);
   const acronyms = namedProgramTokens(q);
@@ -386,6 +403,14 @@ export function collapseLookupRows(rows: LookupRow[]): LookupRow[] {
   return out;
 }
 
+/** The item fields for what the notice's own text says (nothing when it changes nothing). */
+export function noticeTextFields(text: NoticeTextStatus): Pick<LookupItem, 'notice_text' | 'notice_text_unavailable'> {
+  if (text.state === 'unavailable') return { notice_text_unavailable: true };
+  const note = noticeTextNote(text);
+  if (!note) return {};
+  return { notice_text: { withdrawn: text.withdrawn, restricted: text.restricted, findings: text.findings, note } };
+}
+
 function toItem(
   row: LookupRow,
   kind: LookupKind,
@@ -401,7 +426,8 @@ function toItem(
     lot_deadlines?: LotDeadline[];
   },
 ): LookupItem {
-  const status = deriveSolicitationStatus(row, now);
+  const text = readNoticeText(row.description, row.solicitation_number);
+  const { status, not_biddable } = statusWithNoticeText(deriveSolicitationStatus(row, now), text);
   const buyerLeaf = String(row.agency_hierarchy || '').split('.').filter(Boolean).pop()
     || row.sub_tier
     || row.department
@@ -428,7 +454,8 @@ function toItem(
     notice_id: row.notice_id,
     why_matched: why,
     provenance,
-    not_biddable: status !== 'open',
+    not_biddable,
+    ...noticeTextFields(text),
     version_count: versionCount,
     deadline_conflict: extras?.deadline_conflict ?? lotConflict,
     deadline_conflict_reasons: reasons,
@@ -445,8 +472,14 @@ export function pickHandoff(items: LookupItem[], historyOlder: boolean): string 
   if (historyOlder) {
     return 'You worked from an earlier stored version. Want me to show what changed?';
   }
-  if (resolved.award_status === 'AWARD_NOT_ESTABLISHED' && resolved.not_biddable) {
+  // Only a notice that has actually closed can be "awaiting an award". An unconfirmed (unknown) notice may still be
+  // open, and one its own text withdrew has no award coming.
+  const ended = resolved.status === 'closed' || resolved.status === 'archived';
+  if (resolved.award_status === 'AWARD_NOT_ESTABLISHED' && resolved.not_biddable && ended && !resolved.notice_text?.withdrawn) {
     return "An award isn't in Mindy yet. Want me to check whether one has appeared?";
+  }
+  if (resolved.status === 'unknown') {
+    return "I couldn't confirm this notice is still open. Want me to check its latest version on SAM.gov?";
   }
   if (resolved.contact?.name || resolved.contact?.email) {
     return 'I have the contracting contact. Want that?';
@@ -459,6 +492,8 @@ const HOST_RULES = [
   'MATCHED_CANDIDATE is not identity. Never silently merge or pick the top hit as "the" solicitation.',
   'Same solicitation_number may collapse amendments; different numbers stay separate candidates.',
   'Closed/archived means not_biddable=true. Closed is not awarded. award_status is independent.',
+  'If an item has notice_text, the notice\'s own latest words override its dates: say notice_text.note in plain words with its quote. A withdrawn notice (no longer valid, canceled, replaced) is not open; name the replacement if one is given. A restricted notice (existing vehicle holders only, or sole source) is not open to the customer unless they hold that vehicle.',
+  'If an item has notice_text_unavailable, the notice text could not be read: say whether it is still valid is not confirmed. Never call it confirmed open. status unknown with not_biddable=true means unconfirmed, not closed: never call it closed, awarded or awaiting an award.',
   'After the user confirms ("yes, that\'s the one"), call lookup_solicitation with confirm_notice_id.',
   'Offer at most ONE next_prompt. Wait. Do not invent awards, debrief timing, or a post-award checklist. Do not auto-call paid tools.',
   'No web search for facts already returned.',
@@ -636,7 +671,7 @@ async function mentionCandidates(
     item.status = c.status;
     item.latest_amendment = c.amendment;
     item.response_deadline = c.response_deadline;
-    item.not_biddable = c.status !== 'open';
+    item.not_biddable = c.status !== 'open' || c.notice_text.restricted;
     return item;
   });
   const allMentions = candidates.every((c) => c.matched_by === 'description_mention');
@@ -731,12 +766,12 @@ export async function lookupSolicitation(
     item.status = resolved.status;
     item.latest_amendment = resolved.amendment;
     item.response_deadline = resolved.response_deadline;
-    item.not_biddable = resolved.status !== 'open';
+    item.not_biddable = resolved.status !== 'open' || resolved.notice_text.restricted;
     // #3279: an exact notice typed by the user (UUID or link — not a confirm, not a solicitation number) stays that
     // record, but a newer version of the same solicitation number is DISCLOSED, with the family's version count and
     // deadline conflict, so "1 version, deadline D1" is never shown when 8 versions exist and the current one is D2.
     if (!confirm && isNoticeUuid(knownQuery)) {
-      const newer = await findNewerVersion(
+      const { newer, checked } = await findNewerVersionChecked(
         { notice_id: resolved.notice.notice_id, solicitation_number: resolved.notice.solicitation_number, posted_date: resolved.notice.posted_date },
         { client: sb, now },
       );
@@ -745,6 +780,37 @@ export async function lookupSolicitation(
         item.newer_version_note = newerVersionNote(newer);
         item.version_count = newer.family_version_count;
         item.deadline_conflict = item.deadline_conflict || newer.family_deadline_conflict;
+        // The newest version's own words decide, replacing the older record's reading in full (Codex on #3607): a
+        // newer withdrawal or restriction makes the older record unbiddable too, a newer ordinary version lifts an old
+        // restriction, and a newer unreadable one leaves it unknown.
+        if (newer.notice_text) {
+          const t = newer.notice_text;
+          // Re-derived from this record's own DATE status: its own text no longer counts, so a newer unreadable
+          // version leaves it unknown and a newer readable one lifts an older record's unreadable text.
+          const decided = statusWithNoticeText(deriveSolicitationStatus(row, now), t);
+          item.status = decided.status;
+          item.not_biddable = decided.not_biddable;
+          delete item.notice_text;
+          delete item.notice_text_unavailable;
+          const fields = noticeTextFields(t);
+          if (fields.notice_text_unavailable) item.notice_text_unavailable = true;
+          const f = fields.notice_text;
+          if (f) item.notice_text = { ...f, note: `A newer version of this solicitation (${newer.notice_id}) says: ${f.note}` };
+        }
+      }
+      // The family read failed: whether a newer version withdrew or restricted this record is unknown, so an open
+      // record is unknown and not biddable, never confirmed by its older text (Codex round 9 on #3607). Its own
+      // withdrawal still stands.
+      if (!checked && !item.notice_text?.withdrawn) {
+        const decided = statusWithNoticeText(deriveSolicitationStatus(row, now), readNoticeText(null, resolved.notice.solicitation_number));
+        item.status = decided.status;
+        item.not_biddable = decided.not_biddable || item.not_biddable === true;
+        // The pinned record's restriction is not the latest version's: replaced by an explicit unavailable assessment,
+        // so no host repeats it as current (Codex round 10 on #3607).
+        delete item.notice_text;
+        item.notice_text_unavailable = true;
+        item.latest_version_unchecked = true;
+        item.latest_version_note = 'Newer versions of this solicitation could not be checked: whether one withdrew or restricted it is unknown.';
       }
     }
     return {
@@ -767,7 +833,7 @@ export async function lookupSolicitation(
     };
   }
 
-  const needles = parseLookupQuery(query, now);
+  const needles = parseLookupQuery(query);
   const email = String(input.userEmail || '').trim().toLowerCase() || null;
 
   const historyIds: string[] = [];

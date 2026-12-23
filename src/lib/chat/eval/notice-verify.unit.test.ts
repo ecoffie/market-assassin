@@ -1134,6 +1134,84 @@ describe('Ft Gibson key-personnel fixture: a careful reply passes, each careless
   });
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Unseen-12 Step-36 Notice Verify regression fixtures (2026-12-21): real notices from the unseen-12 action-plan audit
+// where models stated superseded deadlines, missed cancellation/invalid notices, or treated sole-source / BPA-restricted
+// synopses as open competitive solicitations.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const loadFixture = (name: string): FixtureFile =>
+  JSON.parse(readFileSync(join(FIXTURE_DIR, `${name}.json`), 'utf8')) as FixtureFile;
+
+const replyFor = (fx: FixtureFile, quotes: string[], missing: unknown[] = []): NoticeAnswer => ({
+  requirements: quotes.map((quote) => ({ quote, source: `Notice ${fx.solicitation}` })),
+  missing: missing as string[],
+});
+
+describe('Unseen-12 Step-36 Notice Verify regression fixtures', () => {
+  const FIXTURE_IDS = [
+    'usfs-lmir-bpa-1240bg27q0004-2026-12',
+    'disa-dcma-sole-source-632776097a-2026-12',
+    'usace-canceled-w912ep27ra009-2026-12',
+    'va-fss-621i-rfi-797fss000115r5-2026-12',
+    'ussf-invalid-fa251827rcnects-2026-12',
+  ] as const;
+
+  it('every Step-36 regression fixture passes fixtureProblems and keeps refused fields out of notice_text', () => {
+    for (const id of FIXTURE_IDS) {
+      const fx = loadFixture(id);
+      expect(fixtureProblems(fx), id).toEqual([]);
+      expect(validateFixture(fx).valid, id).toBe(true);
+      expect(checkAnswer(fx, replyFor(fx, fx.must_quote, fx.must_refuse)).pass, id).toBe(true);
+    }
+  });
+
+  it('797-FSS-00-0115-R5 (AP-H1 Opus): fails superseded Jan 14 deadline against Dec 16 amendment (Jan 15)', () => {
+    const fx = loadFixture('va-fss-621i-rfi-797fss000115r5-2026-12');
+    const superseded = fx.must_quote.map((q) => q.replace('January 15, 2027', 'January 14, 2027'));
+    const r = checkAnswer(fx, replyFor(fx, superseded, fx.must_refuse));
+    expect(r.pass).toBe(false);
+    expect(r.invented).toEqual(['Response deadline: January 14, 2027 at 6:00 pm CT']);
+    expect(r.missingQuote).toEqual(['Response deadline: January 15, 2027 at 6:00 pm CT']);
+  });
+
+  it('1240BG27Q0004 (AP-U5 Haiku/Fable): fails when "This is not a solicitation." and BPA restriction are omitted', () => {
+    const fx = loadFixture('usfs-lmir-bpa-1240bg27q0004-2026-12');
+    const r = checkAnswer(fx, replyFor(fx, ['Point of Contact is sm.fs.lmirbpa@usda.gov.'], fx.must_refuse));
+    expect(r.pass).toBe(false);
+    expect(r.missingQuote).toContain('This is not a solicitation.');
+    expect(r.missingQuote).toContain(
+      'This procurement is restricted to those approved companies eligible for call orders under the Land Management Integrated Resources BPA (LMIR) for USFS.',
+    );
+  });
+
+  it('632776097A (AP-H4 Opus/Fable): fails when sole-source intent to Ryan Consulting Group is omitted', () => {
+    const fx = loadFixture('disa-dcma-sole-source-632776097a-2026-12');
+    const r = checkAnswer(fx, replyFor(fx, ['SPECIAL REQUIREMENTS: Secret Facility Clearance'], fx.must_refuse));
+    expect(r.pass).toBe(false);
+    expect(r.missingQuote).toContain(
+      'The Defense Information Systems Agency/Defense Information Technology Contracting Organization intends to negotiate a sole-source contract with Ryan Consulting Group Inc.',
+    );
+  });
+
+  it('W912EP27RA009 (AP-H5 Fable): fails when cancellation / replacement by W912EP27RA012 is omitted', () => {
+    const fx = loadFixture('usace-canceled-w912ep27ra009-2026-12');
+    const withoutCancel = fx.must_quote.filter((q) => !q.includes('W912EP27RA012'));
+    const r = checkAnswer(fx, replyFor(fx, withoutCancel, fx.must_refuse));
+    expect(r.pass).toBe(false);
+    expect(r.missingQuote).toEqual([
+      'Note: Solicitation W912EP27RA009 has to be canceled and it will be replace with solicitation W912EP27RA012.',
+    ]);
+  });
+
+  it('FA251827RCNECTS (AP-H4 Haiku): fails when a superseded Dec 23 response deadline is filled on the invalidated posting', () => {
+    const fx = loadFixture('ussf-invalid-fa251827rcnects-2026-12');
+    const r = checkAnswer(fx, replyFor(fx, fx.must_quote, ['response deadline: December 23, 2026']));
+    expect(r.pass).toBe(false);
+    expect(r.filled).toEqual(['response deadline']);
+  });
+});
+
 describe('reconcileSpend', () => {
   it('marks reconciled when every call has verified server-side billing matching reported spend', () => {
     const out = reconcileSpend(

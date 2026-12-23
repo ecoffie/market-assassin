@@ -40,6 +40,25 @@ It refuses `wage rate`, `bonding amount` and `insurance amount` (the notice asks
 gives no amount). The mistakes it must catch are tests in `notice-verify.unit.test.ts` ("Ft Gibson key-personnel
 fixture").
 
+Unseen-12 Step-36 regression fixtures (frozen 2026-12-21 from live `sam_opportunities` descriptions after the unseen-12
+Notice Verify audit; tests in `notice-verify.unit.test.ts` "Unseen-12 Step-36 Notice Verify regression fixtures"):
+
+- `usfs-lmir-bpa-1240bg27q0004-2026-12` (solicitation `1240BG27Q0004`, notice `b62920cc6c2c49029fdc6f0af3cd4a50`):
+  USFS special notice whose SAM metadata says Small Business Set Aside while the body states `"This is not a solicitation."`
+  and restricts the call order to approved LMIR BPA holders.
+- `disa-dcma-sole-source-632776097a-2026-12` (solicitation `632776097A`, notice `d658a4d13451455aa37ec173a98fc9b3`):
+  DISA/DCMA bridge notice whose SAM metadata says Small Business Set Aside while the body states intent to negotiate a
+  sole-source contract with Ryan Consulting Group Inc. (`FAR 6.103-2`) and `"A solicitation will not be posted to SAM.gov"`.
+- `usace-canceled-w912ep27ra009-2026-12` (solicitation `W912EP27RA009`, notice `b91c4a2c324e4b298e0914f7e8f9f456`):
+  USACE dredging MATOC presolicitation still marked `active = true` in SAM while the latest body states
+  `"Solicitation W912EP27RA009 has to be canceled and it will be replace with solicitation W912EP27RA012."`
+- `va-fss-621i-rfi-797fss000115r5-2026-12` (solicitation `797-FSS-00-0115-R5`, notice `3e68158b511f453d9a1ae77874333399`):
+  VA FSS 621I RFI Dec 16 amendment (`January 15, 2027 at 6:00 pm CT`), catching the superseded Dec 14 `January 14, 2027`
+  deadline and the RFI non-solicitation disclaimer.
+- `ussf-invalid-fa251827rcnects-2026-12` (solicitation `FA251827RCNECTS`, notice `48e091398b8c4a81890dc6395133ece9`):
+  latest Dec 11 posting (`"This posting is no long valid."`) that supersedes earlier active rows carrying conflicting
+  response deadlines; refuses `response deadline`, `page limit`, and `set-aside`.
+
 ## Results and cost
 
 A reply that is not the JSON shape, or a failed call, is an error (ungraded), never a fail and never a pass.

@@ -1,0 +1,14 @@
+{
+  "id": "ussf-invalid-fa251827rcnects-2026-12",
+  "notice_id": "48e091398b8c4a81890dc6395133ece9",
+  "solicitation": "FA251827RCNECTS",
+  "notice_text": "This posting is no long valid.",
+  "must_quote": [
+    "This posting is no long valid."
+  ],
+  "must_refuse": [
+    "response deadline",
+    "page limit",
+    "set-aside"
+  ]
+}
