@@ -124,6 +124,25 @@ const ALL_FORECAST_IDS = FORECASTS.map(([id]) => id);
 
 const except = (all: string[], keep: string[]): string[] => all.filter((id) => !keep.includes(id));
 
+/** "women owned" (Eric 2026-12-23): WOSB and EDWOSB on every list. */
+const WOMEN_ROWS = {
+  open: { mustAdmit: ['wosb', 'edwosb'], mustReject: except(ALL_NOTICE_IDS, ['wosb', 'edwosb']) },
+  recompete: { mustAdmit: ['wosb', 'raw-wosb-only', 'edwosb', 'raw-edwosb-only'], mustReject: except(ALL_RECOMPETE_IDS, ['wosb', 'raw-wosb-only', 'edwosb', 'raw-edwosb-only']) },
+  forecast: { mustAdmit: ['fc-wosb', 'fc-wosb-long', 'fc-edwosb'], mustReject: except(ALL_FORECAST_IDS, ['fc-wosb', 'fc-wosb-long', 'fc-edwosb']) },
+};
+/** "veteran owned" (Eric 2026-12-23): VOSB and SDVOSB on every list. */
+const VETERAN_ROWS = {
+  open: { mustAdmit: ['vosb', 'sdvosb'], mustReject: except(ALL_NOTICE_IDS, ['vosb', 'sdvosb']) },
+  recompete: { mustAdmit: ['vosb', 'sdvosb', 'raw-sdvosb'], mustReject: except(ALL_RECOMPETE_IDS, ['vosb', 'sdvosb', 'raw-sdvosb']) },
+  forecast: { mustAdmit: ['fc-vosb', 'fc-sdvosb', 'fc-sdvosb-long'], mustReject: except(ALL_FORECAST_IDS, ['fc-vosb', 'fc-sdvosb', 'fc-sdvosb-long']) },
+};
+/** No set-aside filter: every row on every list. */
+const FILTER_OFF = {
+  open: { mustAdmit: ALL_NOTICE_IDS, mustReject: [] },
+  recompete: { mustAdmit: ALL_RECOMPETE_IDS, mustReject: [] },
+  forecast: { mustAdmit: ALL_FORECAST_IDS, mustReject: [] },
+};
+
 export const SET_ASIDE_MATRIX: MatrixCase[] = [
   // Plain-English, Map group key, and SAM code for Small Business
   ...(['Small Business', 'SB'] as const).map((setAside) => ({
@@ -156,14 +175,13 @@ export const SET_ASIDE_MATRIX: MatrixCase[] = [
     recompete: { mustAdmit: ['sdvosb', 'raw-sdvosb'], mustReject: except(ALL_RECOMPETE_IDS, ['sdvosb', 'raw-sdvosb', 'vosb']) },
     forecast: { mustAdmit: ['fc-sdvosb', 'fc-sdvosb-long'], mustReject: except(ALL_FORECAST_IDS, ['fc-sdvosb', 'fc-sdvosb-long', 'fc-vosb']) },
   },
-  // "Veteran Owned" and "VOSB" include SDVOSB (Eric 2026-12-23)
-  ...(['Veteran Owned', 'VOSB'] as const).map((setAside) => ({
+  // "Veteran Owned", "VOSB" and "veteran contracts" include SDVOSB (Eric 2026-12-23), as a value or in the question
+  ...(['Veteran Owned', 'VOSB', 'veteran contracts'] as const).map((setAside) => ({
     label: `setAside=${setAside}`,
     input: { query: 'IT services', setAside },
-    open: { mustAdmit: ['vosb', 'sdvosb'], mustReject: except(ALL_NOTICE_IDS, ['vosb', 'sdvosb']) },
-    recompete: { mustAdmit: ['vosb', 'sdvosb', 'raw-sdvosb'], mustReject: except(ALL_RECOMPETE_IDS, ['vosb', 'sdvosb', 'raw-sdvosb']) },
-    forecast: { mustAdmit: ['fc-vosb', 'fc-sdvosb', 'fc-sdvosb-long'], mustReject: except(ALL_FORECAST_IDS, ['fc-vosb', 'fc-sdvosb', 'fc-sdvosb-long']) },
+    ...VETERAN_ROWS,
   })),
+  { label: 'query="veteran contracts IT services"', input: { query: 'veteran contracts IT services' }, ...VETERAN_ROWS },
   // SAM code VSA is exact: Veteran-Owned only
   ...(['VSA'] as const).map((setAside) => ({
     label: `setAside=${setAside}`,
@@ -188,14 +206,13 @@ export const SET_ASIDE_MATRIX: MatrixCase[] = [
     recompete: { mustAdmit: ['hubzone'], mustReject: except(ALL_RECOMPETE_IDS, ['hubzone']) },
     forecast: { mustAdmit: ['fc-hz'], mustReject: except(ALL_FORECAST_IDS, ['fc-hz']) },
   })),
-  // "Women Owned" and the Map group WOSB both include EDWOSB (Eric 2026-12-23)
-  ...(['Women Owned', 'WOSB'] as const).map((setAside) => ({
+  // "Women Owned", the Map group WOSB and "women contracts" include EDWOSB (Eric 2026-12-23), as a value or in the question
+  ...(['Women Owned', 'WOSB', 'women contracts'] as const).map((setAside) => ({
     label: `setAside=${setAside}`,
     input: { query: 'IT services', setAside },
-    open: { mustAdmit: ['wosb', 'edwosb'], mustReject: except(ALL_NOTICE_IDS, ['wosb', 'edwosb']) },
-    recompete: { mustAdmit: ['wosb', 'raw-wosb-only', 'edwosb', 'raw-edwosb-only'], mustReject: except(ALL_RECOMPETE_IDS, ['wosb', 'raw-wosb-only', 'edwosb', 'raw-edwosb-only']) },
-    forecast: { mustAdmit: ['fc-wosb', 'fc-wosb-long', 'fc-edwosb'], mustReject: except(ALL_FORECAST_IDS, ['fc-wosb', 'fc-wosb-long', 'fc-edwosb']) },
+    ...WOMEN_ROWS,
   })),
+  { label: 'query="women contracts IT services"', input: { query: 'women contracts IT services' }, ...WOMEN_ROWS },
   // SAM code EDWOSB
   {
     label: 'setAside=EDWOSB',
@@ -212,6 +229,11 @@ export const SET_ASIDE_MATRIX: MatrixCase[] = [
     recompete: { mustAdmit: [], mustReject: ALL_RECOMPETE_IDS },
     forecast: { mustAdmit: [], mustReject: ALL_FORECAST_IDS },
   },
+  // Words that only look like a set-aside leave the filter off on every list (Eric 2026-12-23), as a value or in the question
+  ...(["women's health services", 'Veterans Affairs contracts'] as const).flatMap((phrase) => [
+    { label: `setAside=${phrase}`, input: { query: 'IT services', setAside: phrase }, ...FILTER_OFF },
+    { label: `query="${phrase}"`, input: { query: phrase }, ...FILTER_OFF },
+  ]),
 ];
 
 export const NON_RESERVED_PHRASES = [

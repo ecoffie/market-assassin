@@ -649,6 +649,158 @@
      }
     ]
    }
+  },
+  "[\"IT services\",\"women contracts\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "women contracts",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%women contracts%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%women contracts%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"veteran contracts\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "veteran contracts",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%veteran contracts%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%veteran contracts%"
+     }
+    ]
+   }
+  },
+  "[\"women contracts IT services\",null]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": null,
+    "ops": []
+   },
+   "recompete": {
+    "ops": []
+   },
+   "forecast": {
+    "ops": []
+   }
+  },
+  "[\"veteran contracts IT services\",null]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": null,
+    "ops": []
+   },
+   "recompete": {
+    "ops": []
+   },
+   "forecast": {
+    "ops": []
+   }
+  },
+  "[\"IT services\",\"women's health services\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "women's health services",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%women's health services%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%women's health services%"
+     }
+    ]
+   }
+  },
+  "[\"women's health services\",null]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": null,
+    "ops": []
+   },
+   "recompete": {
+    "ops": []
+   },
+   "forecast": {
+    "ops": []
+   }
+  },
+  "[\"IT services\",\"Veterans Affairs contracts\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "Veterans Affairs contracts",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Veterans Affairs contracts%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Veterans Affairs contracts%"
+     }
+    ]
+   }
+  },
+  "[\"Veterans Affairs contracts\",null]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": null,
+    "ops": []
+   },
+   "recompete": {
+    "ops": []
+   },
+   "forecast": {
+    "ops": []
+   }
   }
  }
 }

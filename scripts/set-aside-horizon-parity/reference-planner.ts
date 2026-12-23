@@ -3,7 +3,8 @@
  * imported), so a change to src/ cannot change what "correct" means here. It knows the matrix queries only.
  *
  * Eric 2026-12-23: plain words mean what a newcomer means. "Women Owned" includes EDWOSB, like "WOSB"; "Veteran Owned"
- * and "VOSB" include SDVOSB. A SAM code ("EDWOSB", "VSA", "SDVOSBC") is exact.
+ * and "VOSB" include SDVOSB. "women contracts" / "veteran contracts" mean the same; "women's health services" and
+ * "Veterans Affairs contracts" are not set-asides. A SAM code ("EDWOSB", "VSA", "SDVOSBC") is exact.
  */
 import type { DiscoveryInput, Op } from '@/lib/discovery/plan';
 
@@ -58,9 +59,17 @@ const ARG: Record<string, string> = {
   '8(a)': '8a', '8A': '8a', '8(A)': '8a',
   HUBZone: 'hubzone', HZ: 'hubzone', HZC: 'hubzone',
   'Women Owned': 'wosb_group', WOSB: 'wosb_group', EDWOSB: 'edwosb',
+  'women contracts': 'wosb_group', 'veteran contracts': 'veteran_group',
 };
 /** The set-aside a matrix QUERY names in its text. */
-const QUERY: Record<string, string[]> = { 'IT services': [], '8a IT': ['8a'] };
+const QUERY: Record<string, string[]> = {
+  'IT services': [],
+  '8a IT': ['8a'],
+  'women contracts IT services': ['wosb_group'],
+  'veteran contracts IT services': ['veteran_group'],
+  "women's health services": [],
+  'Veterans Affairs contracts': [],
+};
 
 export function compliantReferencePlan(input: DiscoveryInput): SetAsidePlanView {
   const q = String(input.query ?? '');
