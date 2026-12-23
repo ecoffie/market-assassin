@@ -8,6 +8,7 @@
  */
 import { queryExpiringContracts, type ExpiringContract, type PoolRow } from '@/lib/recompete/query';
 import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
+import { ceilingWithAwardRecord } from '@/lib/recompete/contract-value';
 import { recompeteTiming, FOLLOW_ON_TIMING_RULE, type RecompeteTiming } from '@/lib/recompete/recompete-timing';
 import { outcomesFor, FOLLOW_ON_OUTCOME_RULE, type FollowOnOutcome } from '@/lib/recompete/follow-on-outcome';
 import { getReadClient } from '@/lib/supabase/server-clients';
@@ -120,6 +121,16 @@ export function fillAwardRecordFields<T extends ExpiringContract & WithCompetiti
   if (!out.place_of_performance_city && r?.place_of_performance_city) { out.place_of_performance_city = r.place_of_performance_city; filledPlace = true; }
   if (!out.place_of_performance_state && r?.place_of_performance_state) { out.place_of_performance_state = r.place_of_performance_state; filledPlace = true; }
   out.place_of_performance_source = filledPlace ? 'usaspending_award' : hadPlace ? 'stored' : null;
+  // The stored row's ceiling is often the obligation copied over (contract-value.ts) and then reads as unknown. The award
+  // record read for this row reports the real ceiling (base + all options): use it, labelled, never the obligation.
+  const ceiling = ceilingWithAwardRecord(
+    { ceiling: out.potential_total_value ?? null, basis: out.ceiling_basis ?? 'not_established' },
+    r?.ceiling_base_and_all_options,
+  );
+  if (ceiling.basis === 'award_record') {
+    out.potential_total_value = ceiling.ceiling;
+    out.ceiling_basis = ceiling.basis;
+  }
   return out;
 }
 
@@ -806,7 +817,7 @@ export async function expiringContracts(
         ? `None listed: contracts ending within ${NEAR_TERM_DEFAULT_MONTHS} months are left out by default (see _meta.near_term). Pass months_min=0 to include them, or drop filters.`
         : 'No expiring contracts matched. Widen months_window or drop filters.',
       how_to_use: grounded
-        ? 'contracts[] are standalone awards: incumbent_name = who to unseat; period_of_performance_current_end = the current period end (the clock); period_of_performance_potential_end = the end if every option is exercised — a base period ending soon with options running later is not the contract\'s end; total_obligation = dollars obligated to date; potential_total_value = the award ceiling ONLY when a source reported one (ceiling_basis=source_reported) — null with ceiling_basis=not_established means the ceiling is unknown here, never that it equals the obligation; get_award_detail returns the award record\'s ceiling. '
+        ? 'contracts[] are standalone awards: incumbent_name = who to unseat; period_of_performance_current_end = the current period end (the clock); period_of_performance_potential_end = the end if every option is exercised — a base period ending soon with options running later is not the contract\'s end; total_obligation = dollars obligated to date; potential_total_value = the award ceiling ONLY when a source reported one (ceiling_basis=source_reported, or award_record = base plus all options from the award record read for that row) — null with ceiling_basis=not_established means the ceiling is unknown here, never that it equals the obligation; get_award_detail returns the award record\'s ceiling. '
           + `capture_start_date is a SUGGESTED capture start derived by rule (capture_start_basis: PoP end − 12 months) — say "${CURRENT_END_LABEL} <end>. Suggested capture start: <date>." Never call either a recompete date. ${CURRENT_END_NOTE} estimated_recompete_date is null: no source establishes when the follow-on will be solicited. `
           + 'unresolved_orders[] are task/delivery orders whose parent vehicle is not recorded (parent_vehicle = UNKNOWN) — not recompetes, and not grouped. '
           + 'vehicles[] are task/delivery orders grouped by parent vehicle — orders are NOT re-competed on their own; ordering_end_date is the vehicle\'s recompete signal, and null means unknown; ordering_period_status=closed means the vehicle already stopped taking orders (its follow-on is not established here). Present them as "work flowing under <vehicle>", a teaming/sub-under lead, never as recompetes. '

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { contractCeiling } from './contract-value';
+import { contractCeiling, ceilingWithAwardRecord } from './contract-value';
 import { annotateRecompeteRow } from './annotate';
 import { contractSize } from '@/lib/alerts/coming-back-to-market';
 
@@ -41,5 +41,21 @@ describe('every display surface inherits it through annotateRecompeteRow', () =>
   it('the Coming back alert labels the amount as obligated, not "Potential value (ceiling)"', () => {
     const a = annotateRecompeteRow(SYNC_ROW);
     expect(contractSize(a)).toEqual({ amount: 8442784, kind: 'obligated', obligated: 8442784 });
+  });
+});
+
+describe('ceilingWithAwardRecord — the award record fills a ceiling the stored row could not establish', () => {
+  const hidden = { ceiling: null, basis: 'not_established' as const };
+  it('fills a hidden ceiling and labels it award_record', () => {
+    expect(ceilingWithAwardRecord(hidden, 299250)).toEqual({ ceiling: 299250, basis: 'award_record' });
+  });
+  it('keeps a source-reported ceiling', () => {
+    const reported = { ceiling: 500, basis: 'source_reported' as const };
+    expect(ceilingWithAwardRecord(reported, 900)).toBe(reported);
+  });
+  it('null, undefined, zero, negative and non-finite record ceilings change nothing', () => {
+    for (const v of [null, undefined, 0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(ceilingWithAwardRecord(hidden, v)).toBe(hidden);
+    }
   });
 });

@@ -185,6 +185,7 @@ export interface ExpiringContract {
   parent_vehicle_piid?: string | null;
   parent_vehicle_id?: string | null;
   place_of_performance_source_note?: RecompeteRowAnnotations['place_of_performance_source_note'];
+  ceiling_basis?: RecompeteRowAnnotations['ceiling_basis'];
 }
 
 export interface ExpiringContractsResult {

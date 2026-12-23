@@ -17,6 +17,37 @@ const meta = (extra: Record<string, unknown> = {}) => ({
   window: { after: '2026-11-14', through: '2028-05-14', as_of: '2026-11-14', months: 18 }, ...extra,
 });
 
+describe('expiring table: the ceiling is never the obligated amount (SBS-3, FA857125P0025)', () => {
+  it('shows the award-record ceiling beside the obligation, labelled by source', () => {
+    const r = renderExpiringRecords({
+      contracts: [rec('FA857125P0025', '2027-05-06', { total_obligation: 119700, potential_total_value: 299250, ceiling_basis: 'award_record' })],
+      _meta: meta({ total: 1 }),
+    })!;
+    expect(r.text).toMatch(/^\| 1\. FA857125P0025 \| \$120K \| \$299K \(award record\) \| 2027-05-06 \|/m);
+  });
+  it('an equal-value award never shows a ceiling rounded below its obligation (68HE0B23P0338)', () => {
+    const r = renderExpiringRecords({
+      contracts: [
+        rec('68HE0B23P0338', '2027-05-11', { total_obligation: 196171.04, potential_total_value: 196171.04, ceiling_basis: 'award_record' }),
+        rec('FA857125P0025', '2027-05-06', { total_obligation: 119700, potential_total_value: 299250, ceiling_basis: 'award_record' }),
+        rec('BIG1', '2027-06-01', { total_obligation: 2_345_678, potential_total_value: 2_345_678, ceiling_basis: 'source_reported' }),
+      ],
+      _meta: meta({ total: 3 }),
+    })!;
+    const row = r.text.split('\n').find((l) => l.includes('68HE0B23P0338'))!;
+    const [, , ob, ceil] = row.split('|').map((x) => x.trim());
+    expect(ceil.replace(/ \(award record\)$/, '')).toBe(ob);
+  });
+  it('an obligation-sized value with no established ceiling is shown as not established, never as the ceiling', () => {
+    const r = renderExpiringRecords({
+      contracts: [rec('X1', '2027-05-06', { total_obligation: 119700, potential_total_value: 119700, ceiling_basis: 'not_established' })],
+      _meta: meta({ total: 1 }),
+    })!;
+    expect(r.text).toMatch(/^\| 1\. X1 \| \$120K \| not established \| 2027-05-06 \|/m);
+    expect(r.text).not.toMatch(/\$120K \(/);
+  });
+});
+
 describe('every record, once, in order', () => {
   it('lists contracts, in-window orders and parentless orders together (nothing nested away)', () => {
     const r = renderExpiringRecords({
@@ -27,7 +58,7 @@ describe('every record, once, in order', () => {
       _meta: meta({ total: 3 }),
     })!;
     expect(r.ids).toEqual(['U1', 'S1', '36C24927N0097']); // soonest end first
-    expect(r.text).toMatch(/^\| 3\. 36C24927N0097 \(order under 36C24918D0001\) \| \$123K \| 2027-03-31 \| Allpro Staffnet LLC \| Department of Veterans Affairs \| Memphis, TN \|/m);
+    expect(r.text).toMatch(/^\| 3\. 36C24927N0097 \(order under 36C24918D0001\) \| \$123K \| not established \| 2027-03-31 \| Allpro Staffnet LLC \| Department of Veterans Affairs \| Memphis, TN \|/m);
     expect(r.text).toMatch(/Showing all 3/);
     expect(r.exhaustive).toBe(true);
   });
@@ -43,7 +74,7 @@ describe('every record, once, in order', () => {
   });
   it('a record with a missing field says so instead of dropping the record', () => {
     const r = renderExpiringRecords({ contracts: [rec('M1', '2027-01-01', { place_of_performance_state: null, incumbent_name: null })], _meta: meta({ total: 1 }) })!;
-    expect(r.text).toMatch(/^\| 1\. M1 \| \$123K \| 2027-01-01 \| not recorded \| Department of Veterans Affairs \| not reported \|/m);
+    expect(r.text).toMatch(/^\| 1\. M1 \| \$123K \| not established \| 2027-01-01 \| not recorded \| Department of Veterans Affairs \| not reported \|/m);
   });
 });
 

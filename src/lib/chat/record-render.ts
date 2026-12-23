@@ -304,13 +304,30 @@ function recordLine(n: number, r: Rec & { _kind: string }): string {
       : 'order (parent vehicle not recorded)';
   const desc = clip(str(r.description), 180);
   const value = money(r.total_obligation);
+  const ceil = reportedCeiling(r);
   const conflict = describedPlaceConflict(str(r.description), st);
   const otherWork = describedOtherWork(str(r.description), REQUESTED_LABELS);
   const confirms = describedRequestedWork(str(r.description), REQUESTED_LABELS);
   const basis = confirms ? ` · description confirms: ${confirms}` : '';
   const region = conflict ? null : describedRegionNote(str(r.description), st);
 
-  return `${n}. ${id} · ${who} · ${agency} · ${place} · ends ${end} · ${kind}${value ? ` · obligated ${value}` : ''}${desc ? ` · ${desc}` : ''}${conflict ? ` · CHECK: the description names ${conflict}, which is not in the reported place-of-performance state ${st}; this record may not belong to the requested place` : ''}${region ? ` · note: ${region}` : ''}${basis}${otherWork ? ` · CHECK: the description describes ${otherWork} work, not the work requested` : ''}`;
+  return `${n}. ${id} · ${who} · ${agency} · ${place} · ends ${end} · ${kind}${value ? ` · obligated ${value}` : ''}${ceil ? ` · ceiling ${money(ceil.amount)} (${ceil.label})` : ' · ceiling not established here'}${desc ? ` · ${desc}` : ''}${conflict ? ` · CHECK: the description names ${conflict}, which is not in the reported place-of-performance state ${st}; this record may not belong to the requested place` : ''}${region ? ` · note: ${region}` : ''}${basis}${otherWork ? ` · CHECK: the description describes ${otherWork} work, not the work requested` : ''}`;
+}
+
+/** The award ceiling as a source reported it (base plus all options), or null when it is not established here. An
+ * obligated amount is never shown as the ceiling or the value (regression: SBS-3, FA857125P0025 $119,700 obligated
+ * against a $299,250 ceiling was called the contract's value). */
+function ceilingCell(r: Rec): string {
+  const c = reportedCeiling(r);
+  return c ? `${money(c.amount)} (${c.label})` : 'not established';
+}
+function reportedCeiling(r: Rec): { amount: number; label: string } | null {
+  const basis = str(r.ceiling_basis);
+  const amount = num(r.potential_total_value);
+  if (amount == null || amount <= 0) return null;
+  if (basis === 'source_reported') return { amount, label: 'reported' };
+  if (basis === 'award_record') return { amount, label: 'award record' };
+  return null;
 }
 
 /** Table row for one expiring record (the facts); its CHECK lines and notes go under the table. */
@@ -320,7 +337,7 @@ function recordRow(n: number, r: Rec & { _kind: string }): string[] {
   const city = title(str(r.place_of_performance_city));
   const st = str(r.place_of_performance_state);
   return [
-    `${n}. ${id}${kind}`, money(r.total_obligation) || '—', str(r.period_of_performance_current_end) || 'not recorded',
+    `${n}. ${id}${kind}`, money(r.total_obligation) || '—', ceilingCell(r), str(r.period_of_performance_current_end) || 'not recorded',
     title(str(r.incumbent_name)) || 'not recorded',
     title(str(r.awarding_sub_agency)) || title(str(r.awarding_agency)) || 'not recorded',
     st ? (city ? `${city}, ${st}` : st) : 'not reported', clip(str(r.description), 70) || '—',
@@ -455,8 +472,19 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   if (intentLine) lines.push(intentLine);
   if (page.length) {
     lines.push('');
-    const obCol = moneyColumn(page.map((r) => r.total_obligation));
-    lines.push(...mdTable(['Contract', 'Obligated', 'Ends', 'Incumbent', 'Agency', 'Place', 'Work'], page.map((r, i) => { const row = recordRow(offset + i + 1, r); row[1] = obCol[i] || '—'; return row; })));
+    // Obligated and Ceiling share one precision across both columns, so an equal-value award never shows a ceiling
+    // rounded below its obligation ($196.17K beside $196K, 68HE0B23P0338).
+    const ceils = page.map((r) => reportedCeiling(r));
+    const both = moneyColumn([...page.map((r) => r.total_obligation), ...ceils.map((c) => c?.amount ?? null)]);
+    const obCol = both.slice(0, page.length);
+    const ceilCol = both.slice(page.length);
+    lines.push(...mdTable(['Contract', 'Obligated', 'Ceiling', 'Ends', 'Incumbent', 'Agency', 'Place', 'Work'], page.map((r, i) => {
+      const row = recordRow(offset + i + 1, r);
+      row[1] = obCol[i] || '—';
+      const c = ceils[i];
+      row[2] = c && ceilCol[i] ? `${ceilCol[i]} (${c.label})` : 'not established';
+      return row;
+    })));
     const notes = page.map((r, i) => ({ n: offset + i + 1, t: recordNotes(r) })).filter((x) => x.t);
     if (notes.length) {
       lines.push('');

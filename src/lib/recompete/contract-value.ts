@@ -13,12 +13,27 @@
  * also reads as not established — conservative, never fabricated. The authoritative ceiling is the award
  * record (get_award_detail → award.ceiling).
  */
-export type CeilingBasis = 'source_reported' | 'not_established';
+export type CeilingBasis = 'source_reported' | 'not_established' | 'award_record';
 
 function finite(v: unknown): number | null {
   if (v === null || v === undefined || v === '') return null;
   const n = typeof v === 'number' ? v : Number(v);
   return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Pure. The one rule for a ceiling the stored row could not establish: when the award record read for THIS row (the
+ * competition lookup, competition-facts.ts) reports base + all options, that is the ceiling, labelled
+ * `award_record`. A source-reported ceiling is kept; an absent or non-positive record ceiling changes nothing.
+ * Shared by get_expiring_contracts and find_opportunities (Coming back) so the two never disagree on one row.
+ */
+export function ceilingWithAwardRecord(
+  current: { ceiling: number | null; basis: CeilingBasis },
+  recordCeiling: number | null | undefined,
+): { ceiling: number | null; basis: CeilingBasis } {
+  if (current.basis === 'source_reported') return current;
+  if (recordCeiling == null || !Number.isFinite(recordCeiling) || recordCeiling <= 0) return current;
+  return { ceiling: recordCeiling, basis: 'award_record' };
 }
 
 export function contractCeiling(row: {

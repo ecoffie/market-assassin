@@ -155,6 +155,32 @@ describe('place of performance and period ends from the award record (Q13/Q26 ci
       period_of_performance_current_end: '2027-02-28', period_of_performance_current_end_record: '2027-02-28', period_of_performance_potential_end: '2031-02-28',
     });
   });
+  it('a ceiling hidden as not established is filled from the award record, labelled (FA857125P0025 side-by-side miss, 2026-12-22)', async () => {
+    // The stored row copies the obligation into potential_total_value, so annotate.ts hides it (null, not_established);
+    // the award record read for this row reports base + all options = $299,250.
+    const hidden = { ...row('FA857125P0025'), total_obligation: 119700, potential_total_value: null, ceiling_basis: 'not_established' as const };
+    queryMock.mockResolvedValue({ contracts: [hidden], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const r = await expiringContracts({ naics: '238220' }, { vehicleLookup: async () => null, competition: { lookup: async () => ({ ...REC, base_and_all_options: 299250 }) } });
+    expect(r.contracts[0]).toMatchObject({ potential_total_value: 299250, ceiling_basis: 'award_record', total_obligation: 119700 });
+  });
+  it('a source-reported ceiling is kept; a record without a ceiling leaves an unknown ceiling unknown', async () => {
+    const reported = { ...row('R'), total_obligation: 100, potential_total_value: 500, ceiling_basis: 'source_reported' as const };
+    const unknown = { ...row('U'), total_obligation: 100, potential_total_value: null, ceiling_basis: 'not_established' as const };
+    queryMock.mockResolvedValue({ contracts: [reported, unknown], total: 2, count: 2, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const r = await expiringContracts({ naics: '238220' }, { vehicleLookup: async () => null, competition: { lookup: async (id: string) => (id === 'R' ? { ...REC, base_and_all_options: 900 } : REC) } });
+    const by = Object.fromEntries(r.contracts.map((c) => [c.contract_id, c]));
+    expect(by.R).toMatchObject({ potential_total_value: 500, ceiling_basis: 'source_reported' });
+    expect(by.U).toMatchObject({ potential_total_value: null, ceiling_basis: 'not_established' });
+  });
+  it('an order never takes its parent vehicle\'s ceiling', async () => {
+    const order = { ...row('ORD9'), total_obligation: 100, potential_total_value: null, ceiling_basis: 'not_established' as const, award_kind: 'order_under_vehicle', parent_vehicle_piid: 'V9', parent_vehicle_id: 'CONT_IDV_V9' };
+    queryMock.mockResolvedValue({ contracts: [order], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const lookup = async (id: string) => (id === 'CONT_IDV_V9' ? { extent_competed: 'A', number_of_offers_received: '4', base_and_all_options: 95_000_000 } : { place_of_performance_city: 'ATHENS' });
+    const r = await expiringContracts({ naics: '238220' }, { vehicleLookup: async () => ({ id: 'CONT_IDV_V9', ordering_end_date: null }) as never, competition: { lookup } });
+    const o = r.expiring_orders_in_window.find((c) => c.contract_id === 'ORD9')!;
+    expect(o.competition).toMatchObject({ source: 'usaspending_parent_idv' });
+    expect(o).toMatchObject({ potential_total_value: null, ceiling_basis: 'not_established' });
+  });
   it('a stored city is kept (source stored); an unreported one stays null; a row past the cap gets no dates', async () => {
     const stored = row('S'); // Washington, DC
     const none = { ...row('N'), place_of_performance_city: null, place_of_performance_state: null };

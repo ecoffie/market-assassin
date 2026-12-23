@@ -22,6 +22,7 @@ import {
 import { dedupeForecasts, type ForecastIdentityLike } from '@/lib/forecasts/forecast-identity';
 import { classifySearchFailure } from './search-failure';
 import { recompeteRowAnnotations } from '@/lib/recompete/annotate';
+import { ceilingWithAwardRecord } from '@/lib/recompete/contract-value';
 import { withholdUnverifiedFollowOn } from '@/lib/recompete/unverified-follow-on';
 import { parseAwardLineage, NOT_ORDER_UNDER_VEHICLE_OR } from '@/lib/recompete/award-lineage';
 import { dedupeRecompeteRows, recompeteNaturalKey, type DedupeableRecompeteRow } from '@/lib/recompete/dedupe-orders';
@@ -1457,6 +1458,12 @@ async function queryComingBack(
     const outcomes = await outcomesFor(client, sliced.map(({ row }) => row as { piid?: string | null; incumbent_uei?: string | null }));
     const items: HorizonItem[] = sliced.map(({ row: r, cls, basis }, rowIndex) => {
       const a = recompeteRowAnnotations(r as Parameters<typeof recompeteRowAnnotations>[0]);
+      // The stored ceiling is often the obligation copy (hidden as unknown). The award record this page's competition
+      // lookup already read reports the row's own base + all options: the same rule get_expiring_contracts applies.
+      const ceiling = ceilingWithAwardRecord(
+        { ceiling: a.potential_total_value, basis: a.ceiling_basis },
+        competitionFacts.get(String(r.contract_id || ''))?.award_record?.ceiling_base_and_all_options,
+      );
       return {
       horizon: 'coming_back',
       title: String(r.naics_description || r.incumbent_name || r.piid || 'Expiring contract'),
@@ -1468,8 +1475,8 @@ async function queryComingBack(
       capture_start_basis: a.capture_start_basis,
       relevant_date: (r.period_of_performance_current_end as string) || null,
       relevant_date_label: 'current_end',
-      // Ceiling only when a source reported one (annotate.ts / contract-value.ts); else the obligated amount.
-      value_label: moneyLabel(a.potential_total_value) || moneyLabel(r.total_obligation),
+      // Ceiling only when a source or the award record reported one (annotate.ts / contract-value.ts); else the obligated amount.
+      value_label: moneyLabel(ceiling.ceiling) || moneyLabel(r.total_obligation),
       source,
       why_this_matched: cls === null
         ? companyCodeWhy(basis.includes('company_registered_psc') ? 'company_registered_psc' : 'company_registered_naics', r as { naics_code?: string; psc_code?: string }, 'contract')
@@ -1490,8 +1497,8 @@ async function queryComingBack(
       // Follow-on timing from the end date and today (recompete-timing.ts, T6 benchmark); notes are in host_rules once.
       follow_on_timing: compactRecompeteTiming(recompeteTiming((r.period_of_performance_current_end as string) || null, Date.now())),
       follow_on_outcome: compactFollowOnOutcome(outcomes[rowIndex]),
-      potential_total_value: a.potential_total_value,
-      ceiling_basis: a.ceiling_basis,
+      potential_total_value: ceiling.ceiling,
+      ceiling_basis: ceiling.basis,
       total_obligation: r.total_obligation ?? null,
       // The read-time correction (annotate.ts): one-time construction is not_recurring, never the DB's 'high'.
       recompete_likelihood: a.recompete_likelihood ?? ((r.recompete_likelihood as string) || null),
