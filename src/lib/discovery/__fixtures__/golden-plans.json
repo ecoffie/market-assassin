@@ -2266,7 +2266,7 @@
           },
           {
             "op": "or",
-            "expr": "set_aside_enriched.in.(\"8(a)\"),set_aside_type.in.(\"8(a)\"),set_aside_type.ilike.%8_A_%,set_aside_type.ilike.%8A COMP%,set_aside_type.ilike.%8A SOLE%"
+            "expr": "set_aside_enriched.in.(\"8(a)\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"8(a)\"))"
           }
         ],
         "naics": []
@@ -2761,7 +2761,7 @@
           },
           {
             "op": "or",
-            "expr": "set_aside_enriched.in.(\"SDVOSB\"),set_aside_type.in.(\"SDVOSB\"),set_aside_type.ilike.%SERVICE-DISABLED VETERAN%,set_aside_type.ilike.%SERVICE DISABLED VETERAN%,set_aside_type.ilike.%SDVOSB%"
+            "expr": "set_aside_enriched.in.(\"SDVOSB\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"SDVOSB\"))"
           },
           {
             "op": "or",

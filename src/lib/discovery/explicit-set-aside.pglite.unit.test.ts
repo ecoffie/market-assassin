@@ -46,6 +46,13 @@ const RECOMPETES: Array<[string, string | null, string | null]> = [
   ['sdvosb', null, 'SDVOSB'],
   ['full-open', null, 'Full & Open'],
   ['unknown', null, null],
+  // A populated raw field: the normalized category decides, and a raw value only counts when nothing was normalized.
+  ['raw-sdvosb', 'SDVOSB', 'SDVOSB'],
+  ['raw-edwosb-only', 'EDWOSB', null],
+  ['raw-wosb-only', 'WOSB', null],
+  ['raw-sb-only', 'SB-Total', null],
+  ['raw-sb-enriched-open', 'SB-Total', 'Full & Open'],
+  ['raw-sam-text-only', 'SMALL BUSINESS SET ASIDE - TOTAL', null],
 ];
 
 beforeAll(async () => {
@@ -75,13 +82,16 @@ describe('plain-English set-aside argument (customer failure: "small IT consulti
   it('Coming back: "Small Business" admits SB-Total and SB-Partial recompetes, never 8(a), SDVOSB, Full & Open or unknown', async () => {
     const ops = setAsideOps(plan('Small Business').horizons.recompete.ops, /set_aside/);
     expect(ops).toHaveLength(1);
-    expect(await admitted('recompetes', ops)).toEqual(['sb-partial', 'sb-total']);
+    expect(await admitted('recompetes', ops)).toEqual(['raw-sb-only', 'sb-partial', 'sb-total']);
   });
 
   it.each([
-    ['small business', 'sb', ['sb-partial', 'sb-total']],
+    ['small business', 'sb', ['raw-sb-only', 'sb-partial', 'sb-total']],
     ['8(a)', '8a', ['eight-a']],
-    ['Service-Disabled Veteran-Owned', 'sdvosb', ['sdvosb']],
+    ['Service-Disabled Veteran-Owned', 'sdvosb', ['raw-sdvosb', 'sdvosb']],
+    // "VOSB" is inside "SDVOSB" and "WOSB" inside "EDWOSB": neither may admit the other category (Codex P2, 5e95b22).
+    ['Veteran Owned', 'vosb', []],
+    ['Women Owned', 'wosb', ['raw-wosb-only']],
   ])('Coming back: %s resolves to %s and admits only its own recompetes', async (arg, key, ids) => {
     const p = plan(arg);
     expect(p.setAsides).toEqual([key]);
@@ -91,7 +101,7 @@ describe('plain-English set-aside argument (customer failure: "small IT consulti
   it('a set-aside named in the query text reaches Coming back the same way (it was 0 there too)', async () => {
     const p = buildDiscoveryPlan({ query: 'small business set-aside IT services' }, MCP_POLICY, CTX);
     expect(p.setAsides).toEqual(['sb']);
-    expect(await admitted('recompetes', setAsideOps(p.horizons.recompete.ops, /set_aside/))).toEqual(['sb-partial', 'sb-total']);
+    expect(await admitted('recompetes', setAsideOps(p.horizons.recompete.ops, /set_aside/))).toEqual(['raw-sb-only', 'sb-partial', 'sb-total']);
   });
 
   it('Forecast keeps its pre-v8 reading of the argument (agency_forecasts writes "Small Business" in set_aside_type)', () => {

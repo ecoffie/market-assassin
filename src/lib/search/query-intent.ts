@@ -205,15 +205,15 @@ export const RECOMPETE_SET_ASIDE_VALUES: Record<SetAsideKey, string[]> = {
 };
 
 /**
- * PostgREST `.or()` expression for a set-aside key on Coming back (recompete_opportunities): the normalized value in
- * `set_aside_enriched` or `set_aside_type`, OR the long-text needles on `set_aside_type` (kept for any row whose raw
- * field carries SAM-style text). Returns '' when the key has nothing to match.
+ * PostgREST `.or()` expression for a set-aside key on Coming back (recompete_opportunities). The normalized category is
+ * authoritative: a row matches on `set_aside_enriched`, and only a row with no enriched value falls back to the SAME
+ * normalized values in the raw `set_aside_type`. No substring text match: "VOSB" is inside "SDVOSB" and "WOSB" inside
+ * "EDWOSB", so a needle would admit another category. A key with no recompete value (sdb) keeps the old text needles.
  */
 export function recompeteSetAsideOrExpr(key: SetAsideKey): string {
   // branch-tests-ok: every key's values run on Postgres in src/lib/discovery/explicit-set-aside.pglite.unit.test.ts
   const vals = RECOMPETE_SET_ASIDE_VALUES[key] || [];
+  if (!vals.length) return setAsideOrExpr(key, { textCols: ['set_aside_type'] });
   const inList = vals.map((v) => `"${v}"`).join(',');
-  const parts = vals.length ? [`set_aside_enriched.in.(${inList})`, `set_aside_type.in.(${inList})`] : [];
-  const text = setAsideOrExpr(key, { textCols: ['set_aside_type'] });
-  return [...parts, text].filter(Boolean).join(',');
+  return `set_aside_enriched.in.(${inList}),and(set_aside_enriched.is.null,set_aside_type.in.(${inList}))`;
 }
