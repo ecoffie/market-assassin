@@ -24,12 +24,17 @@ type World = {
   live: Partial<Record<Key, 'value' | 'empty' | 'failed'>>;
   canonicalTarget?: string;
   targetServeable?: boolean;
+  /** What a live re-read of the target's own profile answers. Default: nothing. */
+  targetLive?: RollupProfile | null;
+  /** The live re-read worked but could not be stored in the cache. */
+  targetStoreFails?: boolean;
   budget?: boolean;
 };
 
 function harness(w: World) {
   const states: Record<Key, BqResultState> = { rollup: 'empty', recipient: 'empty', canonical: 'empty' };
   const calls: string[] = [];
+  let stored = false;
   const read = (key: Key, live: boolean): boolean => {
     calls.push(`${key}:${live ? 'live' : 'cache'}`);
     const c = w.cache[key] ?? 'cold';
@@ -49,8 +54,12 @@ function harness(w: World) {
     canonicalOf: vi.fn(async (_s: string, live: boolean) =>
       read('canonical', live) ? (w.canonicalTarget ?? 'parent-co') : null,
     ),
-    serveable: vi.fn(async (c: string | null) => (c && w.targetServeable ? c : null)),
-    family: vi.fn(async () => null),
+    serveable: vi.fn(async (c: string | null) => (c && (w.targetServeable || stored) ? c : null)),
+    family: vi.fn(async (_c: string, refresh?: boolean) => {
+      if (!refresh) return null;
+      stored = Boolean(w.targetLive) && !w.targetStoreFails;
+      return w.targetLive ?? null;
+    }),
     state: (key) => states[key],
     takeBudget: vi.fn(async () => w.budget ?? true),
     recordWarmMiss: vi.fn(async () => {}),
@@ -107,8 +116,38 @@ describe('valid record, missing cache (eviction / DATA_VERSION bump / never warm
     });
     const r = await resolveContractor('child-co', deps);
     expect(r).toEqual({ kind: 'unavailable', reason: 'alias-target-cold' });
-    // The TARGET is what gets warmed — it is the page that will serve.
-    expect(deps.recordWarmMiss).toHaveBeenCalledWith('parent-co');
+    // The ALIAS is queued: the warm resolves it to the target and re-reads the target. Queuing the target alone
+    // read its cached "no such company" and skipped it.
+    expect(deps.recordWarmMiss).toHaveBeenCalledWith('child-co');
+  });
+
+  it('an alias whose parent is not cached (or is cached as "no such company") loads the parent once and redirects', async () => {
+    const { deps } = harness({
+      cache: { rollup: 'empty', recipient: 'empty', canonical: 'value' },
+      live: {}, canonicalTarget: 'parent-co', targetServeable: false, targetLive: LOCKHEED,
+    });
+    expect(await resolveContractor('government-acquisitions-inc', deps)).toEqual({ kind: 'redirect', slug: 'parent-co' });
+    expect(deps.family).toHaveBeenCalledTimes(1);
+    expect(deps.family).toHaveBeenCalledWith('parent-co', true);
+    expect(deps.takeBudget).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not redirect to a parent whose re-read could not be stored (its page would answer 5xx)', async () => {
+    const { deps } = harness({
+      cache: { rollup: 'empty', recipient: 'empty', canonical: 'value' },
+      live: {}, canonicalTarget: 'parent-co', targetServeable: false, targetLive: LOCKHEED, targetStoreFails: true,
+    });
+    expect(await resolveContractor('child-co', deps)).toEqual({ kind: 'unavailable', reason: 'alias-target-cold' });
+    expect(deps.recordWarmMiss).toHaveBeenCalledWith('child-co');
+  });
+
+  it('never re-reads the parent when the daily budget is spent', async () => {
+    const { deps } = harness({
+      cache: { rollup: 'empty', recipient: 'empty', canonical: 'value' },
+      live: {}, canonicalTarget: 'parent-co', targetServeable: false, targetLive: LOCKHEED, budget: false,
+    });
+    expect(await resolveContractor('child-co', deps)).toEqual({ kind: 'unavailable', reason: 'cold-budget-exhausted' });
+    expect(deps.family).not.toHaveBeenCalled();
   });
 });
 

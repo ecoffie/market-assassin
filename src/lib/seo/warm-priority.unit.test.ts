@@ -1,12 +1,15 @@
 /** Prioritized contractor warming (2026-11-13): scoring + the bounded, checkpointed hourly drain. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { revalidatePath } from 'next/cache';
 
 const m = vi.hoisted(() => ({
   z: new Map<string, number>(), set: new Set<string>(), kv: new Map<string, unknown>(),
   profiles: new Map<string, { total_obligated: number; award_count: number }>(),
   failOn: new Set<string>(), warmed: [] as string[],
   // contracts p1: [uei, liveBq] per call; state per uei for the cache/serving-table read (default 'ok')
+  // alias slug -> canonical slug; canonicals whose profile is cached as "no such company" until a forced re-read
+  alias: new Map<string, string>(), staleEmpty: new Set<string>(),
   p1: [] as Array<[string, boolean]>, p1Cached: new Map<string, string>(), p1Live: new Map<string, string>(),
 }));
 vi.mock('@vercel/kv', () => ({
@@ -35,6 +38,12 @@ vi.mock('@/lib/bigquery/recipients', () => ({
     const p = m.profiles.get(slug);
     return p ? { ...p, child_ueis: [slug], rollup_uei: slug } : null;
   }),
+  getRollupBySlug: vi.fn(async (slug: string, _live?: boolean, refresh?: boolean) => {
+    if (m.staleEmpty.has(slug) && !refresh) return null;
+    const p = m.profiles.get(slug);
+    return p ? { ...p, child_ueis: [slug], rollup_uei: slug } : null;
+  }),
+  resolveCanonicalSlug: vi.fn(async (slug: string) => m.alias.get(slug) ?? null),
   getYearlyTotalsForRecipient: vi.fn(async () => []),
   getYearlyByAgencyForRecipient: vi.fn(async () => []),
   getTopAgenciesForRecipient: vi.fn(async () => []),
@@ -60,9 +69,10 @@ const req = (headers: Record<string, string> = { authorization: 'Bearer s3cret' 
   new NextRequest('https://getmindy.ai/api/cron/warm-contractor-pages', { headers });
 
 beforeEach(() => {
+  vi.mocked(revalidatePath).mockClear();
   process.env.CRON_SECRET = 's3cret';
   m.z.clear(); m.set.clear(); m.kv.clear(); m.profiles.clear(); m.failOn.clear(); m.warmed = [];
-  m.p1 = []; m.p1Cached.clear(); m.p1Live.clear();
+  m.alias.clear(); m.staleEmpty.clear(); m.p1 = []; m.p1Cached.clear(); m.p1Live.clear();
   m.kv.set('cron:warm-contractor-pages:cursor', 0);
 });
 
@@ -141,5 +151,26 @@ describe('warm also makes contracts page 1 servable (2026-11-24: contracts-page 
     m.p1Live.set('quota-co', 'failed');
     const body = await (await GET(req())).json();
     expect(JSON.stringify(body)).toMatch(/fail/i);
+  });
+});
+
+describe('warm of an alias slug warms the page it redirects to (2026-12-23: government-acquisitions-inc 500s)', () => {
+  it('re-reads a parent cached as "no such company", warms its sections and refreshes both pages', async () => {
+    m.alias.set('child-co', 'parent-co');
+    m.staleEmpty.add('parent-co');
+    m.profiles.set('parent-co', { total_obligated: 5e8, award_count: 40 });
+    m.z.set('child-co', 1);
+    const body = await (await GET(req())).json();
+    expect(body.priority).toMatchObject({ drained: 1, warmed: 1, skipped: 0 });
+    expect(m.warmed).toEqual(['parent-co']);
+    const paths = vi.mocked(revalidatePath).mock.calls.map(([p]) => p);
+    expect(paths).toEqual(expect.arrayContaining(['/contractors/child-co', '/contractors/child-co/contracts', '/contractors/parent-co']));
+  });
+
+  it('a slug that is neither a company nor an alias is still skipped', async () => {
+    m.z.set('junk', 1);
+    const body = await (await GET(req())).json();
+    expect(body.priority).toMatchObject({ drained: 1, warmed: 0, skipped: 1 });
+    expect(m.warmed).toEqual([]);
   });
 });

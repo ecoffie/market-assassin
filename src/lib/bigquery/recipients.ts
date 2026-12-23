@@ -243,9 +243,12 @@ export const seoCacheKeys = {
 
 // liveBq: authed Mindy callers pass true to allow a cold BQ scan; public SEO
 // callers omit it → cache-only (see bigquery/cache.ts cacheOnly).
-export async function getRollupBySlug(slug: string, liveBq = false): Promise<RollupProfile | null> {
+// refresh: re-read past a cached answer. Only for a slug another source just named as a real company page, whose
+// cached "no such company" is therefore out of date (it would otherwise live for the 90-day TTL).
+export async function getRollupBySlug(slug: string, liveBq = false, refresh = false): Promise<RollupProfile | null> {
   const rows = await queryCached<RollupProfile>({
     cacheOnly: !liveBq,
+    forceRefresh: refresh,
     cacheKey: seoCacheKeys.rollupBySlug(slug),
     query: ROLLUP_BY_SLUG_SQL,
     params: { slugs: [slug] },
