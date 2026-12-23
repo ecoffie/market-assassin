@@ -8,11 +8,15 @@ interface Scored { b_number: string; result: string; award?: { piid: string } | 
 
 export const isDecided = (r: Scored) => r.result === 'YES' || r.result === 'NO';
 
+/** The result a decided case gets when its contract was audited WRONG or DOUBTFUL: in the cohort, out of every rate. */
+export const NOT_CONFIRMED = 'CONTRACT_NOT_CONFIRMED';
+
 /**
- * Every undecided case, plus the decided ones whose exact contract was audited RIGHT. Throws when a decided case has no
- * audit row for that contract: an unchecked contract is unknown, and must not be counted or quietly dropped.
+ * Every case, in order, with YES/NO kept only where the exact contract was audited RIGHT; the other decided cases become
+ * NOT_CONFIRMED, so cohort and identification counts stay whole. Throws when a decided case has no audit row for that
+ * contract: an unchecked contract is unknown, and must not be counted or quietly dropped.
  */
-export function confirmedOnly<T extends Scored>(rows: T[], audit: AuditRow[]): T[] {
+export function applyContractAudit<T extends Scored>(rows: T[], audit: AuditRow[]): T[] {
   const key = (b: string, piid: string) => `${b}|${piid}`;
   const verdicts = new Map(audit.map((a) => [key(a.b_number, a.piid), a.verdict]));
   const verdict = (r: T) => verdicts.get(key(r.b_number, r.award?.piid ?? ''));
@@ -21,5 +25,5 @@ export function confirmedOnly<T extends Scored>(rows: T[], audit: AuditRow[]): T
   if (unchecked.length) {
     throw new Error(`no headline: ${unchecked.length} decided case(s) have no contract audit: ${unchecked.map((r) => `${r.b_number} (${r.award?.piid ?? 'no contract'})`).join(', ')}`);
   }
-  return rows.filter((r) => !isDecided(r) || verdict(r) === 'RIGHT');
+  return rows.map((r) => (!isDecided(r) || verdict(r) === 'RIGHT' ? r : { ...r, result: NOT_CONFIRMED }));
 }
