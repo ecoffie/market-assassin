@@ -34,12 +34,15 @@ function builder(table: string) {
   return proxy;
 }
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: (t: string) => builder(t) }) }));
-vi.mock('@/lib/two-factor-session', () => ({ requireMIAuthSession: () => ({ ok: true }) }));
+const auth = vi.hoisted(() => ({ ok: true }));
+vi.mock('@/lib/two-factor-session', () => ({
+  requireMIAuthSession: () => (auth.ok ? { ok: true } : { ok: false, response: Response.json({ success: false }, { status: 401 }) }),
+}));
 
 const { GET, POST } = await import('./route');
 const get = async () => (await GET(new NextRequest('https://x/api/app/targeting-status?email=new@example.com'))).json();
 
-beforeEach(() => { state.settings = null; state.business = null; state.settingsError = null; state.updates = []; state.filters = []; state.writeCount = 1; });
+beforeEach(() => { state.settings = null; state.business = null; state.settingsError = null; state.updates = []; state.filters = []; state.writeCount = 1; auth.ok = true; });
 
 describe('GET /api/app/targeting-status', () => {
   it('a new email signup with no targeting is told why personalized alerts have not started', async () => {
@@ -140,8 +143,26 @@ describe('agency list: only the customer decides whether it is a boundary', () =
     expect(state.updates).toEqual([{ aggregated_profile: { alert_mode: 'focused', agency_list_decision: { keep_others: true, updated_at: expect.any(String) } } }]);
   });
 
-  it.each([0, null])('a write that reports %s rows is a failure, never success', async (n) => {
+  it.each(['confirm_agencies', 'keep_other_agencies'])('signed out, %s is refused and nothing is written', async (action) => {
+    state.settings = unmarked(); auth.ok = false;
+    expect((await post({ action, agencies: LIST })).status).toBe(401);
+    expect(state.updates).toHaveLength(0);
+  });
+
+  it('a coach in a client workspace is not asked, and an answer never changes the coach\'s own list', async () => {
+    state.settings = unmarked();
+    const headers = { 'x-active-workspace': 'client-ws' };
+    const seen = await (await GET(new NextRequest('https://x/api/app/targeting-status?email=new@example.com', { headers }))).json();
+    expect(seen).toMatchObject({ success: true, agencyConfirm: null });
+    for (const action of ['confirm_agencies', 'keep_other_agencies']) {
+      const res = await POST(new NextRequest('https://x/api/app/targeting-status', { method: 'POST', headers, body: JSON.stringify({ email: 'new@example.com', action, agencies: LIST }) }));
+      expect(res.status).toBe(403);
+    }
+    expect(state.updates).toHaveLength(0);
+  });
+
+  it.each([[0, 409], [null, 500]])('a write that reports %s rows is a failure (%s), never success', async (n, status) => {
     state.settings = unmarked(); state.writeCount = n;
-    expect((await post({ action: 'confirm_agencies', agencies: LIST })).status).toBe(500);
+    expect((await post({ action: 'confirm_agencies', agencies: LIST })).status).toBe(status);
   });
 });

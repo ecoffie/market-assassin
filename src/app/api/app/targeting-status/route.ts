@@ -15,6 +15,8 @@
  *   the hard boundary. It is here because re-saving an UNCHANGED list deliberately records nothing
  *   (agenciesSourceForUserWrite). 409 if the stored list is no longer the one they saw.
  * POST { email, action: 'keep_other_agencies' } → remembers "others too". Targeting is unchanged.
+ *   A coach working in a client workspace is never asked and cannot answer (403): this route reads the coach's
+ *   own row, and a client's agency boundary is the client's to set.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
@@ -28,6 +30,12 @@ import { mergeTypedCodeRejection, rejectedTypedCodes, typedCodeOffers } from '@/
 function sb() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 }
+
+/**
+ * The app sends this header only while a coach is in a client workspace. Its presence alone is enough: looking the
+ * client up could fail, and a failed lookup would read as "their own account".
+ */
+const inClientWorkspace = (request: NextRequest) => !!request.headers.get('x-active-workspace');
 
 export async function GET(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email')?.toLowerCase().trim();
@@ -75,7 +83,7 @@ export async function GET(request: NextRequest) {
     setupPath: TARGETING_SETUP_PATH,
     storedNaics,
     typedCodeOffers: offers,
-    agencyConfirm: agencyConfirmOffer(row),
+    agencyConfirm: inClientWorkspace(request) ? null : agencyConfirmOffer(row),
   });
 }
 
@@ -88,6 +96,9 @@ export async function POST(request: NextRequest) {
   if (!auth.ok) return auth.response;
 
   if (body.action === 'confirm_agencies' || body.action === 'keep_other_agencies') {
+    if (inClientWorkspace(request)) {
+      return NextResponse.json({ success: false, error: 'not_available_for_client_workspace' }, { status: 403 });
+    }
     return answerAgencies(email, body);
   }
   if (body.action !== 'reject_typed_code') {
@@ -141,7 +152,7 @@ async function answerAgencies(email: string, body: Record<string, unknown>) {
     .eq('user_email', email)
     .is('agencies_source', null);
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  // null = unknown, 0 = nothing written (answered elsewhere in between). Neither is success.
-  if (!count) return NextResponse.json({ success: false, error: 'your answer was not recorded' }, { status: 500 });
+  if (count === 0) return NextResponse.json({ success: false, error: 'this was already answered; review it again' }, { status: 409 });
+  if (count == null) return NextResponse.json({ success: false, error: 'your answer was not recorded' }, { status: 500 });
   return NextResponse.json({ success: true, onlyThese: confirm });
 }
