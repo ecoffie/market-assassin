@@ -111,7 +111,7 @@ export function resolveQueryIntent(raw: string): QueryIntent {
 export function pscToNaicsCodes(psc: string, limit = 6): string[] {
   try {
     // Lazy require to keep the crosswalk JSON out of the resolver's hot path unless a PSC is searched.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { getNAICSForPSC } = require('@/lib/utils/psc-crosswalk') as typeof import('@/lib/utils/psc-crosswalk');
     return getNAICSForPSC(psc, limit)
       .filter((m) => m.confidence === 'high' || m.confidence === 'medium')
@@ -181,4 +181,39 @@ export function setAsideOrExpr(key: SetAsideKey, opts: { codeCol?: string; textC
   if (opts.codeCol) for (const c of (SET_ASIDE_CODES[key] || [])) parts.push(ilikeFrag(opts.codeCol, c));
   for (const col of (opts.textCols || [])) for (const t of (SET_ASIDE_TEXT[key] || [])) parts.push(ilikeFrag(col, t));
   return parts.join(',');
+}
+
+/**
+ * Recompete set-aside VALUES: USASpending vocabulary as normalized into `recompete_opportunities.set_aside_enriched`
+ * by scripts/enrich-recompete-setaside.ts ('SB-Total', '8(a)', 'HUBZone', …). Neither SAM codes nor SAM text:
+ * "SB-Total" contains no "small business", so the SET_ASIDE_TEXT needles never match it. The raw sync column
+ * `set_aside_type` was NULL on every live row when the enrichment was added
+ * (supabase/migrations/20260729_recompete_setaside_enrichment.sql), and src/lib/recompete/query.ts filters on
+ * set_aside_enriched for the same reason. Keys match the SAM code groups above: sb = total + partial small business
+ * only (never 8(a)/WOSB/SDVOSB), wosb excludes EDWOSB. sdb has no recompete value: it matches nothing new.
+ */
+export const RECOMPETE_SET_ASIDE_VALUES: Record<SetAsideKey, string[]> = {
+  '8a': ['8(a)'],
+  wosb: ['WOSB'],
+  edwosb: ['EDWOSB'],
+  hubzone: ['HUBZone'],
+  sdvosb: ['SDVOSB'],
+  vosb: ['VOSB'],
+  sdb: [],
+  sb: ['SB-Total', 'SB-Partial'],
+  isbee: ['Indian-SB'],
+};
+
+/**
+ * PostgREST `.or()` expression for a set-aside key on Coming back (recompete_opportunities): the normalized value in
+ * `set_aside_enriched` or `set_aside_type`, OR the long-text needles on `set_aside_type` (kept for any row whose raw
+ * field carries SAM-style text). Returns '' when the key has nothing to match.
+ */
+export function recompeteSetAsideOrExpr(key: SetAsideKey): string {
+  // branch-tests-ok: every key's values run on Postgres in src/lib/discovery/explicit-set-aside.pglite.unit.test.ts
+  const vals = RECOMPETE_SET_ASIDE_VALUES[key] || [];
+  const inList = vals.map((v) => `"${v}"`).join(',');
+  const parts = vals.length ? [`set_aside_enriched.in.(${inList})`, `set_aside_type.in.(${inList})`] : [];
+  const text = setAsideOrExpr(key, { textCols: ['set_aside_type'] });
+  return [...parts, text].filter(Boolean).join(',');
 }

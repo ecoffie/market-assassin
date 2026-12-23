@@ -16,7 +16,8 @@
  * A plan is DATA (serializable; golden fixtures lock it). apply.ts turns it into queries.
  * Phase A: NO production consumer calls this yet.
  */
-import { resolveQueryIntent, setAsideOrExpr, pscToNaicsCodes, type SetAsideKey } from '@/lib/search/query-intent';
+import { resolveQueryIntent, setAsideOrExpr, recompeteSetAsideOrExpr, detectSetAside, pscToNaicsCodes, type SetAsideKey } from '@/lib/search/query-intent';
+import { SET_GROUPS } from '@/lib/opportunities/map-data';
 import { termOfArtNaicsCodes } from '@/lib/market/sector-expansions';
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import { naicsMatchConds } from '@/lib/opportunities/map-filters';
@@ -44,9 +45,14 @@ import type { SurfacePolicy } from './policy';
  * agency presets send ("HOMELAND SECURITY", "VETERANS AFFAIRS", "HEALTH AND HUMAN SERVICES"). The same input now
  * admits fewer rows: U.S. Transportation Command is no longer Transportation, the Office of Homeland Security and
  * Emergency Coordination (USDA) is no longer Homeland Security. "Office of <X>" is never a department wrapper.
+ * v8 (2026-12-23, #3613 preview check): a plain-English set-aside ARGUMENT ("Small Business", "HUBZone") resolves to its
+ * set-aside key (explicitSetAsideKey). Before, Open sent it to applyMapFilters as a raw SAM code
+ * (`set_aside_code.in.(Small Business)`, 0 rows) and Coming back matched SAM text on `set_aside_type`, which holds no
+ * USASpending value ("SB-Total"): every FIND with set_aside "Small Business" showed 0 open and 0 coming back. Coming back
+ * now matches the normalized recompete values (recompeteSetAsideOrExpr). The Map's group keys and SAM codes are unchanged.
  * Outputs, golden plans and replays use this stamp to tell plan semantics apart.
  */
-export const DISCOVERY_PLAN_VERSION = 7;
+export const DISCOVERY_PLAN_VERSION = 8;
 export const PIPELINE = ['structured_intent', 'concept_classification', 'eligibility', 'horizon_policy', 'ranking'] as const;
 
 export const OPEN_TEXT_COLS = ['title', 'description', 'sow_text', 'department', 'solicitation_number'] as const;
@@ -201,6 +207,28 @@ const uniq = <T,>(xs: T[]) => [...new Set(xs)];
 const split = (s: string | null | undefined) => String(s || '').split(',').map((c) => c.trim()).filter(Boolean);
 const esc = (s: string) => s.replace(/[%,()]/g, ' ').trim();
 
+/** The Map's set-aside vocabulary: SET_GROUPS keys, their SAM codes and the frozen legacy 'SDVOSB' key. Built on first
+ * use, not at import, so a module that imports the plan never reads map-data while loading. */
+let mapSetAsideTokens: Set<string> | null = null;
+const MAP_SET_ASIDE_TOKENS = () => (mapSetAsideTokens ??= new Set<string>(['SDVOSB', ...SET_GROUPS.flatMap((g) => [g.key, ...g.codes])].filter(Boolean)));
+/** "Other Than Small Business", "Full and Open", "unrestricted": says the buy is NOT reserved, so it is never a key. */
+const NOT_RESERVED_RE = /\bother\s+than\s+small\b|\bfull\s*(?:and|&)\s*open\b|\bunrestricted\b|\bno\s+set[\s-]?aside\b/i;
+
+/**
+ * The set-aside key a plain-English set-aside ARGUMENT names ("Small Business" -> sb, "HUBZone" -> hubzone), or null.
+ * null keeps the value's pre-v8 path: the Map's own vocabulary (a SET_GROUPS key or SAM code, or a comma list of them)
+ * is applyMapFilters' to expand, and anything unrecognized stays a raw filter, never a guessed key.
+ */
+export function explicitSetAsideKey(raw: string): SetAsideKey | null {
+  // branch-tests-ok: each branch is a case in src/lib/discovery/explicit-set-aside.pglite.unit.test.ts
+  const t = String(raw || '').trim();
+  if (!t) return null;
+  const tokens = t.split(',').map((x) => x.trim()).filter(Boolean);
+  if (tokens.length && tokens.every((x) => MAP_SET_ASIDE_TOKENS().has(x))) return null;
+  if (NOT_RESERVED_RE.test(t)) return null;
+  return detectSetAside(t);
+}
+
 export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy, ctx: PlanContext = contextFor()): DiscoveryPlan {
   const raw = String(input.query || '').trim();
   const notes: string[] = [];
@@ -232,7 +260,11 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
     ...(input.state ? split(input.state).map((s) => normalizeStateCode(s) || s.toUpperCase()) : []),
     ...si.states,
   ]);
-  const setAsides = uniq(si.setAsides) as SetAsideKey[];
+  // Set-asides the QUERY TEXT named ("8a janitorial") and the one an explicit set-aside argument names in plain English
+  // (MCP `set_aside: "Small Business"`). Forecast keeps its pre-v8 reading of both (textSetAsides + raw ILIKE).
+  const textSetAsides = uniq(si.setAsides) as SetAsideKey[];
+  const explicitSetAside = input.setAside ? explicitSetAsideKey(String(input.setAside)) : null;
+  const setAsides = uniq([...textSetAsides, ...(explicitSetAside ? [explicitSetAside] : [])]) as SetAsideKey[];
   // Explicit NAICS/PSC (surface filter or MCP advanced.*) and codes the QUERY names are two separate
   // constraints — they AND, exactly as today's applyMapFilters(search) AND naics filter do.
   const inputNaics = uniq(split(input.naics));
@@ -282,7 +314,8 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
   if (states.length) mapFilters.state = states.join(',');
   if (inputNaics.length) mapFilters.naics = inputNaics.join(',');
   if (psc.length) mapFilters.psc = psc.join(',');
-  if (input.setAside) mapFilters.setAside = String(input.setAside);
+  // The Map's own vocabulary (group keys / SAM codes) stays a map filter; a plain-English set-aside is a key (below).
+  if (input.setAside && !explicitSetAside) mapFilters.setAside = String(input.setAside);
   if (policy.open.closingDays) mapFilters.closingDays = String(policy.open.closingDays);
   if (policy.open.postedDays) mapFilters.postedDays = String(policy.open.postedDays);
   if (policy.open.hideCommodity) mapFilters.hideCommodity = '1';
@@ -347,7 +380,7 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
   const rEx = exclusionPredicate(matcher, RECOMPETE_TEXT_COLS);
   if (rEx) rOps.push({ op: 'or', expr: rEx });
   if (buyerRecompete) rOps.push({ op: 'or', expr: buyerRecompete });
-  for (const k of setAsides) rOps.push({ op: 'or', expr: setAsideOrExpr(k, { textCols: ['set_aside_type'] }) || 'contract_id.is.null' });
+  for (const k of setAsides) rOps.push({ op: 'or', expr: recompeteSetAsideOrExpr(k) || 'contract_id.is.null' });
   if (input.setAside && !setAsides.length) rOps.push({ op: 'ilike', col: 'set_aside_type', val: `%${esc(String(input.setAside))}%` });
   if (states.length) rOps.push({ op: 'or', expr: states.map((s) => `place_of_performance_state.eq.${s}`).join(',') });
   if (blocked) rOps.splice(0, rOps.length, NEVER('contract_id'));
@@ -367,8 +400,8 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
   }
   const fEx = exclusionPredicate(matcher, FORECAST_TEXT_COLS);
   if (fEx) fOps.push({ op: 'or', expr: fEx });
-  for (const k of setAsides) fOps.push({ op: 'or', expr: setAsideOrExpr(k, { textCols: ['set_aside_type'] }) || 'id.is.null' });
-  if (input.setAside && !setAsides.length) fOps.push({ op: 'ilike', col: 'set_aside_type', val: `%${esc(String(input.setAside))}%` });
+  for (const k of textSetAsides) fOps.push({ op: 'or', expr: setAsideOrExpr(k, { textCols: ['set_aside_type'] }) || 'id.is.null' });
+  if (input.setAside && !textSetAsides.length) fOps.push({ op: 'ilike', col: 'set_aside_type', val: `%${esc(String(input.setAside))}%` });
   if (!policy.forecast.includePastFiscalYears) {
     const future: string[] = [];
     for (let y = ctx.fiscalYear; y <= ctx.fiscalYear + 15; y++) future.push(`fiscal_year.ilike.%${y}%`);

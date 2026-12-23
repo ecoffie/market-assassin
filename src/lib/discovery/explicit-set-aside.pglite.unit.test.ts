@@ -1,0 +1,120 @@
+/**
+ * A plain-English set-aside ARGUMENT must filter, not empty, every horizon (DISCOVERY_PLAN_VERSION 8).
+ *
+ * Customer failure (2026-12-23, Ask Mindy standard chat on the #3613 preview and on production): "What types of federal
+ * contracts are available for small IT consulting firms?" called find_opportunities with set_aside "Small Business" and
+ * showed 0 open and 0 coming back. Measured on production the same morning: query "IT services" + set_aside "Small
+ * Business" = 0 open; the same words in the query ("small business set-aside IT services") = 89 open. Two causes:
+ *   - Open: the raw argument went to applyMapFilters as a SAM code, `set_aside_code.in.(Small Business)`: no row has it.
+ *   - Coming back: the filter read SAM text on `set_aside_type`; recompete rows carry USASpending values ("SB-Total") in
+ *     `set_aside_enriched` (scripts/enrich-recompete-setaside.ts), so the 'sb' key matched nothing either.
+ *
+ * The set-aside ops are translated by the production translator (opSql) and run on real Postgres (PGlite), so the
+ * predicate under test is the one the database evaluates. The Map's own vocabulary (group keys, SAM codes) must keep its
+ * pre-v8 path. Never touches a real database.
+ */
+import { describe, it, expect, beforeAll } from 'vitest';
+import { PGlite } from '@electric-sql/pglite';
+import { buildDiscoveryPlan, contextFor, explicitSetAsideKey, type DiscoveryPlan, type Op } from './plan';
+import { MCP_POLICY } from './policy';
+import { opSql, SqlParams, type ColumnTypes } from './sql';
+
+// A fixed plan clock (fiscal-year window only); set-aside ops do not depend on it.
+const CTX = contextFor(new Date('2026-03-02T12:00:00Z'));
+const plan = (setAside: string, query = 'IT services'): DiscoveryPlan => buildDiscoveryPlan({ query, setAside }, MCP_POLICY, CTX);
+const setAsideOps = (ops: Op[], cols: RegExp): Op[] => ops.filter((o) => (o.op === 'or' ? cols.test(o.expr) : cols.test((o as { col: string }).col)));
+
+const db = new PGlite();
+const TYPES: ColumnTypes = { set_aside_code: 'text', set_aside_description: 'text', set_aside_type: 'text', set_aside_enriched: 'text' };
+
+// SAM vocabulary (sam_opportunities): code + description as SAM writes them.
+const NOTICES: Array<[string, string | null, string | null]> = [
+  ['sb-total', 'SBA', 'Total Small Business Set-Aside (FAR 19.5)'],
+  ['sb-total-alt', 'SBA', 'Small Business Set Aside - Total'],
+  ['sb-partial', 'SBP', 'Partial Small Business Set-Aside (FAR 19.5)'],
+  ['sdvosb', 'SDVOSBC', 'Service-Disabled Veteran-Owned Small Business (SDVOSB) Set-Aside (FAR 19.14)'],
+  ['eight-a', '8A', '8(a) Set-Aside (FAR 19.8)'],
+  ['unrestricted', 'NONE', 'No Set aside used'],
+  ['not-stated', null, null],
+];
+// USASpending vocabulary (recompete_opportunities): set_aside_type is the raw sync field (NULL on the live rows when the
+// enrichment shipped); set_aside_enriched carries the normalized value.
+const RECOMPETES: Array<[string, string | null, string | null]> = [
+  ['sb-total', null, 'SB-Total'],
+  ['sb-partial', null, 'SB-Partial'],
+  ['eight-a', null, '8(a)'],
+  ['sdvosb', null, 'SDVOSB'],
+  ['full-open', null, 'Full & Open'],
+  ['unknown', null, null],
+];
+
+beforeAll(async () => {
+  await db.exec('CREATE TABLE notices (id text primary key, set_aside_code text, set_aside_description text)');
+  for (const r of NOTICES) await db.query('INSERT INTO notices VALUES ($1, $2, $3)', r);
+  await db.exec('CREATE TABLE recompetes (id text primary key, set_aside_type text, set_aside_enriched text)');
+  for (const r of RECOMPETES) await db.query('INSERT INTO recompetes VALUES ($1, $2, $3)', r);
+});
+
+async function admitted(table: 'notices' | 'recompetes', ops: Op[]): Promise<string[]> {
+  const p = new SqlParams();
+  const where = ops.map((o) => opSql(o, TYPES, p)).join(' AND ') || 'TRUE';
+  const res = await db.query<{ id: string }>(`SELECT id FROM ${table} WHERE ${where} ORDER BY id`, p.values);
+  return res.rows.map((r) => r.id);
+}
+
+describe('plain-English set-aside argument (customer failure: "small IT consulting firms" -> 0 open, 0 coming back)', () => {
+  it('Open: "Small Business" filters small-business notices instead of becoming a raw code that matches none', async () => {
+    const p = plan('Small Business');
+    expect(p.setAsides).toEqual(['sb']);
+    expect(p.horizons.open.mapFilters.setAside).toBeUndefined();
+    const ops = setAsideOps(p.horizons.open.ops, /set_aside_code|set_aside_description/);
+    expect(ops).toHaveLength(1);
+    expect(await admitted('notices', ops)).toEqual(['sb-partial', 'sb-total', 'sb-total-alt']);
+  });
+
+  it('Coming back: "Small Business" admits SB-Total and SB-Partial recompetes, never 8(a), SDVOSB, Full & Open or unknown', async () => {
+    const ops = setAsideOps(plan('Small Business').horizons.recompete.ops, /set_aside/);
+    expect(ops).toHaveLength(1);
+    expect(await admitted('recompetes', ops)).toEqual(['sb-partial', 'sb-total']);
+  });
+
+  it.each([
+    ['small business', 'sb', ['sb-partial', 'sb-total']],
+    ['8(a)', '8a', ['eight-a']],
+    ['Service-Disabled Veteran-Owned', 'sdvosb', ['sdvosb']],
+  ])('Coming back: %s resolves to %s and admits only its own recompetes', async (arg, key, ids) => {
+    const p = plan(arg);
+    expect(p.setAsides).toEqual([key]);
+    expect(await admitted('recompetes', setAsideOps(p.horizons.recompete.ops, /set_aside/))).toEqual(ids);
+  });
+
+  it('a set-aside named in the query text reaches Coming back the same way (it was 0 there too)', async () => {
+    const p = buildDiscoveryPlan({ query: 'small business set-aside IT services' }, MCP_POLICY, CTX);
+    expect(p.setAsides).toEqual(['sb']);
+    expect(await admitted('recompetes', setAsideOps(p.horizons.recompete.ops, /set_aside/))).toEqual(['sb-partial', 'sb-total']);
+  });
+
+  it('Forecast keeps its pre-v8 reading of the argument (agency_forecasts writes "Small Business" in set_aside_type)', () => {
+    expect(setAsideOps(plan('Small Business').horizons.forecast.ops, /set_aside/)).toEqual([
+      { op: 'ilike', col: 'set_aside_type', val: '%Small Business%' },
+    ]);
+  });
+});
+
+describe('the Map vocabulary keeps its own path (applyMapFilters expands group keys and SAM codes)', () => {
+  it.each(['SB', '8A', 'WOSB', 'HZ', 'VOSB', 'SDVOSB', 'SDVOSB_ONLY', 'NONE', 'SB,8A', 'SDVOSBC', 'SBA,SBP'])('%s is not re-read as a key', (v) => {
+    expect(explicitSetAsideKey(v)).toBeNull();
+    const p = plan(v);
+    expect(p.setAsides).toEqual([]);
+    expect(p.horizons.open.mapFilters.setAside).toBe(v);
+  });
+
+  it.each(['Other Than Small Business', 'Full and Open', 'Full & Open', 'unrestricted', 'No set-aside'])('"%s" says the buy is not reserved: never a key', (v) => {
+    expect(explicitSetAsideKey(v)).toBeNull();
+  });
+
+  it('an unrecognized value stays a raw filter, never a guessed key', () => {
+    expect(explicitSetAsideKey('Buy American')).toBeNull();
+    expect(plan('Buy American').horizons.open.mapFilters.setAside).toBe('Buy American');
+  });
+});

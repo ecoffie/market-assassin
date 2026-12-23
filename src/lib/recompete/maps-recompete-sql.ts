@@ -28,7 +28,7 @@ export const RECOMPETE_COLUMN_TYPES: ColumnTypes = {
   awarding_agency: 'text', awarding_sub_agency: 'text', naics_code: 'text', naics_description: 'text',
   psc_code: 'text', psc_description: 'text', description: 'text',
   potential_total_value: 'numeric', total_obligation: 'numeric',
-  period_of_performance_current_end: 'date', set_aside_type: 'text', contract_type: 'text',
+  period_of_performance_current_end: 'date', set_aside_type: 'text', set_aside_enriched: 'text', contract_type: 'text',
   place_of_performance_city: 'text', place_of_performance_state: 'text',
   map_lat: 'float8', map_lng: 'float8', map_loc_source: 'text', last_synced_at: 'text', // timestamptz; selected only, never bound
   quality_flag: 'text', data_source: 'text', recompete_likelihood: 'text', competition_type: 'text',
