@@ -20,6 +20,7 @@ CI `verify` (`.github/workflows/decision-chain.yml`) runs tsc and the full unit 
 | Step | Blocks | Cached |
 |---|---|---|
 | hooksPath, checkout-selection and gate-slot checks (unchanged) | yes | never |
+| **0a2 proof** (`scripts/pre-push-proof.sh`): a customer-visible change needs a screenshot of its own commit. Runs before every other content check. Missing or stale screen proof only warns here, because a preview exists only after a push; the GitHub check `pre-push-proof` stays red until it is there | yes, except missing or stale screen proof | **never** |
 | **0d secret/PII scan** of the lines this branch adds (`scripts/audit-pushed-secrets.mjs`), with its self-test | yes | **never** |
 | tsc (incremental, unchanged) | yes | through `tsconfig.tsbuildinfo` |
 | every static audit (unchanged, all 28) | yes | no (12 s together) |
@@ -74,6 +75,12 @@ Allowed emails are our own domains, example/test/invalid domains, obvious placeh
 Renames and copies are scanned as a delete plus an add (`--no-renames`). A file renamed to `.env.local`, or renamed and edited to add a key, is never skipped.
 
 A reviewed false positive carries `secret-scan: allow` on its line, visible in the diff. Over that same week of main the credential rules found 7 hits, all deliberately fake keys in one redaction test. An unknown merge base fails CLOSED.
+
+## Screen proof is public
+
+`proof/screen.txt` and `proof/screen.png` are committed on the pull request's branch (Eric, 2026-12-22, "Commit
+screenshots"). This repository is public and git keeps every version, so capture from a test account only, with no
+customer name, email address or data visible, and crop out the account menu. The script cannot check this.
 
 ## Replay-eval mode
 

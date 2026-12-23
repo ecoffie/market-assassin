@@ -88,10 +88,10 @@ JS
 makepng "$TMP/good.png"
 png() { mkdir -p proof && cp "$TMP/good.png" proof/screen.png || die "cannot write the PNG"; }
 proof() { png; printf 'sha %s\nurl %s\n' "${1:-$(git rev-parse HEAD)}" "${2:-https://preview.example.com/app}" >proof/screen.txt; }
-# want <exit code> <text the output must contain> <name>
+# want <exit code> <text the output must contain> <name> [script options]
 want() {
   local out code
-  out="$(bash "$SCRIPT" 2>&1)"; code=$?
+  out="$(bash "$SCRIPT" "${@:4}" 2>&1)"; code=$?
   if [ "$code" = "$1" ] && [[ "$out" == *"$2"* ]]; then passed=$((passed+1)); printf '  ✓ %s\n' "$3"
   else failed=$((failed+1)); printf '  ✗ %s: wanted exit %s "%s", got exit %s "%s"\n' "$3" "$1" "$2" "$code" "$out"; fi
 }
@@ -211,6 +211,30 @@ repo; put finding.md/sub.txt 'because of luck'; save x; rm -r finding.md; want 1
 repo; ln -s nothing.md finding.md; want 1 "cannot read" "finding.md is a broken link"
 mkdir "$TMP/plain" && cd "$TMP/plain" || die "no plain folder"; want 1 "not in a git repository" "outside a repository"
 repo; for i in $(seq 20000); do echo "because of luck $i"; done >finding.md; want 1 "cause has no" "20,000 bad lines"
+
+echo "Draft pushes (--draft, used by the pre-push hook)"
+D="Draft push only"
+# both <text> <name>: the hook lets this commit through with a warning, and GitHub fails the same commit.
+both() { want 0 "WARNING: $1. $D" "hook warns: $2" --draft; want 1 "$1" "GitHub fails: $2"; }
+repo; put src/app/x/page.tsx; save x; both "no screen proof" "no proof"
+screen; proof; save p; put src/app/x/page.tsx y; save later; both "proof is not this commit" "stale proof"
+screen; proof; rm proof/screen.png; save p; both "no screenshot" "no screenshot"
+screen; proof; save p; want 0 "$OK" "hook accepts good proof" --draft
+free_draft() { repo; put docs/x.md; save x; want 0 "$OK" "hook: no proof needed" --draft; }; free_draft
+screen; proof; makepng proof/screen.png "wrong checksum"; save p; want 1 "$BAD" "hook stops: broken screenshot" --draft
+screen; proof "" "http://x"; save p; want 1 "no preview url" "hook stops: bad preview address" --draft
+# Out-of-date or half-missing proof is still checked for what is there.
+later() { save p; put src/app/x/page.tsx later; save later; }
+screen; proof; echo text >proof/screen.png; later; want 1 "$BAD" "hook stops: stale proof, broken screenshot" --draft
+screen; proof "" "http://x"; later; want 1 "no preview url" "hook stops: stale proof, bad preview address" --draft
+screen; proof; rm proof/screen.png; later; want 0 "WARNING: proof is not this commit" "hook warns: stale proof, no screenshot" --draft
+screen; mkdir proof; echo text >proof/screen.png; save p; want 1 "$BAD" "hook stops: broken screenshot, no screen.txt" --draft
+screen; png; save p; both "no screen proof" "screenshot without screen.txt"
+repo; put src/app/x/page.tsx; put finding.md 'because of luck'; save x
+want 1 "cause has no file and line" "hook stops: finding failure behind missing proof" --draft
+repo; put src/app/x/page.tsx; save x; git update-ref -d refs/remotes/origin/main; git checkout -q --orphan alone; save y; git branch -D main -q
+want 1 "cannot compare with" "hook stops: unknown changes" --draft
+repo; want 1 "unknown option" "a mistyped option" --drafts
 
 echo "$passed passed, $failed failed"
 [ "$failed" = 0 ] && [ "$passed" -gt 0 ]
