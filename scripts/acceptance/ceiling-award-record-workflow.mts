@@ -18,10 +18,22 @@ import { execSync } from 'node:child_process';
 
 const AWARD_ID = 'CONT_AWD_FA857125P0025_9700_-NONE-_-NONE-';
 
-async function liveAward(): Promise<Record<string, any>> {
+/** The fields of the public USASpending award record this check reads; every one may be absent. */
+type Named = { name?: string | null };
+type UsaAward = {
+  total_obligation?: number | string | null; base_and_all_options?: number | string | null; piid?: string | null;
+  description?: string | null;
+  recipient?: { recipient_name?: string | null; recipient_uei?: string | null } | null;
+  awarding_agency?: { toptier_agency?: Named | null; subtier_agency?: Named | null } | null;
+  latest_transaction_contract_data?: { naics?: string | null; naics_description?: string | null; product_or_service_code?: string | null } | null;
+  period_of_performance?: { start_date?: string | null; end_date?: string | null } | null;
+  place_of_performance?: { state_code?: string | null; city_name?: string | null } | null;
+};
+
+async function liveAward(): Promise<UsaAward> {
   const r = await fetch(`https://api.usaspending.gov/api/v2/awards/${AWARD_ID}/`, { signal: AbortSignal.timeout(20_000) });
   if (!r.ok) throw new Error(`USASpending award read failed: HTTP ${r.status}`);
-  return r.json() as Promise<Record<string, any>>;
+  return r.json() as Promise<UsaAward>;
 }
 
 (async () => {
@@ -97,7 +109,7 @@ async function liveAward(): Promise<Record<string, any>> {
     if (!readByExpiring) {
       const expiring = await expiringContracts({ naics: String(row.naics_code), state: String(row.place_of_performance_state) }, { competition: true });
       e = expiring.contracts.find((c) => c.piid === award.piid);
-      readByExpiring = !!e && (e as any).competition?.source !== 'none';
+      readByExpiring = !!e && (e as { competition?: { source?: string } }).competition?.source !== 'none';
     }
     if (!readByFind) {
       const find = await withoutDemandLogging(() => findOpportunities({
@@ -111,7 +123,7 @@ async function liveAward(): Promise<Record<string, any>> {
     console.log(`attempt ${attempt}: award record read by get_expiring_contracts=${readByExpiring}, find_opportunities=${readByFind}`);
   }
   const fromExpiring = e
-    ? { total_obligation: e.total_obligation, potential_total_value: e.potential_total_value, ceiling_basis: (e as any).ceiling_basis }
+    ? { total_obligation: e.total_obligation, potential_total_value: e.potential_total_value, ceiling_basis: (e as { ceiling_basis?: string }).ceiling_basis }
     : null;
   console.log('get_expiring_contracts ->', JSON.stringify(fromExpiring));
   const fromFind = f

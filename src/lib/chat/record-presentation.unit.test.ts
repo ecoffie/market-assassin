@@ -145,7 +145,7 @@ describe('expiring contracts: presentation', () => {
   const r = renderExpiringRecords(res)!;
   it('compact money, a table, top 10 by default with the honest count', () => {
     expect(r.text).not.toMatch(RAW_MONEY);
-    expect(r.text).toMatch(/^\| Contract \| Obligated \| Ends \| Incumbent \| Agency \| Place \| Work \|$/m);
+    expect(r.text).toMatch(/^\| Contract \| Obligated \| Ceiling \| Ends \| Incumbent \| Agency \| Place \| Work \|$/m);
     expect(r.text.split('\n').filter((l) => /^\| \d+\. /.test(l)).length).toBe(10);
     expect(r.text).toMatch(/Showing 1–10 of 25, soonest end date first\./);
     expect(r.text).toMatch(/\$2\.35M/);
