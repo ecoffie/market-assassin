@@ -233,3 +233,14 @@ describe('planner reasoning effort and production Claude effort (Eric 2026-12-22
     expect(resolveClaudeEffort({})).toBeUndefined();
   });
 });
+
+describe('plannerEffortFor (Gemini review of #3613)', () => {
+  it('sends the configured effort only to the configured planner model, and never to gpt-6-luna', async () => {
+    const { plannerEffortFor } = await import('./planner-config');
+    expect(plannerEffortFor('gpt-6.2-sol', 'gpt-6.2-sol', 'medium')).toBe('medium');
+    expect(plannerEffortFor('gpt-6-luna', 'gpt-6.2-sol', 'medium')).toBeUndefined(); // a fallback
+    expect(plannerEffortFor('gpt-6.2-sol', null, 'medium')).toBeUndefined(); // a budget downgrade replaced the primary
+    expect(plannerEffortFor('gpt-6-luna', 'gpt-6-luna', 'medium')).toBeUndefined(); // luna takes only 'none' with tools
+    expect(plannerEffortFor('gpt-6.2-sol', 'gpt-6.2-sol', undefined)).toBeUndefined();
+  });
+});

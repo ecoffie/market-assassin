@@ -80,7 +80,7 @@ import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-sc
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { createContactFilter } from '@/lib/chat/contact-filter';
-import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, anthropicSystemBlocks, anthropicThinksByDefault, resolveAnswerPrimary, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, resolvePlannerReasoningEffort, resolveClaudeEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
+import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, anthropicSystemBlocks, anthropicThinksByDefault, resolveAnswerPrimary, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, resolvePlannerReasoningEffort, plannerEffortFor, resolveClaudeEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { chatModelCanary, chatModelCanaryActive } from '@/lib/chat/chat-model-canary';
 import { stagingModelConfig, STAGING_CONFIG_HEADER, plannerClaudeEffort } from '@/lib/chat/staging-model-config';
@@ -1324,8 +1324,13 @@ export async function POST(request: NextRequest) {
         // CHAT_PLANNER_REASONING_EFFORT, as production does.
         const armRoutesAnswer = !!staging && (staging.config.answerPrimary !== undefined || staging.config.answerProvider !== undefined || staging.config.env.CHAT_OPENAI_MODEL !== undefined);
         const claudeEffortSetting = armRoutesAnswer ? staging!.config.claudeEffort : resolveClaudeEffort(modelEnv);
-        const plannerEffortSetting = armRoutesAnswer ? staging!.config.plannerReasoningEffort : resolvePlannerReasoningEffort(modelEnv);
+        // Planner effort follows the planner model's owner: an arm that pins CHAT_OPENAI_MODEL sets its own; an arm that
+        // inherits the env's planner model (current, fallback-mini) inherits the env's effort too.
+        const armOwnsPlanner = !!staging && staging.config.env.CHAT_OPENAI_MODEL !== undefined;
+        const plannerEffortSetting = armOwnsPlanner ? staging!.config.plannerReasoningEffort : staging?.config.plannerReasoningEffort ?? resolvePlannerReasoningEffort(modelEnv);
         const downgradeEarly = budgetDowngradeActive(modelEnv, overBudgetEarly);
+        // The model that effort was configured for: the primary planner, never a fallback or a budget downgrade.
+        const plannerEffortModel = downgradeEarly ? null : resolveChatModel(modelEnv, false);
         const chatModelEarly = resolveChatModel(modelEnv, downgradeEarly);
         // The notice names the model that actually serves: a budget-downgraded canary turn says so (Neon, #3507).
         if (canary?.notice) turnTrace0.push(downgradeEarly ? `${canary.notice}:downgraded:${chatModelEarly}` : canary.notice);
@@ -2121,7 +2126,7 @@ export async function POST(request: NextRequest) {
                 return { ok: false, status: cr.status, detail: (await cr.text().catch(() => '')).slice(0, 300) };
               }
               // The ceiling actually sent (a reasoning model gets its reasoning headroom on top), so the trace records it.
-              const oParams = openAiChatParams(t.model, { temperature: 0, maxTokens: plannerMaxTokens, reasoningEffort: plannerEffortSetting });
+              const oParams = openAiChatParams(t.model, { temperature: 0, maxTokens: plannerMaxTokens, reasoningEffort: plannerEffortFor(t.model, plannerEffortModel, plannerEffortSetting) });
               const oCeiling = Number(oParams.max_completion_tokens ?? oParams.max_tokens);
               const r = await fetch('https://api.openai.com/v1/chat/completions', {
                 method: 'POST', signal: AbortSignal.timeout(deadlines.plannerMs), headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
@@ -3208,8 +3213,8 @@ export async function POST(request: NextRequest) {
         // only; the customer sees a fixed message from customer-errors.ts.
         // Production: Claude answers only with CHAT_CLAUDE_ANSWER=true and the Claude planner on (resolveAnswerPrimary); the
         // OpenAI chat model then answers if Claude fails. A staging arm names its own answer model, as before.
-        // An arm that names no answer model (current, current-fixed-tools, the OpenAI arms) runs production routing on its
-        // env, so a baseline arm measures what production would answer with.
+        // An arm that names neither an answer model nor CHAT_OPENAI_MODEL (current, current-fixed-tools) runs production
+        // routing on its env, so a baseline arm measures what production would answer with (armRoutesAnswer above).
         const prodAnswer = armRoutesAnswer ? null : resolveAnswerPrimary(modelEnv, { overBudget: overBudgetEarly, openaiModel: chatModel });
         const answerChain = resolveAnswerChain(modelEnv, armRoutesAnswer && staging
           ? { primaryModel: staging.config.answerPrimary ?? chatModel, primaryProvider: staging.config.answerProvider }

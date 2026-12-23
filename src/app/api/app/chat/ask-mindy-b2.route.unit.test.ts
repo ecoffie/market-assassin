@@ -794,6 +794,43 @@ describe('gpt-6-luna as the PLANNER (gpt-4o / gpt-4o-mini shut down 2027-01-14)'
     expect(await plannerEffort('sol-medium')).toContainEqual(['gpt-6.2-sol', 'medium']);
   });
 
+  it('production: CHAT_PLANNER_REASONING_EFFORT reaches only the configured primary, never a gpt-6-luna fallback, a budget downgrade or a luna canary', async () => {
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.2-sol');
+    vi.stubEnv('CHAT_PLANNER_REASONING_EFFORT', 'medium');
+    const sent = () => state.plannerBodies.map((b) => [b.model, b.reasoning_effort]);
+    // 1. The Sol primary fails; the luna fallback plans with 'none' (luna rejects any other effort with tools).
+    vi.stubEnv('CHAT_PLANNER_FALLBACKS', 'openai:gpt-6-luna');
+    state.plannerFailModels = new Set(['gpt-6.2-sol']);
+    state.plannerCalls = [call];
+    await ask(Q);
+    expect(sent()).toEqual([['gpt-6.2-sol', 'medium'], ['gpt-6-luna', 'none']]);
+    // 2. An over-budget turn downgraded to luna plans with 'none'.
+    state.plannerFailModels = new Set(); state.plannerBodies = []; state.plannerModels = [];
+    budget.over = true;
+    vi.stubEnv('CHAT_BUDGET_DOWNGRADE', 'true');
+    vi.stubEnv('LLM_OPENAI_MODEL', 'gpt-6-luna');
+    await ask(Q);
+    expect(sent()[0]).toEqual(['gpt-6-luna', 'none']);
+    // 3. A luna canary account plans with 'none' while CHAT_PLANNER_REASONING_EFFORT is set for everyone else.
+    budget.over = false; state.plannerBodies = [];
+    vi.stubEnv('CHAT_BUDGET_DOWNGRADE', 'false');
+    vi.stubEnv('CHAT_MODEL_CANARY_MODEL', 'gpt-6-luna');
+    vi.stubEnv('CHAT_MODEL_CANARY_ALLOWLIST', ME);
+    await ask(Q);
+    expect(sent()[0]).toEqual(['gpt-6-luna', 'none']);
+  });
+
+  it('an arm that inherits the env planner model (fallback-mini) inherits its planner effort too', async () => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.2-sol');
+    vi.stubEnv('CHAT_PLANNER_REASONING_EFFORT', 'medium');
+    state.failModels = new Set(['mindy-staging-forced-failure']);
+    vi.resetModules();
+    const { POST } = await import('./route');
+    await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'fallback-mini' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never)).text();
+    expect(state.plannerBodies[0]).toMatchObject({ model: 'gpt-6.2-sol', reasoning_effort: 'medium' });
+  });
+
   it('without CHAT_PLANNER_REASONING_EFFORT the planner keeps today\'s \'none\'', async () => {
     vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.2-sol');
     state.plannerCalls = [call];

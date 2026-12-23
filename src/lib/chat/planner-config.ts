@@ -267,14 +267,6 @@ export function openAiChatParams(model: string, opts: { temperature: number; max
 const REASONING_EFFORTS: ReadonlySet<string> = new Set<ReasoningEffort>(['none', 'low', 'medium']);
 
 /**
- * Answer-step reasoning effort from CHAT_ANSWER_REASONING_EFFORT ('none' | 'low' | 'medium'). Unset or any other value
- * returns undefined, which openAiChatParams sends as 'none' (today's behaviour). It applies only when the answer model
- * is a reasoning model (gpt-5/gpt-6/o-series); other models ignore it. The benchmarks found effort matters as much as
- * the model (GPT-6.1 Terra with reasoning off answered wrongly instead of declining on 77% of its misses; at low effort
- * 42%), so a switch to a reasoning model is a settings change only: CHAT_OPENAI_MODEL plus this. Setting it is a
- * production env change (Eric's approval).
- */
-/**
  * Planner (tool round) reasoning effort from CHAT_PLANNER_REASONING_EFFORT ('none' | 'low' | 'medium'). Unset = 'none',
  * today's behaviour (gpt-6-luna function calling on Chat Completions works only with 'none'). GPT-6.2 Sol rejects 'none'
  * (Eric, from OpenAI's API docs, 2026-12-22), so a Sol (or other reasoning-only) planner needs this set. Reasoning-family
@@ -283,6 +275,16 @@ const REASONING_EFFORTS: ReadonlySet<string> = new Set<ReasoningEffort>(['none',
 export function resolvePlannerReasoningEffort(env: Env): ReasoningEffort | undefined {
   const v = env.CHAT_PLANNER_REASONING_EFFORT?.trim().toLowerCase();
   return v && REASONING_EFFORTS.has(v) ? (v as ReasoningEffort) : undefined;
+}
+
+/**
+ * The planner effort one OpenAI tool-round call sends. The configured effort belongs to the configured planner model
+ * (`effortModel`: the primary, or null when a budget downgrade replaced it), so a fallback or downgraded planner never
+ * inherits it; and gpt-6-luna takes only 'none' with tools, whatever is configured (Gemini review of #3613).
+ */
+export function plannerEffortFor(model: string, effortModel: string | null, effort: ReasoningEffort | undefined): ReasoningEffort | undefined {
+  if (!effort || model !== effortModel || /^gpt-6-luna/i.test(model)) return undefined;
+  return effort;
 }
 
 const CLAUDE_EFFORTS: ReadonlySet<string> = new Set(['low', 'medium', 'high']);
@@ -296,6 +298,14 @@ export function resolveClaudeEffort(env: Env): 'low' | 'medium' | 'high' | undef
   return v && CLAUDE_EFFORTS.has(v) ? (v as 'low' | 'medium' | 'high') : undefined;
 }
 
+/**
+ * Answer-step reasoning effort from CHAT_ANSWER_REASONING_EFFORT ('none' | 'low' | 'medium'). Unset or any other value
+ * returns undefined, which openAiChatParams sends as 'none' (today's behaviour). It applies only when the answer model
+ * is a reasoning model (gpt-5/gpt-6/o-series); other models ignore it. The benchmarks found effort matters as much as
+ * the model (GPT-6.1 Terra with reasoning off answered wrongly instead of declining on 77% of its misses; at low effort
+ * 42%), so a switch to a reasoning model is a settings change only: CHAT_OPENAI_MODEL plus this. Setting it is a
+ * production env change (Eric's approval).
+ */
 export function resolveAnswerReasoningEffort(env: Env): ReasoningEffort | undefined {
   const v = env.CHAT_ANSWER_REASONING_EFFORT?.trim().toLowerCase();
   return v && REASONING_EFFORTS.has(v) ? (v as ReasoningEffort) : undefined;
