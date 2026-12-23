@@ -26,7 +26,8 @@ export interface ScoredRecord<T> {
 export function rankingConcepts(plan: DiscoveryPlan): Concept[] {
   const out: Concept[] = [];
   const seen = new Set<string>();
-  for (const a of plan.matcher.alternatives) for (const c of [...a.eligible, ...a.rankOnly]) {
+  // A set_aside value that named no set-aside ranks with its words (plan.setAsideWords); it never filters.
+  for (const c of [...plan.matcher.alternatives.flatMap((a) => [...a.eligible, ...a.rankOnly]), ...(plan.setAsideWords ?? [])]) {
     if (seen.has(c.label)) continue;
     seen.add(c.label);
     out.push(c);

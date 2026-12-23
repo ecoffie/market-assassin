@@ -39,9 +39,9 @@ export interface QueryIntent {
 // punctuation-stripped) query, so "8(a)", "8a", "8 a" all collapse to "8a".
 export const SET_ASIDE_SYNONYMS: { key: SetAsideKey; phrases: string[] }[] = [
   { key: 'edwosb', phrases: ['edwosb', 'economically disadvantaged women owned', 'economically disadvantaged woman owned', 'ed wosb'] },
-  { key: 'wosb',   phrases: ['wosb', 'women owned', 'woman owned', 'women owned small business', 'women-owned', 'wo sb'] },
+  { key: 'wosb',   phrases: ['wosb', 'women owned', 'woman owned', 'women owned small business', 'women-owned', 'wo sb', 'women contracts'] },
   { key: 'sdvosb', phrases: ['sdvosb', 'service disabled veteran owned', 'service disabled veteran', 'service-disabled', 'sdvo sb', 'disabled veteran'] },
-  { key: 'vosb',   phrases: ['vosb', 'veteran owned', 'veteran owned small business', 'veteran-owned', 'vet owned'] },
+  { key: 'vosb',   phrases: ['vosb', 'veteran owned', 'veteran owned small business', 'veteran-owned', 'vet owned', 'veteran contracts'] },
   { key: 'hubzone', phrases: ['hubzone', 'hub zone', 'historically underutilized'] },
   { key: '8a',     phrases: ['8a', '8 a', 'eight a', 'eighta', 'sba 8a', 'section 8a', '8a program'] },
   { key: 'isbee',  phrases: ['isbee', 'indian small business', 'buy indian', 'indian economic enterprise', 'native american small business'] },

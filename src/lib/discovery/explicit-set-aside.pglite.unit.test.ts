@@ -102,9 +102,9 @@ describe('plain-English set-aside argument (customer failure: "small IT consulti
     ['small business', 'sb', ['raw-sb-only', 'sb-partial', 'sb-total']],
     ['8(a)', '8a', ['eight-a']],
     ['Service-Disabled Veteran-Owned', 'sdvosb', ['raw-sdvosb', 'sdvosb']],
-    // "VOSB" is inside "SDVOSB" and "WOSB" inside "EDWOSB": neither may admit the other category (Codex P2, 5e95b22).
-    ['Veteran Owned', 'vosb', []],
-    ['Women Owned', 'wosb', ['raw-wosb-only']],
+    // Plain words name the family (Eric 2026-12-23): "Veteran Owned" includes SDVOSB, "Women Owned" includes EDWOSB.
+    ['Veteran Owned', 'vosb', ['raw-sdvosb', 'sdvosb']],
+    ['Women Owned', 'wosb', ['raw-edwosb-only', 'raw-wosb-only']],
   ])('Coming back: %s resolves to %s and admits only its own recompetes', async (arg, key, ids) => {
     const p = plan(arg);
     expect(p.setAsides).toEqual([key]);
@@ -117,15 +117,14 @@ describe('plain-English set-aside argument (customer failure: "small IT consulti
     expect(await admitted('recompetes', setAsideOps(p.horizons.recompete.ops, /set_aside/))).toEqual(['raw-sb-only', 'sb-partial', 'sb-total']);
   });
 
-  it('Forecast keeps its pre-v8 reading of the argument (agency_forecasts writes "Small Business" in set_aside_type)', () => {
-    expect(setAsideOps(plan('Small Business').horizons.forecast.ops, /set_aside/)).toEqual([
-      { op: 'ilike', col: 'set_aside_type', val: '%Small Business%' },
-    ]);
+  it('Coming soon reads the argument as the same category (Eric 2026-12-23), never "Other Than Small Business" or SDVOSB', async () => {
+    expect(await admitted('forecasts', setAsideOps(plan('Small Business').horizons.forecast.ops, /set_aside/))).toEqual(['fc-sb-plain', 'fc-sb-total']);
   });
 });
 
 describe('the Map vocabulary keeps its own path (applyMapFilters expands group keys and SAM codes)', () => {
-  it.each(['SB', '8A', 'WOSB', 'HZ', 'VOSB', 'SDVOSB', 'SDVOSB_ONLY', 'NONE', 'SB,8A', 'SDVOSBC', 'SBA,SBP'])('%s is not re-read as a key', (v) => {
+  // "VOSB" from Ask Mindy means veteran owned (Eric 2026-12-23): plain-set-aside-phrases.unit.test.ts. The Map keeps it.
+  it.each(['SB', '8A', 'WOSB', 'HZ', 'SDVOSB', 'SDVOSB_ONLY', 'NONE', 'SB,8A', 'SDVOSBC', 'SBA,SBP'])('%s is not re-read as a key', (v) => {
     expect(explicitSetAsideKey(v)).toBeNull();
     const p = plan(v);
     expect(p.setAsides).toEqual([]);
@@ -147,8 +146,10 @@ describe('the Map vocabulary keeps its own path (applyMapFilters expands group k
     });
   });
 
-  it('an unrecognized value stays a raw filter, never a guessed key', () => {
+  it('an unrecognized value is never a guessed key, and filters nothing (Eric 2026-12-23)', () => {
     expect(explicitSetAsideKey('Buy American')).toBeNull();
-    expect(plan('Buy American').horizons.open.mapFilters.setAside).toBe('Buy American');
+    const p = plan('Buy American');
+    expect(p.horizons.open.mapFilters.setAside).toBeUndefined();
+    expect(p.notes).toContain('set_aside "Buy American" was not used as a set-aside (it names none): its words rank results, they filter nothing');
   });
 });
