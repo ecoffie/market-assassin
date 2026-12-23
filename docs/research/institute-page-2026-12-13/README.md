@@ -17,7 +17,7 @@ only Eric decides whether it is published. Changing this copy does not change th
 | `data/gao-overall.csv` | Page study 3: GAO sustain rate, totals | `c8c9b892105a` |
 | `data/gao-by-department.csv` | Page study 3: by department | `ecb4da8d2a4d` |
 | `data/gao-by-year.csv` | Page study 3: by year | `13bc2d1a0f20` |
-| `data/protest-delay.csv` | Page study 3: did the incumbent keep working after a protest | `7a15e227e1dd` (corrected 2026-12-23) |
+| `data/protest-delay.csv` | Page study 3: did the incumbent keep working after a protest | `6b3cd8bb454e` (corrected 2026-12-23; rates blank where there are too few cases) |
 | `data/recompete-facts.csv` | Page study 4: can AI find the facts on a recompete | `039ec3208dff` |
 
 The page numbers its studies 1-4. These are not the ledger's study numbers (`docs/research/RESEARCH-LEDGER.md`).

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parse } from 'csv-parse/sync';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const REPO = process.cwd();
@@ -72,11 +73,25 @@ describe('study 5 draft pages quote the confirmed-only figures the script prints
   };
   const page = (f: string) => readFileSync(join(REPO, 'docs/research', f), 'utf8');
 
-  it('the page data file', () => {
+  it('the page data file: rates for the incumbent group, none for the group too small to rate', () => {
     const line = (label: string, cases: number, g: ReturnType<typeof group>) => [label, cases, g.n, g.pct, g.lo, g.hi, g.xpct, g.xlo, g.xhi, g.median].join(',');
     expect(page('institute-page-2026-12-13/data/protest-delay.csv').trim().split(/\r?\n/).slice(1)).toEqual([
-      line('Incumbent protested its loss', 320, group('A total')), line('Another bidder protested', 77, group('B')),
+      line('Incumbent protested its loss', 320, group('A total')), `Another bidder protested,77,${group('B').n},,,,,,,`,
     ]);
+  });
+
+  it('the page chart draws only the group with a rate, and the text gives the other as counts', () => {
+    const html = page('institute-page-2026-12-13/index.html'), a = group('A total'), b = group('B');
+    const code = html.slice(html.indexOf("dash.draw('s3delay'"), html.indexOf('// Study 4: recompete facts.'));
+    const data = parse(page('institute-page-2026-12-13/data/protest-delay.csv'), { columns: true });
+    let chart: { rows: object[]; end: (r: object) => string } | undefined;
+    const dash = { draw: (_: string, f: (el: object) => void) => f({}), data: () => ({ data }) };
+    const MS = { guard: () => true, col: () => '', hbars: (_: object, o: typeof chart) => { chart = o; } };
+    new Function('dash', 'MS', code)(dash, MS); // the page's own chart code
+    expect(chart!.rows.map((r) => chart!.end(r))).toEqual([`${a.xpct}% (${a.xlo}–${a.xhi})`]);
+    const card = html.slice(html.indexOf('id="s3-delay-chart"'), html.indexOf('id="s3-summary"'));
+    expect(card).toContain(`${b.xk} of ${b.xn} kept working, too few to give a rate`);
+    expect(card).not.toContain('data-field="median_months_added" data-row="1"');
   });
 
   it('the draft study: the table, the advice and the limits', () => {
