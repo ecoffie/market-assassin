@@ -313,6 +313,8 @@ export async function queryCached<T = Record<string, unknown>>(
       const stale = await kv.get<T[]>(key);
       if (stale !== null && stale !== undefined) {
         console.warn(`[bq-cache] serving STALE cache for ${key} after BQ failure`);
+        // A forced re-read exists to replace this answer. When it failed, a cached [] is still "we do not know".
+        if (opts.forceRefresh && Array.isArray(stale) && stale.length === 0) markDegraded(key, msg);
         return stale;
       }
     } catch { /* KV also down — fall through to empty */ }

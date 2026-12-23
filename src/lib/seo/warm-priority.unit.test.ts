@@ -56,7 +56,11 @@ vi.mock('@/lib/bigquery/recipients', () => ({
     return { rows: [], total: 0, available: state === 'ok', state };
   }),
   recipientSlug: (n: string) => n.toLowerCase(),
-  seoCacheKeys: { recentAwards: (uei: string) => `recent:${uei}` },
+  seoCacheKeys: {
+    recentAwards: (uei: string) => `recent:${uei}`,
+    rollupBySlug: (slug: string) => `rollup:${slug}`,
+    canonicalOf: (slug: string) => `canonical:${slug}`,
+  },
 }));
 vi.mock('@/lib/bigquery/cache', () => ({
   bqResultState: (key: string) => (m.failOn.has(key.replace('recent:', '')) ? 'failed' : 'empty'),
@@ -165,6 +169,18 @@ describe('warm of an alias slug warms the page it redirects to (2026-12-23: gove
     expect(m.warmed).toEqual(['parent-co']);
     const paths = vi.mocked(revalidatePath).mock.calls.map(([p]) => p);
     expect(paths).toEqual(expect.arrayContaining(['/contractors/child-co', '/contractors/child-co/contracts', '/contractors/parent-co']));
+  });
+
+  it.each([
+    ['the parent re-read', 'rollup:parent-co', true],
+    ['the alias lookup', 'canonical:child-co', false],
+  ])('keeps the slug queued and stops the drain when BigQuery fails on %s', async (_what, failedKey, aliasKnown) => {
+    if (aliasKnown) m.alias.set('child-co', 'parent-co');
+    m.failOn.add(failedKey);
+    m.z.set('child-co', 5); m.z.set('next-co', 4);
+    const body = await (await GET(req())).json();
+    expect(body.priority.stoppedBy).toMatch(/BigQuery failure at child-co/);
+    expect([...m.z.entries()].sort()).toEqual([['child-co', 5], ['next-co', 4]]);
   });
 
   it('a slug that is neither a company nor an alias is still skipped', async () => {

@@ -118,9 +118,12 @@ async function warmSlug(slug: string, opts: { skipThin?: boolean } = {}): Promis
     // cached "no such company" for it is out of date and is re-read (2026-12-23: government-acquisitions-inc 500s).
     const canonical = await resolveCanonicalSlug(slug, true);
     if (canonical) {
-      rollup = (await getRollupBySlug(canonical, true)) ?? (await getRollupBySlug(canonical, true, true));
+      rollup = (await getRollupBySlug(canonical)) ?? (await getRollupBySlug(canonical, true, true));
       pageSlug = canonical;
     }
+    // BigQuery failed (quota, most likely), so we do not know: keep the slug queued and stop the drain.
+    const failedKey = canonical ? seoCacheKeys.rollupBySlug(canonical) : seoCacheKeys.canonicalOf(slug);
+    if (!rollup && bqResultState(failedKey, 0) === 'failed') return 'failed';
   }
   if (!rollup) return 'skipped'; // slug genuinely doesn't resolve
 

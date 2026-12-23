@@ -10,7 +10,7 @@ vi.mock('@vercel/kv', () => ({
 }));
 vi.mock('./client', async (orig) => ({ ...(await orig<typeof import('./client')>()), bqQuery: m.query }));
 
-import { DATA_VERSION } from './cache';
+import { DATA_VERSION, bqResultState } from './cache';
 import { getRollupBySlug, seoCacheKeys } from './recipients';
 
 const KEY = `bq:${DATA_VERSION}:${seoCacheKeys.rollupBySlug('parent-co')}`;
@@ -33,5 +33,9 @@ describe('getRollupBySlug over a cached empty answer', () => {
     m.query.mockRejectedValue(new Error('Custom quota exceeded'));
     expect(await getRollupBySlug('parent-co', true, true)).toBeNull();
     expect(m.store.get(KEY)).toEqual([]);
+    // "could not check", never "confirmed: no such company" — until a later read is answered.
+    expect(bqResultState(seoCacheKeys.rollupBySlug('parent-co'), 0)).toBe('failed');
+    await getRollupBySlug('parent-co');
+    expect(bqResultState(seoCacheKeys.rollupBySlug('parent-co'), 0)).toBe('empty');
   });
 });
