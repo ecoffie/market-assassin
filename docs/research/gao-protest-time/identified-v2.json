@@ -1,0 +1,2037 @@
+{
+ "protocol": "protocol-v2.md",
+ "built_at": "2026-12-11T22:43:32.600Z",
+ "rows": [
+  {
+   "id": "ac6905b268f8c5f882e53285a45e7369",
+   "b_number": "B-422776.2",
+   "protester": "Development InfoStructure, LLC--d/b/a Devis",
+   "outcome": "denied",
+   "D": "2025-09-15",
+   "F": "2025-06-07",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "19AQMM24Q0080"
+   ],
+   "offices": [
+    "19AQMM"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "19AQMM18C0040",
+    "generated_id": "CONT_AWD_19AQMM18C0040_1900_-NONE-_-NONE-",
+    "recipient": "DEVELOPMENT INFOSTRUCTURE LLC",
+    "start": "2017-12-15",
+    "end": "2026-12-07",
+    "type": "contract"
+   },
+   "reason": "office code 19AQMM + name + live at F (1 candidate(s))"
+  },
+  {
+   "id": "8c8437b5d81d5104c2f22d61615ae685",
+   "b_number": "B-422694,B-422694.2",
+   "protester": "ITegrity Inc.",
+   "outcome": "denied",
+   "D": "2024-09-26",
+   "F": "2024-06-18",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "1305M2-23-Q-NAAA0226"
+   ],
+   "offices": [
+    "1305M2"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "1305M219CNWWM0023",
+    "generated_id": "CONT_AWD_1305M219CNWWM0023_1330_-NONE-_-NONE-",
+    "recipient": "ITEGRITY INC",
+    "start": "2019-06-24",
+    "end": "2024-06-23",
+    "type": "contract"
+   },
+   "reason": "office code 1305M2 + name + live at F (15 candidate(s))"
+  },
+  {
+   "id": "01b347a8df0e68e23e6dcf6fbcff9014",
+   "b_number": "B-422616",
+   "protester": "Cadre5, LLC",
+   "outcome": "sustained",
+   "D": "2024-08-28",
+   "F": "2024-05-20",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "89233123RNA000168"
+   ],
+   "offices": [
+    "892331"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "89233121CNA000193",
+    "generated_id": "CONT_AWD_89233121CNA000193_8900_-NONE-_-NONE-",
+    "recipient": "CADRE5, LLC",
+    "start": "2021-06-30",
+    "end": "2024-06-30",
+    "type": "contract"
+   },
+   "reason": "office code 892331 + name + live at F (1 candidate(s))"
+  },
+  {
+   "id": "63fbcb904df22672339e04ef639d256c",
+   "b_number": "B-422307",
+   "protester": "Southern Hog Control, LLC",
+   "outcome": "denied",
+   "D": "2024-04-17",
+   "F": "2024-01-08",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "36C78624Q50039"
+   ],
+   "offices": [
+    "36C786"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "36C78619C0017",
+    "generated_id": "CONT_AWD_36C78619C0017_3600_-NONE-_-NONE-",
+    "recipient": "SOUTHERN HOG CONTROL LLC",
+    "start": "2018-12-01",
+    "end": "2023-11-30",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "b5e9f8c873047d1f46c29055d3862141",
+   "b_number": "B-422270",
+   "protester": "Done By Native, LLC",
+   "outcome": "denied",
+   "D": "2024-03-29",
+   "F": "2023-12-20",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "19M05523Q0006"
+   ],
+   "offices": [
+    "19M055"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "19FR6323F0893",
+    "generated_id": "CONT_AWD_19FR6323F0893_1900_19FR6323D0028_1900",
+    "recipient": "DONE BY NATIVE LLC",
+    "start": "2023-09-06",
+    "end": "2024-08-31",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "cf8c7cd60db11e0d8795314bccf0fa04",
+   "b_number": "B-422222,B-422222.2",
+   "protester": "Federal Management Systems, Inc.",
+   "outcome": "denied",
+   "D": "2024-03-06",
+   "F": "2023-11-27",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "612366359"
+   ],
+   "offices": [
+    "612366"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "HC104719F0005",
+    "generated_id": "CONT_AWD_HC104719F0005_9700_HC104718A0001_9700",
+    "recipient": "FEDERAL MANAGEMENT SYSTEMS, INC.",
+    "start": "2018-12-21",
+    "end": "2023-11-20",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "7a4b17644197987f0f987a1b4ab5ea63",
+   "b_number": "B-421989,B-421989.2",
+   "protester": "ELS, Inc.",
+   "outcome": "dismissed",
+   "D": "2023-12-21",
+   "F": "2023-09-12",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "N00164-22-R-3023"
+   ],
+   "offices": [
+    "N00164"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "recipient search failed or capped, and no verified pilot match"
+  },
+  {
+   "id": "d11fb64221a0bcb4f28cdf5d0e868647",
+   "b_number": "B-419448.4,B-419448.5",
+   "protester": "Aurora Industries, LLC",
+   "outcome": "denied",
+   "D": "2023-11-16",
+   "F": "2023-08-08",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "15A00021R00000007"
+   ],
+   "offices": [
+    "15A000"
+   ],
+   "rule": "ambiguous",
+   "award": null,
+   "reason": "ambiguous incumbent: 15A00022FAQ000209, 15A00022FAQ000210"
+  },
+  {
+   "id": "e376ba8b67acf56e0dd855a8ccdf1403",
+   "b_number": "B-421598,B-421598.4",
+   "protester": "DirectViz Solutions, LLC",
+   "outcome": "denied",
+   "D": "2023-07-19",
+   "F": "2023-04-10",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [],
+   "offices": [],
+   "rule": "pilot",
+   "award": {
+    "piid": "W91RUS19C0014",
+    "generated_id": "CONT_AWD_W91RUS19C0014_9700_-NONE-_-NONE-",
+    "recipient": "DIRECTVIZ SOLUTIONS, LLC",
+    "start": "2019-05-30",
+    "end": "2025-11-30",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "c72890fb1fe1249dada40b8631e50148",
+   "b_number": "B-421494",
+   "protester": "Systems and Proposal Engineering Company",
+   "outcome": "denied",
+   "D": "2023-06-07",
+   "F": "2023-02-27",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [],
+   "offices": [],
+   "rule": "none",
+   "award": null,
+   "reason": "no solicitation number in decision text, and no verified pilot match"
+  },
+  {
+   "id": "62335fd542cf41e04a06bd6dd8ea1e9c",
+   "b_number": "B-421537,B-421537.2,B-421537.3",
+   "protester": "ODL Services",
+   "outcome": "dismissed",
+   "D": "2023-05-25",
+   "F": "2023-02-14",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "FA002122R0008"
+   ],
+   "offices": [
+    "FA0021"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "2345cf863807e366fdb744f1f5623721",
+   "b_number": "B-421306,B-421306.2",
+   "protester": "American Electronics, Inc.",
+   "outcome": "denied",
+   "D": "2023-02-15",
+   "F": "2022-11-07",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [],
+   "offices": [],
+   "rule": "none",
+   "award": null,
+   "reason": "no solicitation number in decision text, and no verified pilot match"
+  },
+  {
+   "id": "27c1dd039695abf60d1ffb1c0cfcc548",
+   "b_number": "B-421195,B-421195.2",
+   "protester": "AT&T Corporation",
+   "outcome": "sustained",
+   "D": "2023-01-17",
+   "F": "2022-10-09",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "70US0921R70090054"
+   ],
+   "offices": [
+    "70US09"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "recipient search failed or capped, and no verified pilot match"
+  },
+  {
+   "id": "8ca5360e84f94da7b13d5b4c9297a952",
+   "b_number": "B-421164,B-421164.2",
+   "protester": "Ahtna Professional Services, Inc.",
+   "outcome": "denied",
+   "D": "2023-01-11",
+   "F": "2022-10-03",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "70FA2022R00000002"
+   ],
+   "offices": [
+    "70FA20"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "70Z02322F34100007",
+    "generated_id": "CONT_AWD_70Z02322F34100007_7008_70Z02322D34100002_7008",
+    "recipient": "AHTNA PROFESSIONAL SERVICES, INC.",
+    "start": "2022-05-01",
+    "end": "2023-03-31",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "34556b7c1cadc9d4626a4178ad57afde",
+   "b_number": "B-420918.2,B-420918.3",
+   "protester": "Peraton, Inc.",
+   "outcome": "denied",
+   "D": "2022-12-08",
+   "F": "2022-08-30",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "28321322Q00000160"
+   ],
+   "offices": [
+    "283213"
+   ],
+   "rule": "ambiguous",
+   "award": null,
+   "reason": "ambiguous incumbent: 28321322FA0010093, 28321322FA0010098"
+  },
+  {
+   "id": "50d868071ce8af7efc692641e148267b",
+   "b_number": "B-420245.4,B-420245.5,B-420245.6,B-420245.7",
+   "protester": "HamHed, LLC",
+   "outcome": "denied",
+   "D": "2022-11-18",
+   "F": "2022-08-10",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "36C24722Q0001"
+   ],
+   "offices": [
+    "36C247"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "36C24722P0689",
+    "generated_id": "CONT_AWD_36C24722P0689_3600_-NONE-_-NONE-",
+    "recipient": "HAMHED LLC",
+    "start": "2022-04-18",
+    "end": "2022-08-17",
+    "type": "contract"
+   },
+   "reason": "office code 36C247 + name + live at F (5 candidate(s))"
+  },
+  {
+   "id": "542fd7b0be3029f763e9996a5eec26f6",
+   "b_number": "B-420967,B-420967.2",
+   "protester": "SimVentions, Inc.",
+   "outcome": "denied",
+   "D": "2022-11-21",
+   "F": "2022-08-15",
+   "F_source": "stated in decision",
+   "solicitations": [
+    "N0017822R3004"
+   ],
+   "offices": [
+    "N00178"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "N0017821FD325",
+    "generated_id": "CONT_AWD_N0017821FD325_9700_N0017815D3001_9700",
+    "recipient": "SIMVENTIONS INC",
+    "start": "2021-09-15",
+    "end": "2022-09-16",
+    "type": "contract"
+   },
+   "reason": "office code N00178 + name + live at F (14 candidate(s))"
+  },
+  {
+   "id": "501007d14bf33db37017d55bc8fc274f",
+   "b_number": "B-421047",
+   "protester": "Calhoun International, LLC",
+   "outcome": "denied",
+   "D": "2022-11-14",
+   "F": "2022-08-06",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [],
+   "offices": [],
+   "rule": "none",
+   "award": null,
+   "reason": "no solicitation number in decision text, and no verified pilot match"
+  },
+  {
+   "id": "d90c075b921cdca84943dc5557a6750c",
+   "b_number": "B-420637,B-420637.2",
+   "protester": "Air Borealis Limited Partnership",
+   "outcome": "denied",
+   "D": "2022-06-29",
+   "F": "2022-03-21",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "FA4890-22-R-0007"
+   ],
+   "offices": [
+    "FA4890"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "39c0a4f781b5372a8cc863670ad1c931",
+   "b_number": "B-420604",
+   "protester": "EBS Supply, Inc.",
+   "outcome": "denied",
+   "D": "2022-06-02",
+   "F": "2022-02-22",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "M0068122Q0004"
+   ],
+   "offices": [
+    "M00681"
+   ],
+   "rule": "ambiguous",
+   "award": null,
+   "reason": "ambiguous incumbent: M0068121F0123, M0068122F0025"
+  },
+  {
+   "id": "f875e15cbace1454a7984e50fbcb82e0",
+   "b_number": "B-420078,B-420078.2",
+   "protester": "XL Associates, Inc.",
+   "outcome": "denied",
+   "D": "2021-11-19",
+   "F": "2021-08-11",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "88310321Q00075"
+   ],
+   "offices": [
+    "883103"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "88310320F00277",
+    "generated_id": "CONT_AWD_88310320F00277_8800_88310318A00006_8800",
+    "recipient": "XL ASSOCIATES, INC.",
+    "start": "2020-09-30",
+    "end": "2021-09-29",
+    "type": "contract"
+   },
+   "reason": "office code 883103 + name + live at F (7 candidate(s))"
+  },
+  {
+   "id": "526b114eb400143082732034ceb3dbdd",
+   "b_number": "B-419977,B-419977.2",
+   "protester": "SOC LLC",
+   "outcome": "denied",
+   "D": "2021-10-15",
+   "F": "2021-07-07",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "W52P1J-19-R-0069"
+   ],
+   "offices": [
+    "W52P1J"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "recipient search failed or capped, and no verified pilot match"
+  },
+  {
+   "id": "c32f780a0f2be9ca53f04c66ef024520",
+   "b_number": "B-419912,B-419912.2",
+   "protester": "INNOVIM, LLC",
+   "outcome": "denied",
+   "D": "2021-09-21",
+   "F": "2021-06-13",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "1305M221QNWWX0025"
+   ],
+   "offices": [
+    "1305M2"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "1305M218FNWWX0071",
+    "generated_id": "CONT_AWD_1305M218FNWWX0071_1330_DOCST133017CQ0054_1330",
+    "recipient": "INNOVIM, LLC",
+    "start": "2018-07-30",
+    "end": "2021-11-30",
+    "type": "contract"
+   },
+   "reason": "office code 1305M2 + name + live at F (1 candidate(s))"
+  },
+  {
+   "id": "499a001780b21ab0d76807453e7f5891",
+   "b_number": "B-419254,B-419254.2",
+   "protester": "CDIC, Inc.",
+   "outcome": "denied",
+   "D": "2021-01-11",
+   "F": "2020-10-03",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "75N93019R00022"
+   ],
+   "offices": [
+    "75N930"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "764182e0a0af2f38e3d508af8d24916b",
+   "b_number": "B-419323.3,B-419323.4",
+   "protester": "Datapath, Inc.",
+   "outcome": "denied",
+   "D": "2021-01-15",
+   "F": "2020-10-07",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [],
+   "offices": [],
+   "rule": "pilot",
+   "award": {
+    "piid": "W15P7T18F0086",
+    "generated_id": "CONT_AWD_W15P7T18F0086_9700_W15P7T13D0015_9700",
+    "recipient": "DATAPATH, INC.",
+    "start": "2018-09-26",
+    "end": "2022-06-25",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "19510242ca14e6171ace5c3169d15f90",
+   "b_number": "B-419265",
+   "protester": "U.S. Information Technologies Corporation",
+   "outcome": "dismissed",
+   "D": "2020-11-17",
+   "F": "2020-08-09",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "SP4709-20-Q-1022"
+   ],
+   "offices": [
+    "SP4709"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "3a35f926d9625696c0528a0057a4f2cf",
+   "b_number": "B-418465.2,B-418465.3",
+   "protester": "Federal Conference.com",
+   "outcome": "denied",
+   "D": "2020-11-16",
+   "F": "2020-08-08",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "W9124J-19-R-0003"
+   ],
+   "offices": [
+    "W9124J"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "e021d7b364efc9c06c00011bd103e940",
+   "b_number": "B-418724",
+   "protester": "Phoenix Management, Inc.",
+   "outcome": "denied",
+   "D": "2020-08-14",
+   "F": "2020-05-06",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "FA8101-19-R-A022"
+   ],
+   "offices": [
+    "FA8101"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "FA810120C0008",
+    "generated_id": "CONT_AWD_FA810120C0008_9700_-NONE-_-NONE-",
+    "recipient": "PHOENIX MANAGEMENT INC",
+    "start": "2020-04-01",
+    "end": "2020-09-16",
+    "type": "contract"
+   },
+   "reason": "office code FA8101 + name + live at F (1 candidate(s))"
+  },
+  {
+   "id": "e462b57609702cc13b9f99be9936b821",
+   "b_number": "B-418281,B-418281.2,B-418281.3",
+   "protester": "Netizen Corporation",
+   "outcome": "denied",
+   "D": "2020-02-20",
+   "F": "2019-11-12",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "RFQ13943811",
+    "RFQ1394381"
+   ],
+   "offices": [
+    "RFQ139"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "W912HZ19F0141",
+    "generated_id": "CONT_AWD_W912HZ19F0141_9700_GS35F578GA_4732",
+    "recipient": "NETIZEN CORPORATION",
+    "start": "2019-05-31",
+    "end": "2020-05-30",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "fe0bee935618306b11b3a869fe67bba2",
+   "b_number": "B-418005",
+   "protester": "RELI Group, Inc.",
+   "outcome": "denied",
+   "D": "2019-12-23",
+   "F": "2019-09-14",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "75FCMC19R0037"
+   ],
+   "offices": [
+    "75FCMC"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "75FCMC18C0031",
+    "generated_id": "CONT_AWD_75FCMC18C0031_7530_-NONE-_-NONE-",
+    "recipient": "RELI GROUP INC",
+    "start": "2018-07-20",
+    "end": "2019-12-09",
+    "type": "contract"
+   },
+   "reason": "office code 75FCMC + name + live at F (12 candidate(s))"
+  },
+  {
+   "id": "1ff8ca3daf28fb8fef45432e9cc80dac",
+   "b_number": "B-411140",
+   "protester": "Cherokee Nation Technology Solutions, LLC",
+   "outcome": "denied",
+   "D": "2015-05-22",
+   "F": "2015-02-11",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "FA8903-13-R-9999-R062"
+   ],
+   "offices": [
+    "FA8903"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "0a21274c72a86a96ef571c69e2446191",
+   "b_number": "B-411262,B-411262.2",
+   "protester": "K-MAR Industries, Inc.",
+   "outcome": "denied",
+   "D": "2015-06-23",
+   "F": "2015-03-15",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "FA3010-14-R-0009"
+   ],
+   "offices": [
+    "FA3010"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "FA301011C0008",
+    "generated_id": "CONT_AWD_FA301011C0008_9700_-NONE-_-NONE-",
+    "recipient": "K-MAR INDUSTRIES INC",
+    "start": "2011-06-01",
+    "end": "2015-06-06",
+    "type": "contract"
+   },
+   "reason": "office code FA3010 + name + live at F (1 candidate(s))"
+  },
+  {
+   "id": "64fca34104c26adef646a64fe179a847",
+   "b_number": "B-403036",
+   "protester": "Torres Advanced Enterprise Solutions, LLC",
+   "outcome": "denied",
+   "D": "2010-08-18",
+   "F": "2010-05-10",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "W91GDW-09-D-4033-0006"
+   ],
+   "offices": [
+    "W91GDW"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "recipient search failed or capped, and no verified pilot match"
+  },
+  {
+   "id": "9d4d9dddebe4efb5bafaf7e0e31eae69",
+   "b_number": "B-416914",
+   "protester": "Illustrious Consultants",
+   "outcome": "denied",
+   "D": "2018-12-28",
+   "F": "2018-09-19",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "243618-18-Q-0047"
+   ],
+   "offices": [
+    "243618"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "e98df4d528f47c651741d3e869c41158",
+   "b_number": "B-416834,B-416834.2,B-416834.3",
+   "protester": "TWD & Associates, Inc.",
+   "outcome": "denied",
+   "D": "2018-12-26",
+   "F": "2018-09-17",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "N00174-17-R-3024"
+   ],
+   "offices": [
+    "N00174"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "HSHQDC17J00467",
+    "generated_id": "CONT_AWD_HSHQDC17J00467_7001_HSHQDC14DE2054_7001",
+    "recipient": "TWD & ASSOCIATES, INC.",
+    "start": "2017-09-29",
+    "end": "2021-09-28",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "0afbec9958a068316ff780209ec14904",
+   "b_number": "B-417244",
+   "protester": "Arctic Slope Mission Services LLC",
+   "outcome": "denied",
+   "D": "2019-04-08",
+   "F": "2018-12-29",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "18-R-0270"
+   ],
+   "offices": [],
+   "rule": "none",
+   "award": null,
+   "reason": "no solicitation number in decision text, and no verified pilot match"
+  },
+  {
+   "id": "e27e6bfa7c3b9a2efc1aed44cd920dcb",
+   "b_number": "B-405647",
+   "protester": "Northrop Grumman Systems Corporation",
+   "outcome": "sustained",
+   "D": "2011-12-09",
+   "F": "2011-08-31",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "2011-IM-0009"
+   ],
+   "offices": [
+    "2011IM"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "recipient search failed or capped, and no verified pilot match"
+  },
+  {
+   "id": "119c52e2765a18bf117bea1871146b02",
+   "b_number": "B-415873,B-415873.2,B-415873.3,B-415873.4",
+   "protester": "DynCorp International LLC; AAR Supply Chain, Inc.",
+   "outcome": "denied",
+   "D": "2018-04-12",
+   "F": "2018-01-02",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "FA8617-18-R-6213"
+   ],
+   "offices": [
+    "FA8617"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "FA861717C6210",
+    "generated_id": "CONT_AWD_FA861717C6210_9700_-NONE-_-NONE-",
+    "recipient": "DYNCORP INTERNATIONAL LLC",
+    "start": "2017-04-27",
+    "end": "2018-09-30",
+    "type": "contract"
+   },
+   "reason": "office code FA8617 + name + live at F (1 candidate(s))"
+  },
+  {
+   "id": "6f2655ecadf2ef7c8a4bc15cab52a34d",
+   "b_number": "B-414979,B-414979.2",
+   "protester": "Jardon and Howard Technologies, Inc.",
+   "outcome": "denied",
+   "D": "2017-10-27",
+   "F": "2017-07-19",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "HQ0034-16-R-0269"
+   ],
+   "offices": [
+    "HQ0034"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "51624728f8b93f4342b36c5366871601",
+   "b_number": "B-415213",
+   "protester": "Empirical Concept, Inc.",
+   "outcome": "denied",
+   "D": "2017-12-05",
+   "F": "2017-08-27",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [],
+   "offices": [],
+   "rule": "pilot",
+   "award": {
+    "piid": "DOLJ139635084",
+    "generated_id": "CONT_AWD_DOLJ139635084_1605_-NONE-_-NONE-",
+    "recipient": "EMPIRICAL CORPORATION",
+    "start": "2013-09-17",
+    "end": "2017-07-29",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "05ed51dfcd220b056cdbfa997a8124b2",
+   "b_number": "B-414621",
+   "protester": "Family Health International",
+   "outcome": "denied",
+   "D": "2017-07-28",
+   "F": "2017-04-19",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "SOL-611-16-000001"
+   ],
+   "offices": [
+    "SOL611"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "AIDGHHI030700043",
+    "generated_id": "CONT_AWD_AIDGHHI030700043_7200_AIDGHHI000700043_7200",
+    "recipient": "FAMILY HEALTH INTERNATIONAL",
+    "start": "2010-02-26",
+    "end": "2022-04-25",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "017e858ad1d75f9e686c9d8feb03301a",
+   "b_number": "B-415097,B-415097.2",
+   "protester": "Language Select LLP, dba United Language Group",
+   "outcome": "sustained",
+   "D": "2017-11-14",
+   "F": "2017-08-06",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "SSA-RFQ-17-1097"
+   ],
+   "offices": [
+    "SSARFQ"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "0666e40b4273fc8b4080ec2d5ccf68f2",
+   "b_number": "B-414907",
+   "protester": "Equifax Information Services, LLC",
+   "outcome": "denied",
+   "D": "2017-10-16",
+   "F": "2017-07-08",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "TIRNO-17-Q-00047"
+   ],
+   "offices": [
+    "TIRNO1"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "TIRNO15Z000080004",
+    "generated_id": "CONT_AWD_TIRNO15Z000080004_2050_GS22F9663D_4730",
+    "recipient": "EQUIFAX INFORMATION SERVICES LLC",
+    "start": "2016-02-01",
+    "end": "2017-08-25",
+    "type": "contract"
+   },
+   "reason": "office code TIRNO1 + name + live at F (1 candidate(s))"
+  },
+  {
+   "id": "41781b96c5032dcbc7c1f403ec955d29",
+   "b_number": "B-414900,B-414900.2,B-414900.3,B-414900.4",
+   "protester": "MSN Services, LLC",
+   "outcome": "denied",
+   "D": "2017-10-04",
+   "F": "2017-06-26",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "DJM-17-A44-Q-0014"
+   ],
+   "offices": [
+    "DJM17A"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "53c5639bf9e5f314dfc8710d7fc2070a",
+   "b_number": "B-414800,B-414800.2",
+   "protester": "Centerra Group, LLC",
+   "outcome": "denied",
+   "D": "2017-09-21",
+   "F": "2017-06-13",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "DE-SOL-0009373"
+   ],
+   "offices": [
+    "DESOL0"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "DENA0001435",
+    "generated_id": "CONT_AWD_DENA0001435_8900_-NONE-_-NONE-",
+    "recipient": "CENTERRA GROUP, LLC",
+    "start": "2012-01-01",
+    "end": "2018-02-28",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "baef96c59b2f3540c829d04c8c48af1f",
+   "b_number": "B-413974.3",
+   "protester": "Synergy Solutions, Inc.",
+   "outcome": "denied",
+   "D": "2017-06-15",
+   "F": "2017-03-07",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "DE-SOL-0006736"
+   ],
+   "offices": [
+    "DESOL0"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "db39596cc3da29e492ada770ffd7cc3e",
+   "b_number": "B-413703.9",
+   "protester": "LOUI Consulting Group, Inc.",
+   "outcome": "denied",
+   "D": "2017-08-28",
+   "F": "2017-05-20",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "HT0015-16-R-0019"
+   ],
+   "offices": [
+    "HT0015"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "HT001517F0005",
+    "generated_id": "CONT_AWD_HT001517F0005_9700_GS35F437CA_4732",
+    "recipient": "LOUI CONSULTING GROUP, INC.",
+    "start": "2016-12-10",
+    "end": "2017-08-27",
+    "type": "contract"
+   },
+   "reason": "office code HT0015 + name + live at F (1 candidate(s))"
+  },
+  {
+   "id": "f51730d4f7ab1ac5e5c62aed1501c283",
+   "b_number": "B-414410,B-414410.2",
+   "protester": "Epsilon Systems Solutions, Inc.",
+   "outcome": "denied",
+   "D": "2017-06-06",
+   "F": "2017-02-26",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [],
+   "offices": [],
+   "rule": "none",
+   "award": null,
+   "reason": "no solicitation number in decision text, and no verified pilot match"
+  },
+  {
+   "id": "92d5281e0121488b2de2542780bad634",
+   "b_number": "B-414429,B-414429.2",
+   "protester": "IDIS, Corp.",
+   "outcome": "denied",
+   "D": "2017-06-12",
+   "F": "2017-03-04",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "M00681-17-T-0012"
+   ],
+   "offices": [
+    "M00681"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "cd6d80ebe577eb24bed42ead957b9bcd",
+   "b_number": "B-413981",
+   "protester": "Raytheon Company",
+   "outcome": "denied",
+   "D": "2017-01-17",
+   "F": "2016-10-09",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "HDTRA1-14-WMD-0058"
+   ],
+   "offices": [
+    "HDTRA1"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "recipient search failed or capped, and no verified pilot match"
+  },
+  {
+   "id": "78f77c34e46e8ab0301950b2958f0660",
+   "b_number": "B-413765,B-413765.2",
+   "protester": "Global Science & Technology, Inc.",
+   "outcome": "denied",
+   "D": "2016-12-22",
+   "F": "2016-09-13",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "EA-133W-16-RP-4036"
+   ],
+   "offices": [
+    "EA133W"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "DOCEA133W15NC0674",
+    "generated_id": "CONT_AWD_DOCEA133W15NC0674_1330_GS23F0050L_4730",
+    "recipient": "GLOBAL SCIENCE & TECHNOLOGY, LLC",
+    "start": "2015-07-06",
+    "end": "2017-01-16",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "f18c5fc6c0c92f16962c85526dd177eb",
+   "b_number": "B-413741",
+   "protester": "RELYANT Global, LLC",
+   "outcome": "denied",
+   "D": "2016-11-21",
+   "F": "2016-08-13",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "SP4510-16-R-0002"
+   ],
+   "offices": [
+    "SP4510"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "72e7f5392abf8e54060ccba78abb287e",
+   "b_number": "B-413207,B-413207.2",
+   "protester": "Readiness Management Support, L.C.",
+   "outcome": "denied",
+   "D": "2016-09-07",
+   "F": "2016-05-30",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "1300464995-12"
+   ],
+   "offices": [
+    "130046"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "10f61d371a8759f6da0abd621f18c98f",
+   "b_number": "B-413112,B-413112.2",
+   "protester": "Science Applications International Corporation",
+   "outcome": "denied",
+   "D": "2016-08-17",
+   "F": "2016-05-09",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "W56HZV-15-X-BC01"
+   ],
+   "offices": [
+    "W56HZV"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "recipient search failed or capped, and no verified pilot match"
+  },
+  {
+   "id": "9f75d0c65bfc7e8c42900f17ad62f5e5",
+   "b_number": "B-413024,B-413024.2,B-413024.3",
+   "protester": "Rotech Healthcare, Inc.",
+   "outcome": "sustained",
+   "D": "2016-08-17",
+   "F": "2016-05-09",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "VA258-15-R-0092"
+   ],
+   "offices": [
+    "VA2581"
+   ],
+   "rule": "ambiguous",
+   "award": null,
+   "reason": "ambiguous incumbent: VA25816E2254, VA25816E2255"
+  },
+  {
+   "id": "9c902deabf274e73b8aa98a4497cf317",
+   "b_number": "B-412938,B-412938.2",
+   "protester": "CliftonLarsonAllen, LLP",
+   "outcome": "denied",
+   "D": "2016-07-11",
+   "F": "2016-04-02",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "D16PS00035"
+   ],
+   "offices": [
+    "D16PS0"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "IND12PD01407",
+    "generated_id": "CONT_AWD_IND12PD01407_1406_GS23F0135L_4730",
+    "recipient": "CLIFTONLARSONALLEN LLP",
+    "start": "2012-03-01",
+    "end": "2017-04-30",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "1a0cdf779c23a7f5af74dd848fef560a",
+   "b_number": "B-412960,B-412960.2",
+   "protester": "Valor Healthcare, Inc.",
+   "outcome": "sustained",
+   "D": "2016-07-15",
+   "F": "2016-04-06",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "VA244-14-R-0109"
+   ],
+   "offices": [
+    "VA2441"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "VA24416J0006",
+    "generated_id": "CONT_AWD_VA24416J0006_3600_VA24415D0168_3600",
+    "recipient": "VALOR HEALTHCARE INC",
+    "start": "2015-10-01",
+    "end": "2016-04-25",
+    "type": "contract"
+   },
+   "reason": "office code VA2441 + name + live at F (7 candidate(s))"
+  },
+  {
+   "id": "148d42db856ed654d4b4c0ca761fbf3e",
+   "b_number": "B-412364.3,B-412364.5",
+   "protester": "Trade Links General Trading and Contracting, WLL",
+   "outcome": "denied",
+   "D": "2016-07-01",
+   "F": "2016-03-25",
+   "F_source": "stated in decision",
+   "solicitations": [
+    "SP4510-15-R-0004"
+   ],
+   "offices": [
+    "SP4510"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "2e420b7eeabba2684c1de2dca74956bc",
+   "b_number": "B-412789.2,B-412790.2",
+   "protester": "AAR Airlift Group, Inc.",
+   "outcome": "denied",
+   "D": "2016-06-02",
+   "F": "2016-02-23",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "N62387-15-R-8008"
+   ],
+   "offices": [
+    "N62387"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "N0003314C8013",
+    "generated_id": "CONT_AWD_N0003314C8013_9700_-NONE-_-NONE-",
+    "recipient": "AAR AIRLIFT GROUP, INC.",
+    "start": "2014-05-22",
+    "end": "2109-09-30",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "b46628e9a8bcdb709e61fa9c15257e24",
+   "b_number": "B-412740,B-412740.3,B-412740.4",
+   "protester": "Patricio Enterprises Inc.",
+   "outcome": "sustained",
+   "D": "2016-05-26",
+   "F": "2016-02-16",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "N00024-15-R-3589"
+   ],
+   "offices": [
+    "N00024"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "f9114cc58d5622221a3a1c8945059bcf",
+   "b_number": "B-412695,B-412695.2",
+   "protester": "Odyssey Marketing Group, Inc.",
+   "outcome": "denied",
+   "D": "2016-04-21",
+   "F": "2016-01-12",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "W91247-15-R-0015"
+   ],
+   "offices": [
+    "W91247"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "c4de963dbda3cf02afc19b1b06c5df0c",
+   "b_number": "B-410973,B-410973.2",
+   "protester": "SRA International, Inc.",
+   "outcome": "sustained",
+   "D": "2015-04-08",
+   "F": "2014-12-29",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "GSC-QFOB-14-32836"
+   ],
+   "offices": [
+    "GSCQFO"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "7a48288458fdd02bf9182f409d974730",
+   "b_number": "B-412340,B-412340.2,B-412340.3",
+   "protester": "Dell Services Federal Government, Inc.",
+   "outcome": "denied",
+   "D": "2016-01-20",
+   "F": "2015-10-12",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "ED-FSA-15-Q-0006"
+   ],
+   "offices": [
+    "EDFSA1"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "20d8a9dc39e63e0852d151d6411504be",
+   "b_number": "B-412132",
+   "protester": "ManTech Systems Engineering Corp.",
+   "outcome": "denied",
+   "D": "2015-12-23",
+   "F": "2015-09-14",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "N00024-14-R-3486"
+   ],
+   "offices": [
+    "N00024"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "a2fcb02dbd7cd17b2159c4c069b47386",
+   "b_number": "B-408227.8,B-408227.9",
+   "protester": "Quantech Services, Inc.",
+   "outcome": "denied",
+   "D": "2015-12-02",
+   "F": "2015-08-24",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "FA8721-11-R-0002"
+   ],
+   "offices": [
+    "FA8721"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "FA872113C0017",
+    "generated_id": "CONT_AWD_FA872113C0017_9700_-NONE-_-NONE-",
+    "recipient": "QUANTECH SERVICES INC.",
+    "start": "2013-04-16",
+    "end": "2015-12-17",
+    "type": "contract"
+   },
+   "reason": "office code FA8721 + name + live at F (4 candidate(s))"
+  },
+  {
+   "id": "7f2a4ef7e48d9d40aeaca9c433e4b689",
+   "b_number": "B-410994,B-410994.2",
+   "protester": "Computer Sciences Corporation",
+   "outcome": "denied",
+   "D": "2015-04-10",
+   "F": "2014-12-31",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "FA4452-14-R-0002"
+   ],
+   "offices": [
+    "FA4452"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "87fbdbe53101c8ea4cc967c69d8739f7",
+   "b_number": "B-411919,B-411919.2,B-411919.3",
+   "protester": "INDUS Technology, Inc.",
+   "outcome": "denied",
+   "D": "2015-11-20",
+   "F": "2015-08-12",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "N00024-14-R-3249"
+   ],
+   "offices": [
+    "N00024"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "100dd9181e1440689bb74ea8910b7e55",
+   "b_number": "B-411742,B-411742.2,B-411742.3",
+   "protester": "Trandes Corporation",
+   "outcome": "sustained",
+   "D": "2015-10-13",
+   "F": "2015-07-05",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "N00024-13-R-3184"
+   ],
+   "offices": [
+    "N00024"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "ff59e0b1657fff6a18ecd5b07fb3d324",
+   "b_number": "B-411647,B-411647.2",
+   "protester": "Savantage Financial Services, Inc.",
+   "outcome": "denied",
+   "D": "2015-09-17",
+   "F": "2015-06-09",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "KDDVA5RV510"
+   ],
+   "offices": [
+    "KDDVA5"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "HQ042315F0055",
+    "generated_id": "CONT_AWD_HQ042315F0055_9700_GS35F0444K_4730",
+    "recipient": "SAVANTAGE FINANCIAL SERVICES, INC.",
+    "start": "2015-04-24",
+    "end": "2016-03-31",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "3db85a9185a183061f07257748290a1e",
+   "b_number": "B-407079.2,B-407079.3",
+   "protester": "Bannum, Inc.",
+   "outcome": "denied",
+   "D": "2015-07-14",
+   "F": "2015-04-05",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "200-1179-MA"
+   ],
+   "offices": [
+    "200117"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "DJBP0700RRCPTE10001ESA",
+    "generated_id": "CONT_AWD_DJBP0700RRCPTE10001ESA_1540_DJB200099_1540",
+    "recipient": "BANNUM, INCORPORATED",
+    "start": "2015-02-26",
+    "end": "2015-12-31",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "3de6600d08a26873338fa8e6bfa9f2db",
+   "b_number": "B-409985.4,B-409985.5,B-409985.6,B-409985.7,B-409985.8",
+   "protester": "ViON Corporation; EMC Corporation",
+   "outcome": "denied",
+   "D": "2015-04-03",
+   "F": "2014-12-24",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "HC1028-13-R-0015"
+   ],
+   "offices": [
+    "HC1028"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "recipient search failed or capped, and no verified pilot match"
+  },
+  {
+   "id": "80dcd3fecf5b82f0ff9ab43094862f5f",
+   "b_number": "B-409705.2",
+   "protester": "B&B Medical Services, Inc.",
+   "outcome": "denied",
+   "D": "2015-04-17",
+   "F": "2015-01-07",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "VA249-14-R-0173"
+   ],
+   "offices": [
+    "VA2491"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "25c82664b9f981b0c0f6596096b235df",
+   "b_number": "B-409715",
+   "protester": "Omega Apparel, Inc.",
+   "outcome": "denied",
+   "D": "2014-07-22",
+   "F": "2014-04-13",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "SPM1C1-13-R-0091"
+   ],
+   "offices": [
+    "SPM1C1"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "3c0aeedcd7711f535b885b2432fb6990",
+   "b_number": "B-410359",
+   "protester": "MAXIMUS Federal Services, Inc.",
+   "outcome": "denied",
+   "D": "2014-12-17",
+   "F": "2014-09-08",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [],
+   "offices": [],
+   "rule": "pilot",
+   "award": {
+    "piid": "HHSM500T0007",
+    "generated_id": "CONT_AWD_HHSM500T0007_7530_HHSM500200400007I_7530",
+    "recipient": "MAXIMUS FEDERAL SERVICES, INC.",
+    "start": "2011-09-14",
+    "end": "2017-03-31",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "caacfe780c6ca968933c120ffb866394",
+   "b_number": "B-410404,B-410404.2",
+   "protester": "Hickory Ground Solutions, LLC",
+   "outcome": "denied",
+   "D": "2014-12-19",
+   "F": "2014-09-10",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "HC1028-14-R-0024"
+   ],
+   "offices": [
+    "HC1028"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "HC102812C0100",
+    "generated_id": "CONT_AWD_HC102812C0100_9700_-NONE-_-NONE-",
+    "recipient": "HICKORY GROUND SOLUTIONS, LLC",
+    "start": "2012-09-28",
+    "end": "2014-09-27",
+    "type": "contract"
+   },
+   "reason": "office code HC1028 + name + live at F (2 candidate(s))"
+  },
+  {
+   "id": "2c922f467016885d472fdfc921b95480",
+   "b_number": "B-410387",
+   "protester": "Avaya Government Solutions, Inc.",
+   "outcome": "denied",
+   "D": "2014-12-15",
+   "F": "2014-09-06",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [],
+   "offices": [],
+   "rule": "none",
+   "award": null,
+   "reason": "no solicitation number in decision text, and no verified pilot match"
+  },
+  {
+   "id": "7fe6883051ba3230bc787918cacab0cb",
+   "b_number": "B-409207",
+   "protester": "American Auto Logistics LP",
+   "outcome": "denied",
+   "D": "2014-01-30",
+   "F": "2013-10-22",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "HTC711-13-R-R003"
+   ],
+   "offices": [
+    "HTC711"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "87fa679d374dd0395fe190f62b0dc5dd",
+   "b_number": "B-410025",
+   "protester": "SunGard Data Systems, Inc.",
+   "outcome": "denied",
+   "D": "2014-10-10",
+   "F": "2014-07-02",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "DOL142J12035"
+   ],
+   "offices": [
+    "DOL142"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "ff8cacd3d8b4fd617253058c91055765",
+   "b_number": "B-409981,B-409981.2",
+   "protester": "Arrington Dixon & Associates, Inc.",
+   "outcome": "denied",
+   "D": "2014-10-03",
+   "F": "2014-06-25",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "D14PS00172"
+   ],
+   "offices": [
+    "D14PS0"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "0306808e6717c0e489f7292b3935b16f",
+   "b_number": "B-409903,B-409903.2",
+   "protester": "Erickson Helicopters, Inc.",
+   "outcome": "denied",
+   "D": "2014-09-05",
+   "F": "2014-05-28",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "HTC711-13-R-R017"
+   ],
+   "offices": [
+    "HTC711"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "a856ec74801cbb9c4982f0a14aa5eec1",
+   "b_number": "B-409871",
+   "protester": "Bowhead Science and Technology, LLC",
+   "outcome": "denied",
+   "D": "2014-08-26",
+   "F": "2014-05-18",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "N00024-13-R-3149"
+   ],
+   "offices": [
+    "N00024"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "1de80d9220ab35966763e82721a5d108",
+   "b_number": "B-409837,B-409837.2,B-409837.3",
+   "protester": "Sigmatech, Inc.",
+   "outcome": "denied",
+   "D": "2014-08-22",
+   "F": "2014-05-14",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [],
+   "offices": [],
+   "rule": "none",
+   "award": null,
+   "reason": "no solicitation number in decision text, and no verified pilot match"
+  },
+  {
+   "id": "180cbd515b86bb9480b7c200d9cd7e7a",
+   "b_number": "B-408865.2,B-408865.3",
+   "protester": "System Integration and Development, Inc.",
+   "outcome": "denied",
+   "D": "2014-07-10",
+   "F": "2014-04-01",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "DOL131RP21686"
+   ],
+   "offices": [
+    "DOL131"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "e0d55b52a1897caa9a386d6b50933b77",
+   "b_number": "B-409217,B-409217.2",
+   "protester": "Call Henry, Inc.",
+   "outcome": "denied",
+   "D": "2014-02-10",
+   "F": "2013-11-02",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "NNC13ZFD017J"
+   ],
+   "offices": [
+    "NNC13Z"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "NNC08TA05T",
+    "generated_id": "CONT_AWD_NNC08TA05T_8000_NNC07BA04B_8000",
+    "recipient": "CALL HENRY INC",
+    "start": "2007-10-24",
+    "end": "2013-11-30",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "7e0bc1bbc291283b88d7670aeabee9a1",
+   "b_number": "B-409147,B-409147.2",
+   "protester": "CACI Technologies, Inc.",
+   "outcome": "denied",
+   "D": "2014-01-27",
+   "F": "2013-10-19",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [],
+   "offices": [],
+   "rule": "none",
+   "award": null,
+   "reason": "no solicitation number in decision text, and no verified pilot match"
+  },
+  {
+   "id": "2dd9929c251d0fbe2e55eac68c93c083",
+   "b_number": "B-417586",
+   "protester": "Gulf Civilization General Trading & Contracting Company",
+   "outcome": "denied",
+   "D": "2019-08-23",
+   "F": "2019-05-15",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "SP4510-19-Q-0004"
+   ],
+   "offices": [
+    "SP4510"
+   ],
+   "rule": "pilot",
+   "award": {
+    "piid": "SP451016M0028",
+    "generated_id": "CONT_AWD_SP451016M0028_9700_-NONE-_-NONE-",
+    "recipient": "GULF CIVILIZATION GENERAL TRADING & CONTRACTING COMPANY",
+    "start": "2016-06-15",
+    "end": "2019-10-31",
+    "type": "contract"
+   },
+   "reason": "pilot verified match (complete PIID + name)"
+  },
+  {
+   "id": "3704df2763e65d7e0e1742e255cf2be9",
+   "b_number": "B-414342.2,B-414342.3,B-414342.4",
+   "protester": "Hope Village, Inc.",
+   "outcome": "sustained",
+   "D": "2019-02-21",
+   "F": "2018-11-13",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "RFP-200-1270-ES"
+   ],
+   "offices": [
+    "RFP200"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "611d1df3834ccb83a4ca7dbb8d6072c6",
+   "b_number": "B-417026,B-417026.2,B-417026.3,B-417026.4",
+   "protester": "OGSystems, LLC",
+   "outcome": "sustained",
+   "D": "2019-01-22",
+   "F": "2018-10-14",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "HM0476-18-D-0004"
+   ],
+   "offices": [
+    "HM0476"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "b874e617c7f039894dd8e69c8d500dd6",
+   "b_number": "B-416208.3",
+   "protester": "Knowlogy Corporation",
+   "outcome": "denied",
+   "D": "2018-12-20",
+   "F": "2018-09-19",
+   "F_source": "stated in decision",
+   "solicitations": [
+    "ID03180005"
+   ],
+   "offices": [
+    "ID0318"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "21a5a9c341c3abe42d772aa1a387f0b2",
+   "b_number": "B-417133",
+   "protester": "Interactive Government Holdings, Inc.",
+   "outcome": "denied",
+   "D": "2019-01-24",
+   "F": "2018-10-16",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "H9821018R0024"
+   ],
+   "offices": [
+    "H98210"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "H9821015C0011",
+    "generated_id": "CONT_AWD_H9821015C0011_9700_-NONE-_-NONE-",
+    "recipient": "INTERACTIVE GOVERNMENT HOLDINGS, INC.",
+    "start": "2015-04-01",
+    "end": "2018-11-23",
+    "type": "contract"
+   },
+   "reason": "office code H98210 + name + live at F (1 candidate(s))"
+  },
+  {
+   "id": "866979a43d17355755f7f3ec40d72b98",
+   "b_number": "B-416917",
+   "protester": "MIRACORP, Inc.",
+   "outcome": "dismissed",
+   "D": "2019-01-02",
+   "F": "2018-09-24",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "89503118RWA000008"
+   ],
+   "offices": [
+    "895031"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "9de2f383979fe24d2e3c1ab4d5362031",
+   "b_number": "B-416755",
+   "protester": "Network Security Systems Plus, Inc.",
+   "outcome": "denied",
+   "D": "2018-12-06",
+   "F": "2018-08-28",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "N65236-18-R-3086"
+   ],
+   "offices": [
+    "N65236"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "N6523618F3045",
+    "generated_id": "CONT_AWD_N6523618F3045_9700_N6523613D4971_9700",
+    "recipient": "NETWORK SECURITY SYSTEMS PLUS, INC",
+    "start": "2018-03-05",
+    "end": "2018-09-01",
+    "type": "contract"
+   },
+   "reason": "office code N65236 + name + live at F (4 candidate(s))"
+  },
+  {
+   "id": "0e36868bd4c98ccece9bd5c1e7f9c27f",
+   "b_number": "B-416680",
+   "protester": "Valbin Corporation",
+   "outcome": "denied",
+   "D": "2018-11-09",
+   "F": "2018-08-01",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "HHM402-18-R-0004"
+   ],
+   "offices": [
+    "HHM402"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "ed09b5b1892a84c3123a16cafd403496",
+   "b_number": "B-415930,B-415930.2",
+   "protester": "Torres Advanced Enterprise Solutions, LLC",
+   "outcome": "denied",
+   "D": "2018-04-23",
+   "F": "2018-01-13",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [],
+   "offices": [],
+   "rule": "none",
+   "award": null,
+   "reason": "no solicitation number in decision text, and no verified pilot match"
+  },
+  {
+   "id": "fa2eb9417fb8174ac9fd0123b6ad83f2",
+   "b_number": "B-416382",
+   "protester": "Roco Rescue, Inc.",
+   "outcome": "denied",
+   "D": "2018-08-09",
+   "F": "2018-05-01",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "FA8629-17-R-5003"
+   ],
+   "offices": [
+    "FA8629"
+   ],
+   "rule": "ambiguous",
+   "award": null,
+   "reason": "ambiguous incumbent: FA862918F0004, FA862918F0008"
+  },
+  {
+   "id": "d04e04adf2ce34ae5618875c715d61b7",
+   "b_number": "B-416203,B-416203.2",
+   "protester": "Metro Productions Government Services, LLC",
+   "outcome": "denied",
+   "D": "2018-07-06",
+   "F": "2018-03-28",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "W15QKN-18-R"
+   ],
+   "offices": [
+    "W15QKN"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "W15QKN15C0110",
+    "generated_id": "CONT_AWD_W15QKN15C0110_9700_-NONE-_-NONE-",
+    "recipient": "METRO PRODUCTIONS GOVERNMENT SERVICES, LLC",
+    "start": "2015-09-24",
+    "end": "2018-07-13",
+    "type": "contract"
+   },
+   "reason": "office code W15QKN + name + live at F (1 candidate(s))"
+  },
+  {
+   "id": "5a652b9c844e381ec74bec168db7eb94",
+   "b_number": "B-416158",
+   "protester": "Chenega Healthcare Services, LLC",
+   "outcome": "denied",
+   "D": "2018-06-04",
+   "F": "2018-02-24",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "DE-SOL-0010843"
+   ],
+   "offices": [
+    "DESOL0"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  },
+  {
+   "id": "0cf7943c298c6e72c6628322399af524",
+   "b_number": "B-416075",
+   "protester": "LOGC2, Inc.",
+   "outcome": "denied",
+   "D": "2018-06-05",
+   "F": "2018-02-25",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "W52P1J-17-R-TMS3"
+   ],
+   "offices": [
+    "W52P1J"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "W52P1J14F0028",
+    "generated_id": "CONT_AWD_W52P1J14F0028_9700_GS35F0204X_4732",
+    "recipient": "LOGC2 INC",
+    "start": "2014-08-27",
+    "end": "2018-09-30",
+    "type": "contract"
+   },
+   "reason": "office code W52P1J + name + live at F (1 candidate(s))"
+  },
+  {
+   "id": "340a7ba9950b254da0e04bf4e0177586",
+   "b_number": "B-416059",
+   "protester": "Louis Berger Power, LLC",
+   "outcome": "denied",
+   "D": "2018-05-24",
+   "F": "2018-02-13",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "W912BU-18-R-0012"
+   ],
+   "offices": [
+    "W912BU"
+   ],
+   "rule": "office",
+   "award": {
+    "piid": "W912BU18F0005",
+    "generated_id": "CONT_AWD_W912BU18F0005_9700_GS06F001GA_4732",
+    "recipient": "LOUIS BERGER POWER, LLC",
+    "start": "2017-11-02",
+    "end": "2021-11-15",
+    "type": "contract"
+   },
+   "reason": "office code W912BU + name + live at F (1 candidate(s))"
+  },
+  {
+   "id": "1686f469cd2696b66d369d4b5785f4e4",
+   "b_number": "B-417141",
+   "protester": "ACLC, LLC",
+   "outcome": "denied",
+   "D": "2019-03-05",
+   "F": "2018-11-25",
+   "F_source": "estimated: D - 100 days",
+   "solicitations": [
+    "H92239-18-R-0011"
+   ],
+   "offices": [
+    "H92239"
+   ],
+   "rule": "none",
+   "award": null,
+   "reason": "no award to the protester under the solicitation office live at F, and no verified pilot match"
+  }
+ ]
+}

@@ -1,0 +1,75 @@
+{
+ "protocol": "protocol-v2.md + protocol-v2-amendment-1.md (second registered pass)",
+ "built_at": "2026-12-11T23:35:44.179Z",
+ "population": 100,
+ "identified": {
+  "office": 21,
+  "pilot": 19,
+  "bq_solicitation_link": 4,
+  "ambiguous": 7,
+  "none": 49
+ },
+ "results": {
+  "YES": 22,
+  "NO": 16,
+  "NOT_AT_RISK": 3,
+  "UNDECIDABLE": 59
+ },
+ "decidable": 38,
+ "target_met": false,
+ "rate_any_extension": 0.5789473684210527,
+ "rate_excluding_option_only": 0.5294117647058824,
+ "yes_by_type": {
+  "option": 14,
+  "extension_mod": 15,
+  "bridge": 3,
+  "option_only": 4
+ },
+ "months_added": {
+  "n": 22,
+  "median": 5.05,
+  "min": 0.7,
+  "max": 39.6
+ },
+ "by_gao_outcome": {
+  "denied": {
+   "YES": 21,
+   "NO": 15,
+   "NOT_AT_RISK": 3,
+   "UNDECIDABLE": 46
+  },
+  "sustained": {
+   "YES": 1,
+   "NO": 1,
+   "NOT_AT_RISK": 0,
+   "UNDECIDABLE": 9
+  },
+  "dismissed": {
+   "YES": 0,
+   "NO": 0,
+   "NOT_AT_RISK": 0,
+   "UNDECIDABLE": 4
+  }
+ },
+ "undecidable_reasons": {
+  "no extension in history, but the bridge-award search failed": 3,
+  "ambiguous incumbent": 7,
+  "no incumbent identified": 49
+ },
+ "by_pass": {
+  "v2": {
+   "cases": 45,
+   "YES": 21,
+   "NO": 15,
+   "NOT_AT_RISK": 3,
+   "UNDECIDABLE": 6
+  },
+  "v2b": {
+   "cases": 55,
+   "YES": 1,
+   "NO": 1,
+   "NOT_AT_RISK": 0,
+   "UNDECIDABLE": 53
+  }
+ }
+}

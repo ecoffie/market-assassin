@@ -1,0 +1,827 @@
+{
+ "protocol": "docs/research/gao-protest-time/protocol-v3-amendment-2.md (third registered pass)",
+ "built_at": "2026-12-13T04:35:08.682Z",
+ "population": 297,
+ "identified": {
+  "office": 63,
+  "pilot": 0,
+  "bq_solicitation_link": 6,
+  "sam_award_notice": 0,
+  "ambiguous": 12,
+  "none": 216
+ },
+ "results": {
+  "YES": 42,
+  "NO": 13,
+  "NOT_AT_RISK": 6,
+  "UNDECIDABLE": 236
+ },
+ "decidable": 55,
+ "total_decidable_across_passes": 93,
+ "target_met": false,
+ "rate_any_extension": 0.7636363636363637,
+ "rate_excluding_option_only": 0.6904761904761905,
+ "yes_by_type": {
+  "option": 18,
+  "extension_mod": 23,
+  "bridge": 7,
+  "option_only": 13
+ },
+ "months_added": {
+  "n": 42,
+  "median": 4,
+  "min": 0.7,
+  "max": 51
+ },
+ "by_gao_outcome": {
+  "denied": {
+   "YES": 32,
+   "NO": 12,
+   "NOT_AT_RISK": 5,
+   "UNDECIDABLE": 181
+  },
+  "sustained": {
+   "YES": 7,
+   "NO": 0,
+   "NOT_AT_RISK": 1,
+   "UNDECIDABLE": 27
+  },
+  "dismissed": {
+   "YES": 3,
+   "NO": 1,
+   "NOT_AT_RISK": 0,
+   "UNDECIDABLE": 10
+  }
+ },
+ "undecidable_reasons": {
+  "no incumbent identified": 216,
+  "ambiguous incumbent": 12,
+  "no extension in history, but the bridge-award search failed": 8
+ },
+ "by_stratum_v3": {
+  "A_new": {
+   "cases": 220,
+   "identified": {
+    "office": 51,
+    "pilot": 0,
+    "bq_solicitation_link": 5,
+    "rule4": 0,
+    "ambiguous": 7,
+    "none": 157
+   },
+   "results": {
+    "YES": 33,
+    "NO": 11,
+    "NOT_AT_RISK": 5,
+    "UNDECIDABLE": 171
+   },
+   "decidable": 44,
+   "any_extension": {
+    "yes": 33,
+    "total": 44,
+    "wilson_95": {
+     "rate": 0.75,
+     "low": 0.6056,
+     "high": 0.8543
+    }
+   },
+   "excluding_option_only": {
+    "yes": 22,
+    "total": 33,
+    "wilson_95": {
+     "rate": 0.6667,
+     "low": 0.4961,
+     "high": 0.8025
+    }
+   },
+   "yes_by_type": {
+    "option": 14,
+    "extension_mod": 17,
+    "bridge": 6,
+    "option_only": 11
+   },
+   "months_added": {
+    "n": 33,
+    "median": 4,
+    "min": 0.7,
+    "max": 51
+   },
+   "months_added_by_type": {
+    "option": {
+     "n": 14,
+     "median": 5.5,
+     "min": 1,
+     "max": 36
+    },
+    "extension_mod": {
+     "n": 17,
+     "median": 4,
+     "min": 0.7,
+     "max": 51
+    },
+    "bridge": {
+     "n": 6,
+     "median": 3.4,
+     "min": 2,
+     "max": 8.1
+    }
+   },
+   "by_gao_outcome": {
+    "denied": {
+     "YES": 23,
+     "NO": 10,
+     "NOT_AT_RISK": 4,
+     "UNDECIDABLE": 129
+    },
+    "sustained": {
+     "YES": 7,
+     "NO": 0,
+     "NOT_AT_RISK": 1,
+     "UNDECIDABLE": 22
+    },
+    "dismissed": {
+     "YES": 3,
+     "NO": 1,
+     "NOT_AT_RISK": 0,
+     "UNDECIDABLE": 9
+    }
+   },
+   "undecidable_reasons": {
+    "no incumbent identified": 157,
+    "ambiguous incumbent": 7,
+    "no extension in history, but the bridge-award search failed": 7
+   }
+  },
+  "B": {
+   "cases": 77,
+   "identified": {
+    "office": 12,
+    "pilot": 0,
+    "bq_solicitation_link": 1,
+    "rule4": 0,
+    "ambiguous": 5,
+    "none": 59
+   },
+   "results": {
+    "YES": 9,
+    "NO": 2,
+    "NOT_AT_RISK": 1,
+    "UNDECIDABLE": 65
+   },
+   "decidable": 11,
+   "any_extension": {
+    "yes": 9,
+    "total": 11,
+    "wilson_95": {
+     "rate": 0.8182,
+     "low": 0.523,
+     "high": 0.9486
+    }
+   },
+   "excluding_option_only": {
+    "yes": 7,
+    "total": 9,
+    "wilson_95": {
+     "rate": 0.7778,
+     "low": 0.4526,
+     "high": 0.9368
+    }
+   },
+   "yes_by_type": {
+    "option": 4,
+    "extension_mod": 6,
+    "bridge": 1,
+    "option_only": 2
+   },
+   "months_added": {
+    "n": 9,
+    "median": 4,
+    "min": 2,
+    "max": 8
+   },
+   "months_added_by_type": {
+    "option": {
+     "n": 4,
+     "median": 6.5,
+     "min": 3,
+     "max": 8
+    },
+    "extension_mod": {
+     "n": 6,
+     "median": 4.45,
+     "min": 2,
+     "max": 8
+    },
+    "bridge": {
+     "n": 1,
+     "median": 4,
+     "min": 4,
+     "max": 4
+    }
+   },
+   "by_gao_outcome": {
+    "denied": {
+     "YES": 9,
+     "NO": 2,
+     "NOT_AT_RISK": 1,
+     "UNDECIDABLE": 52
+    },
+    "sustained": {
+     "YES": 0,
+     "NO": 0,
+     "NOT_AT_RISK": 0,
+     "UNDECIDABLE": 5
+    },
+    "dismissed": {
+     "YES": 0,
+     "NO": 0,
+     "NOT_AT_RISK": 0,
+     "UNDECIDABLE": 1
+    }
+   },
+   "undecidable_reasons": {
+    "no incumbent identified": 59,
+    "ambiguous incumbent": 5,
+    "no extension in history, but the bridge-award search failed": 1
+   }
+  },
+  "v3_combined": {
+   "cases": 297,
+   "identified": {
+    "office": 63,
+    "pilot": 0,
+    "bq_solicitation_link": 6,
+    "rule4": 0,
+    "ambiguous": 12,
+    "none": 216
+   },
+   "results": {
+    "YES": 42,
+    "NO": 13,
+    "NOT_AT_RISK": 6,
+    "UNDECIDABLE": 236
+   },
+   "decidable": 55,
+   "any_extension": {
+    "yes": 42,
+    "total": 55,
+    "wilson_95": {
+     "rate": 0.7636,
+     "low": 0.6365,
+     "high": 0.8563
+    }
+   },
+   "excluding_option_only": {
+    "yes": 29,
+    "total": 42,
+    "wilson_95": {
+     "rate": 0.6905,
+     "low": 0.5397,
+     "high": 0.8093
+    }
+   },
+   "yes_by_type": {
+    "option": 18,
+    "extension_mod": 23,
+    "bridge": 7,
+    "option_only": 13
+   },
+   "months_added": {
+    "n": 42,
+    "median": 4,
+    "min": 0.7,
+    "max": 51
+   },
+   "months_added_by_type": {
+    "option": {
+     "n": 18,
+     "median": 5.5,
+     "min": 1,
+     "max": 36
+    },
+    "extension_mod": {
+     "n": 23,
+     "median": 4,
+     "min": 0.7,
+     "max": 51
+    },
+    "bridge": {
+     "n": 7,
+     "median": 4,
+     "min": 2,
+     "max": 8.1
+    }
+   },
+   "by_gao_outcome": {
+    "denied": {
+     "YES": 32,
+     "NO": 12,
+     "NOT_AT_RISK": 5,
+     "UNDECIDABLE": 181
+    },
+    "sustained": {
+     "YES": 7,
+     "NO": 0,
+     "NOT_AT_RISK": 1,
+     "UNDECIDABLE": 27
+    },
+    "dismissed": {
+     "YES": 3,
+     "NO": 1,
+     "NOT_AT_RISK": 0,
+     "UNDECIDABLE": 10
+    }
+   },
+   "undecidable_reasons": {
+    "no incumbent identified": 216,
+    "ambiguous incumbent": 12,
+    "no extension in history, but the bridge-award search failed": 8
+   }
+  }
+ },
+ "section7": {
+  "target_decidable": 150,
+  "total_decidable_reached": 93,
+  "target_met": false,
+  "stopping_reason": "Stratum B ran out (all 220 kept Stratum A + all 77 kept Stratum B processed in 2 batches); Rule 4 failed validation gate so Rules 1 and 3 only were used.",
+  "gates": {
+   "calibration_30": {
+    "kept_by_both_readers": 28,
+    "strict_name_matched": 27,
+    "threshold": 27,
+    "pass": true
+   },
+   "rule4_40": {
+    "returned": 25,
+    "min_returned": 24,
+    "exact_piid_match": 12,
+    "precision_among_returned": 0.48,
+    "min_precision": 0.9,
+    "pass": false,
+    "used": false
+   }
+  },
+  "bq_total_bytes_scanned": 26576970806,
+  "bq_queries": [
+   {
+    "label": "rule4-validation-40",
+    "dryRunBytes": 10527637896,
+    "actualBytes": 10527637896,
+    "at": "2026-12-13T02:47:08.875Z"
+   },
+   {
+    "label": "rule3-solicitation-link-batch-1",
+    "dryRunBytes": 8024666455,
+    "actualBytes": 8024666455,
+    "at": "2026-12-13T03:26:30.376Z"
+   },
+   {
+    "label": "rule3-solicitation-link-batch-2",
+    "dryRunBytes": 8024666455,
+    "actualBytes": 8024666455,
+    "at": "2026-12-13T03:37:48.604Z"
+   }
+  ],
+  "population_funnel": {
+   "candidates_A": 335,
+   "candidates_B": 124,
+   "kept_A": 220,
+   "kept_B": 77,
+   "excluded_A": 115,
+   "excluded_B": 47,
+   "excluded_reasons_A": {
+    "not_award_protest": 53,
+    "other_firm_incumbent": 34,
+    "unclear": 11,
+    "affiliate_or_lease_or_nonfederal": 6,
+    "incumbent_was_sub_or_team": 8,
+    "verifier_rejected": 1,
+    "reader_missing_response": 2
+   },
+   "excluded_reasons_B": {
+    "unclear": 27,
+    "reader_missing_response": 2,
+    "incumbent_was_sub_or_team": 1,
+    "not_award_protest": 9,
+    "affiliate_or_lease_or_nonfederal": 6,
+    "labeller_excluded": 2
+   }
+  },
+  "stratum_A_original_100_v2_v2b": {
+   "cases": 100,
+   "YES": 22,
+   "NO": 16,
+   "NOT_AT_RISK": 3,
+   "UNDECIDABLE": 59,
+   "decidable": 38,
+   "any_extension": {
+    "yes": 22,
+    "decidable": 38,
+    "rate": 0.5789,
+    "pct": "57.9%",
+    "low": 0.4219,
+    "high": 0.7215,
+    "ci_pct": "42.2-72.1%"
+   },
+   "excluding_option_only": {
+    "yes": 18,
+    "decidable": 34,
+    "rate": 0.5294,
+    "pct": "52.9%",
+    "low": 0.3674,
+    "high": 0.6855,
+    "ci_pct": "36.7-68.5%"
+   },
+   "yes_by_type": {
+    "option": 14,
+    "extension_mod": 15,
+    "bridge": 3,
+    "option_only": 4
+   },
+   "months_added_all_yes": {
+    "n": 22,
+    "median": 5.05,
+    "min": 0.7,
+    "max": 39.6
+   },
+   "months_added_by_type": {
+    "option": {
+     "n": 14,
+     "median": 5.05,
+     "min": 3,
+     "max": 18
+    },
+    "extension_mod": {
+     "n": 15,
+     "median": 5,
+     "min": 0.7,
+     "max": 39.6
+    },
+    "bridge": {
+     "n": 3,
+     "median": 11.9,
+     "min": 0.9,
+     "max": 12
+    }
+   },
+   "by_gao_outcome": {
+    "denied": {
+     "YES": 21,
+     "NO": 15,
+     "NOT_AT_RISK": 3,
+     "UNDECIDABLE": 46
+    },
+    "sustained": {
+     "YES": 1,
+     "NO": 1,
+     "NOT_AT_RISK": 0,
+     "UNDECIDABLE": 9
+    },
+    "dismissed": {
+     "YES": 0,
+     "NO": 0,
+     "NOT_AT_RISK": 0,
+     "UNDECIDABLE": 4
+    }
+   },
+   "undecidable_reasons": {
+    "no extension in history, but the bridge-award search failed (bridge search capped at 100)": 3,
+    "ambiguous incumbent": 7,
+    "no incumbent identified": 49
+   }
+  },
+  "stratum_A_v3_new": {
+   "cases": 220,
+   "YES": 33,
+   "NO": 11,
+   "NOT_AT_RISK": 5,
+   "UNDECIDABLE": 171,
+   "decidable": 44,
+   "any_extension": {
+    "yes": 33,
+    "decidable": 44,
+    "rate": 0.75,
+    "pct": "75.0%",
+    "low": 0.6056,
+    "high": 0.8543,
+    "ci_pct": "60.6-85.4%"
+   },
+   "excluding_option_only": {
+    "yes": 22,
+    "decidable": 33,
+    "rate": 0.6667,
+    "pct": "66.7%",
+    "low": 0.4961,
+    "high": 0.8025,
+    "ci_pct": "49.6-80.2%"
+   },
+   "yes_by_type": {
+    "option": 14,
+    "extension_mod": 17,
+    "bridge": 6,
+    "option_only": 11
+   },
+   "months_added_all_yes": {
+    "n": 33,
+    "median": 4,
+    "min": 0.7,
+    "max": 51
+   },
+   "months_added_by_type": {
+    "option": {
+     "n": 14,
+     "median": 5.5,
+     "min": 1,
+     "max": 36
+    },
+    "extension_mod": {
+     "n": 17,
+     "median": 4,
+     "min": 0.7,
+     "max": 51
+    },
+    "bridge": {
+     "n": 6,
+     "median": 3.4,
+     "min": 2,
+     "max": 8.1
+    }
+   },
+   "by_gao_outcome": {
+    "denied": {
+     "YES": 23,
+     "NO": 10,
+     "NOT_AT_RISK": 4,
+     "UNDECIDABLE": 129
+    },
+    "sustained": {
+     "YES": 7,
+     "NO": 0,
+     "NOT_AT_RISK": 1,
+     "UNDECIDABLE": 22
+    },
+    "dismissed": {
+     "YES": 3,
+     "NO": 1,
+     "NOT_AT_RISK": 0,
+     "UNDECIDABLE": 9
+    }
+   },
+   "undecidable_reasons": {
+    "no incumbent identified": 157,
+    "ambiguous incumbent": 7,
+    "no extension in history, but the bridge-award search failed (bridge search capped at 100)": 7
+   }
+  },
+  "stratum_A_total_320": {
+   "cases": 320,
+   "YES": 55,
+   "NO": 27,
+   "NOT_AT_RISK": 8,
+   "UNDECIDABLE": 230,
+   "decidable": 82,
+   "any_extension": {
+    "yes": 55,
+    "decidable": 82,
+    "rate": 0.6707,
+    "pct": "67.1%",
+    "low": 0.5634,
+    "high": 0.7628,
+    "ci_pct": "56.3-76.3%"
+   },
+   "excluding_option_only": {
+    "yes": 40,
+    "decidable": 67,
+    "rate": 0.597,
+    "pct": "59.7%",
+    "low": 0.4774,
+    "high": 0.7061,
+    "ci_pct": "47.7-70.6%"
+   },
+   "yes_by_type": {
+    "option": 28,
+    "extension_mod": 32,
+    "bridge": 9,
+    "option_only": 15
+   },
+   "months_added_all_yes": {
+    "n": 55,
+    "median": 5,
+    "min": 0.7,
+    "max": 51
+   },
+   "months_added_by_type": {
+    "option": {
+     "n": 28,
+     "median": 5.05,
+     "min": 1,
+     "max": 36
+    },
+    "extension_mod": {
+     "n": 32,
+     "median": 4.1,
+     "min": 0.7,
+     "max": 51
+    },
+    "bridge": {
+     "n": 9,
+     "median": 4,
+     "min": 0.9,
+     "max": 12
+    }
+   },
+   "by_gao_outcome": {
+    "denied": {
+     "YES": 44,
+     "NO": 25,
+     "NOT_AT_RISK": 7,
+     "UNDECIDABLE": 175
+    },
+    "sustained": {
+     "YES": 8,
+     "NO": 1,
+     "NOT_AT_RISK": 1,
+     "UNDECIDABLE": 31
+    },
+    "dismissed": {
+     "YES": 3,
+     "NO": 1,
+     "NOT_AT_RISK": 0,
+     "UNDECIDABLE": 13
+    }
+   },
+   "undecidable_reasons": {
+    "no extension in history, but the bridge-award search failed (bridge search capped at 100)": 10,
+    "ambiguous incumbent": 14,
+    "no incumbent identified": 206
+   }
+  },
+  "stratum_B_v3": {
+   "cases": 77,
+   "YES": 9,
+   "NO": 2,
+   "NOT_AT_RISK": 1,
+   "UNDECIDABLE": 65,
+   "decidable": 11,
+   "any_extension": {
+    "yes": 9,
+    "decidable": 11,
+    "rate": 0.8182,
+    "pct": "81.8%",
+    "low": 0.523,
+    "high": 0.9486,
+    "ci_pct": "52.3-94.9%"
+   },
+   "excluding_option_only": {
+    "yes": 7,
+    "decidable": 9,
+    "rate": 0.7778,
+    "pct": "77.8%",
+    "low": 0.4526,
+    "high": 0.9368,
+    "ci_pct": "45.3-93.7%"
+   },
+   "yes_by_type": {
+    "option": 4,
+    "extension_mod": 6,
+    "bridge": 1,
+    "option_only": 2
+   },
+   "months_added_all_yes": {
+    "n": 9,
+    "median": 4,
+    "min": 2,
+    "max": 8
+   },
+   "months_added_by_type": {
+    "option": {
+     "n": 4,
+     "median": 6.5,
+     "min": 3,
+     "max": 8
+    },
+    "extension_mod": {
+     "n": 6,
+     "median": 4.45,
+     "min": 2,
+     "max": 8
+    },
+    "bridge": {
+     "n": 1,
+     "median": 4,
+     "min": 4,
+     "max": 4
+    }
+   },
+   "by_gao_outcome": {
+    "denied": {
+     "YES": 9,
+     "NO": 2,
+     "NOT_AT_RISK": 1,
+     "UNDECIDABLE": 52
+    },
+    "sustained": {
+     "YES": 0,
+     "NO": 0,
+     "NOT_AT_RISK": 0,
+     "UNDECIDABLE": 5
+    },
+    "dismissed": {
+     "YES": 0,
+     "NO": 0,
+     "NOT_AT_RISK": 0,
+     "UNDECIDABLE": 1
+    }
+   },
+   "undecidable_reasons": {
+    "no incumbent identified": 59,
+    "ambiguous incumbent": 5,
+    "no extension in history, but the bridge-award search failed (bridge search capped at 100)": 1
+   }
+  },
+  "combined_A_plus_B_pooled_for_timing_only": {
+   "label": "A + B: different questions, pooled for timing only",
+   "cases": 397,
+   "YES": 64,
+   "NO": 29,
+   "NOT_AT_RISK": 9,
+   "UNDECIDABLE": 295,
+   "decidable": 93,
+   "any_extension": {
+    "yes": 64,
+    "decidable": 93,
+    "rate": 0.6882,
+    "pct": "68.8%",
+    "low": 0.5881,
+    "high": 0.7733,
+    "ci_pct": "58.8-77.3%"
+   },
+   "excluding_option_only": {
+    "yes": 47,
+    "decidable": 76,
+    "rate": 0.6184,
+    "pct": "61.8%",
+    "low": 0.506,
+    "high": 0.7194,
+    "ci_pct": "50.6-71.9%"
+   },
+   "yes_by_type": {
+    "option": 32,
+    "extension_mod": 38,
+    "bridge": 10,
+    "option_only": 17
+   },
+   "months_added_all_yes": {
+    "n": 64,
+    "median": 4.6,
+    "min": 0.7,
+    "max": 51
+   },
+   "months_added_by_type": {
+    "option": {
+     "n": 32,
+     "median": 5.05,
+     "min": 1,
+     "max": 36
+    },
+    "extension_mod": {
+     "n": 38,
+     "median": 4.1,
+     "min": 0.7,
+     "max": 51
+    },
+    "bridge": {
+     "n": 10,
+     "median": 4,
+     "min": 0.9,
+     "max": 12
+    }
+   },
+   "by_gao_outcome": {
+    "denied": {
+     "YES": 53,
+     "NO": 27,
+     "NOT_AT_RISK": 8,
+     "UNDECIDABLE": 227
+    },
+    "sustained": {
+     "YES": 8,
+     "NO": 1,
+     "NOT_AT_RISK": 1,
+     "UNDECIDABLE": 36
+    },
+    "dismissed": {
+     "YES": 3,
+     "NO": 1,
+     "NOT_AT_RISK": 0,
+     "UNDECIDABLE": 14
+    }
+   },
+   "undecidable_reasons": {
+    "no extension in history, but the bridge-award search failed (bridge search capped at 100)": 11,
+    "ambiguous incumbent": 19,
+    "no incumbent identified": 265
+   }
+  }
+ }
+}
