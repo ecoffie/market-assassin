@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path';
 import { cachedPost, nameMatches } from './usaspending';
 import { parse } from 'csv-parse/sync';
 import { passSuffix } from './args';
-import { confirmedOnly, isDecided, type AuditRow } from './contract-audit';
+import { applyContractAudit, isDecided, NOT_CONFIRMED, type AuditRow } from './contract-audit';
 import { DAY, decide, type Bridge, type Decision } from './decide';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -85,9 +85,9 @@ async function main() {
   }
   writeFileSync(join(STUDY, `cases-${SUF}.csv`), lines.join('\n') + '\n');
 
-  // Everything below is the headline: confirmed contracts only.
+  // Below, YES and NO mean confirmed contracts only. Every case stays in the cohort counts.
   const audit = parse(readFileSync(join(STUDY, 'contract-audit-v3.csv'), 'utf8'), { columns: true, bom: true }) as AuditRow[];
-  const rows = confirmedOnly(all, audit);
+  const rows = applyContractAudit(all, audit);
 
   const wilson95 = (k: number, n: number) => {
     if (!n) return null;
@@ -109,7 +109,7 @@ async function main() {
     return {
       cases: sub.length,
       identified: { office: byS((x) => x.rule === 'office'), pilot: byS((x) => x.rule === 'pilot'), bq_solicitation_link: byS((x) => x.rule === 'bq'), rule4: byS((x) => x.rule === 'rule4'), ambiguous: byS((x) => x.rule === 'ambiguous'), none: byS((x) => x.rule === 'none') },
-      results: { YES: ys.length, NO: ns.length, NOT_AT_RISK: byS((x) => x.result === 'NOT_AT_RISK'), UNDECIDABLE: byS((x) => x.result === 'UNDECIDABLE') },
+      results: { YES: ys.length, NO: ns.length, NOT_AT_RISK: byS((x) => x.result === 'NOT_AT_RISK'), UNDECIDABLE: byS((x) => x.result === 'UNDECIDABLE'), [NOT_CONFIRMED]: byS((x) => x.result === NOT_CONFIRMED) },
       decidable: ys.length + ns.length,
       any_extension: { yes: ys.length, total: ys.length + ns.length, wilson_95: wilson95(ys.length, ys.length + ns.length) },
       excluding_option_only: { yes: nonOpt.length, total: nonOpt.length + ns.length, wilson_95: wilson95(nonOpt.length, nonOpt.length + ns.length) },
@@ -120,7 +120,7 @@ async function main() {
         extension_mod: mStats(ys.filter((x) => x.types.includes('extension_mod') && x.monthsAdded != null).map((x) => x.monthsAdded)),
         bridge: mStats(ys.filter((x) => x.types.includes('bridge') && x.monthsAdded != null).map((x) => x.monthsAdded)),
       },
-      by_gao_outcome: Object.fromEntries(['denied', 'sustained', 'dismissed'].map((o) => [o, { YES: byS((x) => x.gao_outcome === o && x.result === 'YES'), NO: byS((x) => x.gao_outcome === o && x.result === 'NO'), NOT_AT_RISK: byS((x) => x.gao_outcome === o && x.result === 'NOT_AT_RISK'), UNDECIDABLE: byS((x) => x.gao_outcome === o && x.result === 'UNDECIDABLE') }])),
+      by_gao_outcome: Object.fromEntries(['denied', 'sustained', 'dismissed'].map((o) => [o, { YES: byS((x) => x.gao_outcome === o && x.result === 'YES'), NO: byS((x) => x.gao_outcome === o && x.result === 'NO'), NOT_AT_RISK: byS((x) => x.gao_outcome === o && x.result === 'NOT_AT_RISK'), UNDECIDABLE: byS((x) => x.gao_outcome === o && x.result === 'UNDECIDABLE'), [NOT_CONFIRMED]: byS((x) => x.gao_outcome === o && x.result === NOT_CONFIRMED) }])),
       undecidable_reasons: ur,
     };
   };
@@ -135,7 +135,7 @@ async function main() {
     protocol: SUF === 'v3' ? 'docs/research/gao-protest-time/protocol-v3-amendment-2.md (third registered pass)' : SUF === 'v2c' ? 'protocol-v2.md + amendments 1-2 (SAM award notices)' : SUF === 'v2b' ? 'protocol-v2.md + protocol-v2-amendment-1.md (second registered pass)' : 'docs/research/gao-protest-time/protocol-v2.md', built_at: new Date().toISOString(), population: all.length,
     decided_before_contract_audit: all.filter(isDecided).length,
     identified: { office: by((x) => x.rule === 'office'), pilot: by((x) => x.rule === 'pilot'), bq_solicitation_link: by((x) => x.rule === 'bq'), sam_award_notice: by((x) => x.rule === 'sam'), ambiguous: by((x) => x.rule === 'ambiguous'), none: by((x) => x.rule === 'none') },
-    results: { YES: yes.length, NO: no.length, NOT_AT_RISK: by((x) => x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.result === 'UNDECIDABLE') },
+    results: { YES: yes.length, NO: no.length, NOT_AT_RISK: by((x) => x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.result === 'UNDECIDABLE'), [NOT_CONFIRMED]: by((x) => x.result === NOT_CONFIRMED) },
     decidable: yes.length + no.length,
     total_decidable_across_passes: SUF === 'v3' ? v2bDecidable + yes.length + no.length : yes.length + no.length,
     target_met: SUF === 'v3' ? v2bDecidable + yes.length + no.length >= 150 : yes.length + no.length >= 50,
@@ -143,9 +143,9 @@ async function main() {
     rate_excluding_option_only: nonOptYes.length + no.length ? nonOptYes.length / (nonOptYes.length + no.length) : null,
     yes_by_type: { option: by((x) => x.result === 'YES' && x.types.includes('option')), extension_mod: by((x) => x.result === 'YES' && x.types.includes('extension_mod')), bridge: by((x) => x.result === 'YES' && x.types.includes('bridge')), option_only: yes.length - nonOptYes.length },
     months_added: { n: yes.filter((x) => x.monthsAdded != null).length, median: med(yes.map((x) => x.monthsAdded).filter((x) => x != null)), min: Math.min(...yes.map((x) => x.monthsAdded ?? Infinity)), max: Math.max(...yes.map((x) => x.monthsAdded ?? -Infinity)) },
-    by_gao_outcome: Object.fromEntries(['denied', 'sustained', 'dismissed'].map((o) => [o, { YES: by((x) => x.gao_outcome === o && x.result === 'YES'), NO: by((x) => x.gao_outcome === o && x.result === 'NO'), NOT_AT_RISK: by((x) => x.gao_outcome === o && x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.gao_outcome === o && x.result === 'UNDECIDABLE') }])),
+    by_gao_outcome: Object.fromEntries(['denied', 'sustained', 'dismissed'].map((o) => [o, { YES: by((x) => x.gao_outcome === o && x.result === 'YES'), NO: by((x) => x.gao_outcome === o && x.result === 'NO'), NOT_AT_RISK: by((x) => x.gao_outcome === o && x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.gao_outcome === o && x.result === 'UNDECIDABLE'), [NOT_CONFIRMED]: by((x) => x.gao_outcome === o && x.result === NOT_CONFIRMED) }])),
     undecidable_reasons: undecReasons,
-    by_pass: SUF === 'v2b' || SUF === 'v2c' ? Object.fromEntries((SUF === 'v2c' ? ['v2', 'v2b', 'v2c'] : ['v2', 'v2b']).map((ps) => [ps, { cases: by((x) => x.pass === ps), YES: by((x) => x.pass === ps && x.result === 'YES'), NO: by((x) => x.pass === ps && x.result === 'NO'), NOT_AT_RISK: by((x) => x.pass === ps && x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.pass === ps && x.result === 'UNDECIDABLE') }])) : undefined,
+    by_pass: SUF === 'v2b' || SUF === 'v2c' ? Object.fromEntries((SUF === 'v2c' ? ['v2', 'v2b', 'v2c'] : ['v2', 'v2b']).map((ps) => [ps, { cases: by((x) => x.pass === ps), YES: by((x) => x.pass === ps && x.result === 'YES'), NO: by((x) => x.pass === ps && x.result === 'NO'), NOT_AT_RISK: by((x) => x.pass === ps && x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.pass === ps && x.result === 'UNDECIDABLE'), [NOT_CONFIRMED]: by((x) => x.pass === ps && x.result === NOT_CONFIRMED) }])) : undefined,
     by_stratum_v3: SUF === 'v3' ? {
       A_new: statsFor(rows.filter((x) => x.stratum === 'A')),
       B: statsFor(rows.filter((x) => x.stratum === 'B')),

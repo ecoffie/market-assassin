@@ -11,7 +11,8 @@ const temps: string[] = [];
 afterAll(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
 /** Runs the real score.mts on two decided cases. Network answers are stubbed: every bridge search finds nothing. */
-function runScorer(audit: string[]) {
+function runScorer(audit: string[], pass?: 'c') {
+  const suf = pass ? 'v3' : 'v2';
   const root = mkdtempSync(join(tmpdir(), 'gao-score-')); temps.push(root);
   const study = join(root, 'docs/research/gao-protest-time');
   mkdirSync(study, { recursive: true });
@@ -19,17 +20,17 @@ function runScorer(audit: string[]) {
   symlinkSync(join(REPO, 'node_modules'), join(root, 'node_modules'));
   writeFileSync(join(root, 'package.json'), '{"type":"module"}');
   writeFileSync(join(root, 'stub.mjs'), 'globalThis.fetch = async () => new Response(JSON.stringify({ results: [], page_metadata: { hasNext: false } }));');
-  const row = (b: string, piid: string) => ({ b_number: b, outcome: 'denied', protester: 'ACME', F: '2024-05-20', F_source: 'stated', D: '2024-08-28', rule: 'office', award: { piid, generated_id: piid, recipient: 'ACME' } });
+  const row = (b: string, piid: string) => ({ b_number: b, outcome: 'denied', protester: 'ACME', F: '2024-05-20', F_source: 'stated', D: '2024-08-28', rule: 'office', stratum: 'A', award: { piid, generated_id: piid, recipient: 'ACME' } });
   const act = (date: string, mod: string, end: string) => ({ date, mod, end, actionType: null, description: '' });
-  writeFileSync(join(study, 'identified-v2.json'), JSON.stringify({ rows: [row('B-1', 'GOOD'), row('B-2', 'OTHER')] }));
-  writeFileSync(join(study, 'history-v2.json'), JSON.stringify({
+  writeFileSync(join(study, `identified-${suf}.json`), JSON.stringify({ rows: [row('B-1', 'GOOD'), row('B-2', 'OTHER')] }));
+  writeFileSync(join(study, `history-${suf}.json`), JSON.stringify({
     GOOD: { complete: true, actions: [act('2021-06-30', '0', '2024-06-30')] }, // NO
     OTHER: { complete: true, actions: [act('2021-06-30', '0', '2024-06-30'), act('2024-06-25', 'P1', '2024-09-30')] }, // YES
   }));
   writeFileSync(join(study, 'contract-audit-v3.csv'), ['b_number,piid,verdict', ...audit].join('\n') + '\n');
-  const run = spawnSync(process.execPath, ['--import', 'tsx', '--import', './stub.mjs', 'scripts/gao-protest-time/score.mts'], { cwd: root, encoding: 'utf8' });
-  const out = join(study, 'score-v2.json');
-  const cases = join(study, 'cases-v2.csv');
+  const run = spawnSync(process.execPath, ['--import', 'tsx', '--import', './stub.mjs', 'scripts/gao-protest-time/score.mts', ...(pass ? ['--pass', pass] : [])], { cwd: root, encoding: 'utf8' });
+  const out = join(study, `score-${suf}.json`);
+  const cases = join(study, `cases-${suf}.csv`);
   return { status: run.status, stderr: run.stderr, cases: existsSync(cases) ? readFileSync(cases, 'utf8') : null, score: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null };
 }
 
@@ -38,6 +39,15 @@ describe('study 5 scorer: only a contract audited RIGHT reaches a headline', () 
     const { status, stderr, score } = runScorer(['B-1,GOOD,RIGHT', `B-2,OTHER,${verdict}`]);
     expect(status, stderr).toBe(0);
     expect(score).toMatchObject({ decidable: 1, results: { YES: 0, NO: 1 }, rate_any_extension: 0, decided_before_contract_audit: 2 });
+  }, 30_000);
+
+  it.each(['WRONG', 'DOUBTFUL'])('keeps a case whose contract is %s in the cohort counts, outside every rate', (verdict) => {
+    const { score } = runScorer(['B-1,GOOD,RIGHT', `B-2,OTHER,${verdict}`], 'c');
+    const results = { YES: 0, NO: 1, NOT_AT_RISK: 0, UNDECIDABLE: 0, CONTRACT_NOT_CONFIRMED: 1 };
+    expect(score).toMatchObject({ population: 2, identified: { office: 2 }, results, by_gao_outcome: { denied: results } });
+    for (const group of ['A_new', 'v3_combined']) {
+      expect(score.by_stratum_v3[group]).toMatchObject({ cases: 2, identified: { office: 2 }, results, decidable: 1, any_extension: { yes: 0, total: 1 }, by_gao_outcome: { denied: results } });
+    }
   }, 30_000);
 
   it.each([
