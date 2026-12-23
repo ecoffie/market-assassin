@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  brokenSavedPlan,
   compliantReferencePlan,
   diffTouchesSetAside,
   evaluateSetAsideMatrix,
@@ -13,8 +14,8 @@ describe('audit-set-aside-horizon-parity', () => {
     expect(await evaluateSetAsideMatrix(compliantReferencePlan)).toEqual([]);
   });
 
-  it('catches the d898364 failure classes on Postgres (PGlite)', async () => {
-    const failures = await evaluateSetAsideMatrix();
+  it('catches the d898364 failure classes on Postgres (PGlite), from the SAVED broken planner', async () => {
+    const failures = await evaluateSetAsideMatrix(brokenSavedPlan);
     expect(failures.some((f) => f.label === 'setAside=Small Business' && f.horizon === 'forecasts')).toBe(true);
     expect(failures.some((f) => f.label === 'setAside=SDVOSB' && f.horizon === 'recompetes')).toBe(true);
     expect(failures.some((f) => f.label === 'setAside=8(A)' && f.horizon === 'recompetes')).toBe(true);
@@ -35,9 +36,11 @@ describe('audit-set-aside-horizon-parity', () => {
   });
 
   it('parses CLI flags and translates not.or / not.and / in.(...) predicates to parameterized SQL', () => {
-    expect(parseFlags(['--self-test'])).toEqual({ selfTest: true, all: false, baseRef: 'origin/main' });
-    expect(parseFlags(['--base', 'HEAD^1', '--all'])).toEqual({ selfTest: false, all: true, baseRef: 'HEAD^1' });
-    expect(parseFlags(['--base=origin/main'])).toEqual({ selfTest: false, all: false, baseRef: 'origin/main' });
+    expect(parseFlags(['--self-test'])).toEqual({ selfTest: true, all: false, baseRef: 'origin/main', planner: 'live' });
+    expect(parseFlags(['--base', 'HEAD^1', '--all'])).toEqual({ selfTest: false, all: true, baseRef: 'HEAD^1', planner: 'live' });
+    expect(parseFlags(['--base=origin/main'])).toEqual({ selfTest: false, all: false, baseRef: 'origin/main', planner: 'live' });
+    expect(parseFlags(['--all', '--planner=broken']).planner).toBe('broken');
+    expect(() => parseFlags(['--planner=other'])).toThrow(/unknown --planner/);
 
     const params: string[] = [];
     const sql = opToSql(

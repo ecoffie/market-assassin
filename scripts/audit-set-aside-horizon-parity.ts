@@ -16,21 +16,30 @@
  *
  * Trigger: runs on real Postgres (PGlite) whenever the diff against `--base` touches set-aside logic
  * under discovery/search/opportunities/recompete, or unconditionally with `--all`. An unreadable base
- * fails closed. `--self-test` verifies the evaluator passes a compliant plan and fails on main's
- * unfixed plan plus the d898364 failure shapes.
+ * fails closed. `--self-test` verifies the evaluator passes the reference planner and fails on the SAVED broken
+ * planner (set-aside-horizon-parity/broken-plans-d898364.json). Neither one reads the live planner, so fixing the
+ * product cannot turn the self-test red.
+ *
+ * Expectations follow Eric's rule (2026-12-23): "Women Owned" includes EDWOSB, like "WOSB"; "Veteran Owned" and
+ * "VOSB" include SDVOSB. A SAM code ("EDWOSB", "VSA", "SDVOSBC") is exact.
  *
  * Run:  npx tsx --tsconfig tsconfig.json scripts/audit-set-aside-horizon-parity.ts --self-test
  *       npx tsx --tsconfig tsconfig.json scripts/audit-set-aside-horizon-parity.ts --base HEAD^1
  *       npx tsx --tsconfig tsconfig.json scripts/audit-set-aside-horizon-parity.ts --all
+ *       ... --all --planner=broken     (the saved broken planner: exits 1)
+ *       ... --all --planner=reference  (the reference planner: exits 0)
  */
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
-import { buildDiscoveryPlan, contextFor, type DiscoveryInput, type DiscoveryPlan, type Op } from '@/lib/discovery/plan';
+import { buildDiscoveryPlan, contextFor, type DiscoveryInput, type Op } from '@/lib/discovery/plan';
 import { MCP_POLICY } from '@/lib/discovery/policy';
 import { setAsideFilterCodes } from '@/lib/opportunities/map-data';
+import { compliantReferencePlan, type SetAsidePlanView } from './set-aside-horizon-parity/reference-planner';
+
+export { compliantReferencePlan };
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FIXED_CTX = contextFor(new Date('2026-03-02T12:00:00Z'));
@@ -147,8 +156,16 @@ export const SET_ASIDE_MATRIX: MatrixCase[] = [
     recompete: { mustAdmit: ['sdvosb', 'raw-sdvosb'], mustReject: except(ALL_RECOMPETE_IDS, ['sdvosb', 'raw-sdvosb', 'vosb']) },
     forecast: { mustAdmit: ['fc-sdvosb', 'fc-sdvosb-long'], mustReject: except(ALL_FORECAST_IDS, ['fc-sdvosb', 'fc-sdvosb-long', 'fc-vosb']) },
   },
-  // VOSB (never admits SDVOSB)
-  ...(['Veteran Owned', 'VOSB', 'VSA'] as const).map((setAside) => ({
+  // "Veteran Owned" and "VOSB" include SDVOSB (Eric 2026-12-23)
+  ...(['Veteran Owned', 'VOSB'] as const).map((setAside) => ({
+    label: `setAside=${setAside}`,
+    input: { query: 'IT services', setAside },
+    open: { mustAdmit: ['vosb', 'sdvosb'], mustReject: except(ALL_NOTICE_IDS, ['vosb', 'sdvosb']) },
+    recompete: { mustAdmit: ['vosb', 'sdvosb', 'raw-sdvosb'], mustReject: except(ALL_RECOMPETE_IDS, ['vosb', 'sdvosb', 'raw-sdvosb']) },
+    forecast: { mustAdmit: ['fc-vosb', 'fc-sdvosb', 'fc-sdvosb-long'], mustReject: except(ALL_FORECAST_IDS, ['fc-vosb', 'fc-sdvosb', 'fc-sdvosb-long']) },
+  })),
+  // SAM code VSA is exact: Veteran-Owned only
+  ...(['VSA'] as const).map((setAside) => ({
     label: `setAside=${setAside}`,
     input: { query: 'IT services', setAside },
     open: { mustAdmit: ['vosb'], mustReject: except(ALL_NOTICE_IDS, ['vosb']) },
@@ -171,22 +188,14 @@ export const SET_ASIDE_MATRIX: MatrixCase[] = [
     recompete: { mustAdmit: ['hubzone'], mustReject: except(ALL_RECOMPETE_IDS, ['hubzone']) },
     forecast: { mustAdmit: ['fc-hz'], mustReject: except(ALL_FORECAST_IDS, ['fc-hz']) },
   })),
-  // Women Owned (plain English excludes EDWOSB on Open & Coming back; Forecast WOSB group covers WOSB)
-  {
-    label: 'setAside=Women Owned',
-    input: { query: 'IT services', setAside: 'Women Owned' },
-    open: { mustAdmit: ['wosb'], mustReject: except(ALL_NOTICE_IDS, ['wosb']) },
-    recompete: { mustAdmit: ['wosb', 'raw-wosb-only'], mustReject: except(ALL_RECOMPETE_IDS, ['wosb', 'raw-wosb-only']) },
-    forecast: { mustAdmit: ['fc-wosb', 'fc-wosb-long'], mustReject: except(ALL_FORECAST_IDS, ['fc-wosb', 'fc-wosb-long', 'fc-edwosb']) },
-  },
-  // Map group WOSB (WOSB / EDWOSB)
-  {
-    label: 'setAside=WOSB',
-    input: { query: 'IT services', setAside: 'WOSB' },
+  // "Women Owned" and the Map group WOSB both include EDWOSB (Eric 2026-12-23)
+  ...(['Women Owned', 'WOSB'] as const).map((setAside) => ({
+    label: `setAside=${setAside}`,
+    input: { query: 'IT services', setAside },
     open: { mustAdmit: ['wosb', 'edwosb'], mustReject: except(ALL_NOTICE_IDS, ['wosb', 'edwosb']) },
     recompete: { mustAdmit: ['wosb', 'raw-wosb-only', 'edwosb', 'raw-edwosb-only'], mustReject: except(ALL_RECOMPETE_IDS, ['wosb', 'raw-wosb-only', 'edwosb', 'raw-edwosb-only']) },
     forecast: { mustAdmit: ['fc-wosb', 'fc-wosb-long', 'fc-edwosb'], mustReject: except(ALL_FORECAST_IDS, ['fc-wosb', 'fc-wosb-long', 'fc-edwosb']) },
-  },
+  })),
   // SAM code EDWOSB
   {
     label: 'setAside=EDWOSB',
@@ -392,11 +401,30 @@ function checkExpectation(
   return out;
 }
 
-export type PlanFn = (input: DiscoveryInput) => DiscoveryPlan;
+export type PlanFn = (input: DiscoveryInput) => SetAsidePlanView;
 
-export async function evaluateSetAsideMatrix(
-  planFn: PlanFn = (input) => buildDiscoveryPlan(input, MCP_POLICY, FIXED_CTX),
-): Promise<MatrixFailure[]> {
+/** The live planner: what the check guards. Used by the CLI check only, never by the self-test. */
+export const livePlan: PlanFn = (input) => buildDiscoveryPlan(input, MCP_POLICY, FIXED_CTX);
+
+const BROKEN_FILE = join(ROOT, 'scripts/set-aside-horizon-parity/broken-plans-d898364.json');
+type SavedPlan = { setAsides: string[]; open: { mapSetAside: string | null; ops: Op[] }; recompete: { ops: Op[] }; forecast: { ops: Op[] } };
+
+/** The SAVED broken planner (PR #3653 at d898364). Frozen: it cannot change when the product code does. */
+export const brokenSavedPlan: PlanFn = (input) => {
+  const saved = (JSON.parse(readFileSync(BROKEN_FILE, 'utf8')) as { plans: Record<string, SavedPlan> }).plans;
+  const p = saved[JSON.stringify([input.query, input.setAside])];
+  if (!p) throw new Error(`no saved broken plan for ${JSON.stringify([input.query, input.setAside])}`);
+  return {
+    setAsides: p.setAsides,
+    horizons: {
+      open: { ops: p.open.ops, mapFilters: p.open.mapSetAside ? { setAside: p.open.mapSetAside } : {} },
+      recompete: { ops: p.recompete.ops },
+      forecast: { ops: p.forecast.ops },
+    },
+  };
+};
+
+export async function evaluateSetAsideMatrix(planFn: PlanFn = livePlan): Promise<MatrixFailure[]> {
   const db = await createFixtureDb();
   const failures: MatrixFailure[] = [];
   try {
@@ -443,76 +471,13 @@ function readDiff(baseRef: string): string {
   return execFileSync('git', ['diff', '-U0', base, 'HEAD'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
 }
 
-/** Minimal compliant reference planner used only by `--self-test` to prove zero false positives. */
-export function compliantReferencePlan(input: DiscoveryInput): DiscoveryPlan {
-  const base = buildDiscoveryPlan({ query: input.query }, MCP_POLICY, FIXED_CTX);
-  const raw = String(input.setAside || '').trim();
-  const oOps: Op[] = [];
-  const rOps: Op[] = [];
-  const fOps: Op[] = [];
-  const openByCat: Record<string, string> = {
-    sb: 'set_aside_code.in.("SBA","SBP")',
-    sdvosb: 'set_aside_code.in.("SDVOSBC","SDVOSBS")',
-    vosb: 'set_aside_code.in.("VSA","VSS")',
-    '8a': 'set_aside_code.in.("8A","8AN")',
-    hubzone: 'set_aside_code.in.("HZC","HZS")',
-    wosb: 'set_aside_code.in.("WOSB","WOSBSS")',
-    edwosb: 'set_aside_code.in.("EDWOSB","EDWOSBSS")',
-    wosb_group: 'set_aside_code.in.("WOSB","WOSBSS","EDWOSB","EDWOSBSS")',
-  };
-  const recByCat: Record<string, string> = {
-    sb: 'set_aside_enriched.in.("SB-Total","SB-Partial"),and(set_aside_enriched.is.null,set_aside_type.in.("SB-Total","SB-Partial"))',
-    sdvosb: 'set_aside_enriched.in.("SDVOSB"),and(set_aside_enriched.is.null,set_aside_type.in.("SDVOSB"))',
-    vosb: 'set_aside_enriched.in.("VOSB"),and(set_aside_enriched.is.null,set_aside_type.in.("VOSB"))',
-    '8a': 'set_aside_enriched.in.("8(a)"),and(set_aside_enriched.is.null,set_aside_type.in.("8(a)"))',
-    hubzone: 'set_aside_enriched.in.("HUBZone"),and(set_aside_enriched.is.null,set_aside_type.in.("HUBZone"))',
-    wosb: 'set_aside_enriched.in.("WOSB"),and(set_aside_enriched.is.null,set_aside_type.in.("WOSB"))',
-    edwosb: 'set_aside_enriched.in.("EDWOSB"),and(set_aside_enriched.is.null,set_aside_type.in.("EDWOSB"))',
-    wosb_group: 'set_aside_enriched.in.("WOSB","EDWOSB"),and(set_aside_enriched.is.null,set_aside_type.in.("WOSB","EDWOSB"))',
-  };
-  const fcByCat: Record<string, string> = {
-    sb: 'and(or(set_aside_type.ilike.sb,set_aside_type.ilike.%small business%),not.or(set_aside_type.ilike.%other than small%,set_aside_type.ilike.%veteran%,set_aside_type.ilike.%women%,set_aside_type.ilike.%sdvosb%,set_aside_type.ilike.%wosb%))',
-    sdvosb: 'set_aside_type.ilike.%sdvosb%,set_aside_type.ilike.%service disabled%',
-    vosb: 'and(set_aside_type.ilike.%veteran%,not.or(set_aside_type.ilike.%service disabled%,set_aside_type.ilike.%sdvosb%))',
-    '8a': 'set_aside_type.ilike.%8_a_%',
-    hubzone: 'set_aside_type.ilike.%hubzone%',
-    wosb: 'and(or(set_aside_type.ilike.%wosb%,set_aside_type.ilike.%women%owned%),not.or(set_aside_type.ilike.%economically disadvantaged%,set_aside_type.ilike.%edwosb%))',
-    edwosb: 'set_aside_type.ilike.%edwosb%,set_aside_type.ilike.%economically disadvantaged%',
-    wosb_group: 'set_aside_type.ilike.%wosb%,set_aside_type.ilike.%women%owned%',
-  };
-  const cats: string[] = [...base.setAsides];
-  const mapTokenToCat: Record<string, string> = {
-    'Small Business': 'sb', SB: 'sb', SBA: 'sb',
-    'Service-Disabled Veteran-Owned': 'sdvosb', SDVOSB_ONLY: 'sdvosb', SDVOSBC: 'sdvosb', SDVOSB: 'sdvosb',
-    'Veteran Owned': 'vosb', VOSB: 'vosb', VSA: 'vosb',
-    '8(a)': '8a', '8A': '8a', '8(A)': '8a',
-    HUBZone: 'hubzone', HZ: 'hubzone', HZC: 'hubzone',
-    'Women Owned': 'wosb', WOSB: 'wosb_group', EDWOSB: 'edwosb',
-  };
-  if (raw && mapTokenToCat[raw]) cats.push(mapTokenToCat[raw]);
-  for (const cat of cats) {
-    oOps.push({ op: 'or', expr: openByCat[cat] });
-    rOps.push({ op: 'or', expr: recByCat[cat] });
-    fOps.push({ op: 'or', expr: fcByCat[cat] });
-  }
-  return {
-    ...base,
-    setAsides: [],
-    horizons: {
-      open: { ...base.horizons.open, mapFilters: { status: 'active' }, ops: oOps },
-      recompete: { ...base.horizons.recompete, ops: rOps },
-      forecast: { ...base.horizons.forecast, ops: fOps },
-    },
-  };
-}
-
 export async function runSelfTest(): Promise<number> {
   const clean = await evaluateSetAsideMatrix(compliantReferencePlan);
   if (clean.length) {
     console.error('✗ set-aside-horizon-parity self-test: compliant planner failed:', clean);
     return 1;
   }
-  const broken = await evaluateSetAsideMatrix();
+  const broken = await evaluateSetAsideMatrix(brokenSavedPlan);
   const hasForecastLeak = broken.some((f) => f.label === 'setAside=Small Business' && f.horizon === 'forecasts');
   const hasRecompeteMiss = broken.some((f) => f.label === 'setAside=SDVOSB' && f.horizon === 'recompetes');
   const hasCombinedDrop = broken.some((f) => f.label === 'query="8a IT" + setAside=SB');
@@ -524,18 +489,28 @@ export async function runSelfTest(): Promise<number> {
     });
     return 1;
   }
-  console.log(`✓ set-aside-horizon-parity self-test (compliant=0 failures, unfixed=${broken.length} failures caught)`);
+  console.log(`✓ set-aside-horizon-parity self-test (reference=0 failures, saved broken d898364=${broken.length} failures caught)`);
   return 0;
 }
 
-export function parseFlags(argv: string[]): { selfTest: boolean; all: boolean; baseRef: string } {
+export type PlannerName = 'live' | 'reference' | 'broken';
+
+export function parseFlags(argv: string[]): { selfTest: boolean; all: boolean; baseRef: string; planner: PlannerName } {
   let baseRef = 'origin/main';
+  let planner: PlannerName = 'live';
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--base' && argv[i + 1]) { baseRef = argv[i + 1]; i++; }
     else if (argv[i].startsWith('--base=')) baseRef = argv[i].slice('--base='.length);
+    else if (argv[i].startsWith('--planner=')) {
+      const v = argv[i].slice('--planner='.length);
+      if (v !== 'live' && v !== 'reference' && v !== 'broken') throw new Error(`unknown --planner ${v}`);
+      planner = v;
+    }
   }
-  return { selfTest: argv.includes('--self-test'), all: argv.includes('--all'), baseRef };
+  return { selfTest: argv.includes('--self-test'), all: argv.includes('--all'), baseRef, planner };
 }
+
+const PLANNERS: Record<PlannerName, PlanFn> = { live: livePlan, reference: compliantReferencePlan, broken: brokenSavedPlan };
 
 async function main(argv: string[]): Promise<number> {
   const flags = parseFlags(argv);
@@ -551,7 +526,8 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
   }
-  const failures = await evaluateSetAsideMatrix();
+  const failures = await evaluateSetAsideMatrix(PLANNERS[flags.planner]);
+  if (flags.planner !== 'live') console.log(`(planner: ${flags.planner})`);
   if (failures.length) {
     console.error(`✗ set-aside-horizon-parity: ${failures.length} failure(s) across Open / Coming back / Coming soon:`);
     for (const f of failures) console.error(`  - [${f.horizon}] ${f.label}: ${f.reason}`);
