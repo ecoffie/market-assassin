@@ -145,9 +145,9 @@
 
 <div class="ms-card" id="s3-delay-chart" data-embeddable>
 <h3>After a protest, did the incumbent keep working?</h3>
-<p class="ms-note">Share of decided cases where the incumbent kept working on the contract, leaving out cases where the extra time came only from an option. Whiskers show the 95% range. The other-bidder group is small, so its range is wide.</p>
+<p class="ms-note">Share of cases with a confirmed contract where the incumbent kept working on it, leaving out cases where the extra time came only from an option. Whiskers show the 95% range. The other-bidder group has only 8 confirmed cases, too few to read as a rate.</p>
 <div class="ms-chart ms-short" data-draw="s3delay" data-source="protest_delay"></div>
-<p class="ms-note">Incumbent protested its loss: <b data-draw="cell" data-source="protest_delay" data-field="decided" data-row="0">—</b> decided of <b data-draw="cell" data-source="protest_delay" data-field="cases" data-row="0">—</b> cases, median <b data-draw="cell" data-source="protest_delay" data-field="median_months_added" data-row="0">—</b> months added. Another bidder protested: <b data-draw="cell" data-source="protest_delay" data-field="decided" data-row="1">—</b> decided of <b data-draw="cell" data-source="protest_delay" data-field="cases" data-row="1">—</b>, median <b data-draw="cell" data-source="protest_delay" data-field="median_months_added" data-row="1">—</b> months added.</p>
+<p class="ms-note">Incumbent protested its loss: <b data-draw="cell" data-source="protest_delay" data-field="decided" data-row="0">—</b> confirmed of <b data-draw="cell" data-source="protest_delay" data-field="cases" data-row="0">—</b> cases, median <b data-draw="cell" data-source="protest_delay" data-field="median_months_added" data-row="0">—</b> months added. Another bidder protested: <b data-draw="cell" data-source="protest_delay" data-field="decided" data-row="1">—</b> confirmed of <b data-draw="cell" data-source="protest_delay" data-field="cases" data-row="1">—</b>, median <b data-draw="cell" data-source="protest_delay" data-field="median_months_added" data-row="1">—</b> months added.</p>
 </div>
 
 <div class="ms-sum" id="s3-summary">
@@ -642,8 +642,8 @@ dash.draw('s3delay', (el) => {
     unit: '%',
     label: (r) => r.group,
     end: (r) => r.excl_option_only_pct + '% (' + r.excl_lo_pct + '–' + r.excl_hi_pct + ')',
-    aria: 'Bars with 95% ranges: share of decided protests where the incumbent kept working, for incumbent protests and other-bidder protests.',
-    tipLines: (r) => [r.group, 'Kept working: ' + r.excl_option_only_pct + '%', '95% range: ' + r.excl_lo_pct + '% to ' + r.excl_hi_pct + '%', r.decided + ' decided of ' + r.cases + ' cases', 'Median added: ' + r.median_months_added + ' months']
+    aria: 'Bars with 95% ranges: share of protests with a confirmed contract where the incumbent kept working, for incumbent protests and other-bidder protests.',
+    tipLines: (r) => [r.group, 'Kept working: ' + r.excl_option_only_pct + '%', '95% range: ' + r.excl_lo_pct + '% to ' + r.excl_hi_pct + '%', r.decided + ' confirmed of ' + r.cases + ' cases', 'Median added: ' + r.median_months_added + ' months']
   });
 });
 

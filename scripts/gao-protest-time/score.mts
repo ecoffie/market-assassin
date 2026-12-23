@@ -5,12 +5,15 @@
  *   NODE_USE_ENV_PROXY=1 npx tsx scripts/gao-protest-time/score.mts
  *
  * Writes docs/research/gao-protest-time/cases-v2.csv (all 100 rows, each with outcome + reason) and score-v2.json
- * (the headline counts cited by findings.md).
+ * (the headline counts cited by findings.md). Counts and rates use only cases whose contract was audited RIGHT in
+ * contract-audit-v3.csv; a decided case with no audit row stops the run before any score is written.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cachedPost, nameMatches } from './usaspending';
+import { parse } from 'csv-parse/sync';
 import { passSuffix } from './args';
+import { confirmedOnly, isDecided, type AuditRow } from './contract-audit';
 import { DAY, decide, type Bridge, type Decision } from './decide';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -51,7 +54,7 @@ async function findBridge(row: any, e0: string, windowEnd: string): Promise<{ ok
 async function main() {
   const ident = JSON.parse(readFileSync(join(STUDY, `identified-${SUF}.json`), 'utf8')).rows as any[];
   const hist = JSON.parse(readFileSync(join(STUDY, `history-${SUF}.json`), 'utf8')) as Record<string, any>;
-  const rows: any[] = [];
+  const all: any[] = [];
   for (const r of ident) {
     let d: Decision & { bridge_note?: string };
     if (!r.award) d = { outcome: 'UNDECIDABLE', reason: r.rule === 'ambiguous' ? r.reason : `no incumbent identified: ${r.reason}`, e0: null, windowEnd: iso(t(r.D) + 180 * DAY), types: [], monthsAdded: null, optionOnly: false };
@@ -64,7 +67,7 @@ async function main() {
         d = { ...decide({ filing: r.F, decision: r.D, actions: h.actions, historyComplete: h.complete, bridge: b.bridge, bridgeSearchOk: b.ok }), bridge_note: b.note };
       } else d = { ...first, reason: first.outcome === 'UNDECIDABLE' && !h.complete ? `history: ${h.reason}` : first.reason };
     }
-    rows.push({ ...r, gao_outcome: r.outcome, ...d, result: d.outcome });
+    all.push({ ...r, gao_outcome: r.outcome, ...d, result: d.outcome });
     process.stdout.write(d.outcome[0]);
   }
   const head = SUF === 'v3'
@@ -72,7 +75,7 @@ async function main() {
     : ['b_number', 'gao_outcome', 'protester', 'D', 'F', 'F_source', 'rule', 'piid', 'e0', 'window_end', 'result', 'types', 'option_only', 'months_added', 'reason', 'bridge_note', 'source_url'];
   const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [head.join(',')];
-  for (const r of rows) {
+  for (const r of all) {
     const baseCols = [r.D, r.F, r.F_source, r.rule, r.award?.piid ?? '', r.e0 ?? '', r.windowEnd, r.result, r.types.join('|'), r.optionOnly, r.monthsAdded ?? '', r.reason, r.bridge_note ?? '',
       r.award?.generated_id ? `https://www.usaspending.gov/award/${r.award.generated_id}` : ''];
     const cols = SUF === 'v3'
@@ -81,6 +84,10 @@ async function main() {
     lines.push(cols.map(q).join(','));
   }
   writeFileSync(join(STUDY, `cases-${SUF}.csv`), lines.join('\n') + '\n');
+
+  // Everything below is the headline: confirmed contracts only.
+  const audit = parse(readFileSync(join(STUDY, 'contract-audit-v3.csv'), 'utf8'), { columns: true, bom: true }) as AuditRow[];
+  const rows = confirmedOnly(all, audit);
 
   const wilson95 = (k: number, n: number) => {
     if (!n) return null;
@@ -123,9 +130,10 @@ async function main() {
   const nonOptYes = yes.filter((x) => !x.optionOnly);
   const undecReasons: Record<string, number> = {};
   for (const x of rows.filter((x) => x.result === 'UNDECIDABLE')) { const k = x.reason.replace(/:.*$/, '').replace(/ \d.*$/, ''); undecReasons[k] = (undecReasons[k] ?? 0) + 1; }
-  const v2bDecidable = 38; // v2 (36) + v2b (2) fixed prior passes
+  const v2bDecidable = 22; // v2 + v2b: 22 of the 38 decided have a confirmed contract
   const score: any = {
-    protocol: SUF === 'v3' ? 'docs/research/gao-protest-time/protocol-v3-amendment-2.md (third registered pass)' : SUF === 'v2c' ? 'protocol-v2.md + amendments 1-2 (SAM award notices)' : SUF === 'v2b' ? 'protocol-v2.md + protocol-v2-amendment-1.md (second registered pass)' : 'docs/research/gao-protest-time/protocol-v2.md', built_at: new Date().toISOString(), population: rows.length,
+    protocol: SUF === 'v3' ? 'docs/research/gao-protest-time/protocol-v3-amendment-2.md (third registered pass)' : SUF === 'v2c' ? 'protocol-v2.md + amendments 1-2 (SAM award notices)' : SUF === 'v2b' ? 'protocol-v2.md + protocol-v2-amendment-1.md (second registered pass)' : 'docs/research/gao-protest-time/protocol-v2.md', built_at: new Date().toISOString(), population: all.length,
+    decided_before_contract_audit: all.filter(isDecided).length,
     identified: { office: by((x) => x.rule === 'office'), pilot: by((x) => x.rule === 'pilot'), bq_solicitation_link: by((x) => x.rule === 'bq'), sam_award_notice: by((x) => x.rule === 'sam'), ambiguous: by((x) => x.rule === 'ambiguous'), none: by((x) => x.rule === 'none') },
     results: { YES: yes.length, NO: no.length, NOT_AT_RISK: by((x) => x.result === 'NOT_AT_RISK'), UNDECIDABLE: by((x) => x.result === 'UNDECIDABLE') },
     decidable: yes.length + no.length,
