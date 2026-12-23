@@ -119,7 +119,11 @@ describe('36C24825C0020: one connected five-turn conversation', () => {
 
     // 2. "Is that exact contract worth pursuing?" The planner repeats the production mistake (a contract number to
     //    the solicitation tool) and the tool returns the captured pre-fix answer naming Daniels.
+    //    The route now adds the award lookup the planner missed; it fails here, so the guard must still hold alone.
+    h.runMcpTool.mockImplementation(async (name: string) => ({ result: name === 'get_award_detail' ? { ok: false, error: 'award_lookup_unavailable' } : TOOL_RESULTS[name] ?? { ok: true }, credits: 0 }));
     const t2 = await turn(`Is contract ${ID} worth pursuing for us?`, [{ name: 'get_solicitation_incumbent', args: { solicitation_number: ID } }]);
+    expect(h.runMcpTool.mock.calls.map((c) => c[0])).toContain('get_award_detail');
+    h.runMcpTool.mockImplementation(async (name: string) => ({ result: TOOL_RESULTS[name] ?? { ok: true }, credits: 0 }));
     expect(t2.planner).toContain('CONTRACT IDENTITY');
     expect(t2.planner).toContain(`call get_award_detail with piid "${ID}"`);
     expect(t2.answer).toContain(`NOT ABOUT ${ID}: get_solicitation_incumbent returned solicitation 36C24824R0177 and award 36C77624C0154 (DANIELS BUILDING CO INC)`);
@@ -160,5 +164,27 @@ describe('36C24825C0020: one connected five-turn conversation', () => {
     const llmUser = String((h.callLLM.mock.calls[0][0] as { user: string }).user);
     expect(llmUser).toContain(`Is contract ${ID} worth pursuing for us?`);
     expect(llmUser).toContain('Never suggest asking for, or re-asking, something the user already said');
+  });
+});
+
+describe('a contract number typed on its own, first message (2026-12-23)', () => {
+  const run = async (message: string, tools: Array<{ name: string; args: unknown }>) => {
+    history.length = 0;
+    const t = await turn(message, tools);
+    return { ...t, tools: h.runMcpTool.mock.calls.map((c) => [c[0], c[1]]) };
+  };
+
+  it('is looked up as a contract even when the planner only tried it as a solicitation', async () => {
+    const t = await run(ID, [{ name: 'get_solicitation_incumbent', args: { solicitation_number: ID } }]);
+    expect(t.tools.map(([n]) => n)).toEqual(['get_solicitation_incumbent', 'get_award_detail']);
+    expect(t.tools[1][1]).toMatchObject({ piid: ID });
+    expect(t.answer).toContain(`${ID} VERIFIED by get_award_detail: holder BLUE CORD DESIGN AND CONSTRUCTION, LLC`);
+    expect(t.answer).not.toContain('PURSUIT BLOCKED');
+    expect(t.ev.some((e) => e.type === 'error')).toBe(false);
+  });
+
+  it('a real solicitation number gets no added lookup', async () => {
+    const t = await run('140L6226Q0013', [{ name: 'get_solicitation_incumbent', args: { solicitation_number: '140L6226Q0013' } }]);
+    expect(t.tools.map(([n]) => n)).toEqual(['get_solicitation_incumbent']);
   });
 });

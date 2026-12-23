@@ -3,7 +3,7 @@ import award from './__fixtures__/contract-identity/award-detail-36C24825C0020.j
 import preFixIncumbent from './__fixtures__/contract-identity/solicitation-incumbent-36C24825C0020.pre-fix.json';
 import expiring from './__fixtures__/contract-identity/expiring-va-fl.json';
 import {
-  contractEvidence, contractEvidenceNote, contractIdentityNote, contractIdsIn, contractRecords, priorAwardIds, substitutions,
+  contractEvidence, contractEvidenceNote, contractIdentityNote, contractIdsIn, contractRecords, missedAwardLookups, priorAwardIds, substitutions,
 } from './contract-evidence';
 import type { SourceLedger } from './context-sources';
 
@@ -34,6 +34,46 @@ describe('before tools: contract identity from earlier answers', () => {
     expect(contractIdentityNote('Is 36C24825C002 worth it?', [LEDGER])).toBeNull();
     const findOnly: SourceLedger = { v: 1, entries: [{ ...LEDGER.entries[0], tool: 'find_opportunities' }] };
     expect(contractIdentityNote(`Is ${ID} worth it?`, [findOnly])).toBeNull();
+  });
+});
+
+describe('a contract number planned only as a solicitation is also looked up as a contract', () => {
+  const ORDER = '77344421F0104';
+  const call = (name: string, args: unknown) => ({ id: 'c1', function: { name, arguments: typeof args === 'string' ? args : JSON.stringify(args) } });
+  const added = (text: string, ...calls: ReturnType<typeof call>[]) => missedAwardLookups(text, calls).map((c) => [c.function.name, JSON.parse(c.function.arguments!)]);
+
+  it('the 2026-12-23 case: the bare number, sent to the incumbent tool only', () => {
+    expect(added(ORDER, call('get_solicitation_incumbent', { solicitation_number: ORDER }))).toEqual([['get_award_detail', { piid: ORDER }]]);
+  });
+  it.each([
+    ['in a sentence, with punctuation', `Who holds ${ORDER}?`, ORDER],
+    ['lower case', ORDER.toLowerCase(), ORDER.toLowerCase()],
+    ['hyphenated', '773444-21-F-0104', '773444-21-F-0104'],
+    ['the planner kept the customer sentence', `what is ${ORDER}`, `what is ${ORDER}`],
+  ])('%s', (_n, text, query) => {
+    expect(added(text, call('lookup_solicitation', { query }))).toEqual([['get_award_detail', { piid: ORDER }]]);
+  });
+  it('both solicitation tools on one number add one lookup', () => {
+    expect(added(ORDER, call('lookup_solicitation', { query: ORDER }), call('get_solicitation_incumbent', { solicitation_number: ORDER }))).toHaveLength(1);
+  });
+  it('nothing is added when it is already looked up as an award, by number or by full id', () => {
+    const sol = call('lookup_solicitation', { query: ORDER });
+    expect(added(ORDER, sol, call('get_award_detail', { piid: ORDER }))).toEqual([]);
+    expect(added(ORDER, sol, call('get_award_detail', { id: `CONT_AWD_${ORDER}_7700_47QSHA21D002K_4732` }))).toEqual([]);
+  });
+  it('an award lookup of a DIFFERENT contract does not count', () => {
+    expect(added(ORDER, call('lookup_solicitation', { query: ORDER }), call('get_award_detail', { piid: ID }))).toHaveLength(1);
+  });
+  it('nothing is added for a real solicitation number (R, Q), or a number the customer never named', () => {
+    for (const sol of ['36C24824R0177', '140L6226Q0013']) expect(added(sol, call('lookup_solicitation', { query: sol }))).toEqual([]);
+    expect(added('who is the incumbent?', call('get_solicitation_incumbent', { solicitation_number: ORDER }))).toEqual([]);
+  });
+  it('nothing is added when no solicitation tool was planned, or its arguments cannot be read', () => {
+    expect(added(ORDER, call('search_past_contracts', { keyword: ORDER }))).toEqual([]);
+    expect(added(ORDER, call('lookup_solicitation', '{bad'))).toEqual([]);
+  });
+  it('an award lookup whose arguments cannot be read does not count as one', () => {
+    expect(added(ORDER, call('lookup_solicitation', { query: ORDER }), call('get_award_detail', '{bad'))).toHaveLength(1);
   });
 });
 

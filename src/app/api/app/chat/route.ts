@@ -52,7 +52,7 @@ import { canUseAskMindy } from '@/lib/access/chat-access';
 // Ask Mindy now answers ONLY from the live federal Data Core tools; the teaching-chunk +
 // podcast retrieval (retrieveRagContext / retrievePodcastEpisodes) is gone entirely.
 import { loadBidderProfileResult, formatProfileForPrompt } from '@/lib/proposal/loaders';
-import { contractIdentityNote, contractEvidence, contractEvidenceNote, priorAwardIds } from '@/lib/chat/contract-evidence';
+import { contractIdentityNote, contractEvidence, contractEvidenceNote, missedAwardLookups, priorAwardIds } from '@/lib/chat/contract-evidence';
 import { ledgerForTrace } from '@/lib/chat/ledger-persistence';
 import { askMindyStrategyPlanEnabledFor, isStrategyPlanRequest, STRATEGY_PLAN_CHAT_CONTRACT, strategyPlanCheck, strategyProfileNote, strategyCompanyContext, strategyFitNote, type StrategyProfileInput } from '@/lib/ask-mindy/strategy-plan';
 import { isUserOverBudget, recordLlmUsage } from '@/lib/llm/usage-cost';
@@ -2184,6 +2184,13 @@ export async function POST(request: NextRequest) {
               }
               return true;
             });
+            // A contract number planned only as a solicitation is also looked up as a contract (contract-evidence.ts).
+            if (offeredNames.includes('get_award_detail') && !notOfferedThisTurn.has('get_award_detail') && !fmpState) {
+              for (const call of missedAwardLookups(splitViewPreamble(message).rest || message, rawCalls)) {
+                rawCalls.push(call);
+                turnTrace.notices.push(`award_lookup_added:${call.id}`);
+              }
+            }
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const u = (first.json as any)?.usage;
             toolProvider = first.provider; toolModel = first.model;
