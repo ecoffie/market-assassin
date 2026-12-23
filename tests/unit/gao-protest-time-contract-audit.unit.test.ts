@@ -28,7 +28,8 @@ function runScorer(audit: string[]) {
   writeFileSync(join(study, 'contract-audit-v3.csv'), ['b_number,piid,verdict', ...audit].join('\n') + '\n');
   const run = spawnSync(process.execPath, ['--import', 'tsx', '--import', './stub.mjs', 'scripts/gao-protest-time/score.mts'], { cwd: root, encoding: 'utf8' });
   const out = join(study, 'score-v2.json');
-  return { status: run.status, stderr: run.stderr, score: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null };
+  const cases = join(study, 'cases-v2.csv');
+  return { status: run.status, stderr: run.stderr, cases: existsSync(cases) ? readFileSync(cases, 'utf8') : null, score: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null };
 }
 
 describe('study 5 scorer: only a contract audited RIGHT reaches a headline', () => {
@@ -46,6 +47,16 @@ describe('study 5 scorer: only a contract audited RIGHT reaches a headline', () 
     expect(status).not.toBe(0);
     expect(stderr).toContain('B-2 (OTHER)');
     expect(score).toBeNull();
+  }, 30_000);
+
+  it('still writes the full case list when it refuses to score, so the unchecked contract can be read', () => {
+    const { status, cases, score } = runScorer(['B-1,GOOD,RIGHT']);
+    expect(status).not.toBe(0);
+    expect(score).toBeNull();
+    const lines = (cases ?? '').trim().split('\n');
+    expect(lines).toHaveLength(3); // header + both cases
+    expect(lines[1]).toMatch(/^"B-1",.*"GOOD".*"NO"/);
+    expect(lines[2]).toMatch(/^"B-2",.*"OTHER".*"YES"/);
   }, 30_000);
 });
 
