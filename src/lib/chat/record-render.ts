@@ -472,8 +472,19 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   if (intentLine) lines.push(intentLine);
   if (page.length) {
     lines.push('');
-    const obCol = moneyColumn(page.map((r) => r.total_obligation));
-    lines.push(...mdTable(['Contract', 'Obligated', 'Ceiling', 'Ends', 'Incumbent', 'Agency', 'Place', 'Work'], page.map((r, i) => { const row = recordRow(offset + i + 1, r); row[1] = obCol[i] || '—'; return row; })));
+    // Obligated and Ceiling share one precision across both columns, so an equal-value award never shows a ceiling
+    // rounded below its obligation ($196.17K beside $196K, 68HE0B23P0338).
+    const ceils = page.map((r) => reportedCeiling(r));
+    const both = moneyColumn([...page.map((r) => r.total_obligation), ...ceils.map((c) => c?.amount ?? null)]);
+    const obCol = both.slice(0, page.length);
+    const ceilCol = both.slice(page.length);
+    lines.push(...mdTable(['Contract', 'Obligated', 'Ceiling', 'Ends', 'Incumbent', 'Agency', 'Place', 'Work'], page.map((r, i) => {
+      const row = recordRow(offset + i + 1, r);
+      row[1] = obCol[i] || '—';
+      const c = ceils[i];
+      row[2] = c && ceilCol[i] ? `${ceilCol[i]} (${c.label})` : 'not established';
+      return row;
+    })));
     const notes = page.map((r, i) => ({ n: offset + i + 1, t: recordNotes(r) })).filter((x) => x.t);
     if (notes.length) {
       lines.push('');

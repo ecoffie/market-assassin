@@ -25,6 +25,19 @@ describe('expiring table: the ceiling is never the obligated amount (SBS-3, FA85
     })!;
     expect(r.text).toMatch(/^\| 1\. FA857125P0025 \| \$120K \| \$299K \(award record\) \| 2027-05-06 \|/m);
   });
+  it('an equal-value award never shows a ceiling rounded below its obligation (68HE0B23P0338)', () => {
+    const r = renderExpiringRecords({
+      contracts: [
+        rec('68HE0B23P0338', '2027-05-11', { total_obligation: 196171.04, potential_total_value: 196171.04, ceiling_basis: 'award_record' }),
+        rec('FA857125P0025', '2027-05-06', { total_obligation: 119700, potential_total_value: 299250, ceiling_basis: 'award_record' }),
+        rec('BIG1', '2027-06-01', { total_obligation: 2_345_678, potential_total_value: 2_345_678, ceiling_basis: 'source_reported' }),
+      ],
+      _meta: meta({ total: 3 }),
+    })!;
+    const row = r.text.split('\n').find((l) => l.includes('68HE0B23P0338'))!;
+    const [, , ob, ceil] = row.split('|').map((x) => x.trim());
+    expect(ceil.replace(/ \(award record\)$/, '')).toBe(ob);
+  });
   it('an obligation-sized value with no established ceiling is shown as not established, never as the ceiling', () => {
     const r = renderExpiringRecords({
       contracts: [rec('X1', '2027-05-06', { total_obligation: 119700, potential_total_value: 119700, ceiling_basis: 'not_established' })],
