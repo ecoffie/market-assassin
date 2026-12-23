@@ -39,7 +39,8 @@ const A = '47QRCA25DA002', B = '47QRCA24DH016';
 const order = (id: string, over: Row = {}): Row => ({
   contract_id: id, piid: id.split('_')[2], contract_type: 'DELIVERY ORDER', quality_flag: null,
   description: 'MANAGEMENT CONSULTING SUPPORT', naics_code: '541611', psc_description: 'SUPPORT- MANAGEMENT',
-  awarding_agency: 'DEPARTMENT OF HOMELAND SECURITY', awarding_sub_agency: 'U.S. COAST GUARD',
+  // Production spelling (read-only GROUP BY on recompete_opportunities, 2026-12-22): Title Case only.
+  awarding_agency: 'Department of Homeland Security', awarding_sub_agency: 'U.S. Coast Guard',
   incumbent_name: 'FIXTURE LLC', place_of_performance_state: 'VA', potential_total_value: 5_000_000, total_obligation: 1_000_000,
   period_of_performance_current_end: iso(6), map_lat: 38.9, map_lng: -77.0, data_source: 'usaspending', ...over,
 });
@@ -50,7 +51,7 @@ const ROWS: Row[] = [
   order(`CONT_AWD_T03_7008_${A}_4732`, { place_of_performance_state: 'MD' }),                 // fails state only
   order(`CONT_AWD_T04_7008_${A}_4732`, { potential_total_value: 100_000 }),                   // fails min_value only
   order(`CONT_AWD_T05_7008_${A}_4732`, { naics_code: '541330', description: 'MANAGEMENT CONSULTING' }), // fails naics only
-  order(`CONT_AWD_T06_1341_${A}_4732`, { awarding_agency: 'DEPARTMENT OF COMMERCE', awarding_sub_agency: 'NIST' }), // fails agency only
+  order(`CONT_AWD_T06_1341_${A}_4732`, { awarding_agency: 'Department of Commerce', awarding_sub_agency: 'National Institute of Standards and Technology' }), // fails agency only
   order(`CONT_AWD_T07_7008_${A}_4732`, { description: 'JANITORIAL', naics_code: '561720', psc_description: 'CUSTODIAL' }), // fails work only
   order(`CONT_AWD_T08_7008_${A}_4732`, { period_of_performance_current_end: iso(-1) }),        // expired
   order('CONT_AWD_T09_7008_47QRAD20D1001_4732'),                                              // original OASIS — negative control
