@@ -39,7 +39,7 @@ describe('study 5 v2 decision rules', () => {
   it('UNDECIDABLE: no end date before filing and none on the base award, never a later action\'s end date', () => {
     const r = decide({ ...base, actions: [a('2021-06-30', '0', null), a('2024-06-10', 'P00011', '2024-12-31')] });
     expect(r).toMatchObject({ outcome: 'UNDECIDABLE', reason: 'no end date before filing', e0: null });
-    const late = decide({ ...base, actions: [a('2021-06-30', '0', null), a('2024-06-10', 'P00011', '2026-12-31')] });
+    const late = decide({ ...base, actions: [a('2021-06-30', '0', null), a('2024-06-10', 'P00011', '2025-12-31')] });
     expect(late.outcome).toBe('UNDECIDABLE');
   });
   it('uses the base award end date when no action is dated before filing', () => {
