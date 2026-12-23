@@ -13,6 +13,7 @@ import { formatAwardCeiling, formatMindyCurrency, formatReportedAmount } from '@
 import ContractorLink from '../contractors/ContractorLink';
 import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import AwardDetailDrawer from '../awards/AwardDetailDrawer';
+import AwardDataSourceNote from '../awards/AwardDataSourceNote';
 import { isAwardChoice } from '../awards/AwardCandidateChooser';
 import RecompeteSowMatch from '../awards/RecompeteSowMatch';
 import SaveContactButton from '../contacts/SaveContactButton';
@@ -119,6 +120,7 @@ interface AwardDetail {
   recipientCity: string; recipientState: string; recipientCongressionalDistrict: string;
   naicsDescription: string; pscDescription: string; fundingAccount: string | null;
   usaSpendingUrl: string;
+  dataSource?: string; dataAsOf?: string | null; notInWarehouse?: string[]; // set when live USASpending did not answer
 }
 
 interface ContractSummary {
@@ -1288,6 +1290,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                             <div className="text-[10px] text-slate-600">{d.recipientCongressionalDistrict ? `CD ${d.recipientState}-${d.recipientCongressionalDistrict}` : ''}{d.fundingAccount ? ` · ${d.fundingAccount.slice(0, 22)}` : ''}</div>
                           </div>
                         </div>
+                        <AwardDataSourceNote detail={d} />
                         {(d.naicsDescription || d.pscDescription) && (
                           <div className="mt-2 text-[11px] text-faint">
                             {d.naicsDescription && <span>NAICS: {d.naicsDescription}</span>}

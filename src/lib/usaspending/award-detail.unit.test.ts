@@ -19,7 +19,7 @@ const row = (id: string) => ({ 'Award ID': 'W912DY24C0012', generated_internal_i
 describe('resolvePiidToIdChecked: a hung USAspending search is unavailable within its budget', () => {
   it('a search that never answers returns unavailable, not not_found', async () => {
     const t0 = Date.now();
-    const r = await resolvePiidToIdChecked('W912DY24C0012', hangs, {}, { budgetMs: 80, callTimeoutMs: 50 });
+    const r = await resolvePiidToIdChecked('W912DY24C0012', hangs, {}, { budgetMs: 80, hedgeMs: 50 });
     expect(r.state).toBe('unavailable');
     expect(Date.now() - t0).toBeLessThan(1_000);
   });
@@ -30,21 +30,23 @@ describe('resolvePiidToIdChecked: a hung USAspending search is unavailable withi
       calls += 1;
       return calls === 1 ? searchPage([row('CONT_AWD_A')]) : new Promise<Response>(() => {});
     }) as unknown as typeof fetch;
-    const r = await resolvePiidToIdChecked('W912DY24C0012', fetcher, {}, { budgetMs: 200, callTimeoutMs: 50 });
+    const r = await resolvePiidToIdChecked('W912DY24C0012', fetcher, {}, { budgetMs: 200, hedgeMs: 50 });
     expect(r.state).toBe('unavailable');
   });
 
   it('a body read that never finishes is unavailable', async () => {
     const fetcher = (async () => ({ ok: true, status: 200, json: () => new Promise(() => {}) })) as unknown as typeof fetch;
-    const r = await resolvePiidToIdChecked('W912DY24C0012', fetcher, {}, { budgetMs: 80, callTimeoutMs: 50 });
+    const r = await resolvePiidToIdChecked('W912DY24C0012', fetcher, {}, { budgetMs: 80, hedgeMs: 50 });
     expect(r.state).toBe('unavailable');
   });
 
   it('aborts the request it gave up on', async () => {
-    let seen: AbortSignal | undefined;
-    const fetcher = ((_u: string, init?: RequestInit) => { seen = init?.signal ?? undefined; return new Promise<Response>(() => {}); }) as unknown as typeof fetch;
-    await resolvePiidToIdChecked('W912DY24C0012', fetcher, {}, { budgetMs: 80, callTimeoutMs: 50 });
-    expect(seen?.aborted).toBe(true);
+    const seen: AbortSignal[] = [];
+    const fetcher = ((_u: string, init?: RequestInit) => { seen.push(init!.signal!); return new Promise<Response>(() => {}); }) as unknown as typeof fetch;
+    await resolvePiidToIdChecked('W912DY24C0012', fetcher, {}, { budgetMs: 80, hedgeMs: 50 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(seen).toHaveLength(2); // both type groups, side by side
+    expect(seen.every((s) => s.aborted)).toBe(true);
   });
 
   it('fast answers are unchanged: one exact match is found', async () => {
@@ -56,16 +58,25 @@ describe('resolvePiidToIdChecked: a hung USAspending search is unavailable withi
 });
 
 describe('one retry inside the budget: USAspending answers fast or hangs, so a second attempt usually lands', () => {
-  it('a search whose first attempt hangs is retried and found', async () => {
-    let calls = 0;
-    const fetcher = (async () => {
-      calls += 1;
-      if (calls === 1) return new Promise<Response>(() => {});
-      return searchPage(calls === 2 ? [row('CONT_AWD_A')] : []);
+  it('a search whose first attempt hangs is covered by a second and found', async () => {
+    let contractCalls = 0;
+    const fetcher = (async (_u: string, init?: RequestInit) => {
+      if (String(init?.body).includes('IDV_')) return searchPage([]);
+      contractCalls += 1;
+      return contractCalls === 1 ? new Promise<Response>(() => {}) : searchPage([row('CONT_AWD_A')]);
     }) as unknown as typeof fetch;
-    const r = await resolvePiidToIdChecked('W912DY24C0012', fetcher, {}, { budgetMs: 2_000, callTimeoutMs: 50 });
+    const r = await resolvePiidToIdChecked('W912DY24C0012', fetcher, {}, { budgetMs: 2_000, hedgeMs: 50 });
     expect(r).toMatchObject({ state: 'found', value: 'CONT_AWD_A' });
-    expect(calls).toBe(3);
+    expect(contractCalls).toBe(2);
+  });
+
+  // Measured 2026-12-23 on 10 real contracts: the contract search took a median of 11 s, 7 of 10 over the old 3 s cap.
+  it('a SLOW answer is used, not thrown away: the search and the detail both wait past the hedge', async () => {
+    const slow = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 150));
+    const search = (async (_u: string, init?: RequestInit) => (String(init?.body).includes('IDV_') ? slow(searchPage([])) : slow(searchPage([row('CONT_AWD_A')])))) as unknown as typeof fetch;
+    expect(await resolvePiidToIdChecked('W912DY24C0012', search, {}, { budgetMs: 1_000, hedgeMs: 50 })).toMatchObject({ state: 'found', value: 'CONT_AWD_A' });
+    const detail = (async () => slow({ ok: true, status: 200, json: async () => ({ piid: 'W912DY24C0012' }) })) as unknown as typeof fetch;
+    expect((await fetchAwardDetailChecked('CONT_AWD_A', detail, { timeoutMs: 1_000, hedgeMs: 50 })).state).toBe('found');
   });
 
   it('a detail fetch whose first attempt hangs is retried and found', async () => {
@@ -75,7 +86,7 @@ describe('one retry inside the budget: USAspending answers fast or hangs, so a s
       if (calls === 1) return new Promise<Response>(() => {});
       return { ok: true, status: 200, json: async () => ({ piid: 'W912DY24C0012', recipient: { recipient_name: 'ACME' } }) };
     }) as unknown as typeof fetch;
-    const r = await fetchAwardDetailChecked('CONT_AWD_A', fetcher, { timeoutMs: 2_000, attemptMs: 50 });
+    const r = await fetchAwardDetailChecked('CONT_AWD_A', fetcher, { timeoutMs: 2_000, hedgeMs: 50 });
     expect(r.state).toBe('found');
     expect(calls).toBe(2);
   });
@@ -84,7 +95,7 @@ describe('one retry inside the budget: USAspending answers fast or hangs, so a s
     let calls = 0;
     const fetcher = (() => { calls += 1; return new Promise<Response>(() => {}); }) as unknown as typeof fetch;
     const t0 = Date.now();
-    const r = await fetchAwardDetailChecked('CONT_AWD_A', fetcher, { timeoutMs: 2_000, attemptMs: 50 });
+    const r = await fetchAwardDetailChecked('CONT_AWD_A', fetcher, { timeoutMs: 600, hedgeMs: 50 });
     expect(r.state).toBe('unavailable');
     expect(calls).toBe(2);
     expect(Date.now() - t0).toBeLessThan(1_000);
@@ -93,7 +104,7 @@ describe('one retry inside the budget: USAspending answers fast or hangs, so a s
   it('an HTTP error is an answer, not retried', async () => {
     let calls = 0;
     const fetcher = (async () => { calls += 1; return { ok: false, status: 500, json: async () => ({}) }; }) as unknown as typeof fetch;
-    const r = await fetchAwardDetailChecked('CONT_AWD_A', fetcher, { timeoutMs: 2_000, attemptMs: 50 });
+    const r = await fetchAwardDetailChecked('CONT_AWD_A', fetcher, { timeoutMs: 2_000, hedgeMs: 50 });
     expect(r.state).toBe('unavailable');
     expect(calls).toBe(1);
   });

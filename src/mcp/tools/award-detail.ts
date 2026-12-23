@@ -14,7 +14,6 @@
  * (mcpFlags.aiHint). credits: 10 (a resolve + a detail fetch; both free upstream).
  */
 import {
-  fetchAwardDetailChecked,
   resolvePiidToIdChecked,
   type AwardCandidate,
   type AwardDetail,
@@ -26,6 +25,7 @@ import {
   recordChecksNote,
   type ParentAwardContext,
 } from '@/lib/usaspending/award-detail-context';
+import { fetchAwardDetailOrWarehouse, INTERACTIVE_PIID_SEARCH_BUDGET_MS, RETRY_REFUSAL_WITHIN_MS, warehouseAwardDetail, warehouseCandidateForPiid } from '@/lib/usaspending/award-warehouse';
 import { mcpFlags } from '@/lib/mcp/flags';
 import type { ResultState } from '@/lib/mcp/result-contract';
 import type { RecordChecks } from '@/lib/usaspending/record-checks';
@@ -154,7 +154,14 @@ export interface AwardDetailResult {
     /** How many awards the contract number matched before narrowing (null when not searched). */
     piid_matches?: number | null;
     /** An ambiguous or capped answer chose no award, so it is not charged (credit-integrity precedence 1). */
-    billing_outcome?: 'nonbillable_invalid_input';
+    billing_outcome?: 'nonbillable_invalid_input' | 'nonbillable_system_failure';
+    /**
+     * mindy_warehouse: live USAspending could not answer, so `award` (or the one candidate) is from Mindy's weekly
+     * warehouse. warehouse_as_of = when it was built; not_available lists what it cannot give (unknown, not "none").
+     */
+    data_source?: 'mindy_warehouse';
+    warehouse_as_of?: string | null;
+    not_available?: string[];
   };
 }
 
@@ -164,7 +171,7 @@ const dodSourceFor = (injected: DodAwardsSource | null | undefined): DodSourceFo
 
 export async function getAwardDetail(
   input: AwardDetailInput,
-  opts: { now?: Date; fetcher?: typeof fetch; announcedSource?: DodAwardsSource | null } = {},
+  opts: { now?: Date; fetcher?: typeof fetch; announcedSource?: DodAwardsSource | null; warehouse?: { detail: typeof warehouseAwardDetail; candidate: typeof warehouseCandidateForPiid } } = {},
 ): Promise<AwardDetailResult> {
   const now = opts.now ?? new Date();
   const piid = String(input.piid ?? '').trim();
@@ -176,6 +183,7 @@ export async function getAwardDetail(
   // #2432: an upstream failure is UNAVAILABLE (degraded, non-billable), never "no such award". A transient failure
   // gets one immediate retry, the same request the customer would otherwise have to re-ask for.
   let unavailableReason: string | null = null;
+  let timedOut = false; // out of time, not refused: asking again would only wait again
   const narrowing: PiidNarrowing = {
     parentPiid: input.parent_piid, agency: input.agency, recipient: input.recipient, recipientUei: input.recipient_uei,
   };
@@ -184,12 +192,14 @@ export async function getAwardDetail(
   let piidMatches: number | null = null;
   let candidates: AwardCandidate[] | null = null;
   let cappedReason: string | null = null;
+  let warehouseCandidate: AwardCandidate | null = null;
   const lookup = async (): Promise<void> => {
     unavailableReason = null;
+    timedOut = false;
     if (!rawId && piid) {
       // #3465: never pick one of several awards sharing this PIID. Only `found` yields an id.
-      const r = await resolvePiidToIdChecked(piid, fetcher, narrowing);
-      if (r.state === 'unavailable') { unavailableReason = r.reason; resolution = 'unavailable'; return; }
+      const r = await resolvePiidToIdChecked(piid, fetcher, narrowing, { budgetMs: INTERACTIVE_PIID_SEARCH_BUDGET_MS });
+      if (r.state === 'unavailable') { unavailableReason = r.reason; timedOut = !!r.timedOut; resolution = 'unavailable'; return; }
       resolution = r.state;
       piidMatches = r.matched;
       candidates = r.state === 'ambiguous' || r.state === 'capped' ? r.candidates : null;
@@ -197,17 +207,21 @@ export async function getAwardDetail(
       id = r.state === 'found' ? r.value : null;
     }
     if (id) {
-      const d = await fetchAwardDetailChecked(id, fetcher);
-      if (d.state === 'unavailable') { unavailableReason = d.reason; return; }
+      const d = await fetchAwardDetailOrWarehouse(id, fetcher, { warehouse: opts.warehouse?.detail });
+      if (d.state === 'unavailable') { unavailableReason = d.reason; timedOut = !!d.timedOut; return; }
       award = d.state === 'found' ? d.value : null;
     }
   };
   try {
+    const startedAt = Date.now();
     await lookup();
-    if (unavailableReason) await lookup();
+    // One more try after a quick refusal (a 403 or 5xx). Never after a long wait: Ask Mindy allows 45 s for the whole call.
+    if (unavailableReason && !timedOut && Date.now() - startedAt < RETRY_REFUSAL_WITHIN_MS) await lookup();
     if (unavailableReason) {
-      degraded = true;
       console.error('[mcp:get_award_detail] USASpending unavailable:', unavailableReason);
+      // The number could not be searched live. The warehouse keeps one award per number, so it can only offer a candidate.
+      if (!id && piid) warehouseCandidate = await (opts.warehouse?.candidate ?? warehouseCandidateForPiid)(piid);
+      degraded = true;
     }
   } catch (err) {
     degraded = true;
@@ -217,10 +231,11 @@ export async function getAwardDetail(
   const grounded = !!award;
   const statusResult = award ? computeAwardStatus(award, now) : null;
   let successor: SuccessorProbe | null = null;
+  const fromWarehouse = (award as AwardDetail | null)?.dataSource === 'mindy_warehouse';
   if (award && statusResult) {
     const days = statusResult.days_until_end;
     const due = statusResult.status === 'expired' || (days !== null && days <= SUCCESSOR_PROBE_WITHIN_DAYS);
-    if (due) {
+    if (due && !fromWarehouse) {
       try {
         successor = await probeSuccessor(award, statusResult.status_basis.end_date_used, now, opts.fetcher ?? fetch);
       } catch (err) {
@@ -233,7 +248,9 @@ export async function getAwardDetail(
         candidates: [],
         checked: { piid_office_prefix: null, naics: null, psc: null, start_window: null, award_types: '', rows_seen: 0, same_office_same_code_rows: 0, truncated: false },
         method: '',
-        note: `Award is active with more than ${SUCCESSOR_PROBE_WITHIN_DAYS} days remaining; no successor probe run.`,
+        note: due
+          ? 'USASpending is not answering, so follow-on awards were not checked. This is not "no successor".'
+          : `Award is active with more than ${SUCCESSOR_PROBE_WITHIN_DAYS} days remaining; no successor probe run.`,
       };
     }
   }
@@ -260,6 +277,20 @@ export async function getAwardDetail(
     record_checks: buildRecordChecksBlock(foundAward?.recordChecks),
     _meta: { grounded, degraded, resolved_id: id, resolution, piid_matches: piidMatches },
   };
+  // Live USAspending could not answer and the weekly warehouse did. Not charged: before this fallback the same call was a
+  // free failure, and the offers and competition facts the caller pays for are still missing.
+  if (foundAward && fromWarehouse) {
+    Object.assign(result._meta, {
+      data_source: 'mindy_warehouse', warehouse_as_of: foundAward.dataAsOf ?? null, not_available: foundAward.notInWarehouse ?? [],
+      result_state: 'partial', incomplete_reason: 'live_source_unavailable', billing_outcome: 'nonbillable_system_failure',
+    } satisfies Partial<AwardDetailResult['_meta']>);
+  }
+  const offered = warehouseCandidate as AwardCandidate | null;
+  if (degraded && offered) {
+    result.candidates = [offered];
+    result.disambiguation = `USASpending could not be searched for ${piid} just now. Mindy's own warehouse has an award with this number (${offered.recipient ?? 'recipient not stated'}), but other awards can share it, so it is not confirmed. If it is the one meant, call get_award_detail with id = ${offered.generatedId}.`;
+    result._meta.data_source = 'mindy_warehouse';
+  }
   // Several awards (or a capped search) and none chosen: list them, ask, charge nothing. No announced-award fallback:
   // USAspending HAS awards for this number, so an announcement lookup could only attach an unrelated record.
   const listed = candidates as AwardCandidate[] | null;
@@ -344,6 +375,9 @@ export async function getAwardDetail(
     const partialUseNote = isPartialAnnounced
       ? ` This is a partially parsed announcement${partialMissingList ? ` (not stated: ${partialMissingList})` : ''}: explicitly state which fields are not stated rather than stating them with full confidence.`
       : '';
+    const warehouseNote = fromWarehouse && hintedAward
+      ? ` Source: Mindy's weekly warehouse${hintedAward.dataAsOf ? `, built ${hintedAward.dataAsOf}` : ''}, because live USASpending did not answer. Not available from it (unknown, not "none"): ${(hintedAward.notInWarehouse ?? []).join(', ')}. Say so, and offer to retry later.`
+      : '';
     const relatedCount = result.related_announced_actions?.length ?? 0;
     const sharedCount = result.announced_awards_sharing_number?.length ?? 0;
     const dodBlock = result.dod_announcement;
@@ -363,19 +397,25 @@ export async function getAwardDetail(
         ? result.disambiguation!
         : sharedCount
         ? `No award record for ${piid || rawId}; ${sharedCount} different DoD announcements name this contract number (announced_awards_sharing_number). Show all of them; do not pick one as the award.`
+        : degraded && offered
+        ? result.disambiguation!
         : degraded
         ? `USASpending could not be reached for ${piid || rawId || 'this award'} (temporary error) — retry; do NOT state the award doesn't exist.`
         : grounded
-        ? `${holder} — ${award!.ceiling ? `ceiling $${award!.ceiling.toLocaleString()}` : 'ceiling n/a'}${award!.popPotentialEnd ? `, expires ${award!.popPotentialEnd}` : ''}${award!.parentIdvPiid ? `, under vehicle ${award!.parentIdvPiid}` : ''}. Status: ${result.status}${result.days_until_end !== null ? ` (${result.days_until_end} days to end)` : ''}.${successor ? ` Successor probe: ${successor.state}.` : ''}`
+        ? `${holder} — ${award!.ceiling ? `ceiling $${award!.ceiling.toLocaleString()}` : 'ceiling n/a'}${award!.popPotentialEnd ? `, expires ${award!.popPotentialEnd}` : ''}${award!.parentIdvPiid ? `, under vehicle ${award!.parentIdvPiid}` : ''}. Status: ${result.status}${result.days_until_end !== null ? ` (${result.days_until_end} days to end)` : ''}.${successor ? ` Successor probe: ${successor.state}.` : ''}${warehouseNote}`
         : relatedCount
         ? `No award record for ${piid || rawId}; related_announced_actions lists ${relatedCount} announced modification(s) or order(s) referencing this contract (announced by DoD; not yet in the federal award record). Each amount is that action's value, not the award's.`
         : `No USASpending award matched ${piid || rawId}. Do not invent award figures.`,
       how_to_use: announced
         ? `Present announced_award as the award (announced by DoD; not yet in the federal award record): contractor(s), amount, date, buying command and description. The amount is the value announced on the award date (often a maximum or ceiling), not money obligated. Obligations and parent vehicle are not in this result: do not invent them.${partialUseNote}${announced.corrections?.length ? ' DoD published a correction to this award (announced_award.corrections): state it with its date; when it corrects the contract number, the number shown is the corrected one.' : ''}`
+        : degraded && offered
+        ? 'Say the live source did not answer, name the candidate as unconfirmed, and confirm it (or call again with its id) before stating any figure.'
         : undecided
         ? 'List the candidates (recipient, parent vehicle, agency, dates) and ask which one is meant. Never state one candidate\'s figures as the award.'
         : excludedAll
         ? 'Say the contract number exists on USAspending but no award fits the filters given; ask which filter to change. Never say the award does not exist.'
+        : fromWarehouse
+        ? `Cite the obligated amount, holder, parent vehicle, dates and set-aside with their source and build date. Do not state a ceiling, option end date, number of offers or whether it was competed.${announcementNote}`
         : grounded
         ? `Cite obligated→ceiling as the prize size, the parent IDV as the gate to compete, and popPotentialEnd as the recompete window. All figures trace to the returned award object.${announcementNote}`
         : relatedCount

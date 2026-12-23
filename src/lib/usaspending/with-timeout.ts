@@ -1,4 +1,4 @@
-/** A step that ran out of its time box. Only this error is retried: an HTTP answer, even an error, is an answer. */
+/** A step that ran out of its time box. */
 export class TimeoutError extends Error {
   override name = 'TimeoutError';
 }
@@ -32,25 +32,52 @@ export async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => P
   }
 }
 
-/** A retry needs at least this much of the budget left to be worth starting. */
+/** A second attempt needs at least this much of the budget left to be worth starting. */
 export const MIN_RETRY_MS = 500;
 
 /**
- * withTimeout, retried ONCE when the attempt times out and the shared deadline still leaves MIN_RETRY_MS. USAspending
- * answers either fast or not for ~20s (measured 2026-12-21: the same search took 0.2s and 22.9s), so a fresh attempt
- * usually lands. Each attempt is capped at `attemptMs` and at the time left; the deadline itself is never extended.
+ * One step, HEDGED: start a second attempt after `hedgeAfterMs` WITHOUT abandoning the first, and take the first good
+ * answer before `deadline`. USAspending is often slow rather than hung (measured 2026-12-23: the contract search took
+ * a median of 11 s, 7 of 10 over 3 s), so cutting an attempt at 3 s and starting again threw away answers that were on
+ * their way. Two requests at most, the same as a retry.
+ *
+ * `accept` marks a good answer. A refused one (HTTP 403 in 0.1 s) never beats an attempt still in flight; it is
+ * returned only when nothing better arrives. Before the hedge starts, an answer or error is final, as in withTimeout.
  */
-export async function withTimeoutRetry<T>(
-  opts: { attemptMs: number; deadline: number },
+export async function withHedge<T>(
+  opts: { hedgeAfterMs: number; deadline: number; accept: (v: T) => boolean },
   run: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    const left = opts.deadline - Date.now();
-    if (left <= 0) throw new TimeoutError('time budget spent');
-    try {
-      return await withTimeout(Math.min(opts.attemptMs, left), run);
-    } catch (err) {
-      if (!(err instanceof TimeoutError) || attempt >= 2 || opts.deadline - Date.now() < MIN_RETRY_MS) throw err;
-    }
-  }
+  return withTimeout(opts.deadline - Date.now(), (outer) => new Promise<T>((resolve, reject) => {
+    const ctls: AbortController[] = [];
+    let pending = 0;
+    let done = false;
+    let refused: { v: T } | null = null;
+    let failed: unknown = null;
+    const finish = (settle: () => void) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      settle();
+      ctls.forEach((c) => c.abort());
+    };
+    const settleIfIdle = () => {
+      if (pending > 0) return;
+      if (refused) { const { v } = refused; finish(() => resolve(v)); } else finish(() => reject(failed));
+    };
+    const start = () => {
+      if (done) return;
+      const ctl = new AbortController();
+      ctls.push(ctl);
+      pending++;
+      run(ctl.signal).then(
+        (v) => { pending--; if (opts.accept(v)) finish(() => resolve(v)); else { refused = { v }; settleIfIdle(); } },
+        (err) => { pending--; failed = err; settleIfIdle(); },
+      );
+    };
+    // A second attempt needs at least MIN_RETRY_MS of the budget to be worth sending.
+    const timer = opts.deadline - Date.now() - opts.hedgeAfterMs >= MIN_RETRY_MS ? setTimeout(start, opts.hedgeAfterMs) : undefined;
+    outer.addEventListener('abort', () => { done = true; clearTimeout(timer); ctls.forEach((c) => c.abort()); }, { once: true });
+    start();
+  }));
 }

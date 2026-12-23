@@ -41,12 +41,12 @@ describe('fetchParentAwardContext cancels what it started', () => {
     expect(signals.every((s) => s.aborted)).toBe(true);
   });
 
-  it("the first attempt's request is aborted when the retry starts, and nothing is left open at the end (default budget)", async () => {
+  it("the first request keeps running beside the second (2026-12-23), and nothing is left open at the end (default budget)", async () => {
     const { fetcher, signals } = hangingFetcher({ rejectOnAbort: false });
     const pending = fetchParentAwardContext({ id: ID, piid: PIID }, { fetcher });
     await vi.advanceTimersByTimeAsync(3_000);
     expect(signals.length).toBe(2);
-    expect(signals[0]!.aborted).toBe(true);
+    expect(signals[0]!.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(PARENT_FETCH_TIMEOUT_MS - 3_000);
     const ctx = await pending;
     expect(ctx).toMatchObject({ status: 'unknown', reason: `unavailable: timeout after ${PARENT_FETCH_TIMEOUT_MS}ms` });
