@@ -10,7 +10,7 @@
  * Grammar (closed — anything else THROWS rather than guessing, so a new plan operator can never be
  * silently mistranslated):
  *   top-level Op : or(expr) · eq · is(null) · gte · lte · ilike
- *   expr         : and(…) · or(…) · col.[not.]op.value
+ *   expr         : [not.]and(…) · [not.]or(…) · col.[not.]op.value
  *   leaf op      : eq · like · ilike · imatch · match · is.null · in.(…) · not.imatch · not.match
  * Values: PostgREST quoting ("…" with \\ and \" escapes). like/ilike use * as the % wildcard, as
  * PostgREST does. Every value is a bind parameter — user text never enters the SQL string — and
@@ -38,7 +38,7 @@ export class SqlParams {
 }
 
 type Leaf = { col: string; not: boolean; op: string; val: string; list?: string[] };
-type Node = { lg: 'and' | 'or'; items: Node[] } | Leaf;
+type Node = { lg: 'and' | 'or'; not?: boolean; items: Node[] } | Leaf;
 
 const LEAF_OPS = new Set(['eq', 'like', 'ilike', 'imatch', 'match', 'is', 'in']);
 
@@ -58,11 +58,14 @@ function list(s: string, i: number): [Node[], number] {
   }
 }
 function item(s: string, i: number): [Node, number] {
-  for (const lg of ['and', 'or'] as const) {
-    if (s.startsWith(lg + '(', i)) {
-      const [items, j] = list(s, i + lg.length + 1);
-      if (s[j] !== ')') throw new Error(`discovery/sql: unbalanced '(' at ${i}`);
-      return [{ lg, items }, j + 1];
+  for (const neg of [false, true]) {
+    for (const lg of ['and', 'or'] as const) {
+      const head = (neg ? 'not.' : '') + lg + '(';
+      if (s.startsWith(head, i)) {
+        const [items, j] = list(s, i + head.length);
+        if (s[j] !== ')') throw new Error(`discovery/sql: unbalanced '(' at ${i}`);
+        return [{ lg, not: neg, items }, j + 1];
+      }
     }
   }
   const col = /^[a-z_][a-z0-9_]*/.exec(s.slice(i));
@@ -135,7 +138,10 @@ function leafSql(n: Leaf, types: ColumnTypes, p: SqlParams): string {
   return n.not ? `NOT (${expr})` : expr;
 }
 function nodeSql(n: Node, types: ColumnTypes, p: SqlParams): string {
-  if ('lg' in n) return '(' + n.items.map((x) => nodeSql(x, types, p)).join(n.lg === 'and' ? ' AND ' : ' OR ') + ')';
+  if ('lg' in n) {
+    const expr = '(' + n.items.map((x) => nodeSql(x, types, p)).join(n.lg === 'and' ? ' AND ' : ' OR ') + ')';
+    return n.not ? `NOT ${expr}` : expr;
+  }
   return leafSql(n, types, p);
 }
 

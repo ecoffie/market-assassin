@@ -55,14 +55,27 @@ const RECOMPETES: Array<[string, string | null, string | null]> = [
   ['raw-sam-text-only', 'SMALL BUSINESS SET ASIDE - TOTAL', null],
 ];
 
+// agency_forecasts.set_aside_type is publisher free text (spellings from forecast-set-aside-filter.ts).
+const FORECASTS: Array<[string, string | null]> = [
+  ['fc-sb-total', 'Small Business Set Aside - Total'],
+  ['fc-sb-plain', 'Small Business'],
+  ['fc-sdvosb', 'SDVOSB'],
+  ['fc-sdvosb-long', 'Set-aside - Service Disabled Veteran Owned Small Business'],
+  ['fc-wosb', 'WOSB'],
+  ['fc-otsb', 'Other Than Small Business'],
+  ['fc-none', null],
+];
+
 beforeAll(async () => {
+  await db.exec('CREATE TABLE forecasts (id text primary key, set_aside_type text)');
+  for (const r of FORECASTS) await db.query('INSERT INTO forecasts VALUES ($1, $2)', r);
   await db.exec('CREATE TABLE notices (id text primary key, set_aside_code text, set_aside_description text)');
   for (const r of NOTICES) await db.query('INSERT INTO notices VALUES ($1, $2, $3)', r);
   await db.exec('CREATE TABLE recompetes (id text primary key, set_aside_type text, set_aside_enriched text)');
   for (const r of RECOMPETES) await db.query('INSERT INTO recompetes VALUES ($1, $2, $3)', r);
 });
 
-async function admitted(table: 'notices' | 'recompetes', ops: Op[]): Promise<string[]> {
+async function admitted(table: 'notices' | 'recompetes' | 'forecasts', ops: Op[]): Promise<string[]> {
   const p = new SqlParams();
   const where = ops.map((o) => opSql(o, TYPES, p)).join(' AND ') || 'TRUE';
   const res = await db.query<{ id: string }>(`SELECT id FROM ${table} WHERE ${where} ORDER BY id`, p.values);
@@ -121,6 +134,17 @@ describe('the Map vocabulary keeps its own path (applyMapFilters expands group k
 
   it.each(['Other Than Small Business', 'Full and Open', 'Full & Open', 'unrestricted', 'No set-aside'])('"%s" says the buy is not reserved: never a key', (v) => {
     expect(explicitSetAsideKey(v)).toBeNull();
+  });
+
+  it('"SB" admits small-business rows on Coming back and Coming soon, never SDVOSB or WOSB because the letters SB appear', async () => {
+    const p = plan('SB');
+    expect({
+      comingBack: await admitted('recompetes', setAsideOps(p.horizons.recompete.ops, /set_aside/)),
+      comingSoon: await admitted('forecasts', setAsideOps(p.horizons.forecast.ops, /set_aside/)),
+    }).toEqual({
+      comingBack: ['raw-sb-only', 'sb-partial', 'sb-total'],
+      comingSoon: ['fc-sb-plain', 'fc-sb-total'],
+    });
   });
 
   it('an unrecognized value stays a raw filter, never a guessed key', () => {

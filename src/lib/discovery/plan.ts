@@ -16,8 +16,9 @@
  * A plan is DATA (serializable; golden fixtures lock it). apply.ts turns it into queries.
  * Phase A: NO production consumer calls this yet.
  */
-import { resolveQueryIntent, setAsideOrExpr, recompeteSetAsideOrExpr, detectSetAside, pscToNaicsCodes, type SetAsideKey } from '@/lib/search/query-intent';
+import { resolveQueryIntent, setAsideOrExpr, recompeteSetAsideOrExpr, detectSetAside, SET_ASIDE_CODES, pscToNaicsCodes, type SetAsideKey } from '@/lib/search/query-intent';
 import { SET_GROUPS } from '@/lib/opportunities/map-data';
+import { forecastSetAsideOrExpr } from '@/lib/opportunities/forecast-set-aside-filter';
 import { termOfArtNaicsCodes } from '@/lib/market/sector-expansions';
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import { naicsMatchConds } from '@/lib/opportunities/map-filters';
@@ -49,7 +50,9 @@ import type { SurfacePolicy } from './policy';
  * set-aside key (explicitSetAsideKey). Before, Open sent it to applyMapFilters as a raw SAM code
  * (`set_aside_code.in.(Small Business)`, 0 rows) and Coming back matched SAM text on `set_aside_type`, which holds no
  * USASpending value ("SB-Total"): every FIND with set_aside "Small Business" showed 0 open and 0 coming back. Coming back
- * now matches the normalized recompete values (recompeteSetAsideOrExpr). The Map's group keys and SAM codes are unchanged.
+ * now matches the normalized recompete values (recompeteSetAsideOrExpr). The Map's group keys and SAM codes keep their
+ * Open path; on Coming back and Coming soon they name a category ("SB" -> sb, forecastSetAsideOrExpr), never the
+ * letters "%SB%", which admitted SDVOSB and WOSB.
  * Outputs, golden plans and replays use this stamp to tell plan semantics apart.
  */
 export const DISCOVERY_PLAN_VERSION = 8;
@@ -213,6 +216,17 @@ let mapSetAsideTokens: Set<string> | null = null;
 const MAP_SET_ASIDE_TOKENS = () => (mapSetAsideTokens ??= new Set<string>(['SDVOSB', ...SET_GROUPS.flatMap((g) => [g.key, ...g.codes])].filter(Boolean)));
 /** "Other Than Small Business", "Full and Open", "unrestricted": says the buy is NOT reserved, so it is never a key. */
 const NOT_RESERVED_RE = /\bother\s+than\s+small\b|\bfull\s*(?:and|&)\s*open\b|\bunrestricted\b|\bno\s+set[\s-]?aside\b/i;
+
+/** The set-aside keys a Map-vocabulary value names (group keys and SAM codes, e.g. "SB" -> sb), for the horizons that have
+ *  no SAM codes. A value that names none returns []. */
+function mapVocabSetAsideKeys(raw: string): SetAsideKey[] {
+  const keys: SetAsideKey[] = [];
+  for (const t of raw.split(',').map((x) => x.trim()).filter(Boolean)) {
+    const codes = SET_GROUPS.find((g) => g.key === t)?.codes ?? [t];
+    for (const [k, cs] of Object.entries(SET_ASIDE_CODES)) if (cs.some((c) => codes.includes(c))) keys.push(k as SetAsideKey);
+  }
+  return uniq(keys) as SetAsideKey[];
+}
 
 /**
  * The set-aside key a plain-English set-aside ARGUMENT names ("Small Business" -> sb, "HUBZone" -> hubzone), or null.
@@ -381,7 +395,10 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
   if (rEx) rOps.push({ op: 'or', expr: rEx });
   if (buyerRecompete) rOps.push({ op: 'or', expr: buyerRecompete });
   for (const k of setAsides) rOps.push({ op: 'or', expr: recompeteSetAsideOrExpr(k) || 'contract_id.is.null' });
-  if (input.setAside && !setAsides.length) rOps.push({ op: 'ilike', col: 'set_aside_type', val: `%${esc(String(input.setAside))}%` });
+  const mapKeys = input.setAside && !setAsides.length ? mapVocabSetAsideKeys(String(input.setAside)) : [];
+  // A Map value ("SB") is a category, not letters to find: "%SB%" admitted SDVOSB and WOSB rows.
+  if (mapKeys.length) rOps.push({ op: 'or', expr: mapKeys.map((k) => recompeteSetAsideOrExpr(k)).filter(Boolean).join(',') || 'contract_id.is.null' });
+  else if (input.setAside && !setAsides.length) rOps.push({ op: 'ilike', col: 'set_aside_type', val: `%${esc(String(input.setAside))}%` });
   if (states.length) rOps.push({ op: 'or', expr: states.map((s) => `place_of_performance_state.eq.${s}`).join(',') });
   if (blocked) rOps.splice(0, rOps.length, NEVER('contract_id'));
 
@@ -401,7 +418,9 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
   const fEx = exclusionPredicate(matcher, FORECAST_TEXT_COLS);
   if (fEx) fOps.push({ op: 'or', expr: fEx });
   for (const k of textSetAsides) fOps.push({ op: 'or', expr: setAsideOrExpr(k, { textCols: ['set_aside_type'] }) || 'id.is.null' });
-  if (input.setAside && !textSetAsides.length) fOps.push({ op: 'ilike', col: 'set_aside_type', val: `%${esc(String(input.setAside))}%` });
+  const fMapExpr = input.setAside && !textSetAsides.length ? forecastSetAsideOrExpr(String(input.setAside)) : null;
+  if (fMapExpr) fOps.push({ op: 'or', expr: fMapExpr });
+  else if (input.setAside && !textSetAsides.length) fOps.push({ op: 'ilike', col: 'set_aside_type', val: `%${esc(String(input.setAside))}%` });
   if (!policy.forecast.includePastFiscalYears) {
     const future: string[] = [];
     for (let y = ctx.fiscalYear; y <= ctx.fiscalYear + 15; y++) future.push(`fiscal_year.ilike.%${y}%`);
