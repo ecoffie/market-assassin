@@ -2242,7 +2242,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "set_aside_code.in.(\"8A\",\"8AN\"),and(set_aside_code.is.null,or(set_aside_description.ilike.%8_A_%,set_aside_description.ilike.%8A COMP%,set_aside_description.ilike.%8A SOLE%))"
+            "expr": "set_aside_code.in.(\"8A\",\"8AN\",\"8(A)\"),and(set_aside_code.is.null,or(set_aside_description.ilike.%8_A_%,set_aside_description.ilike.%8A COMP%,set_aside_description.ilike.%8A SOLE%))"
           }
         ]
       },
@@ -2733,7 +2733,7 @@
           },
           {
             "op": "or",
-            "expr": "set_aside_code.in.(\"SDVOSBC\",\"SDVOSBS\"),and(set_aside_code.is.null,or(set_aside_description.ilike.%SERVICE-DISABLED VETERAN%,set_aside_description.ilike.%SERVICE DISABLED VETERAN%,set_aside_description.ilike.%SDVOSB%))"
+            "expr": "set_aside_code.in.(\"SDVOSBC\",\"SDVOSBS\",\"SDVOSB\"),and(set_aside_code.is.null,or(set_aside_description.ilike.%SERVICE-DISABLED VETERAN%,set_aside_description.ilike.%SERVICE DISABLED VETERAN%,set_aside_description.ilike.%SDVOSB%))"
           }
         ]
       },

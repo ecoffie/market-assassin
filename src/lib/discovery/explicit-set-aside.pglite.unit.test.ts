@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { buildDiscoveryPlan, contextFor, explicitSetAsideKey, type DiscoveryPlan, type Op } from './plan';
-import { MCP_POLICY } from './policy';
+import { MCP_POLICY, MAPS_POLICY } from './policy';
 import { opSql, SqlParams, type ColumnTypes } from './sql';
 
 // A fixed plan clock (fiscal-year window only); set-aside ops do not depend on it.
@@ -123,9 +123,20 @@ describe('plain-English set-aside argument (customer failure: "small IT consulti
 });
 
 describe('the Map vocabulary keeps its own path (applyMapFilters expands group keys and SAM codes)', () => {
-  // "VOSB" from Ask Mindy means veteran owned (Eric 2026-12-23): plain-set-aside-phrases.unit.test.ts. The Map keeps it.
-  it.each(['SB', '8A', 'WOSB', 'HZ', 'SDVOSB', 'SDVOSB_ONLY', 'NONE', 'SB,8A', 'SDVOSBC', 'SBA,SBP'])('%s is not re-read as a key', (v) => {
+  // On the Map its own boxes keep their meaning. Outside it, a Map key is its category on every list
+  // (stored-set-aside-names.pglite.unit.test.ts): "SB" is small business by code and by description, "VOSB" veteran owned.
+  it.each(['SB', '8A', 'WOSB', 'HZ', 'SDVOSB', 'SDVOSB_ONLY', 'NONE', 'SB,8A', 'SDVOSBC', 'SBA,SBP'])('%s is not re-read as a key on the Map', (v) => {
     expect(explicitSetAsideKey(v)).toBeNull();
+    const p = buildDiscoveryPlan({ query: 'IT services', setAside: v }, MAPS_POLICY, CTX);
+    expect(p.setAsides).toEqual([]);
+    expect(p.horizons.open.mapFilters.setAside).toBe(v);
+  });
+  it.each([['SB', ['sb']], ['8A', ['8a']], ['WOSB', ['wosb']], ['HZ', ['hubzone']], ['SDVOSB', ['sdvosb']], ['SDVOSB_ONLY', ['sdvosb']], ['NONE', []]])('%s outside the Map is its category', (v, keys) => {
+    const p = plan(v as string);
+    expect(p.setAsides).toEqual(keys);
+    expect(p.horizons.open.mapFilters.setAside).toBeUndefined();
+  });
+  it.each(['SB,8A', 'SDVOSBC', 'SBA,SBP'])('%s (SAM codes, or a list) stays a Map value outside the Map too', (v) => {
     const p = plan(v);
     expect(p.setAsides).toEqual([]);
     expect(p.horizons.open.mapFilters.setAside).toBe(v);
