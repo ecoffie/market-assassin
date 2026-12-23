@@ -792,7 +792,7 @@ function consumedFor(plan: DiscoveryPlan, horizon: HorizonKey, stage: Acquisitio
  *  not read came back looking like a filtered result). */
 export function setAsideNotAppliedNote(plan: DiscoveryPlan): string {
   const v = plan.setAsideNotApplied;
-  return v ? `"${v}" is not a set-aside Mindy recognizes, so these results are NOT limited to any set-aside. Say so, and ask which set-aside they mean (for example small business, 8(a), HUBZone, women-owned, veteran-owned).` : '';
+  return v ? `"${v}" is not a set-aside Mindy recognizes, so these results are NOT limited to any set-aside. Say so.` : '';
 }
 
 /** Resolve the customer request through CANONICAL DISCOVERY (src/lib/discovery). */

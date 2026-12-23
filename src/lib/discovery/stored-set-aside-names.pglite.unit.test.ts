@@ -178,4 +178,9 @@ describe('a value Mindy does not recognise is never silent', () => {
     const plan = buildDiscoveryPlan({ query: 'IT services', setAside: 'SB-Totl' }, MCP_POLICY, CTX);
     expect(await note(plan)).toContain('"SB-Totl" is not a set-aside Mindy recognizes, so these results are NOT limited to any set-aside');
   });
+  it.each(['Buy American', 'SB-Totl'])('%j: the note asks the customer nothing (Eric 2026-12-23: asking which set-aside is not a pass)', async (value) => {
+    const text = await note(buildDiscoveryPlan({ query: 'IT services', setAside: value }, MCP_POLICY, CTX));
+    expect(text).toBe(`"${value}" is not a set-aside Mindy recognizes, so these results are NOT limited to any set-aside. Say so.`);
+    expect(text).not.toMatch(/\bask\b|\?/i);
+  });
 });
