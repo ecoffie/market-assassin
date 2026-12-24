@@ -14,6 +14,7 @@
 import { getStaffRole, INTERNAL_TEAM_EMAILS } from '@/lib/access/staff-role';
 import { readMonthSpend, USER_MONTHLY_LLM_BUDGET_USD } from './usage-cost';
 import { scheduleBudgetFailOpenAlert } from './budget-fail-open-alert';
+import { reserveMonthSpend, RESERVE_USD } from './spend-reservation';
 
 export type SpendCeilingState = 'exempt' | 'under' | 'over' | 'unknown';
 
@@ -37,6 +38,40 @@ export async function spendCeilingState(userEmail: string | null | undefined, de
     return 'unknown';
   }
   return 'under';
+}
+
+export interface CeilingDecision {
+  state: SpendCeilingState;
+  /** Ends this turn's hold on the month (spend-reservation.ts). Call once the turn is over; never throws. */
+  release: () => Promise<void>;
+}
+
+type ReserveDeps = {
+  reserve?: typeof reserveMonthSpend;
+  ceilingUsd?: number;
+  alert?: () => void;
+};
+
+/**
+ * The ceiling decision for a turn that may use Claude, with the turn's cost HELD before the model is called, so two
+ * questions sent at once cannot both pass on the same remaining money (spend-reservation.ts). Same answers as
+ * spendCeilingState: exempt, under, over, or unknown (cheaper model, and the counted ops alert).
+ */
+export async function reserveSpendCeiling(userEmail: string | null | undefined, kind: keyof typeof RESERVE_USD, deps: ReserveDeps = {}): Promise<CeilingDecision> {
+  const none = async () => {};
+  if (!userEmail) return { state: 'unknown', release: none };
+  const e = userEmail.trim().toLowerCase();
+  if (getStaffRole(e) !== 'none' || INTERNAL_TEAM_EMAILS.has(e)) return { state: 'exempt', release: none };
+  const r = await (deps.reserve ?? reserveMonthSpend)(userEmail, {
+    estimateUsd: RESERVE_USD[kind],
+    ceilingUsd: deps.ceilingUsd ?? USER_MONTHLY_LLM_BUDGET_USD,
+    job: kind,
+  });
+  if (r.state === 'unknown') {
+    console.warn('[llm-budget] month spend or reservation unreadable; turn moved to the cheaper model');
+    (deps.alert ?? scheduleBudgetFailOpenAlert)();
+  }
+  return { state: r.state, release: r.release };
 }
 
 /** True when the turn must skip Claude (research mode, the intelligence gate, a Claude standard turn). */

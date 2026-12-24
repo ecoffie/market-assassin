@@ -56,7 +56,7 @@ import { contractIdentityNote, contractEvidence, contractEvidenceNote, priorAwar
 import { ledgerForTrace } from '@/lib/chat/ledger-persistence';
 import { askMindyStrategyPlanEnabledFor, isStrategyPlanRequest, STRATEGY_PLAN_CHAT_CONTRACT, strategyPlanCheck, strategyProfileNote, strategyCompanyContext, strategyFitNote, type StrategyProfileInput } from '@/lib/ask-mindy/strategy-plan';
 import { isUserOverBudget, recordLlmUsage } from '@/lib/llm/usage-cost';
-import { spendCeilingState, pastCeiling, ceilingNotice, type SpendCeilingState } from '@/lib/llm/spend-ceiling';
+import { reserveSpendCeiling, pastCeiling, ceilingNotice, type CeilingDecision } from '@/lib/llm/spend-ceiling';
 import { normalizeUsage, addUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
 import { researchClient } from '@/lib/ask-mindy/research-client';
 import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES, type PursuitDocsReader } from '@/lib/chat/tier0-tools';
@@ -745,7 +745,12 @@ export async function POST(request: NextRequest) {
   // Past it, or when the spend cannot be read, the turn skips research mode, the intelligence gate and a Claude
   // standard turn, answers on the cheaper model, and opens with one plain line. Never a refusal.
   const ceilingMatters = researchWanted || intelligenceGateEnabledFor(auth.email) || spendCeilingCoversStandard(process.env);
-  const spendCeiling = ceilingMatters ? await spendCeilingState(auth.email).catch((): SpendCeilingState => 'unknown') : null;
+  // The turn's cost is HELD before any model call (spend-reservation.ts), so two questions sent at once cannot both
+  // pass on the same remaining money; the hold is released in the stream's `finally`.
+  const ceilingDecision: CeilingDecision | null = ceilingMatters
+    ? await reserveSpendCeiling(auth.email, researchWanted ? 'research' : 'standard').catch((): CeilingDecision => ({ state: 'unknown', release: async () => {} }))
+    : null;
+  const spendCeiling = ceilingDecision?.state ?? null;
   const overCeiling = pastCeiling(spendCeiling);
   const researchEligible = researchWanted && !overCeiling;
   // Daily cap on in-depth answers (plan-based, research-caps.ts). At the cap the turn runs on the standard engine and
@@ -3798,6 +3803,8 @@ export async function POST(request: NextRequest) {
         stopHeartbeat();
         clearTimeout(watchdog);
         researchSettled();
+        // The month now holds what this turn's calls logged, not the estimate held before it ran.
+        await ceilingDecision?.release().catch(() => {});
         // Any path that did not settle the turn (provider failure, early return, thrown error) leaves it
         // free and re-askable. The update matches only this claim, so it can never undo a completed turn.
         if (claimToken && turnId && !turnSettled) {
