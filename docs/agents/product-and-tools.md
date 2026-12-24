@@ -618,7 +618,7 @@ node scripts/import-forecasts.js --source=DOE
 | `GET/POST/PATCH/DELETE /api/pipeline` | Pipeline CRUD |
 | `GET /api/pipeline/stats` | Pipeline metrics by stage |
 | `GET/POST/PATCH/DELETE /api/teaming` | Teaming partners CRUD |
-| `GET /api/market-scanner` | 6-question market scan |
+| `GET /api/market-scanner` | 6-question market scan (Mindy session, or `x-admin-password`) |
 
 **Key Files:**
 | File | Purpose |
