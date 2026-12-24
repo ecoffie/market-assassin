@@ -134,7 +134,7 @@ describe('the spending hold is released only after the turn\'s real cost is save
     expect(h.releases).toBe(1);
   });
 
-  it('a cost that fails to save keeps the hold (it expires after 10 minutes), so the month does not drop by the estimate', async () => {
+  it('a cost that fails to save keeps the hold (it expires after RESERVATION_TTL_MS), so the month does not drop by the estimate', async () => {
     h.saveOk = false;
     await ask();
     expect(h.log.some((l) => l.startsWith('save failed'))).toBe(true);

@@ -3,6 +3,9 @@ import { PGlite } from '@electric-sql/pglite';
 import { reserveSpendCeiling, pastCeiling } from './spend-ceiling';
 import { reserveMonthSpend, spendLockDbUrl, RESERVATION_TOOL, RESERVATION_TTL_MS } from './spend-reservation';
 import { pgliteConnect, total, LLM_USAGE_LOG_DDL } from './spend-reservation.test-helper';
+import { COST_SAVE_WAIT_MS } from './spend-ceiling';
+import { CHAT_ROUTE_MAX_DURATION_S } from '@/lib/chat/turn-deadlines';
+import { RESEARCH_TURN_MS } from '@/lib/ask-mindy/research-mode';
 
 /**
  * The hold a turn writes before it runs (spend-reservation.ts): the transaction's logic, on PGlite. PGlite is one
@@ -83,6 +86,21 @@ describe('the hold on the month (spend-reservation.ts)', () => {
     expect(await turn({ now: () => t0 + RESERVATION_TTL_MS + 60_000, costUsd: 0.2 })).toBe(true);
     expect(await holds()).toBe(0);
     expect(await total(q, EMAIL)).toBe(14.9);
+  });
+
+  it('a hold outlives the longest turn the route allows, plus the time its costs take to save (Codex P1 on 3a513713f)', () => {
+    const longestTurnMs = Math.max(CHAT_ROUTE_MAX_DURATION_S * 1000, RESEARCH_TURN_MS);
+    expect(RESERVATION_TTL_MS).toBeGreaterThan(longestTurnMs + COST_SAVE_WAIT_MS);
+  });
+
+  it('a research turn still running at the route limit keeps its hold: a second question then is past the ceiling', async () => {
+    await ledger(CEILING - 1);
+    const t0 = Date.now();
+    const research = await reserveMonthSpend(EMAIL, { estimateUsd: 1.5, ceilingUsd: CEILING, connect: pgliteConnect(pg), now: () => t0 });
+    expect(research.state).toBe('under');
+    // The research turn is still running (its costs are saved only when the loop ends) at the route's limit.
+    expect(await turn({ now: () => t0 + CHAT_ROUTE_MAX_DURATION_S * 1000 })).toBe(false);
+    expect(await holds()).toBe(1.5);
   });
 
   it('no direct connection: unknown, the cheaper model and one alert, nothing held', async () => {

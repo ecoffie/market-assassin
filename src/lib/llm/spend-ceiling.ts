@@ -102,7 +102,7 @@ export type TurnCosts = ReturnType<typeof createTurnCosts>;
 
 /**
  * Ends a turn's hold once its cost rows are saved. A row that failed or did not land in time keeps the hold, which
- * stops counting after spend-reservation.ts RESERVATION_TTL_MS (10 minutes): the month never drops below what was
+ * stops counting after spend-reservation.ts RESERVATION_TTL_MS (15 minutes): the month never drops below what was
  * spent while the turn's own rows are missing. Never throws.
  */
 export async function endTurnHold(decision: CeilingDecision | null, costs: TurnCosts, waitMs = COST_SAVE_WAIT_MS): Promise<void> {
