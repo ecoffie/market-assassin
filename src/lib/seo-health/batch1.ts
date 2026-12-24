@@ -17,6 +17,8 @@ export interface Batch1Summary {
   version: string;
   /** Start of the first completed run that saw this version: the release date the counts use. */
   since: string;
+  /** The Monday (UTC) run: the digest carries the group's weekly report. */
+  weekly: boolean;
   listed: number;
   crawled: number;
   /** Every listed page that failed our crawl this run, after one re-check. */
@@ -41,6 +43,7 @@ export const isListedFailure = (c: UrlCheck) => CRAWL_FAILURES.has(c.outcome as 
 export function summarizeBatch1(input: {
   version: string;
   since: string;
+  now: Date;
   listed: ReadonlySet<string>;
   crawl: UrlCheck[];
   inspections: InspectionDetailRow[];
@@ -60,6 +63,7 @@ export function summarizeBatch1(input: {
   return {
     version: input.version,
     since: input.since,
+    weekly: input.now.getUTCDay() === 1,
     listed: input.listed.size,
     crawled: crawl.length,
     failures: crawl.filter(isListedFailure).map((c) => ({ url: c.url, outcome: c.outcome, status: c.http_status })),

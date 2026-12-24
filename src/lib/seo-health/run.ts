@@ -288,6 +288,7 @@ export async function runSeoHealth(deps: RunDeps): Promise<RunResult> {
       const batch1 = summarizeBatch1({
         version: INDEX_LIST_VERSION,
         since: releaseStart(INDEX_LIST_VERSION, await deps.store.previousRunSummary(runId), nowIso),
+        now: new Date(deps.now()),
         listed,
         crawl: crawlChecks,
         inspections: await deps.store.inspectionDetails(iso(deps.now() - 7 * 86_400_000)),

@@ -48,7 +48,8 @@ export function buildDigest({ status, summary, escalations, problems }: DigestIn
     { type: 'section', text: { type: 'mrkdwn', text: lines.join('\n') } },
   ];
   const b1 = summary.batch1 as Batch1Summary | undefined;
-  if (b1) {
+  // Weekly, on the Monday run; any other day only when a listed page is failing.
+  if (b1 && (b1.weekly || b1.failures.length > 0)) {
     blocks.push({
       type: 'section',
       text: { type: 'mrkdwn', text: [
