@@ -20,8 +20,8 @@ vi.mock('./awards/AwardDetailDrawer', async (importOriginal) => {
 
 const PIID = '77344421F0104';
 const DETAIL = {
-  awardId: PIID, obligated: 1_000_000, ceiling: 1_300_000, parentIdvPiid: '47QSHA21D002K', popStart: '2019-09-30',
-  popEnd: '2020-09-29', recipientName: 'ACME', recipientCity: 'LINCOLN', recipientState: 'RI',
+  awardId: PIID, obligated: 1_000_000, ceiling: 1_300_000, parentIdvPiid: '47QSHA21D002K', popStart: '2019-10-01',
+  popEnd: '2020-09-30', recipientName: 'ACME', recipientCity: 'LINCOLN', recipientState: 'RI',
   recipientCongressionalDistrict: '01', naicsDescription: 'Facilities', pscDescription: 'Maintenance', subawardCount: 0,
 };
 let host: HTMLElement;
@@ -37,13 +37,14 @@ async function lookUp(value: string) {
 }
 
 beforeEach(async () => {
+  vi.stubEnv('TZ', 'America/New_York');
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, detail: DETAIL }))));
   document.body.innerHTML = '<header class="backdrop-blur"></header>';
   host = document.querySelector('header')!;
   root = createRoot(host);
   await act(async () => { root.render(<GlobalLookup email={null} />); });
 });
-afterEach(async () => { await act(async () => { root.unmount(); }); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => { root.unmount(); }); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe('the contract panel from the top search bar', () => {
   it('opens outside the blurred top bar, so it covers the screen', async () => {
@@ -62,6 +63,16 @@ describe('the contract panel from the top search bar', () => {
     expect(title.className).toContain('text-ink');
     expect(panel.textContent).toContain('the real prize size');
     expect(panel.innerHTML).not.toMatch(/text-white|text-slate-[67]00/);
+  });
+
+  // Preview screenshot, 2026-12-24: a contract that runs Oct 1 to Mar 31 showed Sep 30 to Mar 30, and the box labelled
+  // Incumbent held only a city.
+  it('shows the contract dates as recorded, and names the incumbent', async () => {
+    expect(new Date('2019-10-01').getDate()).toBe(30); // guard: this test runs west of UTC
+    await lookUp(PIID);
+    const text = document.querySelector('[data-testid="award"]')!.textContent!;
+    expect(text).toContain('Oct 1, 2019 → Sep 30, 2020');
+    expect(text).toContain('IncumbentACMELINCOLN, RI · CD RI-01');
   });
 
   it('Close removes it and clears the search box', async () => {

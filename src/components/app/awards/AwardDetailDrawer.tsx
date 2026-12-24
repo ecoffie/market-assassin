@@ -58,9 +58,10 @@ export interface AnnouncedAwardPayload {
   unmatched_corrections?: AnnouncedCorrection[];
 }
 
+// These are calendar dates (YYYY-MM-DD), parsed as UTC midnight: without timeZone 'UTC' they show a day early in the US.
 const fmtDate = (s?: string | null) => {
   if (!s) return '?';
-  try { return new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
+  try { return new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }); }
   catch { return s; }
 };
 
@@ -159,10 +160,13 @@ export default function AwardDetailDrawer({
         </div>
         <div>
           <div className="text-[10px] uppercase tracking-wider text-faint">Incumbent</div>
-          <div className="text-sm font-medium text-ink truncate">{[d.recipientCity, d.recipientState].filter(Boolean).join(', ') || '—'}</div>
+          <div className="text-sm font-medium text-ink truncate" title={d.recipientName || undefined}>{d.recipientName || '—'}</div>
           <div className="text-[10px] text-faint">
-            {d.recipientCongressionalDistrict ? `CD ${d.recipientState}-${d.recipientCongressionalDistrict}` : ''}
-            {d.fundingAccount ? `${d.recipientCongressionalDistrict ? ' · ' : ''}${d.fundingAccount.slice(0, 22)}` : ''}
+            {[
+              [d.recipientCity, d.recipientState].filter(Boolean).join(', '),
+              d.recipientCongressionalDistrict && `CD ${d.recipientState}-${d.recipientCongressionalDistrict}`,
+              d.fundingAccount?.slice(0, 22),
+            ].filter(Boolean).join(' · ')}
           </div>
         </div>
       </div>
