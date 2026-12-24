@@ -11,11 +11,19 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GlobalLookup from './GlobalLookup';
 
-vi.mock('./awards/AwardDetailDrawer', () => ({ default: ({ piid }: { piid: string }) => <div data-testid="award">{piid}</div> }));
+vi.mock('./awards/AwardDetailDrawer', async (importOriginal) => {
+  const { default: Drawer } = await importOriginal<typeof import('./awards/AwardDetailDrawer')>();
+  return { default: (props: Parameters<typeof Drawer>[0]) => <div data-testid="award">{props.piid}<Drawer {...props} /></div> };
+});
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const PIID = '77344421F0104';
+const DETAIL = {
+  awardId: PIID, obligated: 1_000_000, ceiling: 1_300_000, parentIdvPiid: '47QSHA21D002K', popStart: '2019-09-30',
+  popEnd: '2020-09-29', recipientName: 'ACME', recipientCity: 'LINCOLN', recipientState: 'RI',
+  recipientCongressionalDistrict: '01', naicsDescription: 'Facilities', pscDescription: 'Maintenance', subawardCount: 0,
+};
 let host: HTMLElement;
 let root: Root;
 
@@ -29,7 +37,7 @@ async function lookUp(value: string) {
 }
 
 beforeEach(async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, detail: { awardId: PIID } }))));
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, detail: DETAIL }))));
   document.body.innerHTML = '<header class="backdrop-blur"></header>';
   host = document.querySelector('header')!;
   root = createRoot(host);
@@ -41,8 +49,19 @@ describe('the contract panel from the top search bar', () => {
   it('opens outside the blurred top bar, so it covers the screen', async () => {
     await lookUp(PIID);
     const award = document.querySelector('[data-testid="award"]');
-    expect(award?.textContent).toBe(PIID);
+    expect(award?.textContent).toContain(PIID);
     expect(award!.closest('header')).toBeNull();
+  });
+
+  // The light theme turns `text-white` back to real white under any `bg-black*` overlay, and maps slate-600 to a pale
+  // grey: on this white panel the title was invisible and the captions nearly so (preview screenshot, 2026-12-24).
+  it('uses readable text colors on the white panel', async () => {
+    await lookUp(PIID);
+    const title = [...document.querySelectorAll('h2')].find((h) => h.textContent === 'Contract lookup')!;
+    const panel = title.closest('.fixed')!;
+    expect(title.className).toContain('text-ink');
+    expect(panel.textContent).toContain('the real prize size');
+    expect(panel.innerHTML).not.toMatch(/text-white|text-slate-[67]00/);
   });
 
   it('Close removes it and clears the search box', async () => {

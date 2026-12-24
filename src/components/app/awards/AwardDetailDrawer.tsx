@@ -145,22 +145,22 @@ export default function AwardDetailDrawer({
         <div>
           <div className="text-[10px] uppercase tracking-wider text-faint">Obligated → Ceiling</div>
           <div className="text-sm font-semibold text-emerald-300">{formatReportedAmount(d.obligated)} → {formatAwardCeiling(d.ceiling, d.ceilingSource)}</div>
-          <div className="text-[10px] text-slate-600">the real prize size</div>
+          <div className="text-[10px] text-faint">the real prize size</div>
         </div>
         <div>
           <div className="text-[10px] uppercase tracking-wider text-faint">Parent vehicle (IDV)</div>
-          <div className="text-sm font-medium text-white truncate">{d.parentIdvPiid || d.parentIdvId || '—'}</div>
-          <div className="text-[10px] text-slate-600">{(d.parentIdvId || d.parentIdvPiid) ? 'get on this to compete' : 'standalone award'}</div>
+          <div className="text-sm font-medium text-ink truncate">{d.parentIdvPiid || d.parentIdvId || '—'}</div>
+          <div className="text-[10px] text-faint">{(d.parentIdvId || d.parentIdvPiid) ? 'get on this to compete' : 'standalone award'}</div>
         </div>
         <div>
           <div className="text-[10px] uppercase tracking-wider text-faint">Period of performance</div>
-          <div className="text-sm font-medium text-white">{fmtDate(d.popStart)} → {fmtDate(d.popPotentialEnd || d.popEnd)}</div>
-          <div className="text-[10px] text-slate-600">recompete window</div>
+          <div className="text-sm font-medium text-ink">{fmtDate(d.popStart)} → {fmtDate(d.popPotentialEnd || d.popEnd)}</div>
+          <div className="text-[10px] text-faint">recompete window</div>
         </div>
         <div>
           <div className="text-[10px] uppercase tracking-wider text-faint">Incumbent</div>
-          <div className="text-sm font-medium text-white truncate">{[d.recipientCity, d.recipientState].filter(Boolean).join(', ') || '—'}</div>
-          <div className="text-[10px] text-slate-600">
+          <div className="text-sm font-medium text-ink truncate">{[d.recipientCity, d.recipientState].filter(Boolean).join(', ') || '—'}</div>
+          <div className="text-[10px] text-faint">
             {d.recipientCongressionalDistrict ? `CD ${d.recipientState}-${d.recipientCongressionalDistrict}` : ''}
             {d.fundingAccount ? `${d.recipientCongressionalDistrict ? ' · ' : ''}${d.fundingAccount.slice(0, 22)}` : ''}
           </div>
@@ -169,7 +169,7 @@ export default function AwardDetailDrawer({
       {(d.naicsDescription || d.pscDescription) && (
         <div className="mt-2 text-[11px] text-faint">
           {d.naicsDescription && <span>NAICS: {d.naicsDescription}</span>}
-          {d.naicsDescription && d.pscDescription && <span className="text-slate-700"> · </span>}
+          {d.naicsDescription && d.pscDescription && <span className="text-faint"> · </span>}
           {d.pscDescription && <span>PSC: {d.pscDescription}</span>}
         </div>
       )}
@@ -214,7 +214,7 @@ function RelatedCorrections({ related }: { related: AnnouncedAward[] | undefined
   return (
     <ul className="mt-2 space-y-2" data-testid="award-announcement-related-corrections">
       {withCorrections.map((r, i) => (
-        <li key={i} className="text-[11px] text-white">
+        <li key={i} className="text-[11px] text-ink">
           <span className="text-faint">related {r.action === 'modification' ? 'modification' : 'action'} from DoD announcement, {r.announcement_date ?? 'date not stated'}: </span>{r.description}
           <Corrections award={r} />
         </li>
@@ -250,7 +250,7 @@ export function AwardAnnouncementSection({ block }: { block: AwardAnnouncement }
         <div className="mt-1 text-[11px] text-faint">{block.note}</div>
         <ul className="mt-2 space-y-2">
           {block.shared.map((a, i) => (
-            <li key={i} className="text-[11px] text-white">
+            <li key={i} className="text-[11px] text-ink">
               <span className="text-faint">from DoD announcement, {a.announcement_date ?? 'date not stated'}: </span>{a.description}
               <Corrections award={a} />
             </li>
@@ -283,8 +283,8 @@ export function AwardAnnouncementSection({ block }: { block: AwardAnnouncement }
         {block.fields.map((f) => (
           <div key={f.field} data-testid={`award-announcement-${f.field}`}>
             <dt className="text-[10px] uppercase tracking-wider text-faint">{FIELD_LABEL[f.field]}</dt>
-            {f.official !== null && <dd className="text-xs text-white">{f.official} <span className="text-faint">(award record)</span></dd>}
-            <dd className="text-xs text-white">
+            {f.official !== null && <dd className="text-xs text-ink">{f.official} <span className="text-faint">(award record)</span></dd>}
+            <dd className="text-xs text-ink">
               {f.announced} <span className="text-sky-300">({f.filled ? `not in the award record; ${f.source}` : f.source})</span>
             </dd>
             {f.conflict && f.note && <dd className="text-[11px] text-amber-300" data-testid={`award-announcement-${f.field}-conflict`}>{f.note}</dd>}
@@ -307,7 +307,7 @@ export function AnnouncedAwardCard({ payload, className = '' }: { payload: Annou
         <div className="mt-2 grid grid-cols-2 md:grid-cols-4 gap-4">
           <div>
             <div className="text-[10px] uppercase tracking-wider text-faint">{a.multiple_award ? 'Contractors' : 'Contractor'}</div>
-            <div className="text-sm font-medium text-white">{a.contractors.map((c) => c.name).join('; ') || 'Not stated'}</div>
+            <div className="text-sm font-medium text-ink">{a.contractors.map((c) => c.name).join('; ') || 'Not stated'}</div>
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-wider text-faint">{a.multiple_award ? 'Shared ceiling' : 'Announced amount'}</div>
@@ -318,12 +318,12 @@ export function AnnouncedAwardCard({ payload, className = '' }: { payload: Annou
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-wider text-faint">Announced</div>
-            <div className="text-sm font-medium text-white">{fmtDate(a.announcement_date)}</div>
+            <div className="text-sm font-medium text-ink">{fmtDate(a.announcement_date)}</div>
             {a.completion_date && <div className="text-[10px] text-faint">completion {fmtDate(a.completion_date)}</div>}
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-wider text-faint">Buying command</div>
-            <div className="text-sm font-medium text-white">{a.contracting_activity || a.component || 'Not stated'}</div>
+            <div className="text-sm font-medium text-ink">{a.contracting_activity || a.component || 'Not stated'}</div>
           </div>
         </div>
       ) : payload.shared?.length ? (
@@ -331,7 +331,7 @@ export function AnnouncedAwardCard({ payload, className = '' }: { payload: Annou
           <div className="text-xs text-faint">{payload.incomplete_reason}</div>
           <ul className="mt-2 space-y-2">
             {payload.shared.map((s, i) => (
-              <li key={i} className="text-[11px] text-white">
+              <li key={i} className="text-[11px] text-ink">
                 <span className="text-faint">from DoD announcement, {s.announcement_date ?? 'date not stated'}: </span>{s.description}
                 <Corrections award={s} />
               </li>

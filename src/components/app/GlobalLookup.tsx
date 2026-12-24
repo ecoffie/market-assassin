@@ -341,7 +341,7 @@ export default function GlobalLookup({ email }: { email: string | null }) {
           <div className="relative my-12 w-full max-w-2xl rounded-2xl border border-hairline bg-ground shadow-2xl">
             <div className="flex items-center justify-between border-b border-surface px-5 py-4">
               <div>
-                <h2 className="text-base font-semibold text-white">Contract lookup</h2>
+                <h2 className="text-base font-semibold text-ink">Contract lookup</h2>
                 <p className="text-xs text-muted font-mono">{openPiid}</p>
                 {drawerContext && (
                   <p className="mt-1 max-w-md text-xs text-amber-300 leading-snug">{drawerContext}</p>
@@ -349,7 +349,7 @@ export default function GlobalLookup({ email }: { email: string | null }) {
               </div>
               <button
                 onClick={() => { setOpenPiid(null); setValue(''); setHint(null); setDrawerContext(null); }}
-                className="p-1.5 text-muted hover:text-white hover:bg-surface rounded-lg transition-colors"
+                className="p-1.5 text-muted hover:text-ink hover:bg-surface rounded-lg transition-colors"
                 aria-label="Close"
               >
                 <X className="w-5 h-5" strokeWidth={1.75} />
