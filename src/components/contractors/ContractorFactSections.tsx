@@ -62,7 +62,7 @@ export function RecordSections({ facts }: { facts: ContractorFacts }) {
     <>
       <Section
         title="Latest 12 months"
-        asOf={`${window}. Source: USAspending. Defense contract actions are published about 90 days late, so the period ends with the last month Defense has fully reported.`}
+        asOf={`${window}. Source: Mindy's USAspending copy through ${factDate(facts.awardsThrough)}, which can miss recently published actions. Defense contract actions are published about 90 days late, so the period ends with the last month Defense has fully reported.`}
       >
         {l.contracts === 0 ? (
           <p className="text-(--mp-body)">USAspending shows no award actions for this company in this period.</p>
@@ -97,7 +97,7 @@ export function RecordSections({ facts }: { facts: ContractorFacts }) {
       </Section>
 
       {ranks.length > 0 && (
-        <Section title="Rank in its largest markets" asOf={`Ranked by net obligations from ${window}, among companies with positive net obligations. Source: USAspending.`}>
+        <Section title="Rank in its largest markets" asOf={`Ranked by net obligations from ${window}, among companies with positive net obligations. Source: Mindy's USAspending copy through ${factDate(facts.awardsThrough)}.`}>
           <div className="overflow-x-auto rounded-lg border border-(--mp-line) bg-(--mp-surface)">
             <table className="w-full text-sm">
               <thead className="bg-(--mp-wash) text-xs uppercase tracking-wider text-(--mp-muted)">

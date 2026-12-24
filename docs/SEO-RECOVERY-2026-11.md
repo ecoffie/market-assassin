@@ -393,3 +393,8 @@ The sitemaps offered about 39,000 URLs and Google kept a handful. Google is now 
   reach USAspending about 90 days late, so a window ending today would show every defense contractor falling.
 - **Cost.** 10.93 GiB billed for 218 candidates ($0.067), in two runs of 6.05 and 4.83 GiB, no scan over 1.5 GiB.
 - **Refresh.** Not automatic. Run the script without `--go` for the cost, then with `--go`, and open a PR. Every page shows its dates.
+- **Checked against USAspending's API** (24 random companies, FY2018, 2020, 2022, 2024, 2025 and 2026): 126 of 144 yearly totals within 1%, and each
+  year's combined total within 2%. FY2026 is weakest (16 of 24). One traced miss is an import gap: contract W912DS26CA012 ($24.7M, 2026-07-30) is not in
+  the BigQuery awards table. The page says it reads Mindy's copy and through what date.
+- **Multi-registration companies.** The cached yearly totals behind today's live pages can omit a registration: one checked profile was 13 to 30% low
+  for FY2023 to FY2026. Stored facts use every registration.
