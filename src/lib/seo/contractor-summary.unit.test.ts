@@ -54,6 +54,11 @@ describe('buildContractorSummary', () => {
     const s = buildContractorSummary({ ...base, topAgencies: [{ awarding_agency: 'DEPARTMENT OF ENERGY', total_amount: 5e6, pct_of_total: 1 }] });
     expect(s[1]).toBe('All of its federal obligations come from the Department of Energy.');
   });
+  it('a NAICS with no award count is named without one, never as 0 awards', () => {
+    const s = buildContractorSummary({ ...base, topNaics: [{ ...base.topNaics[0], award_count: null }] }).join(' ');
+    expect(s).toContain('Its largest line of work is NAICS 541611');
+    expect(s).not.toMatch(/NAICS 541611[^.]*award/);
+  });
   it('tidyAgency leaves mixed case alone', () => {
     expect(tidyAgency('Department of the Navy')).toBe('Department of the Navy');
     expect(tidyAgency('DEPARTMENT OF THE NAVY')).toBe('Department of the Navy');

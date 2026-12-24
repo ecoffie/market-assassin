@@ -47,7 +47,8 @@ export interface NaicsTreemapDatum {
   naics_code: string;
   naics_description: string;
   total_amount: number;
-  award_count: number;
+  /** null = not stated by the source; the tooltip omits it. */
+  award_count: number | null;
 }
 
 interface Props {
@@ -393,7 +394,7 @@ function TreemapView({ data }: { data: NaicsTreemapDatum[] }) {
     name: d.naics_description || `NAICS ${d.naics_code}`,
     code: d.naics_code,
     value: Number(d.total_amount),
-    awards: Number(d.award_count ?? 0),
+    awards: d.award_count == null ? null : Number(d.award_count),
   }));
 
   if (treemapData.length === 0) {

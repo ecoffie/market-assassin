@@ -19,6 +19,8 @@ vi.mock('@/lib/discover/recent-spending', () => ({ getRecentBigAwards: m.feed })
 vi.mock('@/lib/discover/weird-awards', async (orig) => ({ ...(await orig<typeof import('@/lib/discover/weird-awards')>()), getWeirdAwards: m.weird }));
 vi.mock('@/lib/recompete/query', async (orig) => ({ ...(await orig<typeof import('@/lib/recompete/query')>()), queryExpiringContracts: m.expiring }));
 
+import { KEPT_CONTRACTOR_SLUGS, LISTED_CONTRACTORS } from './index-list';
+
 const UNAVAILABLE = /SEO_TEMPORARILY_UNAVAILABLE/;
 const top = async (slug = 'defense-contractors') => (await import('@/app/top/[slug]/page')).default({ params: Promise.resolve({ slug }) });
 
@@ -86,9 +88,35 @@ describe('listed hubs with no data', () => {
   });
 });
 
-describe('listed contractor profile on a cold cache', () => {
-  it('is never a 404 or an empty page', async () => {
-    const page = (await import('@/app/contractors/[slug]/page')).default;
-    await expect(page({ params: Promise.resolve({ slug: 'ernst-and-young-llp' }) })).rejects.toThrow(UNAVAILABLE);
+describe('listed contractors on a cold cache, with every other store down', () => {
+  const profile = async (slug: string) => renderToStaticMarkup((await (await import('@/app/contractors/[slug]/page')).default({ params: Promise.resolve({ slug }) })) as ReactElement);
+  const contracts = async (slug: string, page?: string[]) => renderToStaticMarkup((await (await import('@/app/contractors/[slug]/contracts/[[...page]]/page')).default({ params: Promise.resolve({ slug, page }) })) as ReactElement);
+  const wrong = (html: string) => ['No agency data', 'No NAICS data', 'No recent award data', 'NaN', 'undefined', '$0<', '>0 awards', 'awards 0', 'no funded award actions'].filter((t) => html.includes(t));
+
+  it('every listed profile renders its stored sections in full', { timeout: 60_000 }, async () => {
+    const bad: string[] = [];
+    for (const { slug } of LISTED_CONTRACTORS) {
+      const html = await profile(slug);
+      const missing = ['Latest 12 months', 'Business size and certifications', 'Top Federal Agencies', 'months'].filter((t) => !html.includes(t));
+      if (!KEPT_CONTRACTOR_SLUGS.includes(slug) && !html.includes('Contract number')) missing.push('Contract number');
+      const w = KEPT_CONTRACTOR_SLUGS.includes(slug) ? wrong(html).filter((t) => t !== 'no funded award actions') : wrong(html); // the kept page states it with its date: a real answer
+      if (missing.length || w.length) bad.push(`${slug}: missing ${missing.join(', ')}; shows ${w.join(', ')}`);
+    }
+    expect(bad).toEqual([]);
+    expect(m.bq).not.toHaveBeenCalled();
+  });
+  it('every listed contracts page renders award rows', { timeout: 60_000 }, async () => {
+    const bad: string[] = [];
+    for (const c of LISTED_CONTRACTORS.filter((x) => x.contracts)) {
+      const html = await contracts(c.slug);
+      const rows = html.split('<tr').length - 2;
+      if (rows < 1 || wrong(html).length) bad.push(`${c.slug}: ${rows} rows; ${wrong(html).join(', ')}`);
+    }
+    expect(bad).toEqual([]);
+    expect(m.bq).not.toHaveBeenCalled();
+  });
+  it('page 2 of a listed contractor is a retryable 5xx, not a BigQuery job', async () => {
+    await expect(contracts('ernst-and-young-llp', ['2'])).rejects.toThrow(UNAVAILABLE);
+    expect(m.bq).not.toHaveBeenCalled();
   });
 });

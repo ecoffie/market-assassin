@@ -50,6 +50,9 @@ import { formatMoneyCompact as fmtMoney } from '@/lib/format-money';
 import { awardHref, servableAwardIds } from '@/lib/seo/award-links';
 import { getExpiringRecompetesForUeis } from '@/lib/seo/recompetes';
 import { googleRobots } from '@/lib/seo/index-list';
+import { endingSoon, loadContractorFacts } from '@/lib/seo/contractor-facts';
+import { getUpcomingWork, stillOpen } from '@/lib/seo/contractor-upcoming';
+import { EndingContracts, factDate, RecordSections, UpcomingSections } from '@/components/contractors/ContractorFactSections';
 import { buildContractorSummary } from '@/lib/seo/contractor-summary';
 
 const SITE_URL = 'https://getmindy.ai';
@@ -181,11 +184,14 @@ export default async function ContractorPage({ params }: PageProps) {
       getSubawardsPaidOutSummary(rollupUei),
       getSubawardsReceivedSummary(rollupUei),
     ] as const);
+  // A listed contractor's award sections come from its stored facts (contractor-facts.ts): a cold cache
+  // cannot empty them, and no request for the page can start a BigQuery job.
+  const facts = await loadContractorFacts(recipient.canonical_slug);
   let sections = await loadSections(needsLiveBq);
   // Warm identity over cold sections renders a header above empty panels: a Soft 404.
   // Fill the core sections from BigQuery under the daily budget, or answer 5xx + queue a warm.
   let core = profileSectionState(rollupUei, sections[5].length, sections[0].length);
-  if (coreSectionsUnavailable(core.recent, core.yearly) && !needsLiveBq) {
+  if (!facts && coreSectionsUnavailable(core.recent, core.yearly) && !needsLiveBq) {
     if (!(await takeSeoColdBudget('contractor', new Date(), slug))) {
       await recordWarmMiss(slug);
       throw new SeoTemporarilyUnavailableError(`profile ${slug}: sections cold, budget exhausted`);
@@ -194,21 +200,17 @@ export default async function ContractorPage({ params }: PageProps) {
     sections = await loadSections(true);
     core = profileSectionState(rollupUei, sections[5].length, sections[0].length);
   }
-  if (coreSectionsUnavailable(core.recent, core.yearly)) {
+  if (!facts && coreSectionsUnavailable(core.recent, core.yearly)) {
     await recordWarmMiss(slug);
     throw new SeoTemporarilyUnavailableError(`profile ${slug}: core sections unavailable`);
   }
-  const [
-    yearly,
-    yearlyByAgency,
-    topAgencies,
-    treemapNaics,
-    topNaics,
-    recentAwards,
-    executives,
-    subPaidOutSummary,
-    subReceivedSummary,
-  ] = sections;
+  const [, , , , , , executives, subPaidOutSummary, subReceivedSummary] = sections;
+  const yearly = facts?.yearly ?? sections[0];
+  const yearlyByAgency = facts?.yearlyByAgency ?? sections[1];
+  const topAgencies = facts?.topAgencies ?? sections[2];
+  const treemapNaics: Array<{ naics_code: string; naics_description: string; total_amount: number; award_count?: number }> = facts?.topNaics ?? sections[3];
+  const topNaics: typeof treemapNaics = facts?.topNaics.slice(0, 10) ?? sections[4];
+  const recentAwards = facts?.recentAwards.length ? facts.recentAwards : sections[5];
 
   // If the contractor has any subaward activity (in either direction),
   // fetch the top partners. We do this conditionally because most
@@ -228,10 +230,16 @@ export default async function ContractorPage({ params }: PageProps) {
   // "Contracts expiring soon": Supabase only (a public page must never trigger BigQuery), scoped to
   // this org's whole UEI set IN the query. null = the read failed -> the block is omitted (logged),
   // never rendered as "0 expiring".
-  const [servableAwards, expiring] = await Promise.all([
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const [servableAwards, expiringNow, upcomingNow] = await Promise.all([
     servableAwardIds(recentAwards.map((a) => a.award_id)),
-    getExpiringRecompetesForUeis(ueis, 10),
+    getExpiringRecompetesForUeis(ueis, 10, now),
+    facts ? getUpcomingWork(facts.ranks, now) : null,
   ]);
+  // Listed pages fall back to the stored copy, dated, when the live read fails.
+  const expiring = facts ? endingSoon(expiringNow ?? facts.expiring, today) : expiringNow;
+  const upcoming = facts ? (upcomingNow ?? stillOpen(facts.upcoming, today)) : null;
 
   const summary = buildContractorSummary({
     name: displayName,
@@ -242,7 +250,7 @@ export default async function ContractorPage({ params }: PageProps) {
     agencyCount: Number(recipient.distinct_agency_count),
     yearly: yearly.map((y) => ({ fiscal_year: Number(y.fiscal_year), total_obligated: Number(y.total_obligated) })),
     topAgencies: topAgencies.map((a) => ({ awarding_agency: a.awarding_agency, total_amount: Number(a.total_amount), pct_of_total: Number(a.pct_of_total) })),
-    topNaics: topNaics.map((n) => ({ naics_code: n.naics_code, naics_description: n.naics_description, total_amount: Number(n.total_amount), award_count: Number(n.award_count) })),
+    topNaics: topNaics.map((n) => ({ naics_code: n.naics_code, naics_description: n.naics_description, total_amount: Number(n.total_amount), award_count: n.award_count == null ? null : Number(n.award_count) })),
     expiring: expiring ? expiring.map((e) => ({ end: e.end, agency: e.agency })) : null,
     expiringLimit: 10,
   });
@@ -395,6 +403,8 @@ export default async function ContractorPage({ params }: PageProps) {
         </div>
       </section>
 
+      {facts && <RecordSections facts={facts} />}
+
       {/* Year over Year + Drilldown + Treemap */}
       <section className="mx-auto max-w-6xl px-6 pb-10">
         <h2 className="text-2xl font-bold mb-1 font-(family-name:--mp-font-serif)">Federal Sales Analytics</h2>
@@ -418,7 +428,7 @@ export default async function ContractorPage({ params }: PageProps) {
               naics_code: n.naics_code,
               naics_description: n.naics_description,
               total_amount: Number(n.total_amount),
-              award_count: Number(n.award_count),
+              award_count: n.award_count == null ? null : Number(n.award_count),
             }))}
           />
         </div>
@@ -476,7 +486,7 @@ export default async function ContractorPage({ params }: PageProps) {
                       {n.naics_code}
                     </Link>
                     <p className="truncate text-xs text-(--mp-muted)">{n.naics_description}</p>
-                    <p className="text-xs text-(--mp-muted) mt-1">{n.award_count} awards</p>
+                    {n.award_count != null && <p className="text-xs text-(--mp-muted) mt-1">{n.award_count} awards</p>}
                   </div>
                   <span className="shrink-0 font-(family-name:--mp-font-mono) text-(--mp-navy) font-semibold">{fmtMoney(Number(n.total_amount))}</span>
                 </li>
@@ -489,28 +499,35 @@ export default async function ContractorPage({ params }: PageProps) {
       {/* Recent Awards Table */}
       <section className="mx-auto max-w-6xl px-6 pb-10">
         <h2 className="text-2xl font-bold mb-4 font-(family-name:--mp-font-serif)">Recent Federal Awards</h2>
+        {facts && facts.recentAwards.length > 0 && (
+          <p className="-mt-3 mb-4 text-sm text-(--mp-muted)">
+            Award actions with a positive obligation, in Mindy&apos;s USAspending copy through {factDate(facts.awardsThrough)}.
+          </p>
+        )}
         <div className="overflow-x-auto rounded-lg border border-(--mp-line) bg-(--mp-surface)">
           {recentAwards.length === 0 ? (
-            <p className="p-6 text-(--mp-muted)">No recent award data available.</p>
+            <p className="p-6 text-(--mp-muted)">{facts ? `USAspending shows no funded award actions for this company since ${factDate(facts.prior12.start)}.` : 'No recent award data available.'}</p>
           ) : (
             <table className="w-full text-sm">
               <thead className="bg-(--mp-wash) text-xs uppercase tracking-wider text-(--mp-muted)">
                 <tr>
                   <th className="text-left px-4 py-3">Date</th>
                   <th className="text-left px-4 py-3">Agency</th>
+                  <th className="text-left px-4 py-3">Contract number</th>
                   <th className="text-left px-4 py-3">NAICS</th>
                   <th className="text-left px-4 py-3">Description</th>
                   <th className="text-right px-4 py-3">Amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-(--mp-line)">
-                {recentAwards.map((a) => (
-                  <tr key={a.award_id} className="hover:bg-(--mp-wash)">
+                {recentAwards.map((a, i) => (
+                  <tr key={`${a.award_id}|${i}`} className="hover:bg-(--mp-wash)">
                     <td className="px-4 py-3 text-(--mp-body) whitespace-nowrap">{fmtDate(a.action_date)}</td>
                     <td className="px-4 py-3 text-(--mp-body) max-w-[14rem]">
                       <span className="truncate block">{a.awarding_agency || '—'}</span>
                       {a.awarding_office && <span className="text-xs text-(--mp-muted) truncate block">{a.awarding_office}</span>}
                     </td>
+                    <td className="px-4 py-3 font-(family-name:--mp-font-mono) text-xs text-(--mp-muted) whitespace-nowrap">{a.piid || 'Not stated'}</td>
                     <td className="px-4 py-3 font-(family-name:--mp-font-mono) text-xs text-(--mp-muted)">{a.naics_code || '—'}</td>
                     <td className="px-4 py-3 text-(--mp-body) max-w-[20rem]">
                       <span className="line-clamp-2">{a.description || '—'}</span>
@@ -534,7 +551,9 @@ export default async function ContractorPage({ params }: PageProps) {
       </section>
 
       {/* Contracts expiring soon — links to /recompetes record pages (indexable rows only). */}
-      {expiring && expiring.length > 0 && (
+      {facts && <EndingContracts name={displayName} rows={expiring ?? []} asOf={expiringNow ? today : facts.builtOn} />}
+      {facts && upcoming && <UpcomingSections work={upcoming} asOf={upcomingNow ? today : facts.builtOn} hasMarkets={facts.ranks.length > 0} />}
+      {!facts && expiring && expiring.length > 0 && (
         <section className="mx-auto max-w-6xl px-6 pb-10">
           <h2 className="text-2xl font-bold mb-1 font-(family-name:--mp-font-serif)">Contracts expiring soon</h2>
           <p className="text-sm text-(--mp-muted) mb-4">

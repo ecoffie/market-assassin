@@ -26,6 +26,7 @@ import { serveableCanonical } from '@/lib/seo/canonical-redirect';
 import { recordWarmMiss } from '@/lib/seo/served-slugs';
 import { takeSeoColdBudget } from '@/lib/seo/seo-unavailable';
 import { recordColdOutcome } from '@/lib/seo/lookup-metrics';
+import { loadContractorFacts } from '@/lib/seo/contractor-facts';
 import { resolveContractor, type ContractorResolution } from '@/lib/seo/contractor-resolve';
 
 const KEY_FOR = {
@@ -38,6 +39,9 @@ const KEY_FOR = {
 export const resolveContractorForPage = dedupeInFlight(
   (slug: string) => `contractor:${slug}`,
   async (slug: string): Promise<ContractorResolution> => {
+    // A listed contractor is identified by its stored facts: no cache to be cold, no BigQuery.
+    const facts = await loadContractorFacts(slug);
+    if (facts) return { kind: 'found', recipient: facts.recipient, liveBq: false };
     let tookBudget = false;
     const result = await resolveContractor(slug, {
       rollupOrSingle: (s, live) => getRollupOrSingleBySlug(s, live),
@@ -60,11 +64,15 @@ export const resolveContractorForPage = dedupeInFlight(
 
 export type ContractsPageData =
   | { kind: 'ok'; rows: RecentAwardRow[]; total: number }
+  /** The stored newest actions of a listed contractor: the full count is not known here. */
+  | { kind: 'ok'; rows: RecentAwardRow[]; total: null; asOf: string }
   | { kind: 'unavailable'; reason: string };
 
 /**
  * One page of a contractor's funded award actions.
  *   KV → durable serving table → (one unit of the daily budget) live BigQuery.
+ * A listed contractor never reaches BigQuery: page 1 falls back to its stored award actions, and a zero
+ * answer contradicts those facts, so it is a retryable 5xx.
  * 'ok' with total 0 is a CONFIRMED empty answer from a data source, never a cold cache.
  */
 export const loadContractsPage = dedupeInFlight(
@@ -73,6 +81,14 @@ export const loadContractsPage = dedupeInFlight(
     const first = await getPaginatedAwardsForRecipient(
       recipient.child_ueis, recipient.rollup_uei, page, pageSize,
     );
+    const facts = await loadContractorFacts(recipient.canonical_slug);
+    if (facts) {
+      if (first.state === 'ok' && first.total > 0 && first.rows.length > 0) return { kind: 'ok', rows: first.rows, total: first.total };
+      if (page === 1 && facts.recentAwards.length > 0) {
+        return { kind: 'ok', rows: facts.recentAwards, total: null, asOf: facts.awardsThrough };
+      }
+      return { kind: 'unavailable', reason: first.state === 'ok' ? 'listed-page-empty' : 'listed-page-cold' };
+    }
     if (first.state === 'ok') return { kind: 'ok', rows: first.rows, total: first.total };
     // A source ERRORED (quota, Supabase). Retrying live now would hit the same wall and
     // spend budget doing it.

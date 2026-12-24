@@ -155,20 +155,21 @@ export default async function ContractorContractsPage({ params }: PageProps) {
   const { rows: awards, total } = data;
   // `available` now means "there are funded actions to list". A real answer of zero renders
   // the confirmed-empty state below (noindexed in generateMetadata), never a cold cache.
-  const available = total > 0;
+  // null = the stored newest actions of a listed contractor: real rows, total not known here.
+  const available = total === null || total > 0;
   // Only built pages are linked: never advertise a page past SERVED_MAX_PAGES.
-  const totalPages = Math.min(Math.ceil(total / PAGE_SIZE), SERVED_MAX_PAGES);
+  const totalPages = total === null ? 1 : Math.min(Math.ceil(total / PAGE_SIZE), SERVED_MAX_PAGES);
   // Past the end of a REAL listing → not found. Safe now: `data` is always a real answer.
   if (pageNum > 1 && awards.length === 0) notFound();
 
   const displayName = fmtCompanyName(recipient.rollup_name);
   // Provenance: how current the DATA is (MAX(action_date) at build time), which is
   // distinct from how recently the page was built. Sourced from the durable table.
-  const sourceAsOf = await getAwardsSourceAsOf(recipient.rollup_uei);
+  const sourceAsOf = data.total === null ? data.asOf : await getAwardsSourceAsOf(recipient.rollup_uei);
   // Which rows can link to their award page (KV presence; never the robots-blocked /contracts/<piid>).
   const servableAwards = await servableAwardIds(awards.map((a) => a.award_id));
   const start = (pageNum - 1) * PAGE_SIZE + 1;
-  const end = Math.min(start + awards.length - 1, total);
+  const end = total === null ? awards.length : Math.min(start + awards.length - 1, total);
 
   // BreadcrumbList JSON-LD
   const jsonLd = {
@@ -201,8 +202,9 @@ export default async function ContractorContractsPage({ params }: PageProps) {
               {/* Every measure is named. Two technically-defensible calculations
                   must never present themselves as one fact — see generateMetadata. */}
               <p className="mt-1 text-sm text-(--mp-muted)">
-                Showing award actions {start.toLocaleString()}–{end.toLocaleString()} of{' '}
-                {total.toLocaleString()} funded award actions, most recent first.
+                {total === null
+                  ? `Showing the ${end.toLocaleString()} most recent funded award actions.`
+                  : `Showing award actions ${start.toLocaleString()}–${end.toLocaleString()} of ${total.toLocaleString()} funded award actions, most recent first.`}
               </p>
               <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
                 <div>
@@ -213,7 +215,7 @@ export default async function ContractorContractsPage({ params }: PageProps) {
                 </div>
                 <div>
                   <dt className="text-xs uppercase tracking-wide text-(--mp-muted)">Funded award actions shown</dt>
-                  <dd className="text-lg font-semibold text-(--mp-ink)">{total.toLocaleString()}</dd>
+                  <dd className="text-lg font-semibold text-(--mp-ink)">{(total ?? end).toLocaleString()}</dd>
                 </div>
                 <div>
                   <dt className="text-xs uppercase tracking-wide text-(--mp-muted)">Obligations shown</dt>
@@ -275,8 +277,8 @@ export default async function ContractorContractsPage({ params }: PageProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-(--mp-line)">
-              {awards.map((a) => (
-                <tr key={a.award_id} className="hover:bg-(--mp-wash)">
+              {awards.map((a, i) => (
+                <tr key={`${a.award_id}|${i}`} className="hover:bg-(--mp-wash)">
                   <td className="px-4 py-3 text-(--mp-body) whitespace-nowrap">{fmtDate(a.action_date)}</td>
                   <td className="px-4 py-3 text-(--mp-body) max-w-[14rem]">
                     <span className="truncate block">{a.awarding_agency || '—'}</span>

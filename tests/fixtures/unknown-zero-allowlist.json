@@ -1,6 +1,6 @@
 {
   "about": "Grandfathered `?? 0` / `|| 0` on counts/amounts read from a DB or API (scripts/audit-unknown-zero.mjs). Match = file + whitespace-normalised line text. RATCHET: `count` may only go down; a stale entry fails the gate. Fixing a site: run --prune.",
-  "count": 620,
+  "count": 619,
   "entries": [
     {
       "file": "src/lib/access-codes.ts",
@@ -2865,11 +2865,6 @@
     {
       "file": "src/components/contractors/ContractorAnalytics.tsx",
       "pattern": "const total = payload.reduce((s, p) => s + (Number(p.value) || 0), 0);",
-      "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
-    },
-    {
-      "file": "src/components/contractors/ContractorAnalytics.tsx",
-      "pattern": "awards: Number(d.award_count ?? 0),",
       "reason": "grandfathered 2026-12-12 when the gate widened to src/components and the Map page embedded script (issue #3325): pre-existing client fallbacks, not yet triaged. Fix by keeping null = unknown and rendering it as unknown, then delete this entry."
     },
     {
