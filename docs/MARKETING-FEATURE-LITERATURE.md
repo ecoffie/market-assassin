@@ -7929,3 +7929,17 @@ the notices. Test: `federal-events-ranking.unit.test.ts`.
 **SEO.** federal contracting ChatGPT connector / GovCon tools in ChatGPT / SAM.gov search in ChatGPT.
 
 **Proof.** `src/lib/mcp/chatgpt-profile.unit.test.ts` and `src/app/chatgpt/mcp/__tests__/route.unit.test.ts`: ChatGPT's tool names equal the public catalog; write tools are not read-only and only delete_market_schedule is destructive; no commerce wording in any description; per-user tools run as the signed-in OAuth user, never an email argument.
+
+---
+
+## Company lookup by CAGE code, UEI or name (2026-12-24)
+
+**What.** A public lookup that finds a SAM.gov registration by CAGE code, UEI or company name and returns the company's location, registration status and expiry, NAICS codes, listed certifications and the date of the SAM.gov data behind the answer. It is built for govcongiants.com to call.
+
+**Why it matters.** The lookup keeps working when SAM.gov is slow, down or out of quota, because it reads Mindy's stored copy. When it cannot check, it says so instead of telling a company it is not registered.
+
+**Honest scope.** A stored copy, not a live check: each record carries its own date, and a company registered since then may be missing. A certification we cannot confirm is left out, never shown as "no". No contact names, phone numbers or emails.
+
+**SEO.** CAGE code lookup / UEI lookup / SAM.gov registration search / check SAM registration status.
+
+**Proof.** Source: SAM.gov public monthly extract and SAM.gov entity records in `sam_entities`. `src/app/api/public/company-lookup/route.unit.test.ts` fails if the route ever contacts SAM.gov.
