@@ -160,7 +160,7 @@ export default function AwardDetailDrawer({
         </div>
         <div>
           <div className="text-[10px] uppercase tracking-wider text-faint">Incumbent</div>
-          <div className="text-sm font-medium text-ink truncate" title={d.recipientName || undefined}>{d.recipientName || '—'}</div>
+          <div className="text-sm font-medium text-ink break-words">{d.recipientName || '—'}</div>
           <div className="text-[10px] text-faint">
             {[
               [d.recipientCity, d.recipientState].filter(Boolean).join(', '),

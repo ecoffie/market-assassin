@@ -21,7 +21,7 @@ vi.mock('./awards/AwardDetailDrawer', async (importOriginal) => {
 const PIID = '77344421F0104';
 const DETAIL = {
   awardId: PIID, obligated: 1_000_000, ceiling: 1_300_000, parentIdvPiid: '47QSHA21D002K', popStart: '2019-10-01',
-  popEnd: '2020-09-30', recipientName: 'ACME', recipientCity: 'LINCOLN', recipientState: 'RI',
+  popEnd: '2025-03-31', recipientName: 'ACME', recipientCity: 'LINCOLN', recipientState: 'RI',
   recipientCongressionalDistrict: '01', naicsDescription: 'Facilities', pscDescription: 'Maintenance', subawardCount: 0,
 };
 let host: HTMLElement;
@@ -71,7 +71,8 @@ describe('the contract panel from the top search bar', () => {
     expect(new Date('2019-10-01').getDate()).toBe(30); // guard: this test runs west of UTC
     await lookUp(PIID);
     const text = document.querySelector('[data-testid="award"]')!.textContent!;
-    expect(text).toContain('Oct 1, 2019 → Sep 30, 2020');
+    expect(text).not.toContain('Sep 30, 2019 → Mar 30, 2025');
+    expect(text).toContain('Oct 1, 2019 → Mar 31, 2025');
     expect(text).toContain('IncumbentACMELINCOLN, RI · CD RI-01');
   });
 
