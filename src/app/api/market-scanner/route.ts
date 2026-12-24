@@ -10,9 +10,14 @@
  * 6. WHO do I talk to? (OSDBU contacts, SBLOs, contracting officers)
  *
  * GET /api/market-scanner?naics=238220&state=GA
+ *
+ * Needs a Mindy session (x-mi-auth-token), or ADMIN_PASSWORD in x-admin-password for scripts.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { verifyAdminPassword } from '@/lib/admin-auth';
+import { checkAdminRateLimit, checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
+import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { createClient } from '@supabase/supabase-js';
 
 // Import existing helper functions
@@ -721,7 +726,25 @@ function marketScannerSnapshotKey(sp: URLSearchParams): string {
 }
 
 // Main Handler
+/** A scan spends the shared SAM.gov key, so it needs a signed-in user or the admin password. Null = allowed. */
+async function refuseCaller(request: NextRequest): Promise<NextResponse | null> {
+  const adminPassword = request.headers.get('x-admin-password');
+  if (adminPassword) {
+    const rl = await checkAdminRateLimit(getClientIP(request));
+    if (!rl.allowed) return rateLimitResponse(rl);
+    return verifyAdminPassword(adminPassword) ? null : NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  const auth = requireMIAuthSession(request);
+  if (!auth.ok) return auth.response;
+  // Free accounts can sign in too, so one account cannot drain the key: 10 scans a minute.
+  const rl = await checkRateLimit(`market-scanner:${auth.session.email}`, 10, 60);
+  return rl.allowed ? null : rateLimitResponse(rl);
+}
+
 export async function GET(request: NextRequest) {
+  const refused = await refuseCaller(request);
+  if (refused) return refused;
+
   // Reset per request — the flag is module-scoped and a warm lambda serves many scans.
   scanDegraded = false;
   const startTime = Date.now();

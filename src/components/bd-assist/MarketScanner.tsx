@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { authedFetch } from '@/components/app/authHeaders';
 
 interface MarketScannerProps {
   email?: string;
@@ -164,7 +165,7 @@ export default function MarketScanner({ email, initialNaics = '', initialState =
       const params = new URLSearchParams({ naics, state });
       if (email) params.append('email', email);
 
-      const response = await fetch(`/api/market-scanner?${params}`);
+      const response = await authedFetch(`/api/market-scanner?${params}`, email);
       const data = await response.json();
 
       if (!response.ok) {

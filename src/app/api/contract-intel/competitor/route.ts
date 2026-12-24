@@ -8,6 +8,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { verifyAdminPassword } from '@/lib/admin-auth';
+import { checkAdminRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
 import {
   getContractsByIncumbent,
   searchContractAwards,
@@ -16,6 +18,13 @@ import {
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
+
+  // Admin only, checked first: a lookup here spends the shared SAM.gov key.
+  const rl = await checkAdminRateLimit(getClientIP(request));
+  if (!rl.allowed) return rateLimitResponse(rl);
+  if (!verifyAdminPassword(request.headers.get('x-admin-password') || searchParams.get('password'))) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
 
   const uei = searchParams.get('uei');
   const company = searchParams.get('company');
