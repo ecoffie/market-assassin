@@ -39,7 +39,33 @@ export interface LocalEntityHit {
   entity: SAMEntity;
   /** When this row was last refreshed from SAM — the caller must surface this. */
   asOf: string | null;
+  /**
+   * The date of the SAM.gov DATA in the row (YYYY-MM-DD), not the day Mindy imported it. See
+   * `samDataDate`. null = the row does not record which SAM.gov file it came from.
+   */
+  dataAsOf?: string | null;
 }
+
+/**
+ * Date of the SAM.gov data behind a `sam_entities` row. `synced_at` alone is wrong for bulk rows: the
+ * 2026-11-01 monthly file was imported on 2026-11-27, so 895,759 rows carry a stamp 26 days newer than
+ * their data (measured 2026-12-24).
+ *  - bulk extract row  -> the monthly file's own date; no recorded file (21,265 early rows) -> null, unknown.
+ *  - live API refresh  -> the refresh date. That writer leaves the OLD file date behind in
+ *    `sam_source_snapshot`, so `source` decides which column to believe, never the newer of the two.
+ */
+export function samDataDate(row: Record<string, unknown>): string | null {
+  const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+  if (row.source === 'sam_entity_api') return day(row.synced_at);
+  if (row.source === 'sam_public_extract') return day(row.sam_source_snapshot);
+  return null;
+}
+
+const toHit = (row: Record<string, unknown>): LocalEntityHit => ({
+  entity: toSamEntity(row),
+  asOf: typeof row.synced_at === 'string' ? row.synced_at : null,
+  dataAsOf: samDataDate(row),
+});
 
 function db() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -56,7 +82,8 @@ function db() {
 const LOCAL_ENTITY_COLUMNS =
   'uei, cage_code, legal_business_name, dba_name, physical_city, physical_state, physical_zip, '
   + 'physical_country, primary_naics, naics_codes, certifications, certification_records, '
-  + 'registration_status, registration_expiry, exclusion_flag, sam_url, entity_url, points_of_contact, synced_at';
+  + 'registration_status, registration_expiry, exclusion_flag, sam_url, entity_url, points_of_contact, synced_at, '
+  + 'source, sam_source_snapshot';
 
 /**
  * Shape a `sam_entities` row into the same SAMEntity the live API returns.
@@ -205,7 +232,7 @@ export async function lookupLocalEntityByUEI(uei: string): Promise<LocalEntityLo
   const row = data[0] as unknown as Record<string, unknown>;
   return {
     status: 'found',
-    hit: { entity: toSamEntity(row), asOf: typeof row.synced_at === 'string' ? row.synced_at : null },
+    hit: toHit(row),
   };
 }
 
@@ -314,4 +341,130 @@ export async function lookupLocalEntitiesByWebsite(domain: string, limit = 10): 
 export async function localEntitiesByName(name: string, limit = 10, state?: string): Promise<LocalEntityHit[]> {
   const r = await lookupLocalEntitiesByName(name, limit, state);
   return r.status === 'found' ? r.hits : [];
+}
+
+/** Longest a stored-copy search may run. Postgres stops a statement at 8 s; this also covers a hung connection. */
+const LOCAL_SEARCH_TIMEOUT_MS = 9_000;
+
+export type LocalEntitySearch =
+  | { status: 'found'; hits: LocalEntityHit[]; truncated: boolean }
+  | { status: 'absent' }
+  | { status: 'unavailable'; detail: string };
+
+const isActiveHit = (h: LocalEntityHit) => /^active$/i.test(h.entity.registrationStatus ?? '');
+
+/** Active registrations first, then the latest expiry, then UEI so the order never depends on the query plan. */
+function byActiveThenExpiry(a: LocalEntityHit, b: LocalEntityHit): number {
+  return Number(isActiveHit(b)) - Number(isActiveHit(a))
+    || (b.entity.registrationExpirationDate ?? '').localeCompare(a.entity.registrationExpirationDate ?? '')
+    || a.entity.ueiSAM.localeCompare(b.entity.ueiSAM);
+}
+
+/** CAGE lookup in the stored copy (indexed). A list, because some CAGE codes sit on two registrations. */
+export async function lookupLocalEntitiesByCage(cage: string): Promise<LocalEntitySearch> {
+  const sb = db();
+  if (!sb) return { status: 'unavailable', detail: 'Supabase client unavailable' };
+  const code = cage.trim().toUpperCase();
+  if (!code) return { status: 'absent' };
+  const { data, error } = await sb
+    .from('sam_entities')
+    .select(LOCAL_ENTITY_COLUMNS)
+    .eq('cage_code', code)
+    .order('registration_expiry', { ascending: false, nullsFirst: false })
+    .order('uei')
+    .limit(26)
+    .abortSignal(AbortSignal.timeout(LOCAL_SEARCH_TIMEOUT_MS));
+  if (error) {
+    console.error('[sam-local-fallback] cage query failed:', error.message);
+    return { status: 'unavailable', detail: error.message };
+  }
+  const hits = ((data || []) as unknown as Record<string, unknown>[]).map(toHit).sort(byActiveThenExpiry);
+  if (!hits.length) return { status: 'absent' };
+  return { status: 'found', hits: hits.slice(0, 25), truncated: hits.length > 25 };
+}
+
+const LEGAL_ENDINGS = [
+  ['l', 'l', 'l', 'p'], ['l', 'l', 'c'], ['l', 'l', 'p'], ['l', 'p'], ['p', 'c'],
+  ...['incorporated', 'inc', 'llc', 'corporation', 'corp', 'company', 'co', 'ltd', 'limited', 'lp', 'llp', 'lllp', 'pllc', 'pc'].map((e) => [e]),
+];
+// ASCII on purpose: the same pattern text runs in Postgres and in JavaScript, so the two cannot drift apart.
+const SEP = '[^a-z0-9]';
+const NOT_WORD = `${SEP}+`;
+/** Rows one name scan reads. A name matching fewer is ranked completely from that one scan. */
+const NAME_SCAN_ROWS = 200;
+
+/**
+ * Filters for the ranked name search. Differs from `localNameFilters` on purpose: only TRAILING legal endings are
+ * dropped ("Walsh Construction Company II" keeps its "Company"; dropping it mid-name found nothing), "&" and "and"
+ * are the same, a leading "The" is optional, and accents are folded. `exact` is the whole name, give or take case, punctuation and legal ending.
+ */
+export function rankedNameFilters(name: string): { ilike: string; contains: string; exact: string } | null {
+  let tokens = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean);
+  for (let cut = true; cut;) {
+    cut = false;
+    for (const end of LEGAL_ENDINGS) {
+      if (tokens.length > end.length && end.every((t, i) => tokens[tokens.length - end.length + i].toLowerCase() === t)) {
+        tokens = tokens.slice(0, -end.length);
+        cut = true;
+        break;
+      }
+    }
+  }
+  if (tokens.length > 1 && tokens[0].toLowerCase() === 'the') tokens = tokens.slice(1); // SAM.gov: "BOEING COMPANY, THE"
+  const words = tokens.filter((t) => t.toLowerCase() !== 'and');
+  if (words.length) tokens = words;
+  if (tokens.join('').length < 2) return null;
+  const body = tokens.join(`${NOT_WORD}(and${NOT_WORD})?`);
+  const endings = LEGAL_ENDINGS.map((e) => e.join(NOT_WORD)).join('|');
+  return {
+    ilike: `%${tokens.join('%')}%`,
+    contains: `(^|${SEP})${body}(${SEP}|$)`,
+    exact: `^${SEP}*(the${NOT_WORD})?${body}(${NOT_WORD}(${endings}|the))*${SEP}*$`,
+  };
+}
+
+/**
+ * Ranked name search of the stored copy: exact names first, then active registrations, then the rest.
+ *
+ * `lookupLocalEntitiesByName` caps the rows BEFORE anything is ranked, so for a common name the exact or active
+ * company can be cut out. Here one scan reads the best NAME_SCAN_ROWS rows (active first) and ranks them; only when a
+ * name matches more than that does a second query fetch the exact names, so the cap never hides one. `truncated` says
+ * when lower-ranked rows were left out.
+ */
+export async function searchLocalEntitiesByNameRanked(name: string, limit = 10, state?: string): Promise<LocalEntitySearch> {
+  const sb = db();
+  if (!sb) return { status: 'unavailable', detail: 'Supabase client unavailable' };
+  const f = rankedNameFilters(name);
+  if (!f) return { status: 'absent' };
+  const cap = Math.min(Math.max(Math.trunc(limit) || 1, 1), 25);
+  const signal = AbortSignal.timeout(LOCAL_SEARCH_TIMEOUT_MS);
+  // Both name columns in one pass: a name search is a full scan (~1.2 s measured 2026-12-24, no usable index), and
+  // four separate queries took ~3 s. The filters hold only letters, digits and pattern signs, never a quote.
+  const run = async (regex: string, rows: number) => {
+    const either = ['legal_business_name', 'dba_name'].map((c) => `and(${c}.ilike."${f.ilike}",${c}.imatch."${regex}")`);
+    let q = sb.from('sam_entities').select(LOCAL_ENTITY_COLUMNS).or(either.join(','));
+    if (state) q = q.eq('physical_state', state);
+    // Expiry order is active-first: no unexpired row has a stored status other than Active (checked 2026-12-24).
+    const { data, error } = await q.order('registration_expiry', { ascending: false, nullsFirst: false }).order('uei').limit(rows).abortSignal(signal);
+    if (error) console.error('[sam-local-fallback] ranked name query failed:', error.message);
+    return { rows: (data || []) as unknown as Record<string, unknown>[], error };
+  };
+  const scan = await run(f.contains, NAME_SCAN_ROWS);
+  if (scan.error) return { status: 'unavailable', detail: scan.error.message };
+  const more = scan.rows.length === NAME_SCAN_ROWS ? await run(f.exact, cap + 1) : null;
+  if (more?.error) return { status: 'unavailable', detail: more.error.message };
+
+  const isExact = new RegExp(f.exact, 'i');
+  const exact: LocalEntityHit[] = [];
+  const rest: LocalEntityHit[] = [];
+  const seen = new Set<string>();
+  for (const row of [...(more?.rows ?? []), ...scan.rows]) {
+    const uei = String(row.uei ?? '');
+    if (!uei || seen.has(uei)) continue;
+    seen.add(uei);
+    (isExact.test(String(row.legal_business_name ?? '')) || isExact.test(String(row.dba_name ?? '')) ? exact : rest).push(toHit(row));
+  }
+  const hits = [...exact.sort(byActiveThenExpiry), ...rest.sort(byActiveThenExpiry)];
+  if (!hits.length) return { status: 'absent' };
+  return { status: 'found', hits: hits.slice(0, cap), truncated: hits.length > cap };
 }
