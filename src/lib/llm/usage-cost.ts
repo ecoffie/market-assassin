@@ -207,7 +207,7 @@ function isMissingColumn(err: { code?: string; message?: string } | null | undef
 
 /**
  * Log one LLM call's usage + cost. Never throws; resolves true when the row was saved WITH a known cost, false when it
- * was not saved or its cost is unknown (NULL) (callers that only log may ignore it; the spending hold waits on it,
+ * was not saved or its cost is unknown (NULL, or a per-request list with an unknown entry) (callers that only log may ignore it; the spending hold waits on it,
  * spend-ceiling.ts `createTurnCosts`, and stays in place on false).
  * Until the column migration is applied, the extended row is refused as a missing column and the legacy row
  * is written instead, so logging never stops and cost_usd is correct either way.
@@ -216,8 +216,10 @@ export async function recordLlmUsage(params: RecordLlmUsageParams, db: () => Ret
   try {
     const { legacy, extended } = usageRow(params);
     // A row saved with an unknown (NULL) cost does not account for the call: the spending hold must not be released
-    // on it (a billed answer cut off mid-stream logs NULL and would otherwise add $0 to the month).
-    const priced = legacy.cost_usd !== null;
+    // on it (a billed answer cut off mid-stream logs NULL and would otherwise add $0 to the month). Neither does a
+    // row whose per-request list has an unknown entry (a research loop that lost a request): its measured cost is
+    // saved, but the lost request's is not in it.
+    const priced = legacy.cost_usd !== null && !(params.requests?.some((r) => r == null));
     const client = db();
     const r = await client.from('llm_usage_log').insert(extended);
     if (!r?.error) return priced;

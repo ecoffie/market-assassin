@@ -26,6 +26,12 @@ describe('a saved cost row with no price does not account for the call', () => {
     await expect(recordLlmUsage({ tool: 'chat', provider: 'anthropic', model: 'claude-opus-5-5' }, okDb())).resolves.toBe(false);
     await expect(recordLlmUsage({ tool: 'chat', provider: 'anthropic', model: 'claude-opus-5-5', usage: { prompt_tokens: 100, completion_tokens: 10 } }, okDb())).resolves.toBe(true);
   });
+
+  it('resolves false for a priced row whose per-request list has an unknown entry (a lost request; Codex at aef8ee733)', async () => {
+    const u = { prompt_tokens: 100, completion_tokens: 10 };
+    await expect(recordLlmUsage({ tool: 'chat', job: 'research_mode', provider: 'anthropic', model: 'claude-opus-5-5', usage: u, requests: [u, null] }, okDb())).resolves.toBe(false);
+    await expect(recordLlmUsage({ tool: 'chat', job: 'research_mode', provider: 'anthropic', model: 'claude-opus-5-5', usage: u, requests: [u] }, okDb())).resolves.toBe(true);
+  });
 });
 
 describe('the month sum counts a hold only while it is live', () => {

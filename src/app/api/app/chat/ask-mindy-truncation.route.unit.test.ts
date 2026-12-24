@@ -22,6 +22,8 @@ const h = vi.hoisted(() => ({
   afterFns: [] as Array<() => unknown>,
   inserts: [] as Array<Record<string, unknown>>,
   genOpts: null as null | { provenance?: () => unknown[] },
+  saves: [] as string[],
+  releases: 0,
 }));
 
 vi.mock('@supabase/supabase-js', () => {
@@ -38,9 +40,17 @@ vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: vi.fn(async (_r: unknown
 vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: vi.fn(async () => true) }));
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: vi.fn() }));
 vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => ({}), loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => '' }));
-vi.mock('@/lib/llm/usage-cost', () => ({ isUserOverBudget: vi.fn(async () => h.overBudget), recordLlmUsage: vi.fn(async () => {}) }));
+// The real recordLlmUsage (its true/false decides whether the spending hold is released); each save's job is logged.
+vi.mock('@/lib/llm/usage-cost', async (orig) => {
+  const real = await orig<typeof import('@/lib/llm/usage-cost')>();
+  return {
+    ...real,
+    isUserOverBudget: vi.fn(async () => h.overBudget),
+    recordLlmUsage: vi.fn(async (p: import('@/lib/llm/usage-cost').RecordLlmUsageParams) => { h.saves.push(p.job ?? p.tool); return real.recordLlmUsage(p); }),
+  };
+});
 // The monthly spending ceiling (spend-ceiling.ts) reads the same month spend; mirror this file's budget state.
-vi.mock('@/lib/llm/spend-ceiling', async (orig) => ({ ...(await orig<typeof import('@/lib/llm/spend-ceiling')>()), reserveSpendCeiling: vi.fn(async () => ({ state: (h.overBudget ? 'over' as const : 'under' as const), release: async () => {} })) }));
+vi.mock('@/lib/llm/spend-ceiling', async (orig) => ({ ...(await orig<typeof import('@/lib/llm/spend-ceiling')>()), reserveSpendCeiling: vi.fn(async () => ({ state: (h.overBudget ? 'over' as const : 'under' as const), release: async () => { h.releases += 1; } })) }));
 vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: vi.fn(async () => {}) }));
 vi.mock('@/lib/chat/mentioned-notice', () => ({ resolveMentionedNotice: vi.fn(async () => ({ status: 'none' })), answerUsesNotice: () => false }));
 vi.mock('@/lib/chat/card-chat-turns', () => ({ parseTurnId: () => null, claimCardTurn: vi.fn(), completeCardTurn: vi.fn(), failCardTurn: vi.fn() }));
@@ -79,7 +89,7 @@ beforeEach(() => {
   process.env.OPENAI_API_KEY = 'sk-test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'srk-test';
   for (const k of ENV_KEYS.slice(2)) delete process.env[k];
-  openaiCalls.length = 0; openaiTools.length = 0; openaiSystems.length = 0; h.inserts.length = 0; h.overBudget = false; h.capUsed = 0; h.afterFns.length = 0; h.genOpts = null;
+  openaiCalls.length = 0; openaiTools.length = 0; openaiSystems.length = 0; h.inserts.length = 0; h.overBudget = false; h.capUsed = 0; h.afterFns.length = 0; h.genOpts = null; h.saves.length = 0; h.releases = 0;
   reported.length = 0;
   h.runMcpTool.mockReset();
   h.runMcpTool.mockImplementation(async (name: string) => ({ result: { ok: true, grounded: true, tool: name, note: 'obligated $1.2M' }, credits: 0 }));
@@ -314,5 +324,72 @@ describe('trace_usage: a failed research rewrite that may have been billed marks
       expect(answer?.usage).toBeNull();
       expect(turnUsage([lastTraceUsage(ev) as unknown as Record<string, unknown>]).unpriced_steps).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('the spending hold on a research turn (Codex on #3666 at aef8ee733)', () => {
+  const timeout = () => Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' });
+  const refused = () => Object.assign(new Error('400 credit_balance_too_low'), { status: 400 });
+  // The hold is released (or kept) once the turn's cost saves settle, after the stream closes.
+  const settled = () => new Promise((r) => setTimeout(r, 100));
+  const figureTurn = (fail: () => Error) => {
+    let step = 0;
+    h.create.mockImplementation(async () => {
+      if (++step === 1) return reply([{ type: 'text', text: 'The award is $9.9M, and the Navy renews it in June.' }], 'end_turn');
+      throw fail();
+    });
+  };
+
+  it('a figure rewrite lost without a response is logged with an unknown cost, which keeps the hold', async () => {
+    flagOn(); figureTurn(timeout);
+    await ask(Q); await settled();
+    expect(h.saves).toEqual(expect.arrayContaining(['research_mode', 'research_mode_figure_rewrite_failed']));
+    expect(h.releases).toBe(0);
+  });
+
+  it('control: a figure rewrite refused with an HTTP error (not billed) releases the hold', async () => {
+    flagOn(); figureTurn(refused);
+    await ask(Q); await settled();
+    expect(h.saves).not.toContain('research_mode_figure_rewrite_failed');
+    expect(h.releases).toBe(1);
+  });
+
+  it('a claim rewrite lost without a response is logged with an unknown cost, which keeps the hold', async () => {
+    flagOn();
+    vi.stubEnv('ASK_MINDY_CLAIM_GUARD', 'true');
+    vi.stubEnv('ASK_MINDY_CLAIM_GUARD_ALLOWLIST', EMAIL);
+    h.runMcpTool.mockImplementation(async (name: string) => ({ result: { ok: true, grounded: true, tool: name, contracts: [{ piid: '36C24827C0008', set_aside_type: 'NO SET ASIDE USED.' }] }, credits: 0 }));
+    let step = 0;
+    h.create.mockImplementation(async () => {
+      step++;
+      if (step === 1) return reply([{ type: 'tool_use', id: 'tu1', name: 'get_expiring_contracts', input: { naics: '561720' } }], 'tool_use');
+      if (step === 2) return reply([{ type: 'text', text: 'Pitch 36C24827C0008: it was set aside for SDVOSBs.' }], 'end_turn');
+      throw timeout();
+    });
+    await ask('Where should an SDVOSB team at the VA?'); await settled();
+    vi.unstubAllEnvs();
+    expect(h.saves).toContain('research_mode_claim_rewrite_failed');
+    expect(h.releases).toBe(0);
+  });
+
+  it('a research loop that loses a request after a priced step keeps the hold (its measured cost is still logged)', async () => {
+    flagOn();
+    let step = 0;
+    h.create.mockImplementation(async () => {
+      if (++step === 1) return reply([{ type: 'tool_use', id: 'tu1', name: 'find_opportunities', input: { query: 'digital marketing' } }], 'tool_use');
+      throw timeout();
+    });
+    await ask(Q); await settled();
+    // runResearchLoop returns what it gathered (research_mode) or throws (research_mode_failed); either row lists a lost request.
+    const row = h.inserts.find((r) => r.job === 'research_mode' || r.job === 'research_mode_failed');
+    expect(row?.cost_usd).toBeGreaterThan(0);
+    expect(h.releases).toBe(0);
+  });
+
+  it('control: a research turn whose every request is measured releases the hold once', async () => {
+    flagOn();
+    await ask(Q); await settled();
+    expect(h.saves).toContain('research_mode');
+    expect(h.releases).toBe(1);
   });
 });

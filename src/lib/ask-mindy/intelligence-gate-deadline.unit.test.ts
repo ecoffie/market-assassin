@@ -128,3 +128,20 @@ describe('each model call carries an explicit timeout', () => {
     expect(seen[0]).toEqual({ timeout: 17_000, maxRetries: 0 });
   });
 });
+
+describe('a model call cut off by the deadline is counted as lost (it may still be billed; Codex on #3666 at aef8ee733)', () => {
+  it('an analyst that never answers: one lost call', async () => {
+    const { out } = await run(runIntelligenceGate({ ...base, deps: { ...quietDeps, publish: vi.fn(), analyst: never as never, evaluate: vi.fn() as never } }));
+    expect(out.cost.lostCalls).toBe(1);
+  });
+  it('a review that never answers: one lost call', async () => {
+    const { out } = await run(runIntelligenceGate({ ...base, deps: { ...quietDeps, publish: vi.fn(), analyst: quickAnalyst as never, evaluate: never as never } }));
+    expect(out.cost.lostCalls).toBe(1);
+  });
+  it('control: a retry skipped before it started is not a lost call', async () => {
+    const analyst = vi.fn(async () => { await new Promise((r) => setTimeout(r, 100_000)); return quickAnalyst(); });
+    const { out } = await run(runIntelligenceGate({ ...base, deps: { ...quietDeps, publish: vi.fn(), analyst: analyst as never, evaluate: async () => { await new Promise((r) => setTimeout(r, 50_000)); return evalResult(false); } } }));
+    expect(out.deadlineHit).toBe(true);
+    expect(out.cost.lostCalls ?? 0).toBe(0);
+  });
+});

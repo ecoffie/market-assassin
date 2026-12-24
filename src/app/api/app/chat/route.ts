@@ -971,6 +971,9 @@ export async function POST(request: NextRequest) {
                 const t = err as LlmTruncatedError & { job?: string; usage?: { prompt_tokens: number; completion_tokens: number } };
                 if (t.job && t.usage) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: t.job, provider: 'anthropic', model: t.model, usage: t.usage }));
               }
+              // The gate's model calls before the error (and a lost one) are not in any row: an unknown (NULL) cost, never
+              // $0, keeps the turn's spending hold until it expires.
+              turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_failed', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5' }));
             }
             if (gate) {
               // A capped research user answered by the gate still gets the cap notice first.
@@ -997,6 +1000,8 @@ export async function POST(request: NextRequest) {
               const { analystIn, analystOut, evalIn, evalOut } = gate.cost;
               turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_analyst', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5', usage: { prompt_tokens: analystIn, completion_tokens: analystOut } }));
               turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_evaluator', provider: 'anthropic', model: process.env.ASK_MINDY_EVALUATOR_MODEL || 'claude-sonnet-5-5', usage: { prompt_tokens: evalIn, completion_tokens: evalOut } }));
+              // A call the gate's deadline cut off after it was sent may still be billed: logged with an unknown cost.
+              if (gate.cost.lostCalls) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_lost', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5' }));
               persistExchange({
                 email: auth.email!,
                 sessionId,
@@ -1842,7 +1847,11 @@ export async function POST(request: NextRequest) {
                   }, { timeout: 90_000, maxRetries: 0 }).catch((err: unknown) => {
                     // groundAnswer swallows this failure (the original answer stays); a timed-out or lost rewrite may still
                     // be billed with no usage, so it marks the per-request trace list incomplete (#3424).
-                    if (failedRequestMayBeBilled(err)) rmRequests.push(null);
+                    if (failedRequestMayBeBilled(err)) {
+                      rmRequests.push(null);
+                      // Logged with an unknown (NULL) cost, never $0: it keeps the turn's spending hold until it expires.
+                      turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite_failed', provider: 'anthropic', model }));
+                    }
                     throw err;
                   });
                   // The rewrite re-sends the whole answer to the research model: its cost counts toward the log and the budget cap.
@@ -1872,7 +1881,11 @@ export async function POST(request: NextRequest) {
                     }, { timeout: 90_000, maxRetries: 0 }).catch((err: unknown) => {
                       // A timed-out or lost rewrite may still be billed with no usage: it marks the per-request trace list
                       // incomplete (#3424). The failure itself is swallowed below.
-                      if (failedRequestMayBeBilled(err)) rmRequests.push(null);
+                      if (failedRequestMayBeBilled(err)) {
+                        rmRequests.push(null);
+                        // Logged with an unknown (NULL) cost, never $0: it keeps the turn's spending hold until it expires.
+                        turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite_failed', provider: 'anthropic', model }));
+                      }
                       throw err;
                     });
                     turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage })); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);

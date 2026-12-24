@@ -66,7 +66,8 @@ export interface GateResult {
   /** Hard checks on the report itself; any failure blocks publication. */
   integrity: IntegrityFinding[];
   removed: { recompetes: number; contacts: number };
-  cost: { analystIn: number; analystOut: number; evalIn: number; evalOut: number };
+  /** `lostCalls`: model calls cut off by the deadline after they were sent (may still be billed, usage unknown). */
+  cost: { analystIn: number; analystOut: number; evalIn: number; evalOut: number; lostCalls?: number };
   /** Per-step wall time in ms, plus whether the deadline cut the run short (counts and ms only; for the trace). */
   timings: Record<string, number>;
   deadlineHit: boolean;
@@ -289,7 +290,9 @@ export async function runIntelligenceGate(args: {
   const publish = args.deps?.publish ?? publishMarketReport;
   const analyst = args.deps?.analyst ?? runAnalyst;
   const evaluate = args.deps?.evaluate ?? evaluateDecision;
-  const cost = { analystIn: 0, analystOut: 0, evalIn: 0, evalOut: 0 };
+  const cost: GateResult['cost'] = { analystIn: 0, analystOut: 0, evalIn: 0, evalOut: 0 };
+  // A call cut off after it was sent may still be billed: counted, so the route keeps the spending hold.
+  const lost = () => { cost.lostCalls = (cost.lostCalls ?? 0) + 1; };
   const now = args.deps?.now ?? Date.now;
   const t0 = now();
   const deadline = t0 + (args.deadlineMs ?? GATE_DEADLINE_MS);
@@ -432,7 +435,7 @@ export async function runIntelligenceGate(args: {
       a = await timed(`analyst_${attempts}`, () => within(analyst(asked, { timeoutMs: aMs }), aMs));
     } catch (err) {
       // Out of time (or a timed-out call): keep the earlier decision, if any. A real error with time left still throws.
-      if (err instanceof GateDeadline || left() < MIN_CALL_MS * 2 || /timed? ?out/i.test(String((err as Error)?.message))) { deadlineHit = true; attempts--; break; }
+      if (err instanceof GateDeadline || left() < MIN_CALL_MS * 2 || /timed? ?out/i.test(String((err as Error)?.message))) { lost(); deadlineHit = true; attempts--; break; }
       throw err;
     }
     cost.analystIn += a.usage.input; cost.analystOut += a.usage.output;
@@ -441,11 +444,13 @@ export async function runIntelligenceGate(args: {
     progress(GATE_PROGRESS.review);
     const eMs = Math.min(EVALUATOR_CALL_MAX_MS, left());
     let e: Awaited<ReturnType<typeof evaluateDecision>>;
+    let reviewSent = false;
     try {
       if (eMs < MIN_CALL_MS) throw new GateDeadline('no time to review');
+      reviewSent = true;
       e = await timed(`evaluator_${attempts}`, () => within(evaluate({ question: args.question, evidence, decision: decision!, checks, dropped: a.dropped }, { timeoutMs: eMs }), eMs));
     } catch (err) {
-      if (err instanceof GateDeadline || left() < MIN_CALL_MS || /timed? ?out/i.test(String((err as Error)?.message))) { deadlineHit = true; break; }
+      if (err instanceof GateDeadline || left() < MIN_CALL_MS || /timed? ?out/i.test(String((err as Error)?.message))) { if (reviewSent) lost(); deadlineHit = true; break; }
       throw err;
     }
     cost.evalIn += e.usage.input; cost.evalOut += e.usage.output;

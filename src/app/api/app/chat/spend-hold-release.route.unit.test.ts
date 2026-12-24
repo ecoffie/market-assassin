@@ -231,3 +231,23 @@ describe('an answer request lost without a response (Codex on #3666 at 480e79471
     expect(h.releases).toBe(0);
   });
 });
+
+describe('the intelligence gate: a lost or failed model call keeps the hold (Codex on #3666 at aef8ee733)', () => {
+  it('a gate answer with a model call cut off by its deadline logs it with an unknown cost, which keeps the hold', async () => {
+    h.runGate.mockImplementation(async () => ({ ...gateResult, cost: { ...gateResult.cost, lostCalls: 1 } }));
+    await ask();
+    expect(h.log).toContain('save start intelligence_gate_lost');
+    expect(h.releases).toBe(0);
+  });
+
+  it('a gate that throws (its calls may be billed, none logged) keeps the hold, even when the fallback answer is priced', async () => {
+    h.runGate.mockImplementation(async () => { throw new Error('socket hang up (test)'); });
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
+      return isPlannerCall(body) ? plannerResponse([]) : answerStream(['Hello ', 'there.']);
+    }));
+    await ask();
+    expect(h.log).toContain('save start intelligence_gate_failed');
+    expect(h.releases).toBe(0);
+  });
+});
