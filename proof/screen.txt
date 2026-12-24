@@ -1,0 +1,2 @@
+sha 4ce73fe3b59c43ba7a46adb8ec8da383dfcba643
+url https://market-assassin-c0y6msqyd-eric-coffies-projects.vercel.app/api/market-scanner?naics=541512&state=FL
