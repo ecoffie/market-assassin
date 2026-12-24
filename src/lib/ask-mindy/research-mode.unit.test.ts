@@ -615,3 +615,25 @@ describe('the cached prefix is stable (any byte change invalidates it)', () => {
     expect(RESEARCH_SYSTEM_STATIC).not.toMatch(/Today is|SAVED COMPANY PROFILE/);
   });
 });
+
+describe('a throw after a billed step carries what the turn cost (Gemini on #3613 at ab9c88ce3)', () => {
+  it('a tool executor that throws after the first priced step: the error carries that step\'s usage', async () => {
+    const s = scripted([msg([toolUse('t1', 'find_opportunities')], 'tool_use'), msg([text('done')], 'end_turn')]);
+    const err = await runResearchLoop({ ...base, client: s.client, execute: async () => { throw new Error('executor crashed'); } }).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(describeResearchError(err).progress).toMatchObject({ usage: { input: 10, output: 5 }, steps: 1, requests: [{ input: 10, output: 5 }] });
+  });
+
+  it('a harness check that throws after a priced answer step: the error carries that step\'s usage', async () => {
+    const s = scripted([msg([text('The answer.')], 'end_turn')]);
+    const harness = { onAnswer: () => { throw new Error('harness crashed'); } } as never;
+    const err = await runResearchLoop({ ...base, client: s.client, harness, execute: async () => [] }).catch((e) => e);
+    expect(describeResearchError(err).progress).toMatchObject({ usage: { input: 10, output: 5 }, steps: 1 });
+  });
+
+  it('control: a provider refusal on the first step still carries an empty, complete request list (nothing billed)', async () => {
+    const create = vi.fn(async () => { throw Object.assign(new Error('529 overloaded'), { status: 529 }); });
+    const err = await runResearchLoop({ ...base, client: { messages: { create } } as never, execute: async () => [] }).catch((e) => e);
+    expect(describeResearchError(err).progress).toMatchObject({ usage: { input: 0, output: 0 }, steps: 0, requests: [] });
+  });
+});

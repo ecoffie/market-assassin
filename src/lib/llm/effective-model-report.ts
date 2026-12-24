@@ -15,6 +15,7 @@
  * under `unmapped` with their models, never dropped.
  */
 import { MODEL_TABLE, type ModelJob, type ModelSlot } from './model-table';
+import { SPEND_RESERVATION_TOOL } from './spend-hold-row';
 
 export function effectiveModelQuery(days: number): { text: string; params: unknown[] } {
   return {
@@ -26,6 +27,7 @@ export function effectiveModelQuery(days: number): { text: string; params: unkno
                   round(coalesce(sum(cost_usd), 0)::numeric, 4) AS cost_usd
              FROM llm_usage_log
             WHERE created_at >= now() - make_interval(days => $1::int)
+              AND tool <> '${SPEND_RESERVATION_TOOL}'
             GROUP BY 1, 2, 3, 4
             ORDER BY 1, 2, calls DESC, 4`,
   };

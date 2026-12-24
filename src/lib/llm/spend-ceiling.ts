@@ -62,7 +62,7 @@ export async function reserveSpendCeiling(userEmail: string | null | undefined, 
   if (!userEmail?.trim()) return { state: 'unknown', release: none };
   const e = userEmail.trim().toLowerCase();
   if (getStaffRole(e) !== 'none' || INTERNAL_TEAM_EMAILS.has(e)) return { state: 'exempt', release: none };
-  const r = await (deps.reserve ?? reserveMonthSpend)(userEmail, {
+  const r = await (deps.reserve ?? reserveMonthSpend)(e, {
     estimateUsd: RESERVE_USD[kind],
     ceilingUsd: deps.ceilingUsd ?? USER_MONTHLY_LLM_BUDGET_USD,
     job: kind,

@@ -29,7 +29,7 @@ import { computeOnceDbUrl } from '@/lib/recompete/compute-once-pg';
 import { SPEND_RESERVATION_TOOL, SPEND_RESERVATION_TTL_MS } from './spend-hold-row';
 
 export const RESERVATION_TOOL = SPEND_RESERVATION_TOOL;
-/** Longer than any turn can run (the route's maxDuration is 300 s). */
+/** Longer than any turn can run, with its costs saved (spend-hold-row.ts). */
 export const RESERVATION_TTL_MS = SPEND_RESERVATION_TTL_MS;
 /** What one turn is held at before it runs. Measured 2026-12-24: Opus standard $0.23-$0.58 a question; research ~$1.2. */
 export const RESERVE_USD = { standard: 0.6, research: 1.5 } as const;
@@ -95,6 +95,9 @@ export async function reserveMonthSpend(userEmail: string, opts: {
   beforeCommit?: (phase: { state: 'under' | 'over' }) => Promise<void>;
 }): Promise<SpendReservation> {
   const connect = opts.connect ?? defaultConnect;
+  // One spelling for the lock, the month's rows and the hold: the route's address is already lower-case (api-auth.ts),
+  // so this changes nothing there, and a caller that passes another spelling can never miss the account's rows.
+  const email = userEmail.trim().toLowerCase();
   const now = (opts.now ?? Date.now)();
   const d = new Date(now);
   const monthStart = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-01T00:00:00.000Z`;
@@ -111,16 +114,16 @@ export async function reserveMonthSpend(userEmail: string, opts: {
     await client.query('BEGIN');
     await client.query(`SET LOCAL lock_timeout = '${lockTimeout}ms'`);
     await client.query(`SET LOCAL statement_timeout = '${lockTimeout + 3000}ms'`);
-    // The lock key ignores case and spaces, so one account is one lock however its address was typed.
-    if (opts.lock !== false) await client.query(`SELECT pg_advisory_xact_lock(hashtext('llm_spend:' || lower(btrim($1))))`, [userEmail]);
+    // One account is one lock however its address was typed (normalized above).
+    if (opts.lock !== false) await client.query(`SELECT pg_advisory_xact_lock(hashtext('llm_spend:' || $1))`, [email]);
     await client.query(
       `UPDATE llm_usage_log SET cost_usd = 0 WHERE user_email = $1 AND tool = $2 AND created_at >= $4 AND created_at < $3 AND cost_usd > 0`,
-      [userEmail, RESERVATION_TOOL, liveSince, monthStart],
+      [email, RESERVATION_TOOL, liveSince, monthStart],
     );
     const sum = await client.query(
       `SELECT COALESCE(SUM(CASE WHEN tool <> $2 THEN cost_usd WHEN created_at >= $4 THEN cost_usd ELSE 0 END), 0) AS usd
          FROM llm_usage_log WHERE user_email = $1 AND created_at >= $3`,
-      [userEmail, RESERVATION_TOOL, monthStart, liveSince],
+      [email, RESERVATION_TOOL, monthStart, liveSince],
     );
     before = Number(sum.rows[0]?.usd);
     if (!Number.isFinite(before)) throw new Error('month spend unreadable');
@@ -129,7 +132,7 @@ export async function reserveMonthSpend(userEmail: string, opts: {
     } else {
       const ins = await client.query(
         `INSERT INTO llm_usage_log (user_email, tool, job, cost_usd) VALUES ($1, $2, $3, $4) RETURNING id`,
-        [userEmail, RESERVATION_TOOL, opts.job ?? null, opts.estimateUsd],
+        [email, RESERVATION_TOOL, opts.job ?? null, opts.estimateUsd],
       );
       myId = Number(ins.rows[0]?.id);
       if (!Number.isFinite(myId)) throw new Error('hold not written');

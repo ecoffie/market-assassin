@@ -387,6 +387,7 @@ export async function runResearchLoop(a: {
   /** The turn's tool calls and results, for the harness evidence check (collected only when a harness is set). */
   const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }> = [];
 
+  try {
   while (true) {
     if (!forced) {
       if (cutOffRetry) forced = 'cut_off';
@@ -527,6 +528,12 @@ export async function runResearchLoop(a: {
     // is returned marked truncated so the caller does not present it as complete.
     if (!text && cutText) return { text: cutText, stop: forced ?? 'cut_off', calls, steps, usage, requests, evidence, resultsCut, truncated: true };
     return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, requests, evidence, resultsCut, ...(res.stop_reason === 'max_tokens' ? { truncated: true } : {}) };
+  }
+  } catch (err) {
+    // A throw after a billed step but outside the provider call (a tool's execute, a harness check) still carries what
+    // the turn had cost, so the caller logs it and the spending hold is not released as if nothing was spent.
+    if ((err as { researchProgress?: unknown } | null)?.researchProgress) throw err;
+    throw Object.assign(err instanceof Error ? err : new Error(String(err)), { researchProgress: { usage: { ...usage }, requests: [...requests], steps, calls } });
   }
 }
 

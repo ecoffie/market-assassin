@@ -744,7 +744,16 @@ export async function POST(request: NextRequest) {
   // Monthly spending ceiling (spend-ceiling.ts), both chats: read once, only when a Claude path could serve this turn.
   // Past it, or when the spend cannot be read, the turn skips research mode, the intelligence gate and a Claude
   // standard turn, answers on the cheaper model, and opens with one plain line. Never a refusal.
-  const ceilingMatters = researchWanted || intelligenceGateEnabledFor(auth.email) || spendCeilingCoversStandard(process.env);
+  // Read only when Claude could actually serve THIS turn (Gemini on #3613 at ab9c88ce3): the turn's own model settings
+  // (a preview staging arm or a canary pins its own models), the intelligence gate only off billed card turns and only
+  // for a question it takes, and never for a staging arm that sets its own budget state. So the notice below opens an
+  // answer only when the ceiling really moved that turn off Claude.
+  const staging = stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS);
+  const canary = staging ? null : chatModelCanary(process.env, auth.email);
+  const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : canary?.env ?? process.env;
+  const gateWanted = !reducedCardTurn && intelligenceGateEnabledFor(auth.email) && gateEligible(splitViewPreamble(message).rest || message).ok;
+  const standardOnCeiling = staging?.config.overBudget === undefined && spendCeilingCoversStandard(modelEnv);
+  const ceilingMatters = researchWanted || gateWanted || standardOnCeiling;
   // The turn's cost is HELD before any model call (spend-reservation.ts), so two questions sent at once cannot both
   // pass on the same remaining money; the hold is released in the stream's `finally`.
   const ceilingDecision: CeilingDecision | null = ceilingMatters
@@ -1342,14 +1351,11 @@ export async function POST(request: NextRequest) {
         });
         toolRoundMessages.push({ role: 'user', content: message });
 
-        // Preview-only per-request model configuration (staging acceptance); null on production by construction.
-        const staging = stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS);
+        // `staging` (preview-only per-request model configuration, null on production by construction), `canary` and
+        // `modelEnv` were resolved before the ceiling read, above.
         // The ceiling read above decides when it ran (unknown spend = past the ceiling). Otherwise no Claude path can serve
         // this turn and the old check stays as it was.
         const overBudgetEarly = staging?.config.overBudget ?? (spendCeiling !== null ? overCeiling : await isUserOverBudget(email).catch(() => false)); // trap-ok: no Claude path here; a failed read keeps the same OpenAI model
-        // Standard-chat model canary (chat-model-canary.ts): named accounts only, never with a staging arm.
-        const canary = staging ? null : chatModelCanary(process.env, auth.email);
-        const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : canary?.env ?? process.env;
         // A staging arm that names its models (an answer model, or CHAT_OPENAI_MODEL) owns its answer routing, Claude effort
         // and planner reasoning effort, so a preview env setting cannot leak into it. Any other arm (current,
         // current-fixed-tools) and every production turn uses resolveAnswerPrimary, CHAT_CLAUDE_EFFORT and
@@ -1923,7 +1929,11 @@ export async function POST(request: NextRequest) {
               console.error('[chat] research mode failed:', failure.class, failure.status ?? '', failure.message);
               if (failure.progress) {
                 const u = failure.progress.usage;
-                turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u), requests: failure.progress.requests?.map((r) => (r ? researchUsage(r) : null)) }));
+                const failedSave = recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u), requests: failure.progress.requests?.map((r) => (r ? researchUsage(r) : null)) });
+                // The failure is always logged. Its row holds the turn's spending hold only if a request
+                // was billed or may have been: a refusal before anything ran (a 529 or 429 on step 1) is no spend.
+                const anySpend = u.input + u.output + u.cacheRead + u.cacheWrite > 0 || !failure.progress.requests || failure.progress.requests.some((r) => r == null);
+                if (anySpend) turnCosts.track(failedSave);
                 rmUsage = addUsage(rmUsage, researchUsage(u));
                 // Without the failed loop's per-request list the turn's list is incomplete, so none is sent.
                 if (failure.progress.requests) for (const r of failure.progress.requests) rmRequests.push(r ? researchUsage(r) : null);

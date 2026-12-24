@@ -155,4 +155,14 @@ describe('a gate that throws carries the cost it measured before the error (Revi
     await vi.advanceTimersByTimeAsync(1_000);
     expect((await caught).gateCost).toMatchObject({ analystIn: 1, analystOut: 1, evalIn: 1, evalOut: 1 });
   });
+
+  it('publishing the report fails after a passed review: the error carries both priced calls (Gemini on #3613 at ab9c88ce3)', async () => {
+    const publish = vi.fn(async () => { throw new Error('report store down'); });
+    const p = runIntelligenceGate({ ...base, deps: { ...quietDeps, publish: publish as never, analyst: quickAnalyst as never, evaluate: async () => evalResult(true) } });
+    const caught = p.catch((e) => e);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const err = await caught;
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(err.gateCost).toMatchObject({ analystIn: 1, analystOut: 1, evalIn: 1, evalOut: 1 });
+  });
 });

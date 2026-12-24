@@ -386,6 +386,27 @@ describe('the spending hold on a research turn (Codex on #3666 at aef8ee733)', (
     expect(h.releases).toBe(0);
   });
 
+  it('a research loop refused before any request ran (HTTP 529 on step 1) releases the hold: nothing was billed (Gemini on #3613 at ab9c88ce3)', async () => {
+    flagOn();
+    h.create.mockImplementation(async () => { throw Object.assign(new Error('529 overloaded'), { status: 529 }); });
+    await ask(Q); await settled();
+    expect(h.saves).toContain('research_mode_failed');
+    expect(h.releases).toBe(1);
+  });
+
+  it('control: a tool that throws is caught by the executor, so the priced step is still logged with its cost', async () => {
+    flagOn();
+    h.runMcpTool.mockImplementation(async () => { throw new Error('executor crashed'); });
+    let step = 0;
+    h.create.mockImplementation(async () => {
+      if (++step === 1) return reply([{ type: 'tool_use', id: 'tu1', name: 'find_opportunities', input: { query: 'digital marketing' } }], 'tool_use');
+      return reply([{ type: 'text', text: 'Done.' }], 'end_turn');
+    });
+    await ask(Q); await settled();
+    const row = h.inserts.find((r) => r.job === 'research_mode' || r.job === 'research_mode_failed');
+    expect(row?.cost_usd).toBeGreaterThan(0);
+  });
+
   it('control: a research turn whose every request is measured releases the hold once', async () => {
     flagOn();
     await ask(Q); await settled();

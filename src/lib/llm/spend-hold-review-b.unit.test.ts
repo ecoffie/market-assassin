@@ -103,10 +103,10 @@ describe('the lock URL and key are normalized', () => {
   });
 
   it('the account lock key ignores case and surrounding spaces', async () => {
-    const lockSql: string[] = [];
+    const lockKeys: unknown[] = [];
     const client: SqlClient = {
-      query: async (text: string) => {
-        if (/pg_advisory_xact_lock/.test(text)) lockSql.push(text);
+      query: async (text: string, params?: unknown[]) => {
+        if (/pg_advisory_xact_lock/.test(text)) lockKeys.push(params?.[0]);
         if (/^\s*INSERT/i.test(text)) return { rows: [{ id: 1 }] };
         if (/SUM\(/.test(text)) return { rows: [{ usd: 0 }] };
         return { rows: [] };
@@ -114,6 +114,7 @@ describe('the lock URL and key are normalized', () => {
       release: () => {},
     };
     await reserveMonthSpend('A@Example.com ', { estimateUsd: 0.6, ceilingUsd: 15, connect: async () => client });
-    expect(lockSql[0]).toMatch(/lower\(btrim\(\$1\)\)/);
+    // Normalized before the query (spend-reservation.ts), with the same spelling the month's rows and the hold use.
+    expect(lockKeys).toEqual(['a@example.com']);
   });
 });

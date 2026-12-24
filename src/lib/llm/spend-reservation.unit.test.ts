@@ -58,6 +58,16 @@ describe('the hold on the month (spend-reservation.ts)', () => {
     expect(await total(q, EMAIL)).toBe(1);
   });
 
+  it('an address typed with capitals or spaces is the same account: its month is read and its hold written under one spelling (Gemini on #3613 at ab9c88ce3)', async () => {
+    await ledger(CEILING - 0.3); // logged by the route, whose address is lower-case
+    const typed = `  ${EMAIL.toUpperCase()} `;
+    const r = await reserveMonthSpend(typed, { estimateUsd: 0.6, ceilingUsd: CEILING, connect: pgliteConnect(pg) });
+    expect(r.usdBefore).toBe(CEILING - 0.3);
+    expect(r.state).toBe('under');
+    expect((await q(`SELECT user_email FROM llm_usage_log WHERE tool = $1`, [RESERVATION_TOOL])).rows.map((x) => x.user_email)).toEqual([EMAIL]);
+    expect((await reserveMonthSpend(EMAIL, { estimateUsd: 0.6, ceilingUsd: CEILING, connect: pgliteConnect(pg) })).state).toBe('over');
+  });
+
   it('at or past the ceiling: over, and nothing is written', async () => {
     await ledger(CEILING);
     const r = await reserveMonthSpend(EMAIL, { estimateUsd: 0.6, ceilingUsd: CEILING, connect: pgliteConnect(pg) });

@@ -1049,3 +1049,37 @@ describe('B2: standard-chat model canary (CHAT_MODEL_CANARY_*, named accounts on
     expect(state.answerModels.length).toBeGreaterThan(0);
   });
 });
+
+describe('the spending-limit notice opens only an answer the limit moved (Gemini on #3613 at ab9c88ce3)', () => {
+  const LIMIT = /limit for in-depth answers|couldn't check this month's usage/;
+  const answerText = (events: Array<{ type?: string; content?: string; text?: string }>) => events.map((e) => e.content ?? e.text ?? '').join('');
+
+  it('a canary account answered on its own OpenAI model, with Claude on in the deploy env and the month past the limit: no limit notice', async () => {
+    budget.over = true;
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true'); vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true'); vi.stubEnv('CHAT_CLAUDE_MODEL', 'claude-opus-5-5');
+    vi.stubEnv('CHAT_MODEL_CANARY_MODEL', 'gpt-6.1-terra'); vi.stubEnv('CHAT_MODEL_CANARY_ALLOWLIST', ME);
+    const { events } = await ask('How do I write a capability statement?');
+    expect(state.answerModels).toEqual(['gpt-6.1-terra']);
+    expect(answerText(events)).not.toMatch(LIMIT);
+  });
+
+  it('an OpenAI-only preview arm (terra), with Claude on in the deploy env and the month past the limit: no limit notice', async () => {
+    budget.over = true;
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true'); vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true'); vi.stubEnv('CHAT_CLAUDE_MODEL', 'claude-opus-5-5');
+    vi.resetModules();
+    const { POST } = await import('./route');
+    const res = await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'terra' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never);
+    const events = (await res.text()).split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)));
+    expect(state.answerModels).toEqual(['gpt-6.1-terra']);
+    expect(answerText(events)).not.toMatch(LIMIT);
+  });
+
+  it('control: an ordinary account with Claude on and the month past the limit is moved to the cheaper model and told so', async () => {
+    budget.over = true;
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true'); vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true'); vi.stubEnv('CHAT_CLAUDE_MODEL', 'claude-opus-5-5');
+    const { events } = await ask('How do I write a capability statement?');
+    expect(state.answerModels.some((m) => m.startsWith('claude'))).toBe(false);
+    expect(answerText(events)).toMatch(LIMIT);
+  });
+});

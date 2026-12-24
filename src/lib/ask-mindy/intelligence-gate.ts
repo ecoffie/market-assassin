@@ -474,7 +474,8 @@ export async function runIntelligenceGate(args: {
   // A decision the review never finished (out of time) is disclosed as unchecked, never shown as verified.
   const unreviewed = deadlineHit && !evaluation;
   // Only a decision that passed review AND a report that passed integrity is published as a shareable report.
-  const report = status === 'complete' ? await timed('publish', () => publish(cleaned, args.reportInput)) : cleaned;
+  // A publish failure comes after both priced calls: the error carries their cost, so the turn logs it (Gemini on #3613).
+  const report = status === 'complete' ? await timed('publish', () => publish(cleaned, args.reportInput)).catch((err) => { throw withCost(err); }) : cleaned;
   // The customer is told what could not be VERIFIED (facts, relevance, report data). An actionability failure blocks
   // the shareable report but is not a verification claim; clarity is advisory and only recorded in the trace.
   const FACTUAL = new Set(['relevant', 'pursuable', 'reasoned']);

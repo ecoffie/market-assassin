@@ -14,7 +14,8 @@ beforeAll(async () => {
     (NULL, 'briefing_generate', NULL, 'openai', 'gpt-4o-mini', 500, 50, 0.002, now() - interval '3 days'),
     (NULL, 'briefing_generate', NULL, 'openai', 'gpt-4o-mini', 500, 50, 0.002, now() - interval '40 days'),
     ('a@x.test', 'chat', 'research_mode', 'anthropic', 'claude-opus-5-5', 900, 90, 0.5, now() - interval '1 day'),
-    ('a@x.test', 'proposal_chat', NULL, 'openai', 'gpt-4o-minimal-fake', 1, 1, 0, now() - interval '1 day')`);
+    ('a@x.test', 'proposal_chat', NULL, 'openai', 'gpt-4o-minimal-fake', 1, 1, 0, now() - interval '1 day'),
+    ('c@x.test', 'spend_reservation', 'standard', NULL, NULL, 0, 0, 0, now() - interval '1 day')`);
 });
 
 describe('retiringUsageQuery', () => {
@@ -34,6 +35,7 @@ describe('retiringUsageQuery', () => {
     const q = retiringUsageQuery({ days: 30, models: null });
     const { rows } = await db.query<Record<string, unknown>>(q.grouped, q.params);
     expect(rows.map((r) => r.model)).toContain('claude-opus-5-5');
+    expect(rows.map((r) => r.tool)).not.toContain('spend_reservation'); // a spending hold is not a model call
     expect(rows).toHaveLength(5);
   });
 });

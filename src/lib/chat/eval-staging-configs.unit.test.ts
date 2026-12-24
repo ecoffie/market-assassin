@@ -61,6 +61,13 @@ describe('benchmark staging configs: Claude arms (preview only)', () => {
       answerProvider: 'anthropic', answerPrimary: model, claudeEffort: effort,
     });
   });
+  // Gemini at 6f6af2b and again at ab9c88ce3: removing CHAT_CLAUDE_ENABLED 'false' from the terra arm left every test passing.
+  it('every OpenAI-only arm (standard, terra*, luna*, astra, sol) pins Claude off, so a preview with Claude on cannot plan their turns on Claude', () => {
+    const arms = Object.keys(STAGING_MODEL_CONFIGS).filter((n) => /^(standard|terra|luna|astra|sol)/.test(n));
+    expect(arms).toEqual(expect.arrayContaining(['standard', 'terra', 'terra-low', 'terra-medium', 'luna-low', 'luna-medium', 'astra-medium', 'sol-medium']));
+    for (const n of arms) expect([n, STAGING_MODEL_CONFIGS[n].env.CHAT_CLAUDE_ENABLED]).toEqual([n, 'false']);
+  });
+
   it('terra-medium is terra-low at medium answer effort', () => {
     expect(STAGING_MODEL_CONFIGS['terra-medium']).toEqual({ ...STAGING_MODEL_CONFIGS['terra-low'], answerReasoningEffort: 'medium' });
   });
