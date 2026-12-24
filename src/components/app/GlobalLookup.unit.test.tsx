@@ -76,6 +76,38 @@ describe('the contract panel from the top search bar', () => {
     expect(text).toContain('IncumbentACMELINCOLN, RI · CD RI-01');
   });
 
+  // Review of #3660 at 62299b8: a long company name was cut to "BROWN POINT FA…" in the Incumbent box.
+  it('shows the whole incumbent name, wrapped rather than cut off', async () => {
+    await lookUp(PIID);
+    const name = [...document.querySelectorAll('[data-testid="award"] div')].find((d) => d.textContent === 'ACME')!;
+    expect(name.className).not.toMatch(/\btruncate\b/);
+    expect(name.className).toContain('break-words');
+  });
+
+  // Review of #3660 at 62299b8: a contract number shared by several awards opens a list to choose from. Under the
+  // panel's bg-black overlay the light theme turns text-white back to real white, so the number and every company name
+  // were white on a white card.
+  it('keeps the list of awards that share a contract number readable', async () => {
+    const candidate = (id: string, recipient: string) => ({
+      generatedId: id, piid: PIID, parentPiid: `PARENT-${id}`, recipient, recipientUei: null, awardingAgency: 'GSA',
+      awardingSubAgency: null, description: null, startDate: null, endDate: null, amount: null,
+    });
+    const choice = { success: false, ambiguous: true, capped: false, piid_matches: 2, candidates_total: 2,
+      candidates: [candidate('CONT_A', 'ALPHA CO'), candidate('CONT_B', 'BETA CO')] };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(choice), { status: 409 })));
+    await lookUp(PIID);
+    for (let i = 0; i < 4; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    const chooser = document.querySelector('[data-testid="award-candidate-chooser"]')!;
+    expect(chooser.textContent).toContain('ALPHA CO');
+    const number = [...chooser.querySelectorAll('span')].find((e) => e.textContent === PIID)!;
+    const names = [...chooser.querySelectorAll('div')].filter((e) => e.textContent === 'ALPHA CO' || e.textContent === 'BETA CO');
+    expect(names).toHaveLength(2);
+    for (const el of [number, ...names]) {
+      expect(el.className).toContain('text-ink');
+      expect(el.className).not.toMatch(/\btext-white\b/);
+    }
+  });
+
   it('Close removes it and clears the search box', async () => {
     await lookUp(PIID);
     await act(async () => { (document.querySelector('button[aria-label="Close"]') as HTMLButtonElement).click(); });
