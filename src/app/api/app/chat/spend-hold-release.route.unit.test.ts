@@ -210,3 +210,24 @@ describe('a planner call lost without a response (Reviewer B on #3666 at c624402
     expect(h.releases).toBe(0);
   });
 });
+
+describe('an answer request lost without a response (Codex on #3666 at 480e79471)', () => {
+  beforeEach(() => {
+    delete process.env.ASK_MINDY_INTELLIGENCE_GATE;
+    delete process.env.ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST;
+    process.env.CHAT_BUDGET_DOWNGRADE = 'true';
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
+      if (isPlannerCall(body)) return plannerResponse([]);
+      throw new Error('connection lost (test)'); // sent, so it may still be billed; usage unknown
+    }));
+  });
+  afterEach(() => { delete process.env.CHAT_BUDGET_DOWNGRADE; });
+
+  it('is logged with an unknown cost, so a priced planner row alone does not release the hold', async () => {
+    await ask();
+    expect(h.log).toContain('save done chat_tool_round');
+    expect(h.log).toContain('save start answer_failed');
+    expect(h.releases).toBe(0);
+  });
+});

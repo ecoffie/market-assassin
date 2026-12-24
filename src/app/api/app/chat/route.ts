@@ -3327,6 +3327,9 @@ export async function POST(request: NextRequest) {
               : await streamFrom(ANSWER_ENDPOINTS[t.provider], answerKey(modelEnv, t) || '', t.model, fit.messages, ctrl.signal);
           } catch (e) {
             detail = String((e as Error)?.message || e).slice(0, 300);
+            // Sent, then timed out or lost before a response: it may still be billed, with usage unknown. Logged with
+            // an unknown (NULL) cost, never $0, so it keeps the turn's spending hold until it expires (as planner_failed).
+            turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'answer_failed', provider: t.provider, model: t.model }));
           } finally {
             clearTimeout(connectTimer);
           }
