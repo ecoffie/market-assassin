@@ -74,4 +74,11 @@ describe('streamAnthropicAnswer', () => {
     expect(res.ok).toBe(false);
     expect(res.status).toBe(529);
   });
+
+  it('a request lost without an HTTP reply (connection drop, timeout, abort) throws, so the route logs it as possibly billed (Reviewer B on #3666 at aef8ee733)', async () => {
+    const lost = new Anthropic({ apiKey: 'test', fetch: (async () => { throw new TypeError('fetch failed'); }) as unknown as typeof globalThis.fetch, maxRetries: 0 });
+    await expect(streamAnthropicAnswer(lost, anthropicAnswerParams('claude-opus-5-5', [{ role: 'user', content: 'q' }], { maxTokens: 10 }), new AbortController().signal)).rejects.toBeInstanceOf(Anthropic.APIConnectionError);
+    const aborted = new AbortController(); aborted.abort();
+    await expect(streamAnthropicAnswer(clientReturning(200, ''), anthropicAnswerParams('claude-opus-5-5', [{ role: 'user', content: 'q' }], { maxTokens: 10 }), aborted.signal)).rejects.toThrow();
+  });
 });

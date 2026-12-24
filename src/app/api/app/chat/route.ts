@@ -971,8 +971,11 @@ export async function POST(request: NextRequest) {
                 const t = err as LlmTruncatedError & { job?: string; usage?: { prompt_tokens: number; completion_tokens: number } };
                 if (t.job && t.usage) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: t.job, provider: 'anthropic', model: t.model, usage: t.usage }));
               }
-              // The gate's model calls before the error (and a lost one) are not in any row: an unknown (NULL) cost, never
-              // $0, keeps the turn's spending hold until it expires.
+              // What the gate measured before the error is logged; the call that failed (and any lost one) is not in any
+              // row: an unknown (NULL) cost, never $0, keeps the turn's spending hold until it expires.
+              const gc = (err as { gateCost?: GateResult['cost'] } | null)?.gateCost;
+              if (gc && (gc.analystIn || gc.analystOut)) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_analyst', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5', usage: { prompt_tokens: gc.analystIn, completion_tokens: gc.analystOut } }));
+              if (gc && (gc.evalIn || gc.evalOut)) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_evaluator', provider: 'anthropic', model: process.env.ASK_MINDY_EVALUATOR_MODEL || 'claude-sonnet-5-5', usage: { prompt_tokens: gc.evalIn, completion_tokens: gc.evalOut } }));
               turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_failed', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5' }));
             }
             if (gate) {

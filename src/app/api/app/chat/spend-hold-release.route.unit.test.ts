@@ -250,4 +250,39 @@ describe('the intelligence gate: a lost or failed model call keeps the hold (Cod
     expect(h.log).toContain('save start intelligence_gate_failed');
     expect(h.releases).toBe(0);
   });
+  it('a gate that throws after a priced round still logs that round\'s measured cost', async () => {
+    h.runGate.mockImplementation(async () => { throw Object.assign(new Error('400 invalid request (test)'), { gateCost: { analystIn: 10, analystOut: 5, evalIn: 4, evalOut: 2 } }); });
+    await ask();
+    expect(h.log).toEqual(expect.arrayContaining(['save start intelligence_gate_analyst', 'save start intelligence_gate_evaluator', 'save start intelligence_gate_failed']));
+    expect(h.releases).toBe(0);
+  });
+});
+
+describe('a Claude answer request lost without a response (Reviewer B on #3666 at aef8ee733)', () => {
+  beforeEach(() => {
+    delete process.env.ASK_MINDY_INTELLIGENCE_GATE;
+    delete process.env.ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST;
+    vi.stubEnv('CHAT_BUDGET_DOWNGRADE', 'true');
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('CHAT_CLAUDE_ENABLED', 'true');
+    vi.stubEnv('CHAT_CLAUDE_MODEL', 'claude-opus-5-5');
+    vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true');
+    vi.stubEnv('ANTHROPIC_API_KEY', 'ak');
+    vi.stubGlobal('fetch', vi.fn(async (u: string | URL, init: RequestInit) => {
+      const body = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
+      if (String(u).includes('api.anthropic.com')) {
+        // The Claude answer stream: sent, then the connection drops before any reply (may still be billed).
+        if (body.stream) throw new TypeError('fetch failed (test)');
+        return new Response(JSON.stringify({ id: 'p', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text: 'No tools needed.' }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } }), { status: 200 });
+      }
+      return isPlannerCall(body) ? plannerResponse([]) : answerStream(['Hello ', 'there.']); // the OpenAI fallback answer, priced
+    }));
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('is logged with an unknown cost, so the priced planner and fallback answer alone do not release the hold', async () => {
+    await ask();
+    expect(h.log).toContain('save start answer_failed');
+    expect(h.releases).toBe(0);
+  });
 });

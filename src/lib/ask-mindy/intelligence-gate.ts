@@ -293,6 +293,8 @@ export async function runIntelligenceGate(args: {
   const cost: GateResult['cost'] = { analystIn: 0, analystOut: 0, evalIn: 0, evalOut: 0 };
   // A call cut off after it was sent may still be billed: counted, so the route keeps the spending hold.
   const lost = () => { cost.lostCalls = (cost.lostCalls ?? 0) + 1; };
+  // A real error still throws (the route falls back), carrying what was measured before it so the route logs it.
+  const withCost = (err: unknown) => Object.assign(err instanceof Error ? err : new Error(String(err)), { gateCost: { ...cost } });
   const now = args.deps?.now ?? Date.now;
   const t0 = now();
   const deadline = t0 + (args.deadlineMs ?? GATE_DEADLINE_MS);
@@ -436,7 +438,7 @@ export async function runIntelligenceGate(args: {
     } catch (err) {
       // Out of time (or a timed-out call): keep the earlier decision, if any. A real error with time left still throws.
       if (err instanceof GateDeadline || left() < MIN_CALL_MS * 2 || /timed? ?out/i.test(String((err as Error)?.message))) { lost(); deadlineHit = true; attempts--; break; }
-      throw err;
+      throw withCost(err);
     }
     cost.analystIn += a.usage.input; cost.analystOut += a.usage.output;
     decision = a.decision;
@@ -451,7 +453,7 @@ export async function runIntelligenceGate(args: {
       e = await timed(`evaluator_${attempts}`, () => within(evaluate({ question: args.question, evidence, decision: decision!, checks, dropped: a.dropped }, { timeoutMs: eMs }), eMs));
     } catch (err) {
       if (err instanceof GateDeadline || left() < MIN_CALL_MS || /timed? ?out/i.test(String((err as Error)?.message))) { if (reviewSent) lost(); deadlineHit = true; break; }
-      throw err;
+      throw withCost(err);
     }
     cost.evalIn += e.usage.input; cost.evalOut += e.usage.output;
     evaluation = { pass: e.pass, results: e.results, fix: e.fix };

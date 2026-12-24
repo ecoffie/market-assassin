@@ -97,7 +97,7 @@ describe('gate deadline', () => {
 describe('progress and timings', () => {
   it('sends plain progress lines in order and records per-step timings (ms and counts only)', async () => {
     const lines: string[] = [];
-    const { out } = await run(runIntelligenceGate({ ...base, onProgress: (m) => lines.push(m), deps: { ...quietDeps, publish: async (x: any) => x, analyst: quickAnalyst as never, evaluate: async () => evalResult(true) } }));
+    const { out } = await run(runIntelligenceGate({ ...base, onProgress: (m) => lines.push(m), deps: { ...quietDeps, publish: (async (x: unknown) => x) as never, analyst: quickAnalyst as never, evaluate: async () => evalResult(true) } }));
     expect(out.status).toBe('complete');
     expect(lines).toEqual([GATE_PROGRESS.gather, GATE_PROGRESS.check, GATE_PROGRESS.analyst, GATE_PROGRESS.review]);
     for (const l of lines) expect(l).not.toMatch(/\b(NAICS|PSC|UEI|SAM|recompete|evaluator|analyst|gate)\b/i);
@@ -107,7 +107,7 @@ describe('progress and timings', () => {
   });
 
   it('a failing progress callback never breaks the answer', async () => {
-    const { out } = await run(runIntelligenceGate({ ...base, onProgress: () => { throw new Error('stream closed'); }, deps: { ...quietDeps, publish: async (x: any) => x, analyst: quickAnalyst as never, evaluate: async () => evalResult(true) } }));
+    const { out } = await run(runIntelligenceGate({ ...base, onProgress: () => { throw new Error('stream closed'); }, deps: { ...quietDeps, publish: (async (x: unknown) => x) as never, analyst: quickAnalyst as never, evaluate: async () => evalResult(true) } }));
     expect(out.status).toBe('complete');
   });
 });
@@ -143,5 +143,16 @@ describe('a model call cut off by the deadline is counted as lost (it may still 
     const { out } = await run(runIntelligenceGate({ ...base, deps: { ...quietDeps, publish: vi.fn(), analyst: analyst as never, evaluate: async () => { await new Promise((r) => setTimeout(r, 50_000)); return evalResult(false); } } }));
     expect(out.deadlineHit).toBe(true);
     expect(out.cost.lostCalls ?? 0).toBe(0);
+  });
+});
+
+describe('a gate that throws carries the cost it measured before the error (Reviewer B on #3666 at aef8ee733)', () => {
+  it('a real error on the retry after a priced first round: the error carries the first round\'s cost', async () => {
+    let n = 0;
+    const analyst = vi.fn(async () => { if (++n === 1) return quickAnalyst(); throw new Error('400 invalid request'); });
+    const p = runIntelligenceGate({ ...base, deps: { ...quietDeps, publish: vi.fn(), analyst: analyst as never, evaluate: async () => evalResult(false) } });
+    const caught = p.catch((e) => e);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await caught).gateCost).toMatchObject({ analystIn: 1, analystOut: 1, evalIn: 1, evalOut: 1 });
   });
 });

@@ -108,8 +108,9 @@ export function anthropicAnswerParams(
 const FINISH: Record<string, string> = { end_turn: 'stop', stop_sequence: 'stop', max_tokens: 'length', refusal: 'content_filter' };
 
 /**
- * Start the streaming call. An API error before the stream starts comes back as a non-OK Response (status + message),
- * which the route records and falls through on, exactly like an OpenAI error.
+ * Start the streaming call. An HTTP error reply before the stream starts comes back as a non-OK Response (status +
+ * message), which the route records and falls through on, exactly like an OpenAI error. A request lost without a reply
+ * throws (the route's catch logs it as possibly billed).
  */
 export async function streamAnthropicAnswer(
   client: Anthropic,
@@ -120,8 +121,10 @@ export async function streamAnthropicAnswer(
   try {
     stream = await client.messages.create(params, { signal, maxRetries: 0 });
   } catch (e) {
-    if (e instanceof Anthropic.APIError) {
-      return new Response(JSON.stringify({ error: { message: e.message } }), { status: e.status ?? 502 });
+    // Only a real HTTP error reply (a status) is a refused, unbilled request. A connection drop, timeout or abort has no
+    // status: it may still be billed, so it throws and the route logs it with an unknown cost (keeps the spending hold).
+    if (e instanceof Anthropic.APIError && typeof e.status === 'number') {
+      return new Response(JSON.stringify({ error: { message: e.message } }), { status: e.status });
     }
     throw e;
   }
