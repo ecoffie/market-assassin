@@ -273,8 +273,11 @@
 
             async function loadUserProfileViaApi(email) {
                 try {
-                    const response = await fetch(`/api/content-generator/profile?email=${encodeURIComponent(email)}`);
+                    const response = await fetch(`/api/content-generator/profile?email=${encodeURIComponent(email)}`, {
+                        headers: contentAiHeaders()
+                    });
                     if (!response.ok) {
+                        await noteAccountSignIn(response);
                         console.error('[Profile] API load failed:', response.status);
                         return null;
                     }
@@ -389,10 +392,11 @@
                     try {
                         const response = await fetch('/api/content-generator/profile', {
                             method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
+                            headers: contentAiHeaders(),
                             body: JSON.stringify({ email: kvEmail, ...profileData })
                         });
                         if (!response.ok) {
+                            await noteAccountSignIn(response);
                             console.error('[Profile] API save failed:', response.status);
                             return null;
                         }
@@ -465,10 +469,12 @@
                     try {
                         const response = await fetch('/api/content-generator/library', {
                             method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
+                            headers: contentAiHeaders(),
                             body: JSON.stringify({ email: kvEmail, ...data })
                         });
                         if (!response.ok) {
+                            const signInMessage = await noteAccountSignIn(response);
+                            if (signInMessage) return { data: null, error: Object.assign(new Error(signInMessage), { signInRequired: true }) };
                             const errText = await response.text();
                             return { data: null, error: new Error(`Insert failed: ${response.status} ${errText}`) };
                         }
@@ -577,6 +583,13 @@
     </script>
 </head>
 <body class="bg-ma-bg min-h-screen">
+    <!-- Shown by noteAccountSignIn() when saved posts and the profile need a Mindy sign-in -->
+    <div id="account-sign-in-notice" role="status" class="hidden bg-ma-card border-b border-ma-accent text-ma-text">
+        <div class="container mx-auto px-4 max-w-6xl py-3 flex flex-wrap items-center justify-between gap-3">
+            <p id="account-sign-in-message" class="text-sm"></p>
+            <a id="account-sign-in-link" href="/app" class="bg-ma-accent hover:opacity-90 text-white font-semibold text-sm px-4 py-2 rounded-lg transition">Sign in</a>
+        </div>
+    </div>
     <!-- Header -->
     <header class="gradient-bg text-white py-6 shadow-lg">
         <div class="container mx-auto px-4 max-w-6xl">
@@ -1516,8 +1529,13 @@
                 const email = (localStorage.getItem('gcg_access_email') || SupabaseAuth.user?.email || '').trim().toLowerCase();
                 if (!email) return;
 
-                const response = await fetch(`/api/content-generator/library?email=${encodeURIComponent(email)}&limit=${HISTORY_MAX}`);
-                if (!response.ok) return;
+                const response = await fetch(`/api/content-generator/library?email=${encodeURIComponent(email)}&limit=${HISTORY_MAX}`, {
+                    headers: contentAiHeaders()
+                });
+                if (!response.ok) {
+                    await noteAccountSignIn(response);
+                    return;
+                }
 
                 const result = await response.json();
                 const data = result.posts || [];
@@ -1694,8 +1712,8 @@
         });
 
         // ========== AI HELPER AUTH ==========
-        // The AI helper routes (quote graphics, carousels) verify a signed-in Mindy session on the
-        // server. Page access stays email-gated (KV); only these AI calls need sign-in.
+        // The AI helper routes (quote graphics, carousels) and the saved posts and profile routes use the
+        // signed-in Mindy session on the server. Page access stays email-gated (KV).
         function contentAiHeaders() {
             const headers = { 'Content-Type': 'application/json' };
             try {
@@ -1706,6 +1724,26 @@
         }
         function contentAiSignInUrl() {
             return '/app?next=' + encodeURIComponent(location.pathname + location.search);
+        }
+        // Saved posts and the business profile belong to the signed-in Mindy account. On a 401, show one notice at
+        // the top of the page and return its message; any other answer returns null.
+        async function noteAccountSignIn(response) {
+            if (response.status !== 401) return null;
+            const body = await response.json().catch(() => ({}));
+            const otherAccount = body.code === 'different_account';
+            const message = otherAccount
+                ? "You're signed in to Mindy with a different email than the one used here. Sign out of Mindy, then sign in with the email you use for Content Reaper."
+                : 'Sign in to Mindy to load and save your posts and profile.';
+            const notice = document.getElementById('account-sign-in-notice');
+            if (notice) {
+                document.getElementById('account-sign-in-message').textContent = message;
+                const link = document.getElementById('account-sign-in-link');
+                // The return link would come straight back while the other account is signed in.
+                link.href = otherAccount ? '/app' : contentAiSignInUrl();
+                link.textContent = otherAccount ? 'Open Mindy' : 'Sign in';
+                notice.classList.remove('hidden');
+            }
+            return message;
         }
         let contentAiNoticeShown = false;
         // True when the AI call was refused for auth/access, so the caller uses its local fallback.
@@ -3425,6 +3463,7 @@
                         break; // Success, exit retry loop
                     } catch (attemptError) {
                         lastError = attemptError;
+                        if (attemptError.signInRequired) break; // Trying again can't help until they sign in
                         console.warn(`[SaveToLibrary] Attempt ${attempt} failed:`, attemptError.message);
                         if (attempt < 2) {
                             console.log('[SaveToLibrary] Retrying in 1 second...');
@@ -3462,7 +3501,9 @@
                     }, 3000);
                 }
                 const errorMsg = error.message || 'Unknown error';
-                if (errorMsg.includes('timed out')) {
+                if (error.signInRequired) {
+                    alert('This post is not saved yet. ' + errorMsg);
+                } else if (errorMsg.includes('timed out')) {
                     alert('Save timed out. Please check your internet connection and try again.');
                 } else {
                     alert('Error saving to library: ' + errorMsg);

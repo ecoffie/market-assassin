@@ -1,13 +1,15 @@
 /**
- * Content Reaper profile API for KV-only logins (no Supabase browser session).
+ * Content Reaper profile API for the signed-in Mindy account (x-mi-auth-token). `email` is optional and only
+ * cross-checked against that account (src/lib/content-reaper/account-auth.ts).
  *
- * GET  /api/content-generator/profile?email=user@example.com
- * POST /api/content-generator/profile  { email, company_name, ... }
+ * GET  /api/content-generator/profile
+ * POST /api/content-generator/profile  { company_name, ... }
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { hasContentGeneratorAccess } from '@/lib/access-codes';
+import { authorizeContentAccount, otherAccountResponse } from '@/lib/content-reaper/account-auth';
 import { pickReadableProfile, pickWritableProfile } from '@/lib/content-generator/profile-fields';
 
 const corsHeaders = {
@@ -62,10 +64,12 @@ export async function OPTIONS() {
 }
 
 export async function GET(request: NextRequest) {
-  const email = new URL(request.url).searchParams.get('email')?.trim().toLowerCase();
-  if (!email) {
-    return NextResponse.json({ error: 'Email required' }, { status: 400, headers: corsHeaders });
-  }
+  const auth = await authorizeContentAccount(request, corsHeaders);
+  if (!auth.ok) return auth.response;
+  const { email } = auth;
+
+  const otherAccount = otherAccountResponse(email, new URL(request.url).searchParams.get('email'), corsHeaders);
+  if (otherAccount) return otherAccount;
 
   if (!(await hasContentGeneratorAccess(email))) {
     return NextResponse.json({ error: 'No access' }, { status: 403, headers: corsHeaders });
@@ -109,11 +113,13 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await authorizeContentAccount(request, corsHeaders);
+    if (!auth.ok) return auth.response;
+    const { email } = auth;
+
     const body = await request.json();
-    const email = (body.email as string | undefined)?.trim().toLowerCase();
-    if (!email) {
-      return NextResponse.json({ error: 'Email required' }, { status: 400, headers: corsHeaders });
-    }
+    const otherAccount = otherAccountResponse(email, body.email, corsHeaders);
+    if (otherAccount) return otherAccount;
 
     if (!(await hasContentGeneratorAccess(email))) {
       return NextResponse.json({ error: 'No access' }, { status: 403, headers: corsHeaders });
