@@ -1,6 +1,7 @@
 /**
  * Escalation rules. Pure functions over stored history. Nothing escalates on a single
- * observation: every rule needs the same signal across multiple runs or days.
+ * observation: every rule needs the same signal across multiple runs or days. The one exception is
+ * listed_page_failed (batch1.ts): a page offered to Google that fails its crawl AND an immediate re-check.
  *
  *   url_persistent        one URL, same our-side failure class in >= 2 of its last 3 crawls
  *   canary_down           a canary failing our-side checks in THIS run and the preceding completed run
@@ -22,7 +23,7 @@ export const GSC_DROP = { ratio: 0.4, recentDays: 3, baselineDays: 28, minBaseli
 export const INDEXED_DROP = { points: 0.1, windowDays: 7, minPerWindow: 50 };
 
 export interface Escalation {
-  rule: 'url_persistent' | 'canary_down' | 'stratum_failures' | 'gsc_stratum_drop' | 'google_indexed_drop';
+  rule: 'listed_page_failed' | 'url_persistent' | 'canary_down' | 'stratum_failures' | 'gsc_stratum_drop' | 'google_indexed_drop';
   severity: 'warning' | 'critical';
   key: string;
   message: string;

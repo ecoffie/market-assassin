@@ -3,6 +3,7 @@
  * Phase 2 SEO. Geo+category long-tail (the Yelp pattern). ISR.
  */
 import type { Metadata } from 'next';
+import { googleRobots } from '@/lib/seo/index-list';
 import { siteShareImages } from '@/lib/seo/share-image';
 import { notFound } from 'next/navigation';
 import FacetPage from '@/components/seo/FacetPage';
@@ -24,6 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
   return {
     title, description,
     alternates: { canonical: url },
+    robots: googleRobots(`/naics/${code}/${state.toLowerCase()}`), // held from Google only (index-list.ts)
     openGraph: { title, description, type: 'website', url, images: siteShareImages() },
     keywords: [
       `naics ${code} ${st.toLowerCase()}`,

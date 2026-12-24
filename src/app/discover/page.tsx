@@ -6,15 +6,29 @@
 import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
+import { unstable_cache } from 'next/cache';
+import { SeoTemporarilyUnavailableError } from '@/lib/seo/seo-unavailable';
 import ShareButton from '@/components/ShareButton';
 import { getRecentBigAwards } from '@/lib/discover/recent-spending';
 import { getWeirdAwards, WEIRD_TERMS } from '@/lib/discover/weird-awards';
-import { queryExpiringContracts, type ExpiringContract } from '@/lib/recompete/query';
+import { queryExpiringContracts } from '@/lib/recompete/query';
 import { contractScope } from '@/lib/discover/scope';
 import { formatMoneyCompact as fmtMoney } from '@/lib/format-money';
 
 const SITE_URL = 'https://getmindy.ai';
-export const revalidate = 86400;
+// Not prerendered: an unreadable preview is a 5xx, and a throw during `next build` would fail the deploy.
+export const dynamic = 'force-dynamic';
+
+/** All three previews, 6h in the data cache. A listed page (src/lib/seo/index-list.ts): any failed or empty one throws, so it is never stored or shown as an empty panel. */
+const loadPreviews = unstable_cache(async () => {
+  const [spending, weird, expiring] = await Promise.all([
+    getRecentBigAwards(4),
+    getWeirdAwards(4),
+    queryExpiringContracts({ monthsWindow: 12, minValue: 10_000_000, limit: 60 }).then((r) => r.contracts),
+  ]);
+  if (!spending.length || !weird.length || !expiring.length) throw new Error('a preview came back empty');
+  return { spending, weird, expiring };
+}, ['discover-previews-v1'], { revalidate: 21_600 });
 
 const EMOJI = new Map(WEIRD_TERMS.map((t) => [t.hook, t.emoji]));
 
@@ -45,13 +59,9 @@ export const metadata: Metadata = {
 };
 
 export default async function DiscoverHub() {
-  const [spending, weird, expiring] = await Promise.all([
-    getRecentBigAwards(4).catch(() => []),
-    getWeirdAwards(4).catch(() => []),
-    queryExpiringContracts({ monthsWindow: 12, minValue: 10_000_000, limit: 60 })
-      .then((r) => r.contracts)
-      .catch(() => [] as ExpiringContract[]),
-  ]);
+  const { spending, weird, expiring } = await loadPreviews().catch((e: Error) => {
+    throw new SeoTemporarilyUnavailableError(`discover: ${e.message}`);
+  });
   const upForGrabs = [...expiring]
     .sort((a, b) => Number(b.potential_total_value ?? b.total_obligation ?? 0) - Number(a.potential_total_value ?? a.total_obligation ?? 0))
     .slice(0, 4);
@@ -84,9 +94,7 @@ export default async function DiscoverHub() {
           </div>
           <p className="mt-2 text-sm text-(--mp-muted)">The government has to re-buy this work — here&apos;s the biggest coming up for grabs, with the incumbent and when.</p>
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            {upForGrabs.length === 0 ? (
-              <div className="text-sm text-(--mp-muted)">Updating…</div>
-            ) : upForGrabs.map((c) => (
+            {upForGrabs.map((c) => (
               <div key={c.contract_id} className="flex items-center gap-3 text-sm">
                 <span className="w-16 shrink-0 font-bold tabular-nums text-(--mp-navy)">{fmtMoney(Number(c.potential_total_value ?? c.total_obligation ?? 0))}</span>
                 <span className="min-w-0 flex-1 truncate text-(--mp-body)">{contractScope(c)}</span>
@@ -106,9 +114,7 @@ export default async function DiscoverHub() {
           </div>
           <p className="mt-2 text-sm text-(--mp-muted)">The biggest federal contracts the government awarded recently.</p>
           <div className="mt-4 space-y-2">
-            {spending.length === 0 ? (
-              <div className="text-sm text-(--mp-muted)">Updating…</div>
-            ) : spending.map((a) => (
+            {spending.map((a) => (
               <div key={a.award_id} className="flex items-center gap-3 text-sm">
                 <span className="w-20 shrink-0 font-bold tabular-nums text-(--mp-navy)">{fmtMoney(a.obligation_amount)}</span>
                 <span className="min-w-0 flex-1 truncate text-(--mp-body)">{contractScope(a)}</span>
@@ -125,9 +131,7 @@ export default async function DiscoverHub() {
           </div>
           <p className="mt-2 text-sm text-(--mp-muted)">Real federal contracts for the strangest things — your tax dollars at work.</p>
           <div className="mt-4 space-y-2">
-            {weird.length === 0 ? (
-              <div className="text-sm text-(--mp-muted)">Updating…</div>
-            ) : weird.map((a) => (
+            {weird.map((a) => (
               <div key={a.award_id} className="flex items-center gap-3 text-sm">
                 <span className="text-lg">{EMOJI.get(a.category ?? '') ?? '🎪'}</span>
                 <span className="w-20 shrink-0 font-bold tabular-nums text-(--mp-navy)">{fmtMoney(a.obligation_amount)}</span>

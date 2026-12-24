@@ -43,7 +43,8 @@ vi.mock('@/components/MeetMindyStrip', () => ({ default: () => null }));
 
 vi.mock('@/lib/bigquery/awards', () => ({
   getLatestAwards: vi.fn(async () => [...latestRows]),
-  getLargestAwards: vi.fn(async () => []),
+  // The page needs both lists (a missing one is a 5xx); this row's company is not one the tests assert on.
+  getLargestAwards: vi.fn(async () => [row('CONT_AWD_TEST_LARGEST_0001', 'Unrelated Shipyard Inc')]),
   awardListKey: (kind: string, n: number) => `awards:${kind}:${n}`,
 }));
 

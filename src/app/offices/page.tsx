@@ -11,12 +11,13 @@
  * ----
  * The SAME population and gate as the office sitemap (getOfficeHubEntries → officeSitemapEligible
  * + isDodOffice), so the hub never links a page that noindexes itself. Supabase only, never
- * BigQuery. A read failure renders an honest "temporarily unavailable" state with noindex — never
+ * BigQuery. A read failure is a retryable 5xx — never
  * "0 offices" (Bug Prevention Rule #11: unknown is not zero).
  */
 import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
+import { SeoTemporarilyUnavailableError } from '@/lib/seo/seo-unavailable';
 import { groupOfficesForHub } from '@/lib/seo/offices';
 import { loadOfficeHub as loadHub } from '@/lib/seo/offices-hub-load';
 import { OFFICE_MIN_ACTIVE_NOTICES } from '@/lib/seo/office-gate';
@@ -39,14 +40,15 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     alternates: { canonical: url },
-    robots: hub.ok && hub.offices.length > 0 ? { index: true, follow: true } : { index: false, follow: true },
     openGraph: { title, description, type: 'website', url, images: siteShareImages() },
   };
 }
 
 export default async function OfficesHubPage() {
   const hub = await loadHub();
-  const groups = hub.ok ? groupOfficesForHub(hub.offices) : [];
+  // A listed page (src/lib/seo/index-list.ts): a failed or empty read is a retryable 5xx, never an empty 200 or a noindex.
+  if (!hub.ok || hub.offices.length === 0) throw new SeoTemporarilyUnavailableError('offices hub: list unavailable');
+  const groups = groupOfficesForHub(hub.offices);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -89,38 +91,31 @@ export default async function OfficesHubPage() {
           the bids it has open now, its recent awards and the buyers named on its notices.
         </p>
 
-        {!hub.ok ? (
-          <div className="mt-8 rounded-lg border border-(--mp-line) bg-(--mp-surface) p-5 text-sm text-(--mp-body)">
-            The office list is temporarily unavailable. Please try again shortly — or{' '}
-            <Link href="/opportunity-hunter" className="text-(--mp-navy) hover:underline">browse open opportunities</Link>.
-          </div>
-        ) : (
-          <>
-            <p className="mt-4 text-sm text-(--mp-muted)">
-              {hub.offices.length.toLocaleString('en-US')} offices with at least {OFFICE_MIN_ACTIVE_NOTICES} notices
-              SAM.gov still marks active. Counts are active notices (open now or recently closed), not only open bids.
-            </p>
-            {groups.map((g) => (
-              <section key={g.label} className="mt-10">
-                <h2 className="text-xl font-bold text-(--mp-ink) font-(family-name:--mp-font-serif)">
-                  {g.label} <span className="text-sm font-normal text-(--mp-muted)">· {g.offices.length.toLocaleString('en-US')} offices</span>
-                </h2>
-                <ul className="mt-3 grid gap-x-6 sm:grid-cols-2">
-                  {g.offices.map((o) => (
-                    <li key={o.dodaac} className="flex items-baseline justify-between gap-3 border-b border-(--mp-hair) py-2">
-                      <Link href={`/offices/${o.dodaac}`} className="text-sm text-(--mp-navy) hover:underline">
-                        {o.name} <span className="font-(family-name:--mp-font-mono) text-xs text-(--mp-muted)">{o.dodaac}</span>
-                      </Link>
-                      <span className="shrink-0 font-(family-name:--mp-font-mono) text-xs text-(--mp-muted)">
-                        {o.activeNotices.toLocaleString('en-US')} active
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </>
-        )}
+        <>
+          <p className="mt-4 text-sm text-(--mp-muted)">
+            {hub.offices.length.toLocaleString('en-US')} offices with at least {OFFICE_MIN_ACTIVE_NOTICES} notices
+            SAM.gov still marks active. Counts are active notices (open now or recently closed), not only open bids.
+          </p>
+          {groups.map((g) => (
+            <section key={g.label} className="mt-10">
+              <h2 className="text-xl font-bold text-(--mp-ink) font-(family-name:--mp-font-serif)">
+                {g.label} <span className="text-sm font-normal text-(--mp-muted)">· {g.offices.length.toLocaleString('en-US')} offices</span>
+              </h2>
+              <ul className="mt-3 grid gap-x-6 sm:grid-cols-2">
+                {g.offices.map((o) => (
+                  <li key={o.dodaac} className="flex items-baseline justify-between gap-3 border-b border-(--mp-hair) py-2">
+                    <Link href={`/offices/${o.dodaac}`} className="text-sm text-(--mp-navy) hover:underline">
+                      {o.name} <span className="font-(family-name:--mp-font-mono) text-xs text-(--mp-muted)">{o.dodaac}</span>
+                    </Link>
+                    <span className="shrink-0 font-(family-name:--mp-font-mono) text-xs text-(--mp-muted)">
+                      {o.activeNotices.toLocaleString('en-US')} active
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
 
         <div className="mt-12 flex flex-wrap gap-x-6 gap-y-2 text-sm">
           <Link href={`/agencies/${DOD_AGENCY_SLUG}`} className="text-(--mp-navy) hover:underline">Department of Defense →</Link>

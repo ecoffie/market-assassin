@@ -78,7 +78,7 @@ describe('no temporary state renders as a 200 noindex or an empty 200', () => {
   });
   it('/awards landing: both lists unknown throws instead of rendering empty tables', () => {
     const src = code('src/app/awards/page.tsx');
-    expect(src).toContain("bqUnavailable(awardListKey('latest', 50), latest.length)");
+    expect(src).toContain('if (latest.length === 0 || largest.length === 0) {');
     expect(src).toContain("throw new SeoTemporarilyUnavailableError('awards landing");
   });
   it('the 10-17 GB award-list scans are reachable live only from the materializer', () => {

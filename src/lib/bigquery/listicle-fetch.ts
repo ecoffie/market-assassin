@@ -16,20 +16,20 @@ import {
   type TopContractorRow,
 } from './top-listicles';
 
-export async function fetchTopForListicle(listicle: ListicleSpec, limit = 50): Promise<TopContractorRow[]> {
+export async function fetchTopForListicle(listicle: ListicleSpec, limit = 50, liveBq = false): Promise<TopContractorRow[]> {
   switch (listicle.kind) {
     case 'all':
-      return getTopContractors(limit);
+      return getTopContractors(limit, liveBq);
     case 'agency':
-      return getTopContractorsByAgency(listicle.filter || '', limit);
+      return getTopContractorsByAgency(listicle.filter || '', limit, liveBq);
     case 'sub-agency':
-      return getTopContractorsBySubAgency(listicle.filterPatterns || [], limit);
+      return getTopContractorsBySubAgency(listicle.filterPatterns || [], limit, liveBq);
     case 'naics':
-      return getTopContractorsByNaics(listicle.filter || '', limit);
+      return getTopContractorsByNaics(listicle.filter || '', limit, liveBq);
     case 'set-aside':
-      return getTopContractorsBySetAside(listicle.filterPatterns || [], limit);
+      return getTopContractorsBySetAside(listicle.filterPatterns || [], limit, liveBq);
     case 'state':
-      return getTopContractorsByState(listicle.filter || '', limit);
+      return getTopContractorsByState(listicle.filter || '', limit, liveBq);
     default:
       return [];
   }

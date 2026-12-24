@@ -13,6 +13,7 @@
  *    the database answered "no such row".
  */
 import type { Metadata } from 'next';
+import { googleRobots } from '@/lib/seo/index-list';
 import { siteShareImages } from '@/lib/seo/share-image';
 import { clipAtWord } from '@/lib/seo/seo-title-clip';
 import Link from 'next/link';
@@ -93,7 +94,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description,
     alternates: { canonical: url },
     openGraph: { title: titleStr, description, type: 'article', url, siteName: 'Mindy', images: siteShareImages() },
-    ...(indexability.indexable ? {} : { robots: { index: false, follow: true } }),
+    // Thin / stale records are noindexed everywhere; every other single forecast is held from Google only.
+    robots: indexability.indexable ? googleRobots(`/forecasts/${canonicalSlug}`) : { index: false, follow: true },
   };
 }
 

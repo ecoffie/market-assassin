@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { runSeoHealth, type RunDeps } from './run';
 import type { PagedGscResult } from './observe';
 import type { SeoHealthStore } from './store';
-import { STRATA, type Cursor, type Stratum, type Stream, type UrlCheck } from './types';
+import { INSPECT_CONCURRENCY, STRATA, type Cursor, type Stratum, type Stream, type UrlCheck } from './types';
 
 const ORIGIN = 'https://getmindy.ai';
 const ROOTS = Array.from({ length: 8 }, (_, i) => `${ORIGIN}/contractors/c${i}`);
@@ -18,6 +18,9 @@ function siteFetch(opts: { sitemapDown?: boolean } = {}) {
     const url = String(input);
     if (url.endsWith('/sitemap-index.xml')) {
       if (opts.sitemapDown) return new Response('down', { status: 503 });
+      return new Response(`<sitemapindex><sitemap><loc>${ORIGIN}/sitemap-priority.xml</loc></sitemap></sitemapindex>`, { status: 200 });
+    }
+    if (url.endsWith('/sitemap-priority.xml')) {
       return new Response('<urlset>' + PAGES.map((p) => `<url><loc>${p}</loc></url>`).join('') + '</urlset>', { status: 200 });
     }
     return new Response(goodHtml(url), { status: 200 });
@@ -44,6 +47,7 @@ function memoryStore(overrides: Partial<SeoHealthStore> = {}) {
     previousCompletedCanaries: async () => null,
     previousRunSummary: async () => null,
     inspections: async () => [],
+    inspectionDetails: async () => [],
     latestRuns: async () => [],
     ...overrides,
   };
@@ -145,7 +149,7 @@ describe('runSeoHealth (stratified)', () => {
     };
     const r = await runSeoHealth(deps(m.store, { gsc: { datePageRows: completeGsc, inspect } }));
     expect(r.status).toBe('partial');
-    expect(seen).toHaveLength(2); // nothing further was attempted in this run
+    expect(seen.length).toBeLessThanOrEqual(INSPECT_CONCURRENCY); // only the batch already in flight; nothing after it
     expect(r.problems.join(' ')).toMatch(/transient inspection error \(HTTP network\)/);
     const next: string[] = [];
     await runSeoHealth(deps(m.store, { gsc: { datePageRows: completeGsc, inspect: async (u) => { next.push(u); return { ok: true as const, result: { verdict: 'PASS' } }; } } }));
@@ -175,8 +179,8 @@ describe('runSeoHealth (stratified)', () => {
     let t = NOW;
     const slowFetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.endsWith('/sitemap-index.xml')) return siteFetch()(input);
-      if (/\/contractors\//.test(url) && !url.includes('the-boeing-company')) t += 1000;
+      if (url.includes('/sitemap-')) return siteFetch()(input);
+      if (/\/contractors\//.test(url) && !url.includes('ernst-and-young-llp')) t += 1000;
       return new Response(goodHtml(url), { status: 200 });
     }) as typeof fetch;
     const r = await runSeoHealth(deps(m.store, { fetch: slowFetch, now: () => t, budgets: { ...deps(m.store).budgets, timeMs: 2500 } }));
@@ -201,7 +205,7 @@ describe('runSeoHealth (stratified)', () => {
     const HOME = `${ORIGIN}/`;
     const siteWithHome = (homeStatus: number) => (async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.endsWith('/sitemap-index.xml')) return siteFetch()(input);
+      if (url.includes('/sitemap-')) return siteFetch()(input);
       if (url === HOME) return homeStatus === 200 ? new Response(goodHtml(url), { status: 200 }) : new Response('down', { status: homeStatus });
       return new Response(goodHtml(url), { status: 200 });
     }) as typeof fetch;
@@ -235,5 +239,38 @@ describe('runSeoHealth (stratified)', () => {
     const r = await runSeoHealth(deps(m.store));
     expect(r).toMatchObject({ ok: false, status: 'failed', runId: null });
     expect(m.saves()).toBe(0);
+  });
+});
+
+describe('Batch 1 group', () => {
+  const failing = (status: number, times: number) => {
+    let n = 0;
+    return (async (input: RequestInfo | URL) => (String(input) === ROOTS[0] && n++ < times ? new Response('x', { status }) : siteFetch()(input))) as typeof fetch;
+  };
+  it('a listed page that fails twice escalates in the SAME run and is named in the digest', async () => {
+    const m = memoryStore();
+    let blocks = '';
+    const r = await runSeoHealth(deps(m.store, { fetch: failing(500, 99), postSlack: async (_t, b) => { blocks = JSON.stringify(b); return { ok: true }; } }));
+    expect(r.escalations).toEqual(expect.arrayContaining([expect.objectContaining({ rule: 'listed_page_failed', severity: 'critical' })]));
+    expect(blocks).toContain('/contractors/c0 500');
+    expect(blocks).toContain('Batch 1');
+  });
+  it('a one-off failure that passes the re-check does not alert', async () => {
+    const m = memoryStore();
+    const r = await runSeoHealth(deps(m.store, { fetch: failing(500, 1) }));
+    expect(r.escalations).toEqual([]);
+    expect(r.summary.batch1).toMatchObject({ listed: PAGES.length, failures: [] });
+  });
+  it('says so when the priority sitemap is not in the index', async () => {
+    const m = memoryStore();
+    const f = (async (input: RequestInfo | URL) => (String(input).endsWith('/sitemap-index.xml')
+      ? new Response(`<urlset><url><loc>${ROOTS[0]}</loc></url></urlset>`, { status: 200 }) : siteFetch()(input))) as typeof fetch;
+    const r = await runSeoHealth(deps(m.store, { fetch: f }));
+    expect(r.problems.join(' ')).toContain('sitemap-priority.xml is not in the sitemap index');
+  });
+  it('a failed history read is reported, not hidden', async () => {
+    const m = memoryStore({ inspectionDetails: async () => { throw new Error('db down'); } });
+    const r = await runSeoHealth(deps(m.store));
+    expect(r.problems.join(' ')).toContain('batch 1 report unavailable: db down');
   });
 });

@@ -14,6 +14,7 @@
  * Thin-content gate: src/lib/seo/office-gate.ts (thin offices render with robots noindex).
  */
 import type { Metadata } from 'next';
+import { googleRobots } from '@/lib/seo/index-list';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
@@ -67,7 +68,8 @@ export async function generateMetadata({ params }: { params: Promise<{ dodaac: s
     title: title.length > 70 ? `${o.name.slice(0, 40)}… (${o.dodaac}) — Contracting Office | Mindy` : title,
     description,
     alternates: { canonical: url },
-    robots: o.indexable ? { index: true, follow: true } : { index: false, follow: true },
+    // Thin offices are noindexed everywhere; every other office is held from Google only.
+    robots: o.indexable ? googleRobots(`/offices/${o.dodaac}`) : { index: false, follow: true },
     openGraph: { title, description, type: 'website', url, images: siteShareImages() },
   };
 }

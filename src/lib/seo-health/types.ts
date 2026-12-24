@@ -22,21 +22,23 @@ export const STRATA = [
 ] as const;
 export type Stratum = (typeof STRATA)[number];
 
-// Per-run allocation per stratum. Totals: crawl 200/run, inspect 150/run (Google allows
-// 2,000 inspections/day/property). Coverage per stratum = population / allocation runs,
-// reported in every digest; see coverageDays().
+// Per-run allocation per stratum. The sitemap index lists only Batch 1 (about 200 URLs, 500 when the
+// contractor profiles join), so the crawl covers ALL of it every day: a listed page that fails is
+// reported the same day. Google inspections cover it about every 5 days (2,000/day/property allowed).
+// Coverage per stratum = population / allocation runs, reported in every digest; see coverageDays().
 export const CRAWL_ALLOCATION: Record<Stratum, number> = {
-  hub: 20, contractor_root: 60, contractor_contracts: 30, contractor_agencies: 30, contractor_naics: 30, programmatic_other: 30,
+  hub: 100, contractor_root: 200, contractor_contracts: 200, contractor_agencies: 30, contractor_naics: 30, programmatic_other: 250,
 };
 export const INSPECT_ALLOCATION: Record<Stratum, number> = {
-  hub: 10, contractor_root: 50, contractor_contracts: 20, contractor_agencies: 20, contractor_naics: 20, programmatic_other: 30,
+  hub: 15, contractor_root: 35, contractor_contracts: 35, contractor_agencies: 10, contractor_naics: 10, programmatic_other: 45,
 };
 export const CRAWL_CONCURRENCY = 6;
-export const URL_TIMEOUT_MS = 10_000;
+export const INSPECT_CONCURRENCY = 6; // one inspection takes about 6 s, so one at a time covers too few
+export const URL_TIMEOUT_MS = 30_000; // the slowest listed page takes about 30 s on a cache miss; a failure is re-checked once
 export const RUN_TIME_BUDGET_MS = 230_000; // stop starting new URLs after this; the rest resume next run
 
 // Always crawled every run, outside the rotation, so a site-wide break shows up the same day.
-export const CANARY_PATHS = ['/', '/today', '/contractors/the-boeing-company', '/pricing'];
+export const CANARY_PATHS = ['/', '/today', '/contractors/ernst-and-young-llp', '/pricing'];
 
 // The crawler identifies itself honestly but carries the Googlebot token so pages
 // render the same bot-facing variant Google receives.

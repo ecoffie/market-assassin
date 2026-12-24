@@ -75,6 +75,7 @@ export const SITE_LINK_GROUPS: SiteLinkGroup[] = [
   {
     heading: 'Learn',
     links: [
+      { href: '/learn', label: 'GovCon tutorials' },
       { href: '/glossary', label: 'GovCon glossary' },
       { href: '/blog', label: 'Federal contracting blog' },
       { href: '/research', label: 'The Mindy Institute' },
@@ -95,6 +96,8 @@ export const SITE_LINK_GROUPS: SiteLinkGroup[] = [
     links: [
       { href: '/pricing', label: 'Pricing' },
       { href: '/about', label: 'About' },
+      { href: '/trust', label: 'Data trust' },
+      { href: '/gov', label: 'For government buyers' },
       { href: '/customers', label: 'Customer results' },
       { href: '/ambassadors', label: 'Ambassadors' },
       { href: '/jobs', label: 'Jobs' },
