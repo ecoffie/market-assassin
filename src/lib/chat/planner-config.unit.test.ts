@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { anthropicSystemText, anthropicSystemBlocks, anthropicThinksByDefault, resolveAnswerPrimary, resolveAnswerChain, resolvePlannerReasoningEffort, resolveClaudeEffort, resolvePlannerChain, anthropicSupportsForcedToolChoice } from './planner-config';
+import { anthropicSystemText, anthropicSystemBlocks, anthropicThinksByDefault, resolveAnswerPrimary, resolveAnswerChain, resolvePlannerReasoningEffort, resolveClaudeEffort, resolvePlannerChain, anthropicSupportsForcedToolChoice, spendCeilingCoversStandard } from './planner-config';
 
 const KEYS = { OPENAI_API_KEY: 'o', ANTHROPIC_API_KEY: 'a' };
 
@@ -16,9 +16,20 @@ describe('resolvePlannerChain', () => {
     expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['anthropic:claude-sonnet-5', 'openai:gpt-4o']);
   });
 
-  it('over-budget users are NOT downgraded by default: same models, Claude still allowed (2026-11-25)', () => {
-    const chain = resolvePlannerChain({ ...KEYS, CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: 'claude-sonnet-5-5' }, { overBudget: true });
-    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['anthropic:claude-sonnet-5-5', 'openai:gpt-4o']);
+  // Eric 2026-12-24 (replaces 2026-11-25 "not downgraded by default"): past the monthly ceiling an account never runs
+  // on Claude, lever or not; without Claude the old rule stands (only CHAT_BUDGET_DOWNGRADE=true downgrades).
+  it('past the monthly ceiling, Claude is never the planner: the cheaper OpenAI model plans, even without the downgrade lever', () => {
+    const chain = resolvePlannerChain({ ...KEYS, CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: 'claude-opus-5-5' }, { overBudget: true });
+    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['openai:gpt-4o-mini']);
+    expect(resolveAnswerPrimary({ ...KEYS, CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_ANSWER: 'true', CHAT_CLAUDE_MODEL: 'claude-opus-5-5' }, { overBudget: true, openaiModel: 'gpt-4o-mini' })).toEqual({ provider: 'openai', model: 'gpt-4o-mini' });
+  });
+
+  it('with Claude off and no lever, an over-budget user keeps the same OpenAI model (unchanged)', () => {
+    const chain = resolvePlannerChain({ ...KEYS }, { overBudget: true });
+    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['openai:gpt-4o']);
+    expect(spendCeilingCoversStandard({})).toBe(false);
+    expect(spendCeilingCoversStandard({ CHAT_CLAUDE_ENABLED: 'true' })).toBe(true);
+    expect(spendCeilingCoversStandard({ CHAT_BUDGET_DOWNGRADE: 'true' })).toBe(true);
   });
 
   it('with the downgrade lever on (CHAT_BUDGET_DOWNGRADE=true), over-budget users get the cheaper OpenAI model and never Claude', () => {

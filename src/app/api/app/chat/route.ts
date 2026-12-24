@@ -56,6 +56,7 @@ import { contractIdentityNote, contractEvidence, contractEvidenceNote, priorAwar
 import { ledgerForTrace } from '@/lib/chat/ledger-persistence';
 import { askMindyStrategyPlanEnabledFor, isStrategyPlanRequest, STRATEGY_PLAN_CHAT_CONTRACT, strategyPlanCheck, strategyProfileNote, strategyCompanyContext, strategyFitNote, type StrategyProfileInput } from '@/lib/ask-mindy/strategy-plan';
 import { isUserOverBudget, recordLlmUsage } from '@/lib/llm/usage-cost';
+import { spendCeilingState, pastCeiling, ceilingNotice, type SpendCeilingState } from '@/lib/llm/spend-ceiling';
 import { normalizeUsage, addUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
 import { researchClient } from '@/lib/ask-mindy/research-client';
 import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES, type PursuitDocsReader } from '@/lib/chat/tier0-tools';
@@ -80,7 +81,7 @@ import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-sc
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { createContactFilter } from '@/lib/chat/contact-filter';
-import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, anthropicSystemBlocks, anthropicThinksByDefault, resolveAnswerPrimary, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, resolvePlannerReasoningEffort, plannerEffortFor, resolveClaudeEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
+import { budgetDowngradeActive, spendCeilingCoversStandard, resolveChatModel, resolvePlannerChain, anthropicSystemBlocks, anthropicThinksByDefault, resolveAnswerPrimary, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, resolvePlannerReasoningEffort, plannerEffortFor, resolveClaudeEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { chatModelCanary, chatModelCanaryActive } from '@/lib/chat/chat-model-canary';
 import { stagingModelConfig, STAGING_CONFIG_HEADER, plannerClaudeEffort } from '@/lib/chat/staging-model-config';
@@ -739,7 +740,14 @@ export async function POST(request: NextRequest) {
   // Preview benchmark arms (trace gate on): a standard-path staging config measures its own model, never research.
   const stagingForResearch = TRACE_EVENTS ? stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS)?.name ?? null : null;
   // Named standard-chat canary accounts skip research mode even when ASK_MINDY_RESEARCH_MODE_ALLOWLIST='*'.
-  const researchEligible = !cardCtx && researchModeEnabledFor(auth.email) && !researchSkippedForStaging(stagingForResearch) && !chatModelCanaryActive(process.env, auth.email);
+  const researchWanted = !cardCtx && researchModeEnabledFor(auth.email) && !researchSkippedForStaging(stagingForResearch) && !chatModelCanaryActive(process.env, auth.email);
+  // Monthly spending ceiling (spend-ceiling.ts), both chats: read once, only when a Claude path could serve this turn.
+  // Past it, or when the spend cannot be read, the turn skips research mode, the intelligence gate and a Claude
+  // standard turn, answers on the cheaper model, and opens with one plain line. Never a refusal.
+  const ceilingMatters = researchWanted || intelligenceGateEnabledFor(auth.email) || spendCeilingCoversStandard(process.env);
+  const spendCeiling = ceilingMatters ? await spendCeilingState(auth.email).catch((): SpendCeilingState => 'unknown') : null;
+  const overCeiling = pastCeiling(spendCeiling);
+  const researchEligible = researchWanted && !overCeiling;
   // Daily cap on in-depth answers (plan-based, research-caps.ts). At the cap the turn runs on the standard engine and
   // the answer opens with a plain notice. A cap that cannot be read never blocks research.
   const researchCap = researchEligible ? await researchCapDecision(auth.email!, researchCapDeps).catch(() => null) : null;
@@ -753,7 +761,7 @@ export async function POST(request: NextRequest) {
     const settled = new Promise<void>((resolve) => { researchSettled = resolve; });
     try { after(() => settled); } catch { /* outside a request scope (unit tests): nothing to extend */ }
   }
-  const standardLeadNotice = [researchCapNotice, !researchTurn && turnImages.length ? SCREENSHOT_NOT_READ : null].filter(Boolean).join('\n\n') || null;
+  const standardLeadNotice = [overCeiling ? ceilingNotice(spendCeiling) : null, researchCapNotice, !researchTurn && turnImages.length ? SCREENSHOT_NOT_READ : null].filter(Boolean).join('\n\n') || null;
 
   // SSE response — manually constructed ReadableStream since the
   // Vercel Edge / Node runtime doesn't expose an out-of-the-box helper.
@@ -922,7 +930,7 @@ export async function POST(request: NextRequest) {
         // Market questions: gather evidence -> record checks -> analyst -> independent evaluator -> publish only on
         // pass, else disclose. The chat answer and the report brief come from the same decision. Any other turn, or a
         // turn where the customer's own words name no work, falls through to the existing path unchanged.
-        if (!reducedCardTurn && !researchTurn && intelligenceGateEnabledFor(auth.email)) {
+        if (!reducedCardTurn && !researchTurn && !overCeiling && intelligenceGateEnabledFor(auth.email)) {
           const ask = splitViewPreamble(message).rest || message;
           const eligible = gateEligible(ask);
           const work = eligible.ok ? await extractWorkPhrase(ask).catch(() => null) : null;
@@ -1314,7 +1322,9 @@ export async function POST(request: NextRequest) {
 
         // Preview-only per-request model configuration (staging acceptance); null on production by construction.
         const staging = stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS);
-        const overBudgetEarly = staging?.config.overBudget ?? await isUserOverBudget(email).catch(() => false);
+        // The ceiling read above decides when it ran (unknown spend = past the ceiling). Otherwise no Claude path can serve
+        // this turn and the old check stays as it was.
+        const overBudgetEarly = staging?.config.overBudget ?? (spendCeiling !== null ? overCeiling : await isUserOverBudget(email).catch(() => false)); // trap-ok: no Claude path here; a failed read keeps the same OpenAI model
         // Standard-chat model canary (chat-model-canary.ts): named accounts only, never with a staging arm.
         const canary = staging ? null : chatModelCanary(process.env, auth.email);
         const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : canary?.env ?? process.env;

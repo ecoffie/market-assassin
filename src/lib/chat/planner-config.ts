@@ -69,7 +69,15 @@ function allowedFallback(t: { provider: string; model: string }, source: string)
  * weaker model. The downgrade now applies only when CHAT_BUDGET_DOWNGRADE=true (an explicit cost lever).
  */
 export function budgetDowngradeActive(env: Env, overBudget: boolean): boolean {
-  return overBudget && env.CHAT_BUDGET_DOWNGRADE === 'true';
+  return overBudget && spendCeilingCoversStandard(env);
+}
+
+/**
+ * Whether the monthly spending ceiling (spend-ceiling.ts) applies to a standard turn: always when Claude would serve
+ * it (Eric, 2026-12-24: no account runs up Opus cost past the ceiling), otherwise only with CHAT_BUDGET_DOWNGRADE=true.
+ */
+export function spendCeilingCoversStandard(env: Env): boolean {
+  return env.CHAT_BUDGET_DOWNGRADE === 'true' || env.CHAT_CLAUDE_ENABLED === 'true';
 }
 
 /**
