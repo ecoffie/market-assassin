@@ -252,10 +252,15 @@ export default async function ContractorsIndexPage() {
             </header>
             <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3 text-sm">
               {LISTED_CONTRACTORS.map((c) => (
-                <li key={c.slug}>
-                  <Link href={`/contractors/${c.slug}`} className="block py-1 px-2 rounded hover:bg-(--mp-surface) transition-colors text-(--mp-ink) truncate">
+                <li key={c.slug} className="flex items-center gap-2">
+                  <Link href={`/contractors/${c.slug}`} className="block min-w-0 flex-1 py-1 px-2 rounded hover:bg-(--mp-surface) transition-colors text-(--mp-ink) truncate">
                     {c.name}
                   </Link>
+                  {c.contracts && (
+                    <Link href={`/contractors/${c.slug}/contracts`} aria-label={`${c.name} contracts`} className="shrink-0 text-xs text-(--mp-navy) hover:underline">
+                      Contracts
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>

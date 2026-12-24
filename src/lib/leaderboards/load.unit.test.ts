@@ -18,9 +18,9 @@ describe('loadRanking', () => {
   });
   it('cold cache: the saved ranking, with its date and no invented award count', async () => {
     m.cached.mockResolvedValue([]);
-    m.saved.mockResolvedValue({ date: '2026-12-21', rows: [{ recipient_uei: 'U1', recipient_name: 'ACME', total_amount: 5 }] });
+    m.saved.mockResolvedValue({ date: '2020-12-21', rows: [{ recipient_uei: 'U1', recipient_name: 'ACME', total_amount: 5 }] });
     const r = await loadRanking(list, 50);
-    expect(r.savedOn).toBe('2026-12-21');
+    expect(r.savedOn).toBe('2020-12-21');
     expect(r.rows[0].award_count).toBeNull();
   });
   it('nothing saved, or the saved read fails: a retryable 5xx', async () => {

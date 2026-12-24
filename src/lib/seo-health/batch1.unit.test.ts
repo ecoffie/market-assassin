@@ -20,26 +20,26 @@ describe('releaseStart', () => {
 });
 
 describe('summarizeBatch1', () => {
-  const run = (inspections: ReturnType<typeof insp>[], crawls: UrlCheck[] = []) => summarizeBatch1({ version: 'v', since: '2026-12-26T00:00:00Z', now: new Date('2026-12-28T12:00:00Z'), listed, crawl: crawls, inspections });
+  const run = (inspections: ReturnType<typeof insp>[], crawls: UrlCheck[] = []) => summarizeBatch1({ version: 'v', since: '2020-12-26T00:00:00Z', now: new Date('2020-12-28T12:00:00Z'), listed, crawl: crawls, inspections });
   it('counts only listed pages, by their newest inspection', () => {
     const b = run([
-      insp(A, 'crawled_not_indexed', '2026-12-27', '2026-12-20T00:00:00Z'),
-      insp(A, 'indexed', '2026-12-29', '2026-12-28T00:00:00Z'),
-      insp(B, 'crawled_not_indexed', '2026-12-29', '2026-12-28T00:00:00Z'),
-      insp(C, 'indexed', '2026-12-29', '2026-12-28T00:00:00Z'),
+      insp(A, 'crawled_not_indexed', '2020-12-27', '2020-12-20T00:00:00Z'),
+      insp(A, 'indexed', '2020-12-29', '2020-12-28T00:00:00Z'),
+      insp(B, 'crawled_not_indexed', '2020-12-29', '2020-12-28T00:00:00Z'),
+      insp(C, 'indexed', '2020-12-29', '2020-12-28T00:00:00Z'),
     ]);
     expect(b).toMatchObject({ listed: 2, inspected: 2, indexed: 1, crawledSinceRelease: 2, crawledButRefused: 1 });
   });
   it('the weekly report is the Monday run', () => {
     expect(run([]).weekly).toBe(true);
-    expect(summarizeBatch1({ version: 'v', since: '2026-12-26T00:00:00Z', now: new Date('2026-12-29T12:00:00Z'), listed, crawl: [], inspections: [] }).weekly).toBe(false);
+    expect(summarizeBatch1({ version: 'v', since: '2020-12-26T00:00:00Z', now: new Date('2020-12-29T12:00:00Z'), listed, crawl: [], inspections: [] }).weekly).toBe(false);
   });
   it('a refusal from before the release is not a refusal of the released page', () => {
-    expect(run([insp(A, 'crawled_not_indexed', '2026-12-29', '2026-07-01T00:00:00Z')])).toMatchObject({ crawledSinceRelease: 0, crawledButRefused: 0, inspected: 1 });
+    expect(run([insp(A, 'crawled_not_indexed', '2020-12-29', '2020-07-01T00:00:00Z')])).toMatchObject({ crawledSinceRelease: 0, crawledButRefused: 0, inspected: 1 });
   });
   it('an unknown crawl time or an inspection error is never counted as crawled', () => {
-    expect(run([insp(A, 'crawled_not_indexed', '2026-12-29', null), insp(B, 'inspection_error', '2026-12-29', null)])).toMatchObject({ crawledSinceRelease: 0, inspected: 1 });
-    expect(run([{ url: A, outcome: 'indexed', checked_at: '2026-12-29', detail: null } as never])).toMatchObject({ indexed: 1, crawledSinceRelease: 0 });
+    expect(run([insp(A, 'crawled_not_indexed', '2020-12-29', null), insp(B, 'inspection_error', '2020-12-29', null)])).toMatchObject({ crawledSinceRelease: 0, inspected: 1 });
+    expect(run([{ url: A, outcome: 'indexed', checked_at: '2020-12-29', detail: null } as never])).toMatchObject({ indexed: 1, crawledSinceRelease: 0 });
   });
   it('a failing listed page alerts in the same run; an unlisted one does not', () => {
     const b = run([], [crawl(A, 'http_5xx', 500), crawl(B, 'ok', 200), crawl(C, 'http_404', 404)]);

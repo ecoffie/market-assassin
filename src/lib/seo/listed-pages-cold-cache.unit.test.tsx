@@ -30,10 +30,10 @@ beforeEach(() => {
 
 describe('/top/<list> on a cold cache', () => {
   it('shows the last saved ranking, dated, with unstated award counts', async () => {
-    m.snapshot.mockResolvedValue({ date: '2026-12-21', rows: [{ recipient_uei: 'U1', recipient_name: 'ACME INC', total_amount: 5e9 }] });
+    m.snapshot.mockResolvedValue({ date: '2020-12-21', rows: [{ recipient_uei: 'U1', recipient_name: 'ACME INC', total_amount: 5e9 }] });
     const html = renderToStaticMarkup((await top()) as ReactElement);
     expect(html).toContain('/contractors/acme-inc');
-    expect(html).toContain('2026-12-21');
+    expect(html).toContain('2020-12-21');
     expect(html).toContain('Not stated');
     expect(m.bq).not.toHaveBeenCalled();
   });

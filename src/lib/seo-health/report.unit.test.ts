@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildDigest } from './report';
 
 const batch1 = {
-  version: 'v1', since: '2026-12-26T00:00:00Z', weekly: true, listed: 200, crawled: 200, inspected: 150, indexed: 12,
+  version: 'v1', since: '2020-12-26T00:00:00Z', weekly: true, listed: 200, crawled: 200, inspected: 150, indexed: 12,
   crawledSinceRelease: 40, crawledButRefused: 9, failures: [{ url: 'https://getmindy.ai/top/x', outcome: 'http_5xx', status: 500 }],
 };
 const text = (summary: Record<string, unknown>) => JSON.stringify(buildDigest({ status: 'ok', summary, escalations: [], problems: [] }).blocks);
