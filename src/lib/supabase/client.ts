@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { withOpaqueKeyFetch } from './api-key-headers.mjs';
 import { withRefreshOutageGuard } from './refresh-outage-fetch';
 import { resolveFallbackAuth } from './storage-auth-lock';
 
@@ -31,9 +32,10 @@ export function getSupabase(): SupabaseClient | null {
     const fallbackAuth = resolveFallbackAuth();
     // Wrap both outside (aborts Retry-After sleep immediately on lease expiry) and inside
     // (re-checks lease right before dispatching the network request after any Retry-After delay).
+    const baseFetch = withOpaqueKeyFetch(supabaseAnonKey);
     const guardedFetch = fallbackAuth
-      ? fallbackAuth.wrapFetch(withRefreshOutageGuard(fallbackAuth.wrapFetch()))
-      : withRefreshOutageGuard();
+      ? fallbackAuth.wrapFetch(withRefreshOutageGuard(fallbackAuth.wrapFetch(baseFetch)))
+      : withRefreshOutageGuard(baseFetch);
     supabaseInstance = createClient(supabaseUrl, supabaseAnonKey, {
       ...(fallbackAuth ? { auth: { lock: fallbackAuth.lock, storage: fallbackAuth.storage } } : {}),
       global: { fetch: guardedFetch },

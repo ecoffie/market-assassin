@@ -22,6 +22,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { supabaseRestHeaders } from '../src/lib/supabase/api-key-headers.mjs';
 
 const APPLY = process.argv.includes('--apply');
 
@@ -64,7 +65,7 @@ if (!URL_ || !KEY) {
   console.error('Missing NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY');
   process.exit(1);
 }
-const H = { apikey: KEY, Authorization: `Bearer ${KEY}` };
+const H = supabaseRestHeaders(KEY);
 
 /** GET-based exact count (no head:true) — reads the total out of content-range. */
 async function trueCount(date) {

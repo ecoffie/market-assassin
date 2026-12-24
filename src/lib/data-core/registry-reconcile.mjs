@@ -22,6 +22,7 @@
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { supabaseRestHeaders } from '../supabase/api-key-headers.mjs';
 
 function stripComments(s) {
   return s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -58,7 +59,7 @@ async function readSupabaseRegistry() {
   if (!url || !svc) return null;                       // unmeasured, not absent
   try {
     const res = await fetch(`${url}/rest/v1/data_sources?select=key,last_built,refresh_cadence,is_active`, {
-      headers: { apikey: svc, Authorization: `Bearer ${svc}` },
+      headers: supabaseRestHeaders(svc),
     });
     if (!res.ok) return null;
     return await res.json();

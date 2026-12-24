@@ -1,6 +1,7 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 const fs = require('fs');
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { privatePath } = require('./lib/private-path');
+const { supabaseRestHeaders } = require('../src/lib/supabase/api-key-headers.mjs');
 
 // Stripe API - requires STRIPE_SECRET_KEY env var
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
@@ -106,10 +107,7 @@ async function fetchBriefingUsers() {
   const response = await fetch(
     `${SUPABASE_URL}/rest/v1/user_notification_settings?select=user_email,is_active,alerts_enabled,briefings_enabled,naics_codes&limit=10000`,
     {
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-      },
+      headers: supabaseRestHeaders(SUPABASE_KEY),
     }
   );
 

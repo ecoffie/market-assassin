@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { withOpaqueKeyFetch } from './api-key-headers.mjs';
 import { clearStoredSupabaseSession, plannerSupabaseStorageKey } from './stored-session';
 import { withRefreshOutageGuard } from './refresh-outage-fetch';
 import { resolveFallbackAuth } from './storage-auth-lock';
@@ -24,9 +25,10 @@ export function getPlannerSupabase(): SupabaseClient | null {
 
   if (!plannerInstance) {
     const fallbackAuth = resolveFallbackAuth();
+    const baseFetch = withOpaqueKeyFetch(key);
     const guardedFetch = fallbackAuth
-      ? fallbackAuth.wrapFetch(withRefreshOutageGuard(fallbackAuth.wrapFetch()))
-      : withRefreshOutageGuard();
+      ? fallbackAuth.wrapFetch(withRefreshOutageGuard(fallbackAuth.wrapFetch(baseFetch)))
+      : withRefreshOutageGuard(baseFetch);
     plannerInstance = createClient(url, key, {
       ...(fallbackAuth ? { auth: { lock: fallbackAuth.lock, storage: fallbackAuth.storage } } : {}),
       global: { fetch: guardedFetch },
@@ -87,7 +89,9 @@ export function getPlannerSupabaseAdmin(): SupabaseClient | null {
   if (!url || !serviceKey) return null;
 
   if (!plannerAdminInstance) {
-    plannerAdminInstance = createClient(url, serviceKey);
+    plannerAdminInstance = createClient(url, serviceKey, {
+      global: { fetch: withOpaqueKeyFetch(serviceKey) },
+    });
   }
 
   return plannerAdminInstance;

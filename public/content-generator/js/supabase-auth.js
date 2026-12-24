@@ -3,8 +3,9 @@
 // Version: 2.4 - Using correct Supabase project
 console.log('[Auth] Supabase Auth v2.4 loaded');
 
-const SUPABASE_URL = 'https://krpyelfrbicmvsmwovti.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtycHllbGZyYmljbXZzbXdvdnRpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjgwNzU1MDAsImV4cCI6MjA4MzY1MTUwMH0.xI3qosl35ieKa5ObeExh0BiSwDdoZy74lZQWg1Fzn6M';
+const SUPABASE_CONFIG = window.__CONTENT_GENERATOR_SUPABASE__ || {};
+const SUPABASE_URL = SUPABASE_CONFIG.url || '';
+const SUPABASE_ANON_KEY = SUPABASE_CONFIG.key || '';
 
 // Detect base path for proxy support (e.g., /content-generator/)
 function getBasePath() {
@@ -20,9 +21,9 @@ function getAppUrl(page) {
     return getBasePath() + page;
 }
 
-// Check if Supabase SDK is loaded
-if (typeof window.supabase === 'undefined') {
-    console.error('Supabase SDK not loaded. Please check your internet connection.');
+// Check if Supabase SDK and build-time config are loaded
+if (typeof window.supabase === 'undefined' || !SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    console.error('Supabase SDK or configuration not loaded.');
     // Create a dummy SupabaseAuth to prevent errors - the page will handle this gracefully
     window.SupabaseAuth = {
         initAuth: async () => null,

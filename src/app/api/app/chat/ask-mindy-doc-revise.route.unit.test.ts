@@ -84,7 +84,7 @@ beforeEach(() => {
   for (const k of ENV_KEYS) savedEnv[k] = process.env[k];
   process.env.OPENAI_API_KEY = 'sk-test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'srk-test';
-  delete process.env.CHAT_LEDGER_SECRET;
+  process.env.CHAT_LEDGER_SECRET = 'test-ledger-secret';
   process.env.VAULT_ASK_MINDY_UPLOADS = 'true';
   process.env.VAULT_GENERATED_FILES = 'true';
   fetchCalls.length = 0;
