@@ -95,7 +95,9 @@ export default function AwardDetailDrawer({
     if (!q) { setState('error'); return; }
     setState('loading');
     try {
-      const res = await authedFetch(`/api/app/award-detail?${q}`, email);
+      // Preview-only test switch: forward ?usaspending=skip from the page. The server honours it only on a Vercel Preview.
+      const skip = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('usaspending') === 'skip' ? '&usaspending=skip' : '';
+      const res = await authedFetch(`/api/app/award-detail?${q}${skip}`, email);
       const data = await res.json().catch(() => null);
       if (data?.success && data.detail) setState({ ...(data.detail as AwardDetailData), announcement: data.announcement ?? null });
       else if (data?.success && data.announced) setState({ announced: data.announced as AnnouncedAwardPayload });

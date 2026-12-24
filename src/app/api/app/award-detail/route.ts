@@ -35,7 +35,7 @@ import { buildRecordChecksBlock, fetchParentAwardContext } from '@/lib/usaspendi
 import { ANNOUNCED_NOT_PUBLISHED_LABEL, ANNOUNCED_SOURCE_TAG, defaultDodAwardsSource } from '@/lib/dod-contracts/lookup';
 import type { AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
 import { timedAnnouncementForAward, timedResolveAnnounced, type DodSourceFor } from '@/lib/dod-contracts/timed-check';
-import { warehouseAwardFallback } from '@/lib/usaspending/warehouse-award';
+import { previewSkipLabel, previewSkipsLiveUsaspending, warehouseAwardFallback } from '@/lib/usaspending/warehouse-award';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -68,6 +68,19 @@ async function unavailableResponse(reason: string, key: { id?: string | null; pi
   const warehouse = await warehouseAwardFallback(key);
   if (warehouse.state === 'unavailable') console.error('[award-detail] warehouse backup unavailable:', warehouse.reason);
   return NextResponse.json({ success: false, unavailable: true, error: 'USASpending could not be reached. Try again.', warehouse }, { status: 503 });
+}
+
+/**
+ * Preview-only (Eric 2026-12-24): `?usaspending=skip` on a Vercel Preview skips the live call and reads the warehouse
+ * through the same code, labelled as skipped (not failed). Production ignores it (previewSkipsLiveUsaspending).
+ */
+async function previewSkipResponse(key: { id?: string | null; piid?: string | null }): Promise<NextResponse> {
+  const warehouse = await warehouseAwardFallback(key);
+  const labelled = warehouse.state === 'found' ? { ...warehouse, label: previewSkipLabel(warehouse.loaded_at) } : warehouse;
+  return NextResponse.json({
+    success: false, unavailable: true, skipped_on_preview: true,
+    error: 'The live USAspending call was skipped on this preview.', warehouse: labelled,
+  }, { status: 503 });
 }
 
 async function announcedResponse(piid: string, notFound: NextResponse): Promise<NextResponse> {
@@ -105,6 +118,7 @@ export async function GET(request: NextRequest) {
   let id = q.get('id');
   const piid = q.get('piid');
   const wantAnnounced = q.get('announced') === '1' && !!piid;
+  if (previewSkipsLiveUsaspending(q.get('usaspending')) && (id || piid)) return previewSkipResponse(id ? { id } : { piid });
   if (!id && piid) {
     const r = await resolvePiidToIdChecked(piid, fetch, {
       parentPiid: q.get('parent_piid'), agency: q.get('agency'), recipient: q.get('recipient'), recipientUei: q.get('recipient_uei'),

@@ -204,6 +204,20 @@ export function warehouseSummary(a: WarehouseAward, loadedAt: string | null): st
   ].join(' ');
 }
 
+/**
+ * Preview-only test switch (Eric 2026-12-24): `?usaspending=skip` on a Vercel Preview skips the live call so the
+ * warehouse card can be seen while USAspending is up. The label says the call was skipped, never that it failed.
+ */
+export function previewSkipLabel(loadedAt: string | null): string {
+  const load = loadedAt ? `loaded ${fmtDay(loadedAt)}` : 'load date unknown';
+  return `Preview test: the live USAspending call was skipped on this preview. From Mindy’s weekly copy of USAspending, ${load}.`;
+}
+
+/** True only on a Vercel Preview with `usaspending=skip`. Production and local dev ignore the switch. */
+export function previewSkipsLiveUsaspending(param: string | null, vercelEnv: string | undefined = process.env.VERCEL_ENV): boolean {
+  return vercelEnv === 'preview' && param === 'skip';
+}
+
 export const ONE_PER_NUMBER_NOTE =
   'Mindy’s copy keeps one award per contract number (the one with the most obligated). If other awards share this number, they are not shown here.';
 

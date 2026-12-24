@@ -15,7 +15,7 @@ vi.mock('@/lib/usaspending/award-detail', () => ({
   fetchAwardDetailChecked: m.detail,
   resolvePiidToIdChecked: m.resolve,
 }));
-vi.mock('@/lib/usaspending/warehouse-award', () => ({ warehouseAwardFallback: m.warehouse }));
+vi.mock('@/lib/usaspending/warehouse-award', async (orig) => ({ ...(await orig<typeof import('@/lib/usaspending/warehouse-award')>()), warehouseAwardFallback: m.warehouse }));
 vi.mock('@/lib/usaspending/award-detail-context', () => ({
   buildRecordChecksBlock: vi.fn(() => null),
   fetchParentAwardContext: vi.fn(async () => null),
@@ -71,5 +71,50 @@ describe('award-detail route: warehouse backup', () => {
     const miss = await get('piid=NOPE123');
     expect(miss.status).toBe(404);
     expect(m.warehouse).not.toHaveBeenCalled();
+  });
+});
+
+describe('award-detail route: preview-only ?usaspending=skip (Eric 2026-12-24)', () => {
+  beforeEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); vi.spyOn(console, 'error').mockImplementation(() => {}); m.warehouse.mockResolvedValue(FOUND); });
+
+  it('on a Preview it skips the live call, reads the warehouse by the bare number, and says skipped, not failed', async () => {
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    const res = await get('piid=77344421F0104&announced=1&usaspending=skip');
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(m.resolve).not.toHaveBeenCalled();
+    expect(m.detail).not.toHaveBeenCalled();
+    expect(m.warehouse).toHaveBeenCalledWith({ piid: '77344421F0104' });
+    expect(body).toMatchObject({ skipped_on_preview: true, warehouse: { state: 'found' } });
+    expect(body.warehouse.label).toBe('Preview test: the live USAspending call was skipped on this preview. From Mindy’s weekly copy of USAspending, loaded Dec 21, 2019.');
+    expect(JSON.stringify(body)).not.toMatch(/not found|didn’t answer|could not be reached/i);
+  });
+
+  it('Production ignores the switch: the live call runs and a live 404 still says not found', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    m.resolve.mockResolvedValue({ state: 'found', value: 'CONT_AWD_X', matched: 1 });
+    m.detail.mockResolvedValue({ state: 'not_found' });
+    const res = await get('id=CONT_AWD_X&usaspending=skip');
+    expect(m.detail).toHaveBeenCalledWith('CONT_AWD_X');
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toMatch(/not found/i);
+    expect(m.warehouse).not.toHaveBeenCalled();
+  });
+
+  it('on a Preview without the switch, a live 404 still says not found', async () => {
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    m.resolve.mockResolvedValue({ state: 'not_found', matched: 0 });
+    const res = await get('piid=NOPE123');
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toMatch(/Could not resolve/);
+    expect(m.warehouse).not.toHaveBeenCalled();
+  });
+
+  it('local dev (no VERCEL_ENV) ignores the switch', async () => {
+    vi.stubEnv('VERCEL_ENV', '');
+    m.resolve.mockResolvedValue({ state: 'unavailable', reason: 'timeout' });
+    const res = await get('piid=77344421F0104&usaspending=skip');
+    expect(m.resolve).toHaveBeenCalled();
+    expect((await res.json()).skipped_on_preview).toBeUndefined();
   });
 });

@@ -62,6 +62,16 @@ describe('AwardDetailDrawer — warehouse backup on a 503', () => {
     expect(tid('award-warehouse-last-action')).toBe('not reported');
   });
 
+  it('forwards ?usaspending=skip from the page to the API (the server honours it only on a Preview)', async () => {
+    window.history.pushState({}, '', '/app?usaspending=skip');
+    authedFetch.mockResolvedValue({ status: 503, json: async () => ({ success: false, unavailable: true, skipped_on_preview: true, warehouse }) });
+    act(() => root.render(<AwardDetailDrawer piid="77344421F0104" email="u@example.com" />));
+    await flush();
+    window.history.pushState({}, '', '/');
+    expect(authedFetch.mock.calls[0][0]).toBe('/api/app/award-detail?piid=77344421F0104&announced=1&usaspending=skip');
+    expect(tid('award-warehouse-holder')).toBe('ACME FEDERAL LLC');
+  });
+
   it('without a warehouse award a 503 still reads "couldn’t be reached", never not found', async () => {
     authedFetch.mockResolvedValue({ status: 503, json: async () => ({ success: false, unavailable: true, warehouse: { state: 'not_in_warehouse', loaded_at: null } }) });
     act(() => root.render(<AwardDetailDrawer piid="N0001926C0001" email="u@example.com" />));
