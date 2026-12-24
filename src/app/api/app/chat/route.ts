@@ -985,7 +985,11 @@ export async function POST(request: NextRequest) {
               const gc = (err as { gateCost?: GateResult['cost'] } | null)?.gateCost;
               if (gc && (gc.analystIn || gc.analystOut)) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_analyst', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5', usage: { prompt_tokens: gc.analystIn, completion_tokens: gc.analystOut } }));
               if (gc && (gc.evalIn || gc.evalOut)) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_evaluator', provider: 'anthropic', model: process.env.ASK_MINDY_EVALUATOR_MODEL || 'claude-sonnet-5-5', usage: { prompt_tokens: gc.evalIn, completion_tokens: gc.evalOut } }));
-              turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_failed', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5' }));
+              const failedSave = recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_failed', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5' });
+              // Only publishing the report failed and no call was lost: every model call is in a row above, so the failure
+              // row (still written) does not hold the month for an unknown cost (Codex on #3613 at e742c01d5).
+              const publishOnly = (err as { gatePhase?: string } | null)?.gatePhase === 'publish' && !!gc && !gc.lostCalls;
+              if (!publishOnly) turnCosts.track(failedSave);
             }
             if (gate) {
               // A capped research user answered by the gate still gets the cap notice first.

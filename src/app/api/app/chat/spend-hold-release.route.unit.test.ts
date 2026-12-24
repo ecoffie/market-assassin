@@ -256,6 +256,22 @@ describe('the intelligence gate: a lost or failed model call keeps the hold (Cod
     expect(h.log).toEqual(expect.arrayContaining(['save start intelligence_gate_analyst', 'save start intelligence_gate_evaluator', 'save start intelligence_gate_failed']));
     expect(h.releases).toBe(0);
   });
+  it('a gate whose only failure was publishing the report (every model call measured) releases the hold once (Codex on #3613 at e742c01d5)', async () => {
+    h.runGate.mockImplementation(async () => { throw Object.assign(new Error('report store down (test)'), { gatePhase: 'publish', gateCost: { analystIn: 10, analystOut: 5, evalIn: 4, evalOut: 2 } }); });
+    // The turn falls through to the standard answer, whose calls are measured too.
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
+      return isPlannerCall(body) ? plannerResponse([]) : answerStream(['Hello ', 'there.']);
+    }));
+    await ask();
+    expect(h.log).toEqual(expect.arrayContaining(['save start intelligence_gate_analyst', 'save start intelligence_gate_evaluator', 'save start intelligence_gate_failed']));
+    expect(h.releases).toBe(1);
+  });
+  it('control: a publish failure after a lost model call keeps the hold (the lost call may be billed)', async () => {
+    h.runGate.mockImplementation(async () => { throw Object.assign(new Error('report store down (test)'), { gatePhase: 'publish', gateCost: { analystIn: 10, analystOut: 5, evalIn: 4, evalOut: 2, lostCalls: 1 } }); });
+    await ask();
+    expect(h.releases).toBe(0);
+  });
 });
 
 describe('the intelligence gate: a model call that never ran logs nothing, so it cannot keep the hold (Codex on #3613 at 8a43dcac6)', () => {

@@ -474,8 +474,9 @@ export async function runIntelligenceGate(args: {
   // A decision the review never finished (out of time) is disclosed as unchecked, never shown as verified.
   const unreviewed = deadlineHit && !evaluation;
   // Only a decision that passed review AND a report that passed integrity is published as a shareable report.
-  // A publish failure comes after both priced calls: the error carries their cost, so the turn logs it (Gemini on #3613).
-  const report = status === 'complete' ? await timed('publish', () => publish(cleaned, args.reportInput)).catch((err) => { throw withCost(err); }) : cleaned;
+  // A publish failure comes after both priced calls: the error carries their cost, so the turn logs it (Gemini on #3613),
+  // and says no model call failed, so the route does not hold the month for an unknown cost (Codex on #3613).
+  const report = status === 'complete' ? await timed('publish', () => publish(cleaned, args.reportInput)).catch((err) => { throw Object.assign(withCost(err), { gatePhase: 'publish' }); }) : cleaned;
   // The customer is told what could not be VERIFIED (facts, relevance, report data). An actionability failure blocks
   // the shareable report but is not a verification claim; clarity is advisory and only recorded in the trace.
   const FACTUAL = new Set(['relevant', 'pursuable', 'reasoned']);

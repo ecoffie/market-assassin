@@ -164,5 +164,7 @@ describe('a gate that throws carries the cost it measured before the error (Revi
     const err = await caught;
     expect(publish).toHaveBeenCalledTimes(1);
     expect(err.gateCost).toMatchObject({ analystIn: 1, analystOut: 1, evalIn: 1, evalOut: 1 });
+    // No model call failed: the route can tell this from a model error (Codex on #3613 at e742c01d5).
+    expect(err.gatePhase).toBe('publish');
   });
 });
