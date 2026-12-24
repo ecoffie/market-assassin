@@ -5,7 +5,7 @@
  * (it expires on its own after spend-reservation.ts RESERVATION_TTL_MS).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { readSse, chatRequest, withinMs } from './__fixtures__/route-harness';
+import { readSse, chatRequest, withinMs, isPlannerCall, plannerResponse, answerStream } from './__fixtures__/route-harness';
 
 const h = vi.hoisted(() => ({
   runMcpTool: vi.fn(),
@@ -43,17 +43,22 @@ vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: vi.fn(async (_r: unknown
 vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: vi.fn(async () => true) }));
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: vi.fn() }));
 vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => ({}), loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => '' }));
-// A turn's real cost takes `saveMs` to land in llm_usage_log, and the save can fail (`saveOk`).
-vi.mock('@/lib/llm/usage-cost', async (orig) => ({
-  ...(await orig<typeof import('@/lib/llm/usage-cost')>()),
-  isUserOverBudget: vi.fn(async () => false),
-  recordLlmUsage: vi.fn(async (p: { job?: string }) => {
-    h.log.push(`save start ${p.job}`);
-    await new Promise((r) => setTimeout(r, h.saveMs));
-    h.log.push(`save ${h.saveOk ? 'done' : 'failed'} ${p.job}`);
-    return h.saveOk;
-  }),
-}));
+// A turn's real cost takes `saveMs` to land in llm_usage_log, and the save can fail (`saveOk`). It resolves the way
+// recordLlmUsage does: true only for a saved row with a known cost (usageRow prices it).
+vi.mock('@/lib/llm/usage-cost', async (orig) => {
+  const real = await orig<typeof import('@/lib/llm/usage-cost')>();
+  return {
+    ...real,
+    isUserOverBudget: vi.fn(async () => false),
+    recordLlmUsage: vi.fn(async (p: import('@/lib/llm/usage-cost').RecordLlmUsageParams) => {
+      const label = p.job ?? p.tool;
+      h.log.push(`save start ${label}`);
+      await new Promise((r) => setTimeout(r, h.saveMs));
+      h.log.push(`save ${h.saveOk ? 'done' : 'failed'} ${label}`);
+      return h.saveOk && real.usageRow(p).legacy.cost_usd !== null;
+    }),
+  };
+});
 // The turn holds $0.60 on the month before it runs; release() is what this file watches.
 vi.mock('@/lib/llm/spend-ceiling', async (orig) => ({
   ...(await orig<typeof import('@/lib/llm/spend-ceiling')>()),
@@ -143,5 +148,65 @@ describe('the spending hold is released only after the turn\'s real cost is save
     const releasedAt = h.log.indexOf('release');
     expect(releasedAt).toBeGreaterThanOrEqual(0);
     expect(h.log.lastIndexOf('lifetime settled')).toBeGreaterThan(releasedAt);
+  });
+});
+
+/** An answer stream that sends one chunk and then breaks (a dropped provider connection) before any usage arrives. */
+function breakingAnswerStream(): Response {
+  const enc = new TextEncoder();
+  return new Response(new ReadableStream({
+    start(c) {
+      c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Partial ' } }] })}\n\n`));
+      setTimeout(() => c.error(new Error('socket reset (test)')), 20);
+    },
+  }), { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+}
+
+describe('a standard turn that throws after a billed call (Reviewer B on #3666)', () => {
+  let answer: () => Response = () => answerStream(['Hello ', 'there.']);
+  beforeEach(() => {
+    delete process.env.ASK_MINDY_INTELLIGENCE_GATE;
+    delete process.env.ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST;
+    process.env.CHAT_BUDGET_DOWNGRADE = 'true'; // the ceiling covers standard turns (planner-config.ts spendCeilingCoversStandard)
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
+      return isPlannerCall(body) ? plannerResponse([]) : answer();
+    }));
+  });
+  afterEach(() => { delete process.env.CHAT_BUDGET_DOWNGRADE; });
+
+  it('a completed answer: planner and answer rows are saved, then the hold is released once', async () => {
+    answer = () => answerStream(['Hello ', 'there.']);
+    await ask();
+    expect(h.log.filter((l) => l.startsWith('save start'))).toEqual(expect.arrayContaining(['save start chat_tool_round', 'save start chat']));
+    expect(h.releases).toBe(1);
+    expect(h.log.indexOf('release')).toBeGreaterThan(h.log.lastIndexOf('save done chat'));
+  });
+
+  it('an answer stream that breaks mid-answer still logs the answer call, and its unknown cost keeps the hold', async () => {
+    answer = breakingAnswerStream;
+    await ask();
+    expect(h.log).toContain('save start chat');
+    expect(h.releases).toBe(0);
+  });
+});
+
+describe('a planner call lost without a response (Reviewer B on #3666 at c62440263)', () => {
+  beforeEach(() => {
+    delete process.env.ASK_MINDY_INTELLIGENCE_GATE;
+    delete process.env.ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST;
+    process.env.CHAT_BUDGET_DOWNGRADE = 'true';
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
+      if (isPlannerCall(body)) throw new Error('connection lost (test)'); // may still be billed; usage unknown
+      return answerStream(['Hello ', 'there.']);
+    }));
+  });
+  afterEach(() => { delete process.env.CHAT_BUDGET_DOWNGRADE; });
+
+  it('is logged with an unknown cost, which keeps the hold', async () => {
+    await ask();
+    expect(h.log).toContain('save start planner_failed');
+    expect(h.releases).toBe(0);
   });
 });

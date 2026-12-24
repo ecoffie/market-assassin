@@ -26,10 +26,11 @@
  */
 import { Pool } from 'pg';
 import { computeOnceDbUrl } from '@/lib/recompete/compute-once-pg';
+import { SPEND_RESERVATION_TOOL, SPEND_RESERVATION_TTL_MS } from './spend-hold-row';
 
-export const RESERVATION_TOOL = 'spend_reservation';
+export const RESERVATION_TOOL = SPEND_RESERVATION_TOOL;
 /** Longer than any turn can run (the route's maxDuration is 300 s). */
-export const RESERVATION_TTL_MS = 10 * 60_000;
+export const RESERVATION_TTL_MS = SPEND_RESERVATION_TTL_MS;
 /** What one turn is held at before it runs. Measured 2026-12-24: Opus standard $0.23-$0.58 a question; research ~$1.2. */
 export const RESERVE_USD = { standard: 0.6, research: 1.5 } as const;
 /** How long a question waits for another question from the SAME account to finish writing its hold. */
@@ -45,7 +46,11 @@ export type Connect = () => Promise<SqlClient>;
 let pool: Pool | null = null;
 /** The transaction pooler only (computeOnceDbUrl refuses any other host), from DATABASE_URL. */
 export function spendLockDbUrl(env: Record<string, string | undefined> = process.env): string | null {
-  return computeOnceDbUrl({ DATABASE_URL: env.DATABASE_URL });
+  let raw = env.DATABASE_URL;
+  // A URL with no port means Postgres's default 5432 (the session pooler): make it explicit so computeOnceDbUrl
+  // moves it to the transaction pooler (6543), where the transaction-scoped lock belongs.
+  try { if (raw) { const u = new URL(raw); if (!u.port) { u.port = '5432'; raw = u.toString(); } } } catch { /* computeOnceDbUrl refuses it */ }
+  return computeOnceDbUrl({ DATABASE_URL: raw });
 }
 const defaultConnect: Connect = async () => {
   if (!pool) {
@@ -53,7 +58,9 @@ const defaultConnect: Connect = async () => {
     if (!url) throw new Error('spend-reservation: no Supabase pooler URL configured');
     pool = new Pool({
       connectionString: url,
-      max: Math.max(1, Number(process.env.SPEND_LOCK_POOL_MAX) || 2), // unset: 2 per instance
+      // Unset: 6 per instance. A question waiting up to LOCK_TIMEOUT_MS on its own account's lock holds a connection,
+      // so a small pool let two waits from one account starve every other account on the instance (Reviewer B).
+      max: Math.max(1, Number(process.env.SPEND_LOCK_POOL_MAX) || 6),
       idleTimeoutMillis: 10_000,
       connectionTimeoutMillis: 2_000,
       ssl: { rejectUnauthorized: false },
@@ -90,7 +97,7 @@ export async function reserveMonthSpend(userEmail: string, opts: {
   const connect = opts.connect ?? defaultConnect;
   const now = (opts.now ?? Date.now)();
   const d = new Date(now);
-  const monthStart = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-01`;
+  const monthStart = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-01T00:00:00.000Z`;
   const liveSince = new Date(now - RESERVATION_TTL_MS).toISOString();
   const lockTimeout = Math.max(100, Math.floor(opts.lockTimeoutMs ?? LOCK_TIMEOUT_MS));
 
@@ -104,10 +111,11 @@ export async function reserveMonthSpend(userEmail: string, opts: {
     await client.query('BEGIN');
     await client.query(`SET LOCAL lock_timeout = '${lockTimeout}ms'`);
     await client.query(`SET LOCAL statement_timeout = '${lockTimeout + 3000}ms'`);
-    if (opts.lock !== false) await client.query(`SELECT pg_advisory_xact_lock(hashtext('llm_spend:' || $1))`, [userEmail]);
+    // The lock key ignores case and spaces, so one account is one lock however its address was typed.
+    if (opts.lock !== false) await client.query(`SELECT pg_advisory_xact_lock(hashtext('llm_spend:' || lower(btrim($1))))`, [userEmail]);
     await client.query(
-      `UPDATE llm_usage_log SET cost_usd = 0 WHERE user_email = $1 AND tool = $2 AND created_at < $3 AND cost_usd > 0`,
-      [userEmail, RESERVATION_TOOL, liveSince],
+      `UPDATE llm_usage_log SET cost_usd = 0 WHERE user_email = $1 AND tool = $2 AND created_at >= $4 AND created_at < $3 AND cost_usd > 0`,
+      [userEmail, RESERVATION_TOOL, liveSince, monthStart],
     );
     const sum = await client.query(
       `SELECT COALESCE(SUM(CASE WHEN tool <> $2 THEN cost_usd WHEN created_at >= $4 THEN cost_usd ELSE 0 END), 0) AS usd
@@ -144,8 +152,18 @@ export async function reserveMonthSpend(userEmail: string, opts: {
     released = true;
     try {
       const c = await connect();
-      try { await c.query(`UPDATE llm_usage_log SET cost_usd = 0 WHERE id = $1 AND tool = $2`, [id, RESERVATION_TOOL]); c.release(); }
-      catch (e) { c.release(e instanceof Error ? e : new Error(String(e))); }
+      try {
+        // Bounded like the hold itself: a blocked update must never pin a pool connection or stall the turn's end.
+        await c.query('BEGIN');
+        await c.query(`SET LOCAL lock_timeout = '${LOCK_TIMEOUT_MS}ms'`);
+        await c.query(`SET LOCAL statement_timeout = '${LOCK_TIMEOUT_MS + 1000}ms'`);
+        await c.query(`UPDATE llm_usage_log SET cost_usd = 0 WHERE id = $1 AND tool = $2`, [id, RESERVATION_TOOL]);
+        await c.query('COMMIT');
+        c.release();
+      } catch (e) {
+        try { await c.query('ROLLBACK'); } catch { /* the connection is discarded below */ }
+        c.release(e instanceof Error ? e : new Error(String(e)));
+      }
     } catch { /* the hold expires on its own after RESERVATION_TTL_MS */ }
   };
   return { state, usdBefore: before, release };

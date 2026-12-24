@@ -880,6 +880,10 @@ export async function POST(request: NextRequest) {
         }
       }, researchTurn ? RESEARCH_TURN_MS : deadlines.turnMs);
 
+      // Each billed model call's usage recorder, registered once the call has been made. `finally` runs them all
+      // (each records at most once), so a turn that throws after a billed call still logs it before the spending
+      // hold is released (Reviewer B on #3666: a thrown turn released the hold with $0 logged).
+      const turnUsageRecorders: Array<() => void> = [];
       try {
         // Tell client which session this exchange belongs to right away
         send({ type: 'session', sessionId });
@@ -1431,6 +1435,7 @@ export async function POST(request: NextRequest) {
           plannerUsageRecorded = true;
           turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', provider: toolProvider, model: toolModel, usage: toolUsageForCost || undefined }));
         };
+        turnUsageRecorders.push(recordPlannerUsage);
         let plannerUnavailable = false;
         // Index of an assistant tool_calls turn whose results have not all been appended yet.
         let pendingToolTurnIdx: number | null = null;
@@ -2169,6 +2174,8 @@ export async function POST(request: NextRequest) {
               // Timed out (AbortSignal.timeout does not stop the provider's work), lost without an HTTP response, or an
               // unreadable reply: the request may still be billed, with usage unknown.
               plannerBilledFailures.push({ model: t.model, usage: null });
+              // Logged with an unknown (NULL) cost, never $0: it keeps the turn's spending hold until it expires.
+              turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', job: 'planner_failed', provider: t.provider, model: t.model }));
               return { ok: false, status: null, detail: String((e as Error)?.message || e) };
             }
           };
@@ -3404,6 +3411,7 @@ export async function POST(request: NextRequest) {
           answerUsageRecorded = true;
           turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', provider: usedProvider, model: usedModel, usage: usageForCost || undefined }));
         };
+        turnUsageRecorders.push(recordAnswerUsage);
         const reader = groqRes.body.getReader();
         answerReader = reader;
         const decoder = new TextDecoder();
@@ -3807,8 +3815,9 @@ export async function POST(request: NextRequest) {
         stopHeartbeat();
         clearTimeout(watchdog);
         try {
+          for (const record of turnUsageRecorders) record();
           // The month now holds what this turn's calls logged, not the estimate held before it ran: the hold is released
-          // only once those rows are saved (a failed save keeps it until it expires).
+          // only once those rows are saved with a known cost (a failed or unpriced save keeps it until it expires).
           await endTurnHold(ceilingDecision, turnCosts);
           // Any path that did not settle the turn (provider failure, early return, thrown error) leaves it
           // free and re-askable. The update matches only this claim, so it can never undo a completed turn.

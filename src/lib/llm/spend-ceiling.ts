@@ -59,7 +59,7 @@ type ReserveDeps = {
  */
 export async function reserveSpendCeiling(userEmail: string | null | undefined, kind: keyof typeof RESERVE_USD, deps: ReserveDeps = {}): Promise<CeilingDecision> {
   const none = async () => {};
-  if (!userEmail) return { state: 'unknown', release: none };
+  if (!userEmail?.trim()) return { state: 'unknown', release: none };
   const e = userEmail.trim().toLowerCase();
   if (getStaffRole(e) !== 'none' || INTERNAL_TEAM_EMAILS.has(e)) return { state: 'exempt', release: none };
   const r = await (deps.reserve ?? reserveMonthSpend)(userEmail, {

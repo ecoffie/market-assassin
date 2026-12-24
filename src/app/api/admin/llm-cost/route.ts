@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { USER_MONTHLY_LLM_BUDGET_USD } from '@/lib/llm/usage-cost';
+import { isSpendHold } from '@/lib/llm/spend-hold-row';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
     .limit(50000);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  const rows = data || [];
+  const rows = (data || []).filter((r) => !isSpendHold(r)); // turn spending holds are not LLM calls (spend-reservation.ts)
 
   const sum = (arr: typeof rows, k: 'cost_usd' | 'prompt_tokens' | 'completion_tokens') =>
     arr.reduce((s, r) => s + (Number(r[k]) || 0), 0);

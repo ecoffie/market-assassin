@@ -11,6 +11,7 @@ import { createClient } from '@supabase/supabase-js';
 
 import { normalizeUsage, type TokenUsage } from './usage-normalize';
 import { scheduleBudgetFailOpenAlert } from './budget-fail-open-alert';
+import { isSpendHold, SPEND_RESERVATION_TTL_MS } from './spend-hold-row';
 export { normalizeUsage, addUsage, type TokenUsage } from './usage-normalize';
 
 // $ per 1M tokens: in, cached-in (cache read), out. Keyed by model substring (first match wins, so specific
@@ -205,28 +206,32 @@ function isMissingColumn(err: { code?: string; message?: string } | null | undef
 }
 
 /**
- * Log one LLM call's usage + cost. Never throws; resolves true when the row was saved, false when it was not
- * (callers that only log may ignore it; the spending hold waits on it, spend-ceiling.ts `createTurnCosts`).
+ * Log one LLM call's usage + cost. Never throws; resolves true when the row was saved WITH a known cost, false when it
+ * was not saved or its cost is unknown (NULL) (callers that only log may ignore it; the spending hold waits on it,
+ * spend-ceiling.ts `createTurnCosts`, and stays in place on false).
  * Until the column migration is applied, the extended row is refused as a missing column and the legacy row
  * is written instead, so logging never stops and cost_usd is correct either way.
  */
 export async function recordLlmUsage(params: RecordLlmUsageParams, db: () => ReturnType<typeof sb> = sb): Promise<boolean> {
   try {
     const { legacy, extended } = usageRow(params);
+    // A row saved with an unknown (NULL) cost does not account for the call: the spending hold must not be released
+    // on it (a billed answer cut off mid-stream logs NULL and would otherwise add $0 to the month).
+    const priced = legacy.cost_usd !== null;
     const client = db();
     const r = await client.from('llm_usage_log').insert(extended);
-    if (!r?.error) return true;
+    if (!r?.error) return priced;
     if (!isMissingColumn(r.error)) return false;
     if ('fixture_id' in extended || 'eval_pass' in extended) {
       const withoutEval = { ...extended };
       delete withoutEval.fixture_id;
       delete withoutEval.eval_pass;
       const r2 = await client.from('llm_usage_log').insert(withoutEval);
-      if (!r2?.error) return true;
+      if (!r2?.error) return priced;
       if (!isMissingColumn(r2.error)) return false;
     }
     const r3 = await client.from('llm_usage_log').insert(legacy);
-    return !r3?.error;
+    return !r3?.error && priced;
   } catch { /* telemetry must never break the request */
     return false;
   }
@@ -248,19 +253,23 @@ export async function readMonthSpend(userEmail: string, db: () => ReturnType<typ
   let usd = 0;
   try {
     const start = new Date();
-    const monthStart = `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}-01`;
+    const monthStart = `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}-01T00:00:00.000Z`;
+    // A spending hold counts only while live: an expired one (its turn's cost row never landed) stops counting, as in
+    // spend-reservation.ts, even before the account's next question zeroes it.
+    const liveSince = start.getTime() - SPEND_RESERVATION_TTL_MS;
     for (let page = 0; page < SPEND_MAX_PAGES; page++) {
       const from = page * SPEND_PAGE_ROWS;
       const { data, error } = await db()
         .from('llm_usage_log')
-        .select('cost_usd')
+        .select('cost_usd, tool, created_at')
         .eq('user_email', userEmail)
         .gte('created_at', monthStart)
         .order('created_at', { ascending: true })
         .range(from, from + SPEND_PAGE_ROWS - 1);
       if (error) return { usd, complete: false };
-      const rows = (data || []) as Array<{ cost_usd?: number | string | null }>;
-      usd += rows.reduce((sum, r) => sum + (Number(r.cost_usd) || 0), 0); // zero-ok: a NULL cost is unpriced (unknown) and adds nothing to a sum
+      const rows = (data || []) as Array<{ cost_usd?: number | string | null; tool?: string | null; created_at?: string | null }>;
+      const counted = rows.filter((r) => !isSpendHold(r) || Date.parse(String(r.created_at)) >= liveSince);
+      usd += counted.reduce((sum, r) => sum + (Number(r.cost_usd) || 0), 0); // zero-ok: a NULL cost is unpriced (unknown) and adds nothing to a sum
       if (rows.length < SPEND_PAGE_ROWS) return { usd, complete: true };
     }
     return { usd, complete: false }; // page bound hit: more rows may exist
