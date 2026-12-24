@@ -56,7 +56,7 @@ import { contractIdentityNote, contractEvidence, contractEvidenceNote, priorAwar
 import { ledgerForTrace } from '@/lib/chat/ledger-persistence';
 import { askMindyStrategyPlanEnabledFor, isStrategyPlanRequest, STRATEGY_PLAN_CHAT_CONTRACT, strategyPlanCheck, strategyProfileNote, strategyCompanyContext, strategyFitNote, type StrategyProfileInput } from '@/lib/ask-mindy/strategy-plan';
 import { isUserOverBudget, recordLlmUsage } from '@/lib/llm/usage-cost';
-import { reserveSpendCeiling, pastCeiling, ceilingNotice, type CeilingDecision } from '@/lib/llm/spend-ceiling';
+import { reserveSpendCeiling, pastCeiling, ceilingNotice, createTurnCosts, endTurnHold, type CeilingDecision } from '@/lib/llm/spend-ceiling';
 import { normalizeUsage, addUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
 import { researchClient } from '@/lib/ask-mindy/research-client';
 import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES, type PursuitDocsReader } from '@/lib/chat/tier0-tools';
@@ -751,6 +751,8 @@ export async function POST(request: NextRequest) {
     ? await reserveSpendCeiling(auth.email, researchWanted ? 'research' : 'standard').catch((): CeilingDecision => ({ state: 'unknown', release: async () => {} }))
     : null;
   const spendCeiling = ceilingDecision?.state ?? null;
+  // Every cost row this turn writes goes through `turnCosts`, so the hold is released only after they are saved.
+  const turnCosts = createTurnCosts();
   const overCeiling = pastCeiling(spendCeiling);
   const researchEligible = researchWanted && !overCeiling;
   // Daily cap on in-depth answers (plan-based, research-caps.ts). At the cap the turn runs on the standard engine and
@@ -961,7 +963,7 @@ export async function POST(request: NextRequest) {
               // A gate call cut off at max_tokens: its tokens were spent, so they are logged (#2970).
               if (err instanceof LlmTruncatedError) {
                 const t = err as LlmTruncatedError & { job?: string; usage?: { prompt_tokens: number; completion_tokens: number } };
-                if (t.job && t.usage) void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: t.job, provider: 'anthropic', model: t.model, usage: t.usage });
+                if (t.job && t.usage) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: t.job, provider: 'anthropic', model: t.model, usage: t.usage }));
               }
             }
             if (gate) {
@@ -987,8 +989,8 @@ export async function POST(request: NextRequest) {
                 }
               }
               const { analystIn, analystOut, evalIn, evalOut } = gate.cost;
-              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_analyst', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5', usage: { prompt_tokens: analystIn, completion_tokens: analystOut } });
-              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_evaluator', provider: 'anthropic', model: process.env.ASK_MINDY_EVALUATOR_MODEL || 'claude-sonnet-5-5', usage: { prompt_tokens: evalIn, completion_tokens: evalOut } });
+              turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_analyst', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5', usage: { prompt_tokens: analystIn, completion_tokens: analystOut } }));
+              turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_evaluator', provider: 'anthropic', model: process.env.ASK_MINDY_EVALUATOR_MODEL || 'claude-sonnet-5-5', usage: { prompt_tokens: evalIn, completion_tokens: evalOut } }));
               persistExchange({
                 email: auth.email!,
                 sessionId,
@@ -1425,7 +1427,7 @@ export async function POST(request: NextRequest) {
         const recordPlannerUsage = () => {
           if (plannerUsageRecorded || !toolProvider) return;
           plannerUsageRecorded = true;
-          void recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', provider: toolProvider, model: toolModel, usage: toolUsageForCost || undefined });
+          turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', provider: toolProvider, model: toolModel, usage: toolUsageForCost || undefined }));
         };
         let plannerUnavailable = false;
         // Index of an assistant tool_calls turn whose results have not all been appended yet.
@@ -1808,7 +1810,7 @@ export async function POST(request: NextRequest) {
                 },
               });
               // Cost: cached input priced as billed (reads 0.1x, writes 1.25x); the raw counts go to the trace.
-              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage), requests: loop.requests.map((r) => (r ? researchUsage(r) : null)) });
+              turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage), requests: loop.requests.map((r) => (r ? researchUsage(r) : null)) }));
               rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
               for (const r of loop.requests) rmRequests.push(r ? researchUsage(r) : null);
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
@@ -1837,7 +1839,7 @@ export async function POST(request: NextRequest) {
                     throw err;
                   });
                   // The rewrite re-sends the whole answer to the research model: its cost counts toward the log and the budget cap.
-                  void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
+                  turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage })); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
                   // A rewrite cut off at max_tokens would REPLACE the answer with a partial one: no rewrite (null keeps the
                   // original answer and its disclosure), as when the rewrite is empty (#2970).
                   if (isTruncatedStop(r.stop_reason)) {
@@ -1866,7 +1868,7 @@ export async function POST(request: NextRequest) {
                       if (failedRequestMayBeBilled(err)) rmRequests.push(null);
                       throw err;
                     });
-                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
+                    turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage })); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
                     const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
                     // Cut off at max_tokens: keep the grounded text (the correction lead below still applies) (#2970).
                     if (isTruncatedStop(r.stop_reason)) void reportTruncation({ site: 'ask_mindy.research.claim_rewrite', tool: 'chat', provider: 'anthropic', model, handling: 'fallback', maxTokens: 16_000 });
@@ -1897,7 +1899,7 @@ export async function POST(request: NextRequest) {
               console.error('[chat] research mode failed:', failure.class, failure.status ?? '', failure.message);
               if (failure.progress) {
                 const u = failure.progress.usage;
-                void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u), requests: failure.progress.requests?.map((r) => (r ? researchUsage(r) : null)) });
+                turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u), requests: failure.progress.requests?.map((r) => (r ? researchUsage(r) : null)) }));
                 rmUsage = addUsage(rmUsage, researchUsage(u));
                 // Without the failed loop's per-request list the turn's list is incomplete, so none is sent.
                 if (failure.progress.requests) for (const r of failure.progress.requests) rmRequests.push(r ? researchUsage(r) : null);
@@ -2132,7 +2134,7 @@ export async function POST(request: NextRequest) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   if (isTruncatedStop(aj?.stop_reason) && Array.isArray(aj?.content) && aj.content.some((b: any) => b?.type === 'tool_use')) {
                     void reportTruncation({ site: 'ask_mindy.planner', tool: 'chat_tool_round', provider: 'anthropic', model: t.model, handling: 'next_provider', maxTokens: Number(cbody.max_tokens) });
-                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', job: 'planner_truncated', provider: 'anthropic', model: t.model, usage: aj?.usage });
+                    turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', job: 'planner_truncated', provider: 'anthropic', model: t.model, usage: aj?.usage }));
                     plannerBilledFailures.push({ model: t.model, usage: normalizeUsage(aj?.usage) ?? null });
                     return { ok: false, status: null, detail: `truncated: anthropic:${t.model} stopped at max_tokens (${cbody.max_tokens}) inside a tool call; its partial input was not run` };
                   }
@@ -3398,7 +3400,7 @@ export async function POST(request: NextRequest) {
         const recordAnswerUsage = () => {
           if (answerUsageRecorded) return;
           answerUsageRecorded = true;
-          void recordLlmUsage({ userEmail: auth.email, tool: 'chat', provider: usedProvider, model: usedModel, usage: usageForCost || undefined });
+          turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', provider: usedProvider, model: usedModel, usage: usageForCost || undefined }));
         };
         const reader = groqRes.body.getReader();
         answerReader = reader;
@@ -3803,8 +3805,9 @@ export async function POST(request: NextRequest) {
         stopHeartbeat();
         clearTimeout(watchdog);
         researchSettled();
-        // The month now holds what this turn's calls logged, not the estimate held before it ran.
-        await ceilingDecision?.release().catch(() => {});
+        // The month now holds what this turn's calls logged, not the estimate held before it ran: the hold is released
+        // only once those rows are saved (a failed save keeps it until it expires).
+        await endTurnHold(ceilingDecision, turnCosts);
         // Any path that did not settle the turn (provider failure, early return, thrown error) leaves it
         // free and re-askable. The update matches only this claim, so it can never undo a completed turn.
         if (claimToken && turnId && !turnSettled) {

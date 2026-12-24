@@ -205,27 +205,31 @@ function isMissingColumn(err: { code?: string; message?: string } | null | undef
 }
 
 /**
- * Fire-and-forget: log one LLM call's usage + cost. Never throws.
+ * Log one LLM call's usage + cost. Never throws; resolves true when the row was saved, false when it was not
+ * (callers that only log may ignore it; the spending hold waits on it, spend-ceiling.ts `createTurnCosts`).
  * Until the column migration is applied, the extended row is refused as a missing column and the legacy row
  * is written instead, so logging never stops and cost_usd is correct either way.
  */
-export async function recordLlmUsage(params: RecordLlmUsageParams, db: () => ReturnType<typeof sb> = sb): Promise<void> {
+export async function recordLlmUsage(params: RecordLlmUsageParams, db: () => ReturnType<typeof sb> = sb): Promise<boolean> {
   try {
     const { legacy, extended } = usageRow(params);
     const client = db();
     const r = await client.from('llm_usage_log').insert(extended);
-    if (r?.error && isMissingColumn(r.error)) {
-      if ('fixture_id' in extended || 'eval_pass' in extended) {
-        const withoutEval = { ...extended };
-        delete withoutEval.fixture_id;
-        delete withoutEval.eval_pass;
-        const r2 = await client.from('llm_usage_log').insert(withoutEval);
-        if (r2?.error && isMissingColumn(r2.error)) await client.from('llm_usage_log').insert(legacy);
-      } else {
-        await client.from('llm_usage_log').insert(legacy);
-      }
+    if (!r?.error) return true;
+    if (!isMissingColumn(r.error)) return false;
+    if ('fixture_id' in extended || 'eval_pass' in extended) {
+      const withoutEval = { ...extended };
+      delete withoutEval.fixture_id;
+      delete withoutEval.eval_pass;
+      const r2 = await client.from('llm_usage_log').insert(withoutEval);
+      if (!r2?.error) return true;
+      if (!isMissingColumn(r2.error)) return false;
     }
-  } catch { /* telemetry must never break the request */ }
+    const r3 = await client.from('llm_usage_log').insert(legacy);
+    return !r3?.error;
+  } catch { /* telemetry must never break the request */
+    return false;
+  }
 }
 
 /** Rows per page when summing usage (PostgREST caps a response at 1,000 rows). */

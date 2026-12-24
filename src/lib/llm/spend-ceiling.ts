@@ -74,6 +74,47 @@ export async function reserveSpendCeiling(userEmail: string | null | undefined, 
   return { state: r.state, release: r.release };
 }
 
+/** How long the end of a turn waits for its cost rows to land before it gives up and leaves the hold to expire. */
+export const COST_SAVE_WAIT_MS = 10_000;
+
+/**
+ * The real-cost rows one turn writes (recordLlmUsage), tracked so the turn's hold is released only AFTER they are
+ * saved: releasing first let the month dip by the estimate while a row was still on its way (the gap listed on #3666).
+ */
+export function createTurnCosts() {
+  const saves: Array<Promise<boolean>> = [];
+  return {
+    /** Tracks one recordLlmUsage(...) save; never throws, never blocks the turn. */
+    track(save: Promise<boolean>): void {
+      saves.push(Promise.resolve(save).catch(() => false)); // trap-ok: false = NOT saved, which keeps the hold (never read as zero)
+    },
+    /** True only when every save tracked so far landed within `waitMs`. */
+    async allSaved(waitMs = COST_SAVE_WAIT_MS): Promise<boolean> {
+      if (!saves.length) return true;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<boolean>((r) => { timer = setTimeout(() => r(false), waitMs); });
+      const all = Promise.all(saves).then((oks) => oks.every(Boolean));
+      try { return await Promise.race([all, timeout]); } finally { clearTimeout(timer); }
+    },
+  };
+}
+export type TurnCosts = ReturnType<typeof createTurnCosts>;
+
+/**
+ * Ends a turn's hold once its cost rows are saved. A row that failed or did not land in time keeps the hold, which
+ * stops counting after spend-reservation.ts RESERVATION_TTL_MS (10 minutes): the month never drops below what was
+ * spent while the turn's own rows are missing. Never throws.
+ */
+export async function endTurnHold(decision: CeilingDecision | null, costs: TurnCosts, waitMs = COST_SAVE_WAIT_MS): Promise<void> {
+  if (!decision) return;
+  const saved = await costs.allSaved(waitMs).catch(() => false); // trap-ok: a failed wait keeps the hold, the safe side
+  if (!saved) {
+    console.warn('[llm-budget] a turn cost was not saved; its hold stays until it expires');
+    return;
+  }
+  await decision.release().catch(() => {});
+}
+
 /** True when the turn must skip Claude (research mode, the intelligence gate, a Claude standard turn). */
 export const pastCeiling = (s: SpendCeilingState | null): boolean => s === 'over' || s === 'unknown';
 

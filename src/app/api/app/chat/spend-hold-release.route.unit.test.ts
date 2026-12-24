@@ -1,0 +1,126 @@
+/**
+ * The month must never dip between a turn's hold being released and its real cost being saved (coordinator,
+ * 2026-12-24 13:50Z, the gap listed on #3666). Through the real route: the intelligence gate turn holds the month,
+ * saves two cost rows that take 60 ms to land, and only then may release the hold. A save that fails keeps the hold
+ * (it expires on its own after spend-reservation.ts RESERVATION_TTL_MS).
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readSse, chatRequest, withinMs } from './__fixtures__/route-harness';
+
+const h = vi.hoisted(() => ({
+  runMcpTool: vi.fn(),
+  runGate: vi.fn(),
+  extract: vi.fn(),
+  inserts: [] as Array<Record<string, unknown>>,
+  log: [] as string[],
+  saveMs: 60,
+  saveOk: true,
+  releases: 0,
+}));
+
+vi.mock('@supabase/supabase-js', () => {
+  const chain: Record<string, unknown> = {};
+  const self = () => chain;
+  for (const m of ['from', 'select', 'eq', 'in', 'order', 'limit', 'update', 'upsert', 'ilike', 'or', 'gte', 'lte', 'neq', 'is']) chain[m] = vi.fn(self);
+  chain.insert = vi.fn((row: unknown) => { for (const r of Array.isArray(row) ? row : [row]) h.inserts.push(r as Record<string, unknown>); return chain; });
+  chain.maybeSingle = vi.fn(async () => ({ data: null, error: null }));
+  chain.single = vi.fn(async () => ({ data: null, error: null }));
+  chain.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(res);
+  return { createClient: () => chain };
+});
+vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: vi.fn(async (_r: unknown, email: string) => ({ authenticated: true, email })) }));
+vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: vi.fn(async () => true) }));
+vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: vi.fn() }));
+vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => ({}), loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => '' }));
+// A turn's real cost takes `saveMs` to land in llm_usage_log, and the save can fail (`saveOk`).
+vi.mock('@/lib/llm/usage-cost', async (orig) => ({
+  ...(await orig<typeof import('@/lib/llm/usage-cost')>()),
+  isUserOverBudget: vi.fn(async () => false),
+  recordLlmUsage: vi.fn(async (p: { job?: string }) => {
+    h.log.push(`save start ${p.job}`);
+    await new Promise((r) => setTimeout(r, h.saveMs));
+    h.log.push(`save ${h.saveOk ? 'done' : 'failed'} ${p.job}`);
+    return h.saveOk;
+  }),
+}));
+// The turn holds $0.60 on the month before it runs; release() is what this file watches.
+vi.mock('@/lib/llm/spend-ceiling', async (orig) => ({
+  ...(await orig<typeof import('@/lib/llm/spend-ceiling')>()),
+  reserveSpendCeiling: vi.fn(async () => ({ state: 'under' as const, release: async () => { h.releases += 1; h.log.push('release'); } })),
+}));
+vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: vi.fn(async () => {}) }));
+vi.mock('@/lib/chat/mentioned-notice', () => ({ resolveMentionedNotice: vi.fn(async () => ({ status: 'none' })), answerUsesNotice: () => false }));
+vi.mock('@/lib/chat/card-chat-turns', () => ({ parseTurnId: () => null, claimCardTurn: vi.fn(), completeCardTurn: vi.fn(), failCardTurn: vi.fn() }));
+vi.mock('@/lib/mcp/credits', async (orig) => ({ ...(await orig<typeof import('@/lib/mcp/credits')>()), logCall: vi.fn(async () => {}) }));
+vi.mock('@/lib/mcp/tool-registry', async (orig) => ({ ...(await orig<typeof import('@/lib/mcp/tool-registry')>()), runMcpTool: h.runMcpTool }));
+vi.mock('@/lib/ask-mindy/company-profile', async (orig) => ({ ...(await orig<typeof import('@/lib/ask-mindy/company-profile')>()), loadCompanyProfile: vi.fn(async () => ({ status: 'ok', workspace: 'own', profile: { companyName: 'Acme Clean', certifications: [{ name: 'WOSB', source: 'self_reported' }], unknown: [] } })) }));
+vi.mock('@/lib/ask-mindy/intelligence-gate', async (orig) => ({ ...(await orig<typeof import('@/lib/ask-mindy/intelligence-gate')>()), runIntelligenceGate: h.runGate }));
+vi.mock('@/lib/ask-mindy/gate-intent', async (orig) => ({ ...(await orig<typeof import('@/lib/ask-mindy/gate-intent')>()), extractWorkPhrase: h.extract }));
+
+const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST'] as const;
+const saved: Record<string, string | undefined> = {};
+const EMAIL = 'erika@example.com';
+const FL_Q = 'What open opportunities are there for janitorial services in Florida?';
+const gateResult = {
+  status: 'complete', attempts: 1,
+  decision: { headline: 'Start with West Palm Beach.', pursuits: [], ruled_out: '', gaps: [], next_question: 'Are you small?' },
+  evaluation: { pass: true, results: [], fix: [] },
+  checks: [],
+  report: null,
+  answer: 'Start with West Palm Beach.',
+  cost: { analystIn: 10, analystOut: 5, evalIn: 4, evalOut: 2 },
+};
+
+beforeEach(() => {
+  for (const k of ENV_KEYS) saved[k] = process.env[k];
+  process.env.OPENAI_API_KEY = 'sk-test';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'srk-test';
+  process.env.ASK_MINDY_INTELLIGENCE_GATE = 'true';
+  process.env.ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST = EMAIL;
+  h.inserts.length = 0;
+  h.log.length = 0;
+  h.saveMs = 60;
+  h.saveOk = true;
+  h.releases = 0;
+  h.runMcpTool.mockReset();
+  h.runMcpTool.mockImplementation(async () => ({ result: { ok: true }, credits: 0 }));
+  h.runGate.mockReset();
+  h.runGate.mockImplementation(async () => gateResult);
+  h.extract.mockReset();
+  h.extract.mockImplementation(async () => 'janitorial services');
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no network in this test'); }));
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  for (const k of ENV_KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function ask() {
+  const { POST } = await import('./route');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await withinMs(readSse(await POST(chatRequest({ message: FL_Q, email: EMAIL }) as any)), 5000, 'chat stream');
+  await new Promise((r) => setTimeout(r, 300)); // anything still running after the stream closed
+}
+
+describe('the spending hold is released only after the turn\'s real cost is saved', () => {
+  it('both cost rows are saved before the hold is released, and it is released once', async () => {
+    await ask();
+    const saves = h.log.filter((l) => l.startsWith('save start'));
+    expect(saves.length).toBe(2);
+    const releasedAt = h.log.indexOf('release');
+    const lastSaved = Math.max(...h.log.map((l, i) => (l.startsWith('save done') ? i : -1)));
+    expect(lastSaved).toBeGreaterThanOrEqual(0);
+    expect(releasedAt).toBeGreaterThan(lastSaved);
+    expect(h.releases).toBe(1);
+  });
+
+  it('a cost that fails to save keeps the hold (it expires after 10 minutes), so the month does not drop by the estimate', async () => {
+    h.saveOk = false;
+    await ask();
+    expect(h.log.some((l) => l.startsWith('save failed'))).toBe(true);
+    expect(h.releases).toBe(0);
+  });
+});
