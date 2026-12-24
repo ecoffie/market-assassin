@@ -16,6 +16,17 @@ const h = vi.hoisted(() => ({
   saveMs: 60,
   saveOk: true,
   releases: 0,
+  lifetimes: [] as Array<Promise<unknown>>,
+}));
+
+// On Vercel the function may stop once the response stream closes; after() is what keeps it alive. Each registered
+// callback's promise is recorded, and it logs 'lifetime settled' when the extension ends.
+vi.mock('next/server', async (orig) => ({
+  ...(await orig<typeof import('next/server')>()),
+  after: vi.fn((task: unknown) => {
+    const run = typeof task === 'function' ? (task as () => unknown)() : task;
+    h.lifetimes.push(Promise.resolve(run).then(() => { h.log.push('lifetime settled'); }));
+  }),
 }));
 
 vi.mock('@supabase/supabase-js', () => {
@@ -82,6 +93,7 @@ beforeEach(() => {
   h.saveMs = 60;
   h.saveOk = true;
   h.releases = 0;
+  h.lifetimes.length = 0;
   h.runMcpTool.mockReset();
   h.runMcpTool.mockImplementation(async () => ({ result: { ok: true }, credits: 0 }));
   h.runGate.mockReset();
@@ -122,5 +134,14 @@ describe('the spending hold is released only after the turn\'s real cost is save
     await ask();
     expect(h.log.some((l) => l.startsWith('save failed'))).toBe(true);
     expect(h.releases).toBe(0);
+  });
+
+  it('the function is kept alive (after()) until the hold is released, also on a turn that is not research', async () => {
+    await ask();
+    await Promise.all(h.lifetimes);
+    expect(h.lifetimes.length).toBeGreaterThan(0);
+    const releasedAt = h.log.indexOf('release');
+    expect(releasedAt).toBeGreaterThanOrEqual(0);
+    expect(h.log.lastIndexOf('lifetime settled')).toBeGreaterThan(releasedAt);
   });
 });

@@ -762,10 +762,12 @@ export async function POST(request: NextRequest) {
   const researchCapNotice = researchEligible && researchCap && !researchCap.allowed ? researchCap.notice : null;
   // What opens a standard (non-research) answer: the cap notice, and a plain note when its screenshots were not read.
   // A research turn must finish and save even if the browser disconnects (Eric, 2026-11-25: no background job).
-  // after() keeps the function alive until the research work settles, within maxDuration.
-  let researchSettled: () => void = () => {};
-  if (researchTurn) {
-    const settled = new Promise<void>((resolve) => { researchSettled = resolve; });
+  // A turn holding the month (ceilingDecision 'under') must also outlive the closed response: its cost saves and the
+  // hold's release run after the stream ends, and a stopped function would leave the hold counted until it expires.
+  // after() keeps the function alive until the turn settles, within maxDuration.
+  let turnLifetimeSettled: () => void = () => {};
+  if (researchTurn || ceilingDecision?.state === 'under') {
+    const settled = new Promise<void>((resolve) => { turnLifetimeSettled = resolve; });
     try { after(() => settled); } catch { /* outside a request scope (unit tests): nothing to extend */ }
   }
   const standardLeadNotice = [overCeiling ? ceilingNotice(spendCeiling) : null, researchCapNotice, !researchTurn && turnImages.length ? SCREENSHOT_NOT_READ : null].filter(Boolean).join('\n\n') || null;
@@ -3804,15 +3806,19 @@ export async function POST(request: NextRequest) {
       } finally {
         stopHeartbeat();
         clearTimeout(watchdog);
-        researchSettled();
-        // The month now holds what this turn's calls logged, not the estimate held before it ran: the hold is released
-        // only once those rows are saved (a failed save keeps it until it expires).
-        await endTurnHold(ceilingDecision, turnCosts);
-        // Any path that did not settle the turn (provider failure, early return, thrown error) leaves it
-        // free and re-askable. The update matches only this claim, so it can never undo a completed turn.
-        if (claimToken && turnId && !turnSettled) {
-          await failCardTurn({ turnId, claimToken, reason: 'turn_error' })
-            .catch((e) => console.error('[chat] card turn fail-mark failed:', (e as Error)?.message));
+        try {
+          // The month now holds what this turn's calls logged, not the estimate held before it ran: the hold is released
+          // only once those rows are saved (a failed save keeps it until it expires).
+          await endTurnHold(ceilingDecision, turnCosts);
+          // Any path that did not settle the turn (provider failure, early return, thrown error) leaves it
+          // free and re-askable. The update matches only this claim, so it can never undo a completed turn.
+          if (claimToken && turnId && !turnSettled) {
+            await failCardTurn({ turnId, claimToken, reason: 'turn_error' })
+              .catch((e) => console.error('[chat] card turn fail-mark failed:', (e as Error)?.message));
+          }
+        } finally {
+          // Only now may the function stop: the hold is released (or deliberately kept) and the turn is marked.
+          turnLifetimeSettled();
         }
       }
     },
