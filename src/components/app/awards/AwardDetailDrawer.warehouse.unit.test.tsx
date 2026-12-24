@@ -42,14 +42,14 @@ describe('AwardDetailDrawer — warehouse backup on a 503', () => {
     await flush();
     expect(tid('award-warehouse-label')).toContain('loaded Dec 21, 2019');
     expect(tid('award-warehouse-holder')).toBe('ACME FEDERAL LLC');
-    expect(tid('award-warehouse-amount')).toBe('$1.5M');
+    expect(tid('award-warehouse-amount')).toBe('$1,500,000.00');
     expect(tid('award-warehouse-end')).toBe('Sep 29, 2027');
     expect(tid('award-warehouse-note')).toMatch(/one award per contract number/);
     // Eric 2026-12-24: the copy's amount is obligated to date, never a live ceiling; the newest transaction is shown.
     expect(tid('award-warehouse-amount-label')).toBe('Obligated to date');
     expect(tid('award-warehouse-amount-caption')).toMatch(/not the ceiling/);
     expect(tid('award-warehouse-last-action')).toBe('Nov 2, 2019');
-    expect(host.textContent).not.toMatch(/\bceiling\b[^.]*\$1\.5M/i);
+    expect(host.textContent).not.toMatch(/\bceiling\b[^.]*\$1,500,000/i);
     expect(host.textContent).not.toMatch(/not found|isn’t on file/i);
     expect(host.textContent).not.toContain('$0');
   });
@@ -60,6 +60,14 @@ describe('AwardDetailDrawer — warehouse backup on a 503', () => {
     act(() => root.render(<AwardDetailDrawer piid="77344421F0104" email="u@example.com" />));
     await flush();
     expect(tid('award-warehouse-last-action')).toBe('not reported');
+  });
+
+  it('a missing amount reads "not reported", never $0', async () => {
+    const w = { ...warehouse, award: { ...warehouse.award, obligated: null } };
+    authedFetch.mockResolvedValue({ status: 503, json: async () => ({ success: false, unavailable: true, error: 'x', warehouse: w }) });
+    act(() => root.render(<AwardDetailDrawer piid="77344421F0104" email="u@example.com" />));
+    await flush();
+    expect(tid('award-warehouse-amount')).toBe('not reported');
   });
 
   it('forwards ?usaspending=skip from the page to the API (the server honours it only on a Preview)', async () => {

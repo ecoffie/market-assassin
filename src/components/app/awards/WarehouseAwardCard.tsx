@@ -5,7 +5,6 @@
  * Holder, amount obligated to date (never shown as a ceiling), end date and newest transaction, with the load date. Fields the copy does not have (ceiling, parent vehicle,
  * potential end date) are blank, never 0. Kept in its own file so the award drawer changes stay small.
  */
-import { formatReportedAmount } from '@/lib/mindy/formatters';
 import type { WarehouseAwardResult } from '@/lib/usaspending/warehouse-award';
 
 export type FoundWarehouseAward = Extract<WarehouseAwardResult, { state: 'found' }>;
@@ -21,6 +20,12 @@ const fmtDate = (s?: string | null) => {
   const d = new Date(s);
   return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 };
+
+// Exact dollars and cents (Eric 2026-12-24: the panel shows $1,030,118.57, not a rounded figure). Missing reads "not reported".
+const fmtExactUsd = (n: number | null) =>
+  n === null || !Number.isFinite(n)
+    ? 'not reported'
+    : n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function WarehouseAwardCard({
   warehouse,
@@ -46,7 +51,7 @@ export default function WarehouseAwardCard({
         </div>
         <div>
           <div className="text-[10px] uppercase tracking-wider text-faint" data-testid="award-warehouse-amount-label">Obligated to date</div>
-          <div className="text-sm font-semibold text-emerald-300" data-testid="award-warehouse-amount">{formatReportedAmount(a.obligated)}</div>
+          <div className="text-sm font-semibold text-emerald-300" data-testid="award-warehouse-amount">{fmtExactUsd(a.obligated)}</div>
           <div className="text-[10px] text-faint" data-testid="award-warehouse-amount-caption">not the ceiling; the ceiling isn’t in Mindy’s copy</div>
         </div>
         <div>
