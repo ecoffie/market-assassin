@@ -258,6 +258,23 @@ describe('the intelligence gate: a lost or failed model call keeps the hold (Cod
   });
 });
 
+describe('the intelligence gate: a model call that never ran logs nothing, so it cannot keep the hold (Codex on #3613 at 8a43dcac6)', () => {
+  it('a gate answer whose evaluator never ran logs only the analyst, and the hold is released once', async () => {
+    h.runGate.mockImplementation(async () => ({ ...gateResult, cost: { analystIn: 10, analystOut: 5, evalIn: 0, evalOut: 0 } }));
+    await ask();
+    expect(h.log).toContain('save start intelligence_gate_analyst');
+    expect(h.log).not.toContain('save start intelligence_gate_evaluator');
+    expect(h.releases).toBe(1);
+  });
+
+  it('a gate answer that called no model (e.g. measurement_failure before the analyst) logs no gate row, and the hold is released once', async () => {
+    h.runGate.mockImplementation(async () => ({ ...gateResult, status: 'measurement_failure', cost: { analystIn: 0, analystOut: 0, evalIn: 0, evalOut: 0 } }));
+    await ask();
+    expect(h.log.filter((l) => l.startsWith('save start intelligence_gate'))).toEqual([]);
+    expect(h.releases).toBe(1);
+  });
+});
+
 describe('a Claude answer request lost without a response (Reviewer B on #3666 at aef8ee733)', () => {
   beforeEach(() => {
     delete process.env.ASK_MINDY_INTELLIGENCE_GATE;

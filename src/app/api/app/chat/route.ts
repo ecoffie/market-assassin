@@ -1001,8 +1001,9 @@ export async function POST(request: NextRequest) {
                 }
               }
               const { analystIn, analystOut, evalIn, evalOut } = gate.cost;
-              turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_analyst', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5', usage: { prompt_tokens: analystIn, completion_tokens: analystOut } }));
-              turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_evaluator', provider: 'anthropic', model: process.env.ASK_MINDY_EVALUATOR_MODEL || 'claude-sonnet-5-5', usage: { prompt_tokens: evalIn, completion_tokens: evalOut } }));
+              // Only a call that ran is logged: a zero-token row would log an unknown cost and keep the hold for nothing.
+              if (analystIn || analystOut) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_analyst', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5', usage: { prompt_tokens: analystIn, completion_tokens: analystOut } }));
+              if (evalIn || evalOut) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_evaluator', provider: 'anthropic', model: process.env.ASK_MINDY_EVALUATOR_MODEL || 'claude-sonnet-5-5', usage: { prompt_tokens: evalIn, completion_tokens: evalOut } }));
               // A call the gate's deadline cut off after it was sent may still be billed: logged with an unknown cost.
               if (gate.cost.lostCalls) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_lost', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5' }));
               persistExchange({
