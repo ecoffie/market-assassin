@@ -989,7 +989,12 @@ export async function POST(request: NextRequest) {
               // Only publishing the report failed and no call was lost: every model call is in a row above, so the failure
               // row (still written) does not hold the month for an unknown cost (Codex on #3613 at e742c01d5).
               const publishOnly = (err as { gatePhase?: string } | null)?.gatePhase === 'publish' && !!gc && !gc.lostCalls;
-              if (!publishOnly) turnCosts.track(failedSave);
+              // A gate call cut off at max_tokens with its usage reported is in its own row above, so with the earlier calls
+              // measured and none lost the failure row does not hold the month either (Codex on #3613 at c9ce1190d). A
+              // truncated call always produced output, so zero tokens means the provider sent no usage: unknown, kept.
+              const tu = err instanceof LlmTruncatedError ? (err as { job?: string; usage?: { completion_tokens: number } }) : null;
+              const truncatedMeasured = !!tu?.job && (tu.usage?.completion_tokens ?? 0) > 0 && !!gc && !gc.lostCalls;
+              if (!publishOnly && !truncatedMeasured) turnCosts.track(failedSave);
             }
             if (gate) {
               // A capped research user answered by the gate still gets the cap notice first.

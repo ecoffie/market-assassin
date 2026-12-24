@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readSse, chatRequest, withinMs, isPlannerCall, plannerResponse, answerStream } from './__fixtures__/route-harness';
+import { truncatedCall } from '@/lib/llm/truncation';
 
 const h = vi.hoisted(() => ({
   runMcpTool: vi.fn(),
@@ -269,6 +270,26 @@ describe('the intelligence gate: a lost or failed model call keeps the hold (Cod
   });
   it('control: a publish failure after a lost model call keeps the hold (the lost call may be billed)', async () => {
     h.runGate.mockImplementation(async () => { throw Object.assign(new Error('report store down (test)'), { gatePhase: 'publish', gateCost: { analystIn: 10, analystOut: 5, evalIn: 4, evalOut: 2, lostCalls: 1 } }); });
+    await ask();
+    expect(h.releases).toBe(0);
+  });
+  it('a gate call cut off at max_tokens, with its usage and every earlier call measured, releases the hold once (Codex on #3613 at c9ce1190d)', async () => {
+    h.runGate.mockImplementation(async () => { throw Object.assign(truncatedCall('ask_mindy.evaluator', 'intelligence_gate_evaluator_truncated', 'claude-sonnet-5-5', { input_tokens: 900, output_tokens: 4000 }, 4000), { gateCost: { analystIn: 10, analystOut: 5, evalIn: 0, evalOut: 0 } }); });
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
+      return isPlannerCall(body) ? plannerResponse([]) : answerStream(['Hello ', 'there.']);
+    }));
+    await ask();
+    expect(h.log).toEqual(expect.arrayContaining(['save start intelligence_gate_evaluator_truncated', 'save start intelligence_gate_analyst', 'save start intelligence_gate_failed']));
+    expect(h.releases).toBe(1);
+  });
+  it('control: a truncated gate call after a lost model call keeps the hold', async () => {
+    h.runGate.mockImplementation(async () => { throw Object.assign(truncatedCall('ask_mindy.evaluator', 'intelligence_gate_evaluator_truncated', 'claude-sonnet-5-5', { input_tokens: 900, output_tokens: 4000 }, 4000), { gateCost: { analystIn: 10, analystOut: 5, evalIn: 0, evalOut: 0, lostCalls: 1 } }); });
+    await ask();
+    expect(h.releases).toBe(0);
+  });
+  it('control: a truncated gate call whose usage the provider did not report keeps the hold (its cost is unknown, not $0)', async () => {
+    h.runGate.mockImplementation(async () => { throw Object.assign(truncatedCall('ask_mindy.analyst', 'intelligence_gate_analyst_truncated', 'claude-opus-5-5', undefined, 8000), { gateCost: { analystIn: 0, analystOut: 0, evalIn: 0, evalOut: 0 } }); });
     await ask();
     expect(h.releases).toBe(0);
   });
