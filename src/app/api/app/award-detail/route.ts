@@ -20,7 +20,12 @@
  * Shared contract numbers (#3465): a task-order PIID can name many awards. The route never picks one:
  *   409 { success: false, ambiguous: true, capped, candidates, candidates_total, piid_matches }  — several awards; choose
  *   409 { success: false, ambiguous: false, capped: true, candidates, ... }                      — search capped, 0-1 left
- *   503 { success: false, unavailable: true }                                                    — USAspending failed
+ *   503 { success: false, unavailable: true, warehouse }                                         — USAspending failed
+ *
+ * Warehouse backup (2026-12-24): when live USAspending does not answer (timeout or 5xx, never a live 404), the 503
+ * carries `warehouse` from Mindy's weekly copy (warehouseAwardFallback, shared with MCP get_award_detail): the
+ * holder, amount obligated and end date, with the load date. It stays a 503 so a caller that only knows `detail`
+ * still reads "unavailable", never "not found". warehouse.state is found | not_in_warehouse | unavailable.
  * Optional narrowing params (same as the MCP tool): parent_piid, agency, recipient, recipient_uei. The announced-award
  * fallback runs only on a confirmed miss, never on an ambiguous or capped number.
  */
@@ -30,11 +35,13 @@ import { buildRecordChecksBlock, fetchParentAwardContext } from '@/lib/usaspendi
 import { ANNOUNCED_NOT_PUBLISHED_LABEL, ANNOUNCED_SOURCE_TAG, defaultDodAwardsSource } from '@/lib/dod-contracts/lookup';
 import type { AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
 import { timedAnnouncementForAward, timedResolveAnnounced, type DodSourceFor } from '@/lib/dod-contracts/timed-check';
+import { warehouseAwardFallback } from '@/lib/usaspending/warehouse-award';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
-// Worst case: PIID search budget (6s) + detail (5s) + DoD check (2.5s) + parent lookup (4s) = 17.5s, inside maxDuration,
+// Worst case: PIID search budget (6s) + detail (5s) + DoD check (2.5s) + parent lookup (4s) = 17.5s, inside maxDuration.
+// The warehouse backup (3.5s) runs only on the unavailable paths, which skip the DoD check and parent lookup: <= 14.5s,
 // so a slow upstream answers "unavailable" from this route instead of a platform FUNCTION_INVOCATION_TIMEOUT. The DoD
 // check's box (DOD_CHECK_TIMEOUT_MS) and its cancellation are shared with MCP get_award_detail (timed-check.ts, rule 9).
 const dodSource: DodSourceFor = (signal) => defaultDodAwardsSource({ signal });
@@ -54,6 +61,14 @@ async function announcementBlock(detail: AwardDetail, piid: string | null): Prom
   return block.check === 'not_applicable' ? null : block;
 }
 const TTL = 60 * 60 * 1000; // 1h
+
+/** Live USAspending did not answer: 503 (never "not found"), with the award from Mindy's weekly copy when it has it. */
+async function unavailableResponse(reason: string, key: { id?: string | null; piid?: string | null }): Promise<NextResponse> {
+  console.error('[award-detail] USASpending unavailable:', reason);
+  const warehouse = await warehouseAwardFallback(key);
+  if (warehouse.state === 'unavailable') console.error('[award-detail] warehouse backup unavailable:', warehouse.reason);
+  return NextResponse.json({ success: false, unavailable: true, error: 'USASpending could not be reached. Try again.', warehouse }, { status: 503 });
+}
 
 async function announcedResponse(piid: string, notFound: NextResponse): Promise<NextResponse> {
   const r = await timedResolveAnnounced(dodSource, piid);
@@ -109,10 +124,7 @@ export async function GET(request: NextRequest) {
           : `Contract number ${piid} matched more awards than the search returns; narrow it with the parent vehicle.`,
       }, { status: 409 });
     }
-    if (r.state === 'unavailable') {
-      console.error('[award-detail] USASpending unavailable:', r.reason);
-      return NextResponse.json({ success: false, unavailable: true, error: 'USASpending could not be reached. Try again.' }, { status: 503 });
-    }
+    if (r.state === 'unavailable') return unavailableResponse(r.reason, { piid });
     if (r.state === 'not_found' && r.matched > 0) {
       // Filters removed every award of a contract number USAspending HAS (Reviewer A on #3471): say so, and never fall
       // back to announced awards, which could only attach an unrelated record.
@@ -154,10 +166,7 @@ export async function GET(request: NextRequest) {
   // fetchAwardDetailChecked: an upstream 5xx is UNAVAILABLE (503, retry), never "not found" plus an announced
   // fallback (Reviewer B P3 on #3471).
   const checked = await fetchAwardDetailChecked(id);
-  if (checked.state === 'unavailable') {
-    console.error('[award-detail] USASpending unavailable:', checked.reason);
-    return NextResponse.json({ success: false, unavailable: true, error: 'USASpending could not be reached. Try again.' }, { status: 503 });
-  }
+  if (checked.state === 'unavailable') return unavailableResponse(checked.reason, { id });
   if (checked.state === 'not_found') {
     const notFound = NextResponse.json({ success: false, error: 'Award not found on USASpending' }, { status: 404 });
     return wantAnnounced ? announcedResponse(piid!, notFound) : notFound;

@@ -18,6 +18,7 @@ import { formatAwardCeiling, formatReportedAmount } from '@/lib/mindy/formatters
 import type { AnnouncedAward, AnnouncedCorrection } from '@/lib/dod-contracts/lookup';
 import type { AwardAnnouncement, FillField } from '@/lib/dod-contracts/award-fill';
 import AwardCandidateChooser, { isAwardChoice, type AwardChoicePayload } from './AwardCandidateChooser';
+import WarehouseAwardCard, { isFoundWarehouseAward, type FoundWarehouseAward } from './WarehouseAwardCard';
 
 export interface AwardDetailData {
   /** null when USASpending omits the obligation (#2784): render "not reported", never $0. */
@@ -77,7 +78,7 @@ export default function AwardDetailDrawer({
   email: string | null;
   className?: string;
 }) {
-  const [state, setState] = useState<'loading' | 'error' | 'unchecked' | 'unavailable' | AwardDetailData | { announced: AnnouncedAwardPayload } | { choice: AwardChoicePayload }>('loading');
+  const [state, setState] = useState<'loading' | 'error' | 'unchecked' | 'unavailable' | AwardDetailData | { announced: AnnouncedAwardPayload } | { choice: AwardChoicePayload } | { warehouse: FoundWarehouseAward }>('loading');
   // #3465: the award the user picked when the contract number names several awards (opened by its full id).
   // A choice belongs to the contract number it was made for: kept with that key, it stops applying the moment the
   // piid (or award id) changes on a mounted drawer, so a stale choice never shows another PIID's award (Reviewer B on
@@ -100,6 +101,8 @@ export default function AwardDetailDrawer({
       else if (data?.success && data.announced) setState({ announced: data.announced as AnnouncedAwardPayload });
       else if (data?.announced_check === 'unavailable') setState('unchecked');
       else if (isAwardChoice(data)) setState({ choice: data });
+      // Live USAspending did not answer: the award from Mindy's weekly copy when it has it, else "unknown" (never "not found").
+      else if ((res.status === 503 || data?.unavailable) && isFoundWarehouseAward(data?.warehouse)) setState({ warehouse: data.warehouse });
       else if (res.status === 503 || data?.unavailable) setState('unavailable');
       else setState('error');
     } catch {
@@ -107,6 +110,9 @@ export default function AwardDetailDrawer({
     }
   }, [effectiveId, piid, email]);
 
+  // Fetch on key change; the synchronous 'loading' reset inside load() is intended (existing behaviour, flagged by the
+  // newer react-hooks rule when this file changed).
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load(); }, [load]);
 
   if (state === 'loading') {
@@ -137,6 +143,7 @@ export default function AwardDetailDrawer({
     );
   }
   if ('announced' in state) return <AnnouncedAwardCard payload={state.announced} className={className} />;
+  if ('warehouse' in state) return <WarehouseAwardCard warehouse={state.warehouse} onRetry={load} fallbackUrl={fallbackUrl} className={className} />;
   if ('choice' in state) return <AwardCandidateChooser piid={piid || ''} choice={state.choice} onChoose={choose} className={className} />;
   const d = state;
   return (
