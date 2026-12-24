@@ -42,9 +42,11 @@ describe('privacy policy: the connector for AI assistants', () => {
     expect(section).toMatch(/Anyone who has that link can open the report/);
     expect(section).toMatch(/work email and phone number/);
     expect(section).toMatch(/search words/);
-    expect(section).not.toMatch(/adds contacts to a CRM|revokes its access immediately/);
+    expect(section).not.toMatch(/adds contacts to a CRM/);
     expect(ACCESS_TTL_SEC).toBe(60 * 60);
     expect(REFRESH_TTL_SEC).toBe(60 * 24 * 60 * 60);
+    // Access tokens are signed and never looked up again, so nothing ends them early. No section may say otherwise.
+    expect(html).not.toMatch(/access immediately|invalidates them immediately/);
     expect(section).toMatch(/ends within an hour/);
     expect(section).toMatch(/not used for 60 days expires/);
   });

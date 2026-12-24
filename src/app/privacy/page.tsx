@@ -171,7 +171,8 @@ export default function PrivacyPolicyPage() {
             <li>
               <strong className="text-(--mp-ink)">Authentication tokens</strong> &mdash; access tokens expire
               after 1 hour, refresh tokens after 60 days, and authorization codes after 5 minutes and are
-              single-use. Revoking a connection invalidates them immediately.
+              single-use. Revoking a connection cancels its refresh
+              token right away, and an access token already issued runs out within the hour.
             </li>
             <li>
               <strong className="text-(--mp-ink)">Email and SMS delivery records</strong> &mdash; kept while your
