@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AWARDS_LEGACY_COLUMNS, COMPETITION_COLUMNS, IDV_IDENTITY_COLUMNS } from './awards-schema';
+import { AWARD_TERMS_COLUMNS, AWARDS_LEGACY_COLUMNS, COMPETITION_COLUMNS, IDV_IDENTITY_COLUMNS } from './awards-schema';
 import { AwardsSchemaUnreadableError, resolveOptionalColumnGroups } from './schema-read';
 
 const cols = (list: ReadonlyArray<{ target: string; type: string }>) => list.map((c) => ({ name: c.target, dataType: c.type }));
 const legacy = cols(AWARDS_LEGACY_COLUMNS);
 const idv = cols(IDV_IDENTITY_COLUMNS);
 const comp = cols(COMPETITION_COLUMNS);
+const terms = cols(AWARD_TERMS_COLUMNS);
 
 // The error a read-only key with table-level dataViewer on `awards` gets (measured 2026-12-13).
 const DENIED = Object.assign(
@@ -32,9 +33,10 @@ describe('awards schema read fails closed (1c: no silent legacy MERGE)', () => {
   });
 
   it('a readable schema decides as before: both groups present, IDV only, or genuinely legacy', () => {
-    expect(resolveOptionalColumnGroups({ ok: true, columns: [...legacy, ...idv, ...comp] })).toEqual({ idv: true, competition: true });
-    expect(resolveOptionalColumnGroups({ ok: true, columns: [...legacy, ...idv] })).toEqual({ idv: true, competition: false });
-    expect(resolveOptionalColumnGroups({ ok: true, columns: legacy })).toEqual({ idv: false, competition: false });
+    expect(resolveOptionalColumnGroups({ ok: true, columns: [...legacy, ...idv, ...comp] })).toEqual({ idv: true, competition: true, awardTerms: false });
+    expect(resolveOptionalColumnGroups({ ok: true, columns: [...legacy, ...idv] })).toEqual({ idv: true, competition: false, awardTerms: false });
+    expect(resolveOptionalColumnGroups({ ok: true, columns: legacy })).toEqual({ idv: false, competition: false, awardTerms: false });
+    expect(resolveOptionalColumnGroups({ ok: true, columns: [...legacy, ...idv, ...comp, ...terms] })).toEqual({ idv: true, competition: true, awardTerms: true });
   });
 
   it('a partial IDV DDL still refuses', () => {

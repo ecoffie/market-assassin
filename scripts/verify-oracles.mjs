@@ -526,7 +526,7 @@ if (want('forecast-match')) {
 if (want('awards-schema')) {
   try {
     const { bqQuery } = await import('@/lib/bigquery/client');
-    const { awardsColumnsQuery, classifyAwardsSchema, AWARDS_COLUMNS, IDV_IDENTITY_REQUIRED, COMPETITION_COLUMNS_REQUIRED } = await import('@/lib/awards-ingest');
+    const { awardsColumnsQuery, classifyAwardsSchema, AWARDS_COLUMNS, IDV_IDENTITY_REQUIRED, COMPETITION_COLUMNS_REQUIRED, AWARD_TERMS_COLUMNS_REQUIRED } = await import('@/lib/awards-ingest');
     const rows = await bqQuery({ query: awardsColumnsQuery() });
     if (!rows || rows.length === 0) throw new Error('INFORMATION_SCHEMA returned 0 columns for awards');
     const state = classifyAwardsSchema(rows.map((r) => ({ name: r.column_name, dataType: r.data_type })));
@@ -538,6 +538,7 @@ if (want('awards-schema')) {
     record(`awards-schema: live awards matches the canonical schema (${IDV_IDENTITY_REQUIRED ? 'IDV required' : 'IDV not yet required'}, ${COMPETITION_COLUMNS_REQUIRED ? 'competition required' : 'competition not yet required'})`, pass,
       `columns=${state.columnCount}/${AWARDS_COLUMNS.length}, idv=${state.idvMode}, required=${IDV_IDENTITY_REQUIRED}` +
       `, competition=${state.competitionMode}, competition_required=${COMPETITION_COLUMNS_REQUIRED}` +
+      `, award_terms=${state.awardTermsMode}, award_terms_required=${AWARD_TERMS_COLUMNS_REQUIRED}` +
       (pass ? '' : ' — ' + problems.join(' | ')));
   } catch (e) {
     // Could not observe the schema — UNMEASURED, never a pass (and never "0 columns").

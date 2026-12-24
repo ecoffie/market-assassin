@@ -11,6 +11,7 @@
  */
 import { BQ_TABLES, bqJobOptions, bqQuery } from '@/lib/bigquery/client';
 import type { AwardHistory, AwardInput } from './facts';
+import { awardCeilingSql } from '@/lib/awards-ingest/awards-schema';
 
 /** Awards fetched for selection; the statement shows at most 4. Largest net obligations first. */
 export const FIRM_AWARDS_LIMIT = 60;
@@ -46,7 +47,7 @@ export function firmAwardsSql(table: string = BQ_TABLES.awards): string {
       ANY_VALUE(psc_code) AS psc_code,
       SUM(obligation_amount) AS obligated_net,
       ARRAY_AGG(current_award_value IGNORE NULLS ORDER BY action_date DESC, mod_number DESC LIMIT 1)[SAFE_OFFSET(0)] AS current_value,
-      ARRAY_AGG(potential_award_value IGNORE NULLS ORDER BY action_date DESC, mod_number DESC LIMIT 1)[SAFE_OFFSET(0)] AS ceiling,
+      ${awardCeilingSql()} AS ceiling,
       CAST(MIN(pop_start_date) AS STRING) AS start_date,
       CAST(MAX(pop_end_date) AS STRING) AS end_date,
       CAST(MAX(action_date) AS STRING) AS last_action,

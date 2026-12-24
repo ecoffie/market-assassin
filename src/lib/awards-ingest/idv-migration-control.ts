@@ -13,6 +13,7 @@ import {
   AWARDS_COLUMNS_THROUGH_IDV,
   classifyAwardsSchema,
   COMPETITION_COLUMNS,
+  AWARD_TERMS_COLUMNS,
   type AwardsSchemaState,
   type LiveAwardsColumn,
 } from './awards-schema';
@@ -258,8 +259,9 @@ export function ingestArgsForStep(result: IdvMigrationDispatchResult): string[] 
  */
 export function ddlPostCheck(live: readonly LiveAwardsColumn[]): { ok: boolean; state: AwardsSchemaState } {
   const state = classifyAwardsSchema(live, { required: true });
-  const expected = AWARDS_COLUMNS_THROUGH_IDV + (state.competitionMode === 'present' ? COMPETITION_COLUMNS.length : 0);
+  const expected = AWARDS_COLUMNS_THROUGH_IDV + (state.competitionMode === 'present' ? COMPETITION_COLUMNS.length : 0)
+    + (state.awardTermsMode === 'present' ? AWARD_TERMS_COLUMNS.length : 0);
   const ok = state.ok && state.idvMode === 'present' && state.unknownColumns.length === 0
-    && state.competitionMode !== 'partial' && state.columnCount === expected;
+    && state.competitionMode !== 'partial' && state.awardTermsMode !== 'partial' && state.columnCount === expected;
   return { ok, state };
 }

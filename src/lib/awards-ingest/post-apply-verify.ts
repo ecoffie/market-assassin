@@ -21,6 +21,8 @@ import {
   awardsColumnsQuery,
   classifyAwardsSchema,
   COMPETITION_COLUMNS,
+  AWARD_TERMS_COLUMNS,
+  AWARD_TERMS_COLUMNS_REQUIRED,
   COMPETITION_COLUMNS_REQUIRED,
   IDV_IDENTITY_REQUIRED,
 } from './awards-schema';
@@ -243,13 +245,15 @@ async function captureAwardsSchemaState(): Promise<Pick<AwardsIngestSanitizedSna
 export function verifyPostApply(
   baseline: AwardsIngestSanitizedSnapshot,
   current: AwardsIngestSanitizedSnapshot,
-  opts: { idvRequired?: boolean; competitionRequired?: boolean } = {},
+  opts: { idvRequired?: boolean; competitionRequired?: boolean; awardTermsRequired?: boolean } = {},
 ): PostApplyVerificationResult {
   const idvRequired = opts.idvRequired ?? IDV_IDENTITY_REQUIRED;
   const competitionRequired = opts.competitionRequired ?? COMPETITION_COLUMNS_REQUIRED;
-  const anyRequired = idvRequired || competitionRequired;
+  const awardTermsRequired = opts.awardTermsRequired ?? AWARD_TERMS_COLUMNS_REQUIRED;
+  const anyRequired = idvRequired || competitionRequired || awardTermsRequired;
   const requiredColumns = (idvRequired ? AWARDS_COLUMNS_THROUGH_IDV : AWARDS_LEGACY_COLUMNS.length)
-    + (competitionRequired ? COMPETITION_COLUMNS.length : 0);
+    + (competitionRequired ? COMPETITION_COLUMNS.length : 0)
+    + (awardTermsRequired ? AWARD_TERMS_COLUMNS.length : 0);
   const colCount = current.awardsColumnCount ?? null;
   const mode = current.awardsIdvIdentityMode ?? null;
   const competitionMode = current.awardsCompetitionMode ?? null;

@@ -167,11 +167,45 @@ export const COMPETITION_COLUMNS = [
 export type CompetitionColumn = (typeof COMPETITION_COLUMNS)[number]['target'];
 
 /**
- * All 67 columns, in the order the full rebuild creates them (legacy 51, then the 7 IDV, then the
- * 9 competition columns).
+ * Award-terms columns retained from the USASpending bulk CSV (2026-12-24, tasks/award-terms-fields/).
+ *
+ * Why: when live USAspending does not answer, the award panel and MCP get_award_detail fall back to
+ * this warehouse, which could not give the ceiling, the end date with options, the recipient's
+ * congressional district or the funding account. And the ceiling it does hold is wrong:
+ * `potential_award_value` (CSV potential_total_value_of_award) is an award-level SNAPSHOT copied onto
+ * each transaction when that row was loaded, so it differs row to row within one award (measured on
+ * H9240421F0077: $76.2M on the row vs $93.4M live, tasks/diligence-register-halvik-scorecard-2026-10-07.md).
+ *
+ *   base_and_all_options_value  — FPDS BaseAndAllOptionsValue for THIS action: on a modification it is
+ *                                 the CHANGE (positive or negative). The award's ceiling is the SUM over
+ *                                 every action of the award (matched the live award API exactly on
+ *                                 Halvik). Replaces potential_award_value as the ceiling (awardCeilingSql).
+ *   pop_potential_end_date      — period_of_performance_potential_end_date: the end if every option is
+ *                                 exercised (not defined for IDVs).
+ *   recipient_congressional_district — as reported on THIS transaction.
+ *   federal_accounts_funding_this_award / treasury_accounts_funding_this_award — the account codes
+ *                                 funding the award, as the CSV lists them (codes, not names).
+ *
+ * Names and meanings checked against the USASpending data dictionary
+ * (api.usaspending.gov/api/v2/references/data_dictionary/, 2026-12-24). Values are per TRANSACTION.
+ * NULL = not loaded (rows before the DDL + backfill) or not reported — never 0 and never ''.
+ */
+export const AWARD_TERMS_COLUMNS = [
+  { source: 'base_and_all_options_value', target: 'base_and_all_options_value', type: 'FLOAT64' },
+  { source: 'period_of_performance_potential_end_date', target: 'pop_potential_end_date', type: 'DATE' },
+  { source: 'recipient_congressional_district', target: 'recipient_congressional_district', type: 'STRING' },
+  { source: 'federal_accounts_funding_this_award', target: 'federal_accounts_funding_this_award', type: 'STRING' },
+  { source: 'treasury_accounts_funding_this_award', target: 'treasury_accounts_funding_this_award', type: 'STRING' },
+] as const satisfies readonly AwardsColumn[];
+
+export type AwardTermsColumn = (typeof AWARD_TERMS_COLUMNS)[number]['target'];
+
+/**
+ * All 72 columns, in the order the full rebuild creates them (legacy 51, then the 7 IDV, then the
+ * 9 competition columns, then the 5 award-terms columns).
  */
 export const AWARDS_COLUMNS: readonly AwardsColumn[] = [
-  ...AWARDS_LEGACY_COLUMNS, ...IDV_IDENTITY_COLUMNS, ...COMPETITION_COLUMNS,
+  ...AWARDS_LEGACY_COLUMNS, ...IDV_IDENTITY_COLUMNS, ...COMPETITION_COLUMNS, ...AWARD_TERMS_COLUMNS,
 ];
 
 /** Legacy 51 + IDV 7 = 58: the column count the IDV foundation DDL produces on its own. */
@@ -189,14 +223,15 @@ export const MERGE_EXEMPT: ReadonlySet<string> = new Set([
 
 /**
  * Columns the weekly MERGE inserts, in order: the legacy 41 (51 − MERGE_EXEMPT), then the 7 IDV
- * columns when on, then the 9 competition columns when on (41 / 48 / 50 / 57).
+ * columns when on, then the 9 competition columns when on, then the 5 award-terms columns when on.
  */
-export function mergeColumns(opts: { idvIdentityColumns: boolean; competitionColumns?: boolean }): readonly AwardsColumn[] {
+export function mergeColumns(opts: { idvIdentityColumns: boolean; competitionColumns?: boolean; awardTermsColumns?: boolean }): readonly AwardsColumn[] {
   const base = AWARDS_LEGACY_COLUMNS.filter((c) => !MERGE_EXEMPT.has(c.target));
   return [
     ...base,
     ...(opts.idvIdentityColumns ? IDV_IDENTITY_COLUMNS : []),
     ...(opts.competitionColumns === true ? COMPETITION_COLUMNS : []),
+    ...(opts.awardTermsColumns === true ? AWARD_TERMS_COLUMNS : []),
   ];
 }
 
@@ -220,6 +255,33 @@ export const IDV_IDENTITY_REQUIRED = false;
  * against a table missing them instead of silently leaving them out of the MERGE.
  */
 export const COMPETITION_COLUMNS_REQUIRED = false;
+
+/**
+ * Must the live table carry the 5 award-terms columns?
+ *
+ * FALSE until tasks/award-terms-fields/01-ddl-add-columns.sql has landed in production AND
+ * 02-backfill-from-raw.sql has filled base_and_all_options_value. Flip to TRUE in the commit AFTER
+ * 05-verify-after-execution.sql passes. Flipping it also switches every warehouse ceiling reader
+ * from the stale potential_award_value snapshot to the summed per-action values (awardCeilingSql).
+ */
+export const AWARD_TERMS_COLUMNS_REQUIRED = false;
+
+/**
+ * The award's ceiling, as a SQL aggregate over its transactions (aggregate context, one award per
+ * group). `alias` is the table alias of `awards` (or '' for none).
+ *
+ *   * award terms loaded (AWARD_TERMS_COLUMNS_REQUIRED): SUM of base_and_all_options_value — but NULL
+ *     (unknown) when ANY transaction of the award did not report it, never a partial sum and never 0.
+ *   * not loaded yet: the legacy snapshot (latest transaction's potential_award_value), unchanged, so
+ *     no reader regresses before the DDL + backfill.
+ */
+export function awardCeilingSql(alias = '', loaded: boolean = AWARD_TERMS_COLUMNS_REQUIRED): string {
+  // branch-tests-ok: award-terms branches (awardCeilingSql, awardTermsSelectExpr, classify gate) are exercised in awards-schema-parity.unit.test.ts
+  const a = alias ? `${alias}.` : '';
+  return loaded
+    ? `IF(COUNTIF(${a}base_and_all_options_value IS NULL) = 0, SUM(${a}base_and_all_options_value), NULL)`
+    : `ARRAY_AGG(${a}potential_award_value IGNORE NULLS ORDER BY ${a}action_date DESC, ${a}mod_number DESC LIMIT 1)[SAFE_OFFSET(0)]`;
+}
 
 /** Partitioning / clustering of the live table (INFORMATION_SCHEMA.TABLES.ddl, 2026-09-23). */
 export const AWARDS_PARTITIONING = 'RANGE_BUCKET(fiscal_year, GENERATE_ARRAY(2015, 2030, 1))';
@@ -248,7 +310,20 @@ export function competitionSelectExpr(col: (typeof COMPETITION_COLUMNS)[number])
     : `CAST(NULLIF(${col.source}, '') AS STRING) AS ${col.target}`;
 }
 
+/**
+ * Typed projection of one award-terms column from an all-STRING source table (staging or
+ * awards_raw). Used VERBATIM by the MERGE and by build-derived.sql (asserted byte-equal).
+ */
+export function awardTermsSelectExpr(col: (typeof AWARD_TERMS_COLUMNS)[number]): string {
+  // NULLIF: an empty CSV field is "not reported" → NULL, never '' and never 0. SAFE_CAST: an
+  // unparseable amount or date → NULL (unknown). A reported "0" delta stays 0 (a real no-change action).
+  return col.type === 'STRING'
+    ? `CAST(NULLIF(${col.source}, '') AS STRING) AS ${col.target}`
+    : `SAFE_CAST(NULLIF(${col.source}, '') AS ${col.type}) AS ${col.target}`;
+}
+
 const IDV_TARGETS: ReadonlySet<string> = new Set(IDV_IDENTITY_COLUMNS.map((c) => c.target));
+const AWARD_TERMS_TARGETS: ReadonlySet<string> = new Set(AWARD_TERMS_COLUMNS.map((c) => c.target));
 const COMPETITION_TARGETS: ReadonlySet<string> = new Set(COMPETITION_COLUMNS.map((c) => c.target));
 
 /** MERGE projection from the all-STRING staging table (legacy columns keep their historical form). */
@@ -258,6 +333,9 @@ export function mergeSelectExpr(col: AwardsColumn): string {
   }
   if (COMPETITION_TARGETS.has(col.target)) {
     return competitionSelectExpr(col as (typeof COMPETITION_COLUMNS)[number]);
+  }
+  if (AWARD_TERMS_TARGETS.has(col.target)) {
+    return awardTermsSelectExpr(col as (typeof AWARD_TERMS_COLUMNS)[number]);
   }
   return col.type === 'STRING'
     ? `CAST(${col.source} AS STRING) AS ${col.target}`
@@ -271,6 +349,9 @@ export function rebuildSelectExpr(col: AwardsColumn): string {
   }
   if (COMPETITION_TARGETS.has(col.target)) {
     return competitionSelectExpr(col as (typeof COMPETITION_COLUMNS)[number]);
+  }
+  if (AWARD_TERMS_TARGETS.has(col.target)) {
+    return awardTermsSelectExpr(col as (typeof AWARD_TERMS_COLUMNS)[number]);
   }
   if (col.type === 'STRING') return `${col.source} AS ${col.target}`;
   if (col.type === 'DATE') return `SAFE.PARSE_DATE('%Y-%m-%d', ${col.source}) AS ${col.target}`;
@@ -308,8 +389,13 @@ export interface AwardsSchemaState {
   required: boolean;
   /** Competition columns required (COMPETITION_COLUMNS_REQUIRED unless overridden). */
   competitionRequired: boolean;
+  /** 'present' = all 5 award-terms columns; 'absent' = none; 'partial' = some (a config error). */
+  awardTermsMode: 'present' | 'absent' | 'partial';
+  missingAwardTerms: string[];
+  /** Award-terms columns required (AWARD_TERMS_COLUMNS_REQUIRED unless overridden). */
+  awardTermsRequired: boolean;
   /**
-   * No missing legacy, no type mismatch, neither group partial, and each group present when
+   * No missing legacy, no type mismatch, no group partial, and each group present when
    * required.
    */
   ok: boolean;
@@ -318,10 +404,11 @@ export interface AwardsSchemaState {
 
 export function classifyAwardsSchema(
   live: readonly LiveAwardsColumn[],
-  opts: { required?: boolean; competitionRequired?: boolean } = {},
+  opts: { required?: boolean; competitionRequired?: boolean; awardTermsRequired?: boolean } = {},
 ): AwardsSchemaState {
   const required = opts.required ?? IDV_IDENTITY_REQUIRED;
   const competitionRequired = opts.competitionRequired ?? COMPETITION_COLUMNS_REQUIRED;
+  const awardTermsRequired = opts.awardTermsRequired ?? AWARD_TERMS_COLUMNS_REQUIRED;
   const byName = new Map(live.map((c) => [c.name.toLowerCase(), c.dataType.toUpperCase()]));
   const known = new Set(AWARDS_COLUMNS.map((c) => c.target));
 
@@ -338,6 +425,11 @@ export function classifyAwardsSchema(
   const competitionMode = missingCompetition.length === 0
     ? 'present'
     : missingCompetition.length === COMPETITION_COLUMNS.length ? 'absent' : 'partial';
+
+  const missingAwardTerms = AWARD_TERMS_COLUMNS.filter((c) => !byName.has(c.target)).map((c) => c.target);
+  const awardTermsMode = missingAwardTerms.length === 0
+    ? 'present'
+    : missingAwardTerms.length === AWARD_TERMS_COLUMNS.length ? 'absent' : 'partial';
 
   const problems: string[] = [];
   if (missingLegacy.length) problems.push(`missing legacy column(s): ${missingLegacy.join(', ')}`);
@@ -359,6 +451,15 @@ export function classifyAwardsSchema(
       + `apply tasks/competition-fields/01-ddl-add-columns.sql (missing: ${missingCompetition.join(', ')})`);
   }
 
+  if (awardTermsMode === 'partial') {
+    problems.push(`PARTIAL award-terms schema (missing: ${missingAwardTerms.join(', ')}) — finish `
+      + 'tasks/award-terms-fields/01-ddl-add-columns.sql');
+  }
+  if (awardTermsRequired && awardTermsMode === 'absent') {
+    problems.push('award-terms columns are REQUIRED (AWARD_TERMS_COLUMNS_REQUIRED=true) but absent from awards — '
+      + `apply tasks/award-terms-fields/01-ddl-add-columns.sql (missing: ${missingAwardTerms.join(', ')})`);
+  }
+
   return {
     columnCount: live.length,
     idvMode,
@@ -370,6 +471,9 @@ export function classifyAwardsSchema(
     unknownColumns,
     required,
     competitionRequired,
+    awardTermsMode,
+    missingAwardTerms,
+    awardTermsRequired,
     ok: problems.length === 0,
     problems,
   };

@@ -9,6 +9,7 @@
  * predicate for FA4610 / 30 CONS buyer history.
  */
 import { BQ_TABLES, bqJobOptions, bqQuery } from '@/lib/bigquery/client';
+import { awardCeilingSql } from '@/lib/awards-ingest/awards-schema';
 
 export interface OfficeAwardRow {
   piid: string;
@@ -127,7 +128,7 @@ export async function queryAwardsByAwardingOffice(
           ANY_VALUE(recipient_uei) AS recipient_uei,
           SUM(obligation_amount) AS obligated_net,
           ARRAY_AGG(current_award_value IGNORE NULLS ORDER BY action_date DESC, mod_number DESC LIMIT 1)[SAFE_OFFSET(0)] AS current_value,
-          ARRAY_AGG(potential_award_value IGNORE NULLS ORDER BY action_date DESC, mod_number DESC LIMIT 1)[SAFE_OFFSET(0)] AS ceiling,
+          ${awardCeilingSql()} AS ceiling,
           ANY_VALUE(description) AS description,
           CAST(MIN(pop_start_date) AS STRING) AS start_date,
           CAST(MAX(pop_end_date) AS STRING) AS end_date,

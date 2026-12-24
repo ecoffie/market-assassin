@@ -12,8 +12,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  AWARD_TERMS_COLUMNS,
   AWARDS_COLUMNS,
   AWARDS_LEGACY_COLUMNS,
+  awardCeilingSql,
+  awardTermsSelectExpr,
   classifyAwardsSchema,
   COMPETITION_COLUMNS,
   competitionSelectExpr,
@@ -24,7 +27,7 @@ import {
   mergeColumns,
   rebuildSelectExpr,
 } from './awards-schema';
-import { buildAwardsMergeSql, resolveCompetitionColumnsMode, resolveIdvIdentityColumnsMode } from './merge-sql';
+import { buildAwardsMergeSql, resolveAwardTermsColumnsMode, resolveCompetitionColumnsMode, resolveIdvIdentityColumnsMode } from './merge-sql';
 
 const ROOT = join(__dirname, '..', '..', '..');
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
@@ -38,10 +41,13 @@ const targets = (cols: readonly { target: string }[]) => cols.map((c) => c.targe
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
 const IDV = targets(IDV_IDENTITY_COLUMNS);
 const COMP = targets(COMPETITION_COLUMNS);
+const TERMS = targets(AWARD_TERMS_COLUMNS);
 const ALL = targets(AWARDS_COLUMNS);
 const MERGE_ALL = ALL.filter((c) => !MERGE_EXEMPT.has(c));
+/** The MERGE with IDV and competition on, award terms off: legacy 41 + IDV 7 + competition 9 = 57. */
+const MERGE_THROUGH_COMP = MERGE_ALL.filter((c) => !TERMS.includes(c));
 /** The MERGE with IDV on and competition off: legacy 41 + IDV 7 = 48. */
-const MERGE_THROUGH_IDV = MERGE_ALL.filter((c) => !COMP.includes(c));
+const MERGE_THROUGH_IDV = MERGE_THROUGH_COMP.filter((c) => !COMP.includes(c));
 
 const mergeBase = {
   awardsTable: '`market-assasin.usaspending.awards`',
@@ -103,14 +109,16 @@ function mergeParts(sql: string) {
 }
 
 describe('canonical awards schema', () => {
-  it('is 51 live legacy columns + 7 IDV identity + 9 competition = 67, no duplicates', () => {
+  it('is 51 live legacy columns + 7 IDV identity + 9 competition + 5 award terms = 72, no duplicates', () => {
     expect(AWARDS_LEGACY_COLUMNS).toHaveLength(51);
     expect(IDV_IDENTITY_COLUMNS).toHaveLength(7);
     expect(COMPETITION_COLUMNS).toHaveLength(9);
-    expect(AWARDS_COLUMNS).toHaveLength(67);
-    expect(new Set(ALL).size).toBe(67);
+    expect(AWARD_TERMS_COLUMNS).toHaveLength(5);
+    expect(AWARDS_COLUMNS).toHaveLength(72);
+    expect(new Set(ALL).size).toBe(72);
     expect(targets(AWARDS_COLUMNS.slice(51, 58))).toEqual(IDV);
-    expect(targets(AWARDS_COLUMNS.slice(58))).toEqual(COMP);
+    expect(targets(AWARDS_COLUMNS.slice(58, 67))).toEqual(COMP);
+    expect(targets(AWARDS_COLUMNS.slice(67))).toEqual(TERMS);
     // number_of_offers_received is the one INT64 among the competition columns.
     expect(COMPETITION_COLUMNS.filter((c) => c.type !== 'STRING').map((c) => c.target)).toEqual(['number_of_offers_received']);
     // ordering_period_end_date is the one DATE among the identity columns.
@@ -202,13 +210,31 @@ describe('weekly MERGE == AWARDS_COLUMNS − MERGE_EXEMPT', () => {
 
   it('with IDV and competition on: SELECT and INSERT == all 67 − exec_*, UPDATE SET == same − txn_id', () => {
     const m = mergeParts(buildAwardsMergeSql({ ...mergeBase, idvIdentityColumns: true, competitionColumns: true }));
+    expect(m.selectAliases).toEqual(MERGE_THROUGH_COMP);
+    expect(m.insertCols).toEqual(MERGE_THROUGH_COMP);
+    expect(m.updateTargets).toEqual(MERGE_THROUGH_COMP.filter((c) => c !== 'txn_id'));
+    for (const col of COMPETITION_COLUMNS) expect(m.selectText).toContain(competitionSelectExpr(col));
+    expect(targets(mergeColumns({ idvIdentityColumns: true, competitionColumns: true }))).toEqual(MERGE_THROUGH_COMP);
+    for (const c of TERMS) expect(m.selectText).not.toContain(` AS ${c}`);
+    // Unknown is never zero: offers is SAFE_CAST from the string field, never COALESCEd.
+    expect(m.selectText).not.toMatch(/COALESCE\([^)]*number_of_offers_received/);
+  });
+
+  it('with every group on: SELECT and INSERT == all 72 − exec_*, award terms typed, empty → NULL', () => {
+    const m = mergeParts(buildAwardsMergeSql({ ...mergeBase, idvIdentityColumns: true, competitionColumns: true, awardTermsColumns: true }));
     expect(m.selectAliases).toEqual(MERGE_ALL);
     expect(m.insertCols).toEqual(MERGE_ALL);
     expect(m.updateTargets).toEqual(MERGE_ALL.filter((c) => c !== 'txn_id'));
-    for (const col of COMPETITION_COLUMNS) expect(m.selectText).toContain(competitionSelectExpr(col));
-    expect(targets(mergeColumns({ idvIdentityColumns: true, competitionColumns: true }))).toEqual(MERGE_ALL);
-    // Unknown is never zero: offers is SAFE_CAST from the string field, never COALESCEd.
-    expect(m.selectText).not.toMatch(/COALESCE\([^)]*number_of_offers_received/);
+    for (const col of AWARD_TERMS_COLUMNS) expect(m.selectText).toContain(awardTermsSelectExpr(col));
+    expect(m.selectText).toContain("SAFE_CAST(NULLIF(base_and_all_options_value, '') AS FLOAT64) AS base_and_all_options_value");
+    expect(m.selectText).toContain("SAFE_CAST(NULLIF(period_of_performance_potential_end_date, '') AS DATE) AS pop_potential_end_date");
+    expect(m.selectText).not.toMatch(/COALESCE\([^)]*base_and_all_options_value/);
+  });
+
+  it('award terms off is BYTE-IDENTICAL to today\'s statement', () => {
+    expect(buildAwardsMergeSql({ ...mergeBase, idvIdentityColumns: true, competitionColumns: true, awardTermsColumns: false }))
+      .toBe(buildAwardsMergeSql({ ...mergeBase, idvIdentityColumns: true, competitionColumns: true }));
+    expect(buildAwardsMergeSql({ ...mergeBase, awardTermsColumns: false })).toBe(buildAwardsMergeSql(mergeBase));
   });
 
   it('competition off is BYTE-IDENTICAL to the statement without the option (no drift for today\'s ingest)', () => {
@@ -286,6 +312,43 @@ describe('competition-column gate (tasks/competition-fields/): mirrors the IDV g
   });
   it('the IDV gate still accepts a table that also carries the competition columns', () => {
     expect(resolveIdvIdentityColumnsMode([...legacy, ...idv, ...comp])).toBe('present');
+  });
+});
+
+describe('award-terms gate (tasks/award-terms-fields/): mirrors the competition gate', () => {
+  const legacy = AWARDS_LEGACY_COLUMNS.map((c) => ({ name: c.target, dataType: c.type }));
+  const idv = IDV_IDENTITY_COLUMNS.map((c) => ({ name: c.target, dataType: c.type }));
+  const comp = COMPETITION_COLUMNS.map((c) => ({ name: c.target, dataType: c.type }));
+  const terms = AWARD_TERMS_COLUMNS.map((c) => ({ name: c.target, dataType: c.type }));
+  it('none present → absent (MERGE unchanged); all 5 → present', () => {
+    expect(resolveAwardTermsColumnsMode([...legacy, ...idv, ...comp])).toBe('absent');
+    expect(resolveAwardTermsColumnsMode([...legacy, ...idv, ...comp, ...terms])).toBe('present');
+    expect(resolveAwardTermsColumnsMode([...legacy, ...idv, ...terms])).toBe('present');
+  });
+  it('partial → throws', () => {
+    expect(() => resolveAwardTermsColumnsMode([...legacy, ...idv, ...terms.slice(0, 2)])).toThrow(/PARTIAL award-terms/);
+  });
+  it('a STRING base_and_all_options_value is refused (type, not just name)', () => {
+    const wrong = [...legacy, ...idv, ...terms.map((c) => (c.name === 'base_and_all_options_value' ? { ...c, dataType: 'STRING' } : c))];
+    expect(() => resolveAwardTermsColumnsMode(wrong)).toThrow(/base_and_all_options_value/);
+  });
+  it('required + absent → throws', () => {
+    expect(() => resolveAwardTermsColumnsMode([...legacy, ...idv], { required: true })).toThrow(/REQUIRED/);
+  });
+  it('the other gates still accept a table that also carries the award-terms columns', () => {
+    expect(resolveIdvIdentityColumnsMode([...legacy, ...idv, ...terms])).toBe('present');
+    expect(resolveCompetitionColumnsMode([...legacy, ...idv, ...comp, ...terms])).toBe('present');
+  });
+});
+
+describe('award ceiling: summed per-action values replace the stale snapshot once loaded', () => {
+  it('loaded: SUM of base_and_all_options_value, NULL (unknown) when any action did not report it, never COALESCE to 0', () => {
+    const sql = awardCeilingSql('a', true);
+    expect(sql).toBe('IF(COUNTIF(a.base_and_all_options_value IS NULL) = 0, SUM(a.base_and_all_options_value), NULL)');
+    expect(sql).not.toMatch(/potential_award_value|COALESCE|IFNULL/);
+  });
+  it('not loaded yet: the existing snapshot expression, unchanged for today\'s readers', () => {
+    expect(awardCeilingSql('', false)).toBe('ARRAY_AGG(potential_award_value IGNORE NULLS ORDER BY action_date DESC, mod_number DESC LIMIT 1)[SAFE_OFFSET(0)]');
   });
 });
 
@@ -416,5 +479,28 @@ describe('the 0b duplicate report and the 0c EXCEPT list name real awards_raw co
     for (const f of ['duplicate_keys', 'conflicted_keys', 'conflicted_rows', 'differing_columns']) expect(body).toContain(f);
     expect(body).toMatch(/LIMIT 5/);
     expect(body).toContain('SELECT * FROM `market-assasin.usaspending.awards_raw_dup_report`;');
+  });
+});
+
+describe('award-terms DDL / backfill / rollback (tasks/award-terms-fields/) == AWARD_TERMS_COLUMNS', () => {
+  const DIR = 'tasks/award-terms-fields';
+  it('01-ddl ADD COLUMN names + types == AWARD_TERMS_COLUMNS, in order', () => {
+    const adds = [...read(`${DIR}/01-ddl-add-columns.sql`).matchAll(/ADD COLUMN IF NOT EXISTS (\w+) (\w+)/g)].map((m) => ({ target: m[1], type: m[2] }));
+    expect(adds).toEqual(AWARD_TERMS_COLUMNS.map((c) => ({ target: c.target, type: c.type })));
+  });
+
+  it('02-backfill projections are byte-equal to awardTermsSelectExpr(), and it only fills NULLs', () => {
+    const sql = read(`${DIR}/02-backfill-from-raw.sql`);
+    for (const col of AWARD_TERMS_COLUMNS) {
+      expect(sql).toContain(awardTermsSelectExpr(col));
+      expect(sql).toMatch(new RegExp(`${col.target}\\s+= IF\\(T\\.${col.target} IS NULL, S\\.${col.target}, T\\.${col.target}\\)`));
+    }
+  });
+
+  it('99-rollback §A DROP list == AWARD_TERMS_COLUMNS, and EVERY line is commented out', () => {
+    const sql = read(`${DIR}/99-rollback.sql`);
+    const a = sql.slice(sql.indexOf('§A'), sql.indexOf('§B'));
+    expect([...a.matchAll(/DROP COLUMN IF EXISTS (\w+)/g)].map((m) => m[1])).toEqual(TERMS);
+    expect(sql.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('--'))).toEqual([]);
   });
 });

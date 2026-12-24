@@ -14,7 +14,7 @@
  *   • scripts/usaspending-ingest/build-derived.sql — ONLY while it carries the guard marker
  *     `-- awards-schema-guard: v1` and its ASSERT NOT EXISTS … INFORMATION_SCHEMA.COLUMNS guard
  *     BEFORE the first destructive statement (the guard refuses to drop unknown columns).
- *   • tasks/idv-vehicle-foundation/99-rollback.sql and tasks/competition-fields/99-rollback.sql —
+ *   • tasks/idv-vehicle-foundation/, tasks/competition-fields/ and tasks/award-terms-fields/ 99-rollback.sql —
  *     ONLY while every line is commented out (comments are stripped before matching, so an
  *     uncommented statement is a finding).
  * Anything else is a finding; pre-existing ones would sit in the baseline (there are none today).
@@ -46,6 +46,7 @@ const REBUILD = 'scripts/usaspending-ingest/build-derived.sql';
 const ROLLBACKS = new Set([
   'tasks/idv-vehicle-foundation/99-rollback.sql',
   'tasks/competition-fields/99-rollback.sql',
+  'tasks/award-terms-fields/99-rollback.sql',
 ]);
 const GUARD_MARKER = '-- awards-schema-guard: v1';
 

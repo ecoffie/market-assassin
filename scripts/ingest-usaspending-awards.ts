@@ -70,6 +70,7 @@ import {
   LAGGARD_CONTINUITY_SLACK_DAYS,
   MAX_LAGGARD_EXTENSION_DAYS,
   COMPETITION_COLUMNS,
+  AWARD_TERMS_COLUMNS,
   awardsColumnsQuery,
   resolveOptionalColumnGroups,
   type AwardsSchemaRead,
@@ -160,7 +161,7 @@ async function currentWatermarks(): Promise<{ global: string; dod: string | null
  * merged row when a read-only key could not see INFORMATION_SCHEMA. A partial DDL or a type mismatch
  * still refuses; a readable schema that lacks a group still uses the narrower MERGE.
  */
-async function optionalColumnGroupsPresent(): Promise<{ idv: boolean; competition: boolean }> {
+async function optionalColumnGroupsPresent(): Promise<{ idv: boolean; competition: boolean; awardTerms: boolean }> {
   let read: AwardsSchemaRead;
   try {
     const rows = await bqQuery<{ column_name: string; data_type: string }>({
@@ -235,6 +236,7 @@ async function main() {
   const optionalGroups = await optionalColumnGroupsPresent();
   const writeIdvIdentity = optionalGroups.idv;
   const writeCompetition = optionalGroups.competition;
+  const writeAwardTerms = optionalGroups.awardTerms;
 
   log(`BQ awards watermark (current MAX action_date): ${watermark}`);
   log(`DoD (${DOD_AWARDING_AGENCY_CODE}) dense frontier: ${watermarks.dod ?? 'UNMEASURED'} · window anchor: ${windowAnchor}`);
@@ -242,6 +244,8 @@ async function main() {
     (writeIdvIdentity ? 'present in awards — MERGE will write them' : 'absent from awards — MERGE keeps the legacy 41 columns'));
   log(`competition columns (${COMPETITION_COLUMNS.map((c) => c.target).join(', ')}): ` +
     (writeCompetition ? 'present in awards — MERGE will write them' : 'absent from awards — MERGE leaves them out'));
+  log(`award-terms columns (${AWARD_TERMS_COLUMNS.map((c) => c.target).join(', ')}): ` +
+    (writeAwardTerms ? 'present in awards — MERGE will write them' : 'absent from awards — MERGE leaves them out'));
   log(`today: ${today}`);
   log(`staleness: ${Math.round((Date.parse(today) - Date.parse(watermark)) / 86400000)} days behind`);
   log(`award types: ${IDV_ONLY ? 'IDV only (--idv-only)' : 'contracts + IDVs'}`);
@@ -438,6 +442,7 @@ async function main() {
       plan: mergePlan,
       idvIdentityColumns: writeIdvIdentity,
       competitionColumns: writeCompetition,
+      awardTermsColumns: writeAwardTerms,
     });
     try {
       execFileSync('bq', ['--project_id=' + PROJECT, `--job_id=${jobIds.script}`, 'query', '--nouse_legacy_sql'],

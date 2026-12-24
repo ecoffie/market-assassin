@@ -1,0 +1,51 @@
+-- ─────────────────────────────────────────────────────────────────────────────────────────────
+-- 99: ROLLBACK for the award-terms columns                                 ⛔ NOT EXECUTED
+-- ─────────────────────────────────────────────────────────────────────────────────────────────
+-- Every statement is COMMENTED OUT, so running this file whole does nothing (enforced by
+-- scripts/audit-awards-schema-writers.mjs). Uncomment only the section for the step being undone.
+
+-- ── §0  Pre-write snapshot (README: run BEFORE 01 / 02; this is not a rollback) ─────────────
+-- CREATE SNAPSHOT TABLE `market-assasin.usaspending.awards_snap_pre_award_terms`
+--   CLONE `market-assasin.usaspending.awards`
+--   OPTIONS (expiration_timestamp = TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 30 DAY));
+
+-- ── §A  Undo 01 (DDL): drop the 5 columns ───────────────────────────────────────────────────
+-- FIRST: if AWARD_TERMS_COLUMNS_REQUIRED has been flipped to true, revert that commit and let it
+-- reach production BEFORE dropping. Otherwise the next weekly ingest REFUSES to run, and every
+-- ceiling reader would select a missing column. Drop ALL 5 or none: a partial schema makes the
+-- ingest refuse. Values written since 01 are lost; restore from §0 (§C) if they are wanted back.
+-- ALTER TABLE `market-assasin.usaspending.awards`
+--   DROP COLUMN IF EXISTS base_and_all_options_value,
+--   DROP COLUMN IF EXISTS pop_potential_end_date,
+--   DROP COLUMN IF EXISTS recipient_congressional_district,
+--   DROP COLUMN IF EXISTS federal_accounts_funding_this_award,
+--   DROP COLUMN IF EXISTS treasury_accounts_funding_this_award;
+-- ⚠️ build-derived.sql still SELECTS these columns, so a later full rebuild re-creates them. To
+-- retire them for good, also remove AWARD_TERMS_COLUMNS from awards-schema.ts and build-derived.sql.
+
+-- ── §B  Undo 02 (backfill) for ONE fiscal_year: restore that partition's 5 columns ─────────
+-- Snapshot taken AFTER 01 and BEFORE the first 02 run:
+-- CREATE SNAPSHOT TABLE `market-assasin.usaspending.awards_snap_pre_award_terms_backfill`
+--   CLONE `market-assasin.usaspending.awards`
+--   OPTIONS (expiration_timestamp = TIMESTAMP_ADD(CURRENT_TIMESTAMP(), INTERVAL 30 DAY));
+-- UPDATE `market-assasin.usaspending.awards` T
+-- SET base_and_all_options_value = S.base_and_all_options_value,
+--     pop_potential_end_date = S.pop_potential_end_date,
+--     recipient_congressional_district = S.recipient_congressional_district,
+--     federal_accounts_funding_this_award = S.federal_accounts_funding_this_award,
+--     treasury_accounts_funding_this_award = S.treasury_accounts_funding_this_award
+-- FROM `market-assasin.usaspending.awards_snap_pre_award_terms_backfill` S
+-- WHERE T.txn_id = S.txn_id AND T.fiscal_year = 2024 AND S.fiscal_year = 2024;
+-- This also reverts weekly-MERGE writes to these columns in that FY since the snapshot.
+
+-- ── §C  Full restore from the §0 snapshot (exact) ───────────────────────────────────────────
+-- Restore into a NEW table, verify, then swap. This also rolls back every weekly MERGE since the
+-- snapshot; re-run the ingest for that window afterwards.
+-- CREATE TABLE `market-assasin.usaspending.awards_restored`
+--   CLONE `market-assasin.usaspending.awards_snap_pre_award_terms`;
+-- ALTER TABLE `market-assasin.usaspending.awards` RENAME TO awards_rolled_back_award_terms;
+-- ALTER TABLE `market-assasin.usaspending.awards_restored` RENAME TO awards;
+
+-- ── §D  Undo the code ───────────────────────────────────────────────────────────────────────
+-- Revert the commit. With the columns absent and the flag false, the MERGE and every ceiling
+-- reader are byte-identical to today's statements (tested).

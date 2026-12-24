@@ -10,7 +10,7 @@
  * A schema that IS readable and genuinely lacks a group still uses the narrower MERGE ('absent'); a
  * partial or mistyped group still throws (resolve*ColumnsMode).
  */
-import { resolveCompetitionColumnsMode, resolveIdvIdentityColumnsMode } from './merge-sql';
+import { resolveAwardTermsColumnsMode, resolveCompetitionColumnsMode, resolveIdvIdentityColumnsMode } from './merge-sql';
 
 export type AwardsSchemaRead =
   | { ok: true; columns: ReadonlyArray<{ name: string; dataType: string }> }
@@ -29,7 +29,7 @@ export class AwardsSchemaUnreadableError extends Error {
   }
 }
 
-export function resolveOptionalColumnGroups(read: AwardsSchemaRead): { idv: boolean; competition: boolean } {
+export function resolveOptionalColumnGroups(read: AwardsSchemaRead): { idv: boolean; competition: boolean; awardTerms: boolean } {
   if (!read.ok) {
     const why = read.error instanceof Error ? read.error.message : String(read.error);
     throw new AwardsSchemaUnreadableError(why.replace(/\s+/g, ' ').slice(0, 200), read.error);
@@ -40,5 +40,6 @@ export function resolveOptionalColumnGroups(read: AwardsSchemaRead): { idv: bool
   return {
     idv: resolveIdvIdentityColumnsMode(read.columns) === 'present',
     competition: resolveCompetitionColumnsMode(read.columns) === 'present',
+    awardTerms: resolveAwardTermsColumnsMode(read.columns) === 'present',
   };
 }
