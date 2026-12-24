@@ -19,6 +19,7 @@
  * Pure: no I/O. Tool data is third-party text, so names are reduced to a safe character set before they reach a
  * system note.
  */
+import { isAwardShapedPiid } from '@/lib/usaspending/solicitation-incumbent';
 import type { SourceLedger } from './context-sources';
 
 /** Tools whose ledger keys are contract awards (PIIDs). find_opportunities is excluded: its keys mix notices and awards. */
@@ -72,6 +73,47 @@ export function contractIdentityNote(message: string, ledgers: readonly SourceLe
     ...hits.map((id) => `- ${id} is a contract award (shown in ${TOOL_WORDS[prior.get(id)!] ?? 'earlier results'}). To check its holder, value or dates, call get_award_detail with piid "${id}". It is not a solicitation number: do not pass it to get_solicitation_incumbent or lookup_solicitation.`),
     'Facts about a contract come only from a record of that exact identifier. Never replace them with a different contract\'s facts.',
   ].join('\n');
+}
+
+export interface PlannedCall { id?: string; function?: { name?: string; arguments?: string } }
+
+const AWARD_TOOL = 'get_award_detail';
+
+/** A planned call's arguments; null when unreadable. The executor refuses such a call, so it looks nothing up. */
+function plannedArgs(call: PlannedCall): Record<string, unknown> | null {
+  try {
+    const args: unknown = JSON.parse(String(call.function?.arguments ?? '') || '{}');
+    return args && typeof args === 'object' ? (args as Record<string, unknown>) : null;
+  } catch { return null; } // trap-ok: null means unreadable, and every reader below treats it as "this call covers no contract"
+}
+
+/**
+ * Award lookups the planner missed. A customer who typed only "77344421F0104" was told Mindy could not find that
+ * SOLICITATION: the planner used the solicitation tools alone, on a number whose ninth character says it is an order
+ * (FAR 4.1603), and there is no later round to recover in (2026-12-23).
+ *
+ * One get_award_detail call per contract-shaped number that the customer named AND the planner sent to a solicitation
+ * tool, unless it is already being looked up as an award. The solicitation call still runs: some notices carry a
+ * contract number.
+ */
+export function missedAwardLookups(customerText: string, calls: readonly PlannedCall[]): Array<Required<PlannedCall>> {
+  const named = contractIdsIn(customerText).filter(isAwardShapedPiid);
+  if (!named.length) return [];
+  const asSolicitation = new Set<string>();
+  const asAward = new Set<string>();
+  for (const call of calls) {
+    const args = plannedArgs(call);
+    if (!args) continue;
+    if (SOLICITATION_TOOLS.has(String(call.function?.name))) {
+      for (const v of Object.values(args)) if (typeof v === 'string') contractIdsIn(v).forEach((id) => asSolicitation.add(id));
+    } else if (call.function?.name === AWARD_TOOL) {
+      asAward.add(normId(String(args.piid ?? '')));
+      // A generated award id carries the contract number as its third part: CONT_AWD_<piid>_<agency>_...
+      asAward.add(normId(String(args.id ?? '').split('_')[2] ?? ''));
+    }
+  }
+  return named.filter((id) => asSolicitation.has(id) && !asAward.has(id))
+    .map((id) => ({ id: `award_${id}`, function: { name: AWARD_TOOL, arguments: JSON.stringify({ piid: id }) } }));
 }
 
 export interface ContractRecord {
