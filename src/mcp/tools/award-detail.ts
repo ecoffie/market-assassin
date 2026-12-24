@@ -385,7 +385,7 @@ export async function getAwardDetail(
         : sharedCount
         ? `No award record for ${piid || rawId}; ${sharedCount} different DoD announcements name this contract number (announced_awards_sharing_number). Show all of them; do not pick one as the award.`
         : degraded && result.warehouse_award?.state === 'found'
-        ? `USASpending could not be reached for ${piid || rawId}. warehouse_award has the award from Mindy's weekly copy (${result.warehouse_award.label}): holder, amount obligated and end date. Ceiling, parent vehicle and potential end date are not in the copy; leave them blank.${result.warehouse_award.note ? ` ${result.warehouse_award.note}` : ''}`
+        ? `USASpending could not be reached for ${piid || rawId}. warehouse_award has the award from Mindy's weekly copy (${result.warehouse_award.label}): ${result.warehouse_award.summary} Ceiling, parent vehicle and potential end date are not in the copy; leave them blank and never call the obligated amount a ceiling.${result.warehouse_award.note ? ` ${result.warehouse_award.note}` : ''}`
         : degraded
         ? `USASpending could not be reached for ${piid || rawId || 'this award'} (temporary error) — retry; do NOT state the award doesn't exist.`
         : grounded

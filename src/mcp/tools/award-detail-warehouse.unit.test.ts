@@ -39,6 +39,9 @@ describe('get_award_detail — warehouse backup when USAspending does not answer
     const out = await run(deps(true));
     expect(out.award).toBeNull();
     expect(out.warehouse_award).toMatchObject({ state: 'found', award: { recipientName: 'ACME FEDERAL LLC', obligated: 1500000, popEnd: '2027-09-29' }, loaded_at: '2019-12-21T06:00:00Z', one_award_per_number: true });
+    // Chat reads warehouse_award itself, hints on or off: the amount is obligated to date, never a ceiling.
+    const found = out.warehouse_award as { summary?: string };
+    expect(found.summary).toBe('ACME FEDERAL LLC. $1,500,000.00 obligated to date (not the ceiling; the ceiling is not in Mindy’s copy). Current end date Sep 29, 2027. Newest transaction Nov 2, 2019. From Mindy’s weekly copy of USAspending, loaded Dec 21, 2019.');
     expect(out._meta).toMatchObject({ grounded: false, degraded: true, result_state: 'partial', incomplete_reason: 'live_usaspending_unavailable', announced_award_check: 'not_checked' });
     expect(classifyBillingOutcome(out)).toBe('nonbillable_system_failure');
   });
@@ -47,6 +50,8 @@ describe('get_award_detail — warehouse backup when USAspending does not answer
     const out = await run(deps(true), true);
     expect(out._ai_hint?.summary).toContain('loaded Dec 21, 2019');
     expect(out._ai_hint?.summary).toMatch(/Ceiling, parent vehicle and potential end date are not in the copy/);
+    expect(out._ai_hint?.summary).toContain('$1,500,000.00 obligated to date (not the ceiling');
+    expect(out._ai_hint?.summary).toContain('Newest transaction Nov 2, 2019');
     expect(out._ai_hint?.summary).not.toMatch(/No USASpending award matched/);
   });
 

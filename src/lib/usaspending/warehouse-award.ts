@@ -54,6 +54,11 @@ export type WarehouseAwardResult =
       not_in_copy: Array<'ceiling' | 'parent_vehicle' | 'potential_end_date'>;
       label: string;
       note: string | null;
+      /**
+       * One plain sentence for chat and tools: holder, amount OBLIGATED TO DATE (never a ceiling), current end date,
+       * newest transaction and load date. Missing values read "not reported", never 0.
+       */
+      summary: string;
     }
   | { state: 'not_in_warehouse'; loaded_at: string | null }
   | { state: 'unavailable'; reason: string };
@@ -181,6 +186,24 @@ export function warehouseLabel(loadedAt: string | null, now: Date = new Date()):
   return `USAspending didn’t answer. From Mindy’s weekly copy of USAspending, loaded ${fmtDay(loadedAt)}${stale}.`;
 }
 
+const fmtUsd = (n: number) =>
+  n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Eric 2026-12-24: the copy's amount is the sum obligated so far, not the award's ceiling, and its date is the newest
+ * transaction, not today. Say both, with the load date, so no reader takes the figure for a live ceiling.
+ */
+export function warehouseSummary(a: WarehouseAward, loadedAt: string | null): string {
+  const amount = a.obligated === null ? 'Amount obligated not reported' : `${fmtUsd(a.obligated)} obligated to date`;
+  return [
+    `${a.recipientName ?? 'Holder not reported'}.`,
+    `${amount} (not the ceiling; the ceiling is not in Mindy’s copy).`,
+    `Current end date ${a.popEnd ? fmtDay(a.popEnd) : 'not reported'}.`,
+    `Newest transaction ${a.lastActionDate ? fmtDay(a.lastActionDate) : 'not reported'}.`,
+    loadedAt ? `From Mindy’s weekly copy of USAspending, loaded ${fmtDay(loadedAt)}.` : 'From Mindy’s weekly copy of USAspending; load date unknown.',
+  ].join(' ');
+}
+
 export const ONE_PER_NUMBER_NOTE =
   'Mindy’s copy keeps one award per contract number (the one with the most obligated). If other awards share this number, they are not shown here.';
 
@@ -225,14 +248,16 @@ async function lookup(
     return { state: 'not_in_warehouse', loaded_at: await loadedP };
   }
   const loaded_at = await loadedP;
+  const award = toWarehouseAward(d.rows[0]);
   return {
     state: 'found',
-    award: toWarehouseAward(d.rows[0]),
+    award,
     loaded_at,
     one_award_per_number: onePerNumber,
     not_in_copy: ['ceiling', 'parent_vehicle', 'potential_end_date'],
     label: warehouseLabel(loaded_at, now),
     note: onePerNumber ? ONE_PER_NUMBER_NOTE : null,
+    summary: warehouseSummary(award, loaded_at),
   };
 }
 

@@ -2,7 +2,7 @@
 
 /**
  * The award from Mindy's weekly copy of USAspending, shown when live USAspending did not answer (2026-12-24).
- * Holder, amount obligated and end date, with the load date. Fields the copy does not have (ceiling, parent vehicle,
+ * Holder, amount obligated to date (never shown as a ceiling), end date and newest transaction, with the load date. Fields the copy does not have (ceiling, parent vehicle,
  * potential end date) are blank, never 0. Kept in its own file so the award drawer changes stay small.
  */
 import { formatReportedAmount } from '@/lib/mindy/formatters';
@@ -45,9 +45,9 @@ export default function WarehouseAwardCard({
           {a.recipientUei && <div className="text-[10px] text-faint">UEI {a.recipientUei}</div>}
         </div>
         <div>
-          <div className="text-[10px] uppercase tracking-wider text-faint">Obligated</div>
+          <div className="text-[10px] uppercase tracking-wider text-faint" data-testid="award-warehouse-amount-label">Obligated to date</div>
           <div className="text-sm font-semibold text-emerald-300" data-testid="award-warehouse-amount">{formatReportedAmount(a.obligated)}</div>
-          <div className="text-[10px] text-faint">ceiling not in Mindy’s copy</div>
+          <div className="text-[10px] text-faint" data-testid="award-warehouse-amount-caption">not the ceiling; the ceiling isn’t in Mindy’s copy</div>
         </div>
         <div>
           <div className="text-[10px] uppercase tracking-wider text-faint">Current end date</div>
@@ -55,10 +55,13 @@ export default function WarehouseAwardCard({
           <div className="text-[10px] text-faint">{a.popStart ? `started ${fmtDate(a.popStart)} · ` : ''}end with options not in Mindy’s copy</div>
         </div>
         <div>
-          <div className="text-[10px] uppercase tracking-wider text-faint">Buyer</div>
-          <div className="text-sm font-medium text-white break-words">{buyer || 'not reported'}</div>
-          {a.lastActionDate && <div className="text-[10px] text-faint">last action {fmtDate(a.lastActionDate)}</div>}
+          <div className="text-[10px] uppercase tracking-wider text-faint">Newest transaction</div>
+          <div className="text-sm font-medium text-white" data-testid="award-warehouse-last-action">{fmtDate(a.lastActionDate) ?? 'not reported'}</div>
+          <div className="text-[10px] text-faint">the amount is as of this date</div>
         </div>
+      </div>
+      <div className="mt-2 text-[11px] text-faint">
+        <span className="uppercase tracking-wider text-[10px]">Buyer</span> <span className="text-white">{buyer || 'not reported'}</span>
       </div>
       {a.description && <div className="mt-2 text-[11px] text-faint">{a.description}</div>}
       {warehouse.note && <div className="mt-2 text-[11px] text-amber-300" data-testid="award-warehouse-note">{warehouse.note}</div>}

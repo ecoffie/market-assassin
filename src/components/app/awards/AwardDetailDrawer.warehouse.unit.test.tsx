@@ -45,8 +45,21 @@ describe('AwardDetailDrawer — warehouse backup on a 503', () => {
     expect(tid('award-warehouse-amount')).toBe('$1.5M');
     expect(tid('award-warehouse-end')).toBe('Sep 29, 2027');
     expect(tid('award-warehouse-note')).toMatch(/one award per contract number/);
+    // Eric 2026-12-24: the copy's amount is obligated to date, never a live ceiling; the newest transaction is shown.
+    expect(tid('award-warehouse-amount-label')).toBe('Obligated to date');
+    expect(tid('award-warehouse-amount-caption')).toMatch(/not the ceiling/);
+    expect(tid('award-warehouse-last-action')).toBe('Nov 2, 2019');
+    expect(host.textContent).not.toMatch(/\bceiling\b[^.]*\$1\.5M/i);
     expect(host.textContent).not.toMatch(/not found|isn’t on file/i);
     expect(host.textContent).not.toContain('$0');
+  });
+
+  it('a missing newest-transaction date reads "not reported", never a made-up date', async () => {
+    const w = { ...warehouse, award: { ...warehouse.award, lastActionDate: null } };
+    authedFetch.mockResolvedValue({ status: 503, json: async () => ({ success: false, unavailable: true, error: 'x', warehouse: w }) });
+    act(() => root.render(<AwardDetailDrawer piid="77344421F0104" email="u@example.com" />));
+    await flush();
+    expect(tid('award-warehouse-last-action')).toBe('not reported');
   });
 
   it('without a warehouse award a 503 still reads "couldn’t be reached", never not found', async () => {
