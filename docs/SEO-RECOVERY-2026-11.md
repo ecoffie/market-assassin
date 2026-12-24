@@ -381,3 +381,15 @@ The sitemaps offered about 39,000 URLs and Google kept a handful. Google is now 
 | Forecasts | 24,365 | 0 |
 | Offices | 552 | 0 |
 | **Total** | **39,286** | **200** |
+
+### Contractors on the list (2026-12-24, second draft PR)
+- **150 contractors** with their profile and /contracts page, plus `jacobs-technology-inc` (profile only), which Google
+  indexes today but which has no award actions in the latest 12 months and fails the check. The sitemap goes from 200 to 499.
+- **Stored facts.** `src/data/contractor-facts/<slug>.json`, built by `scripts/build-contractor-facts.ts` from
+  USAspending (BigQuery) and SAM.gov (Supabase). A listed page reads them first, so it renders in full with a cold cache and never
+  starts a BigQuery job. Recompetes, forecasts and notices are read live from Supabase, with the stored copy as fallback.
+- **Completeness check** (`completeSections`): at least five of six sections hold real data. 195 of 218 candidates passed.
+- **Periods.** "Latest 12 months" ends with the last month Defense has fully reported (2026-09-30 today): Defense actions
+  reach USAspending about 90 days late, so a window ending today would show every defense contractor falling.
+- **Cost.** 10.93 GiB billed for 218 candidates ($0.067), in two runs of 6.05 and 4.83 GiB, no scan over 1.5 GiB.
+- **Refresh.** Not automatic. Run the script without `--go` for the cost, then with `--go`, and open a PR. Every page shows its dates.

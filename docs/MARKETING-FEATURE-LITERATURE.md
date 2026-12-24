@@ -7942,3 +7942,16 @@ the notices. Test: `federal-events-ranking.unit.test.ts`.
 **SEO.** top federal contractors by state / federal agency contract directory / GovWin alternative / 8(a) set-aside contracts.
 
 **Proof.** `src/lib/seo/index-list.unit.test.ts` (sitemap and robots tag read one list) and `src/lib/seo/listed-pages-cold-cache.unit.test.tsx`.
+
+
+### Contractor profiles that answer the first six questions — 2026-12-24
+
+**What shipped.** 150 federal contractor profiles now show, each with its date: net obligations in the latest 12 months and the change from the 12 before, the largest customer, business size and SBA certifications in SAM.gov, the contract number on every recent award, contracts ending in the next 18 months, rank among companies selling the same NAICS to the same agency, and the forecasts and open notices from those same buyers.
+
+**Why it matters.** Before a call with a prime or a competitor review, one page says who buys from them, where they rank, and which of their contracts is coming back.
+
+**Honest scope.** 150 profiles, not the whole database. Figures are net obligations from USAspending, not revenue. Defense actions are published about 90 days late, so the 12 months end with the last month Defense has fully reported. A value the source does not hold reads "Not stated".
+
+**SEO.** <company> federal contracts / <company> government contract ranking / <company> expiring contracts / top contractors for NAICS by agency.
+
+**Proof.** USAspending and SAM.gov, stored by `scripts/build-contractor-facts.ts`; `src/lib/seo/contractor-facts.unit.test.ts` holds every listed company to at least five of six sections.

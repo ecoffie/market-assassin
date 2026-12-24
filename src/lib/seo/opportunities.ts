@@ -15,7 +15,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { classifyNoticeType } from '@/lib/utils/notice-type';
 import { latestLastmod } from './sitemap-xml';
 
-const MIN_BODY = 200; // chars of real description/SOW required to be indexable
+export const MIN_BODY = 200; // chars of real description/SOW required to be indexable
 
 export interface SeoOpportunity {
   noticeId: string;
