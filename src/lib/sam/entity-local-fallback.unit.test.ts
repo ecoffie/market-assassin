@@ -36,7 +36,16 @@ describe('rankedNameFilters', () => {
     expect(contains('Peña Group', 'PENA GROUP LLC')).toBe(true);
     expect(contains('AT&T', 'AT&T CORP')).toBe(true);
   });
+  it('"... and Company" is exact, with or without the ending', () => {
+    for (const q of ['Eli Lilly and Company', 'Eli Lilly & Co', 'Eli Lilly']) expect(exact(q, 'ELI LILLY AND COMPANY'), q).toBe(true);
+    expect(exact('Eli Lilly and Company', 'ELI LILLY FOUNDATION')).toBe(false);
+  });
+  it('a one-letter name keeps its legal ending and stays searchable', () => {
+    expect(exact('X Corp', 'X CORP.')).toBe(true);
+    expect(exact('J & Co', 'J & CO')).toBe(true);
+  });
   it('"The" is optional at either end', () => {
+    for (const n of ['BOEING COMPANY, THE', 'THE BOEING COMPANY', 'BOEING CO']) expect(exact('Boeing Company, The', n), n).toBe(true);
     for (const n of ['BOEING COMPANY, THE', 'THE BOEING COMPANY', 'BOEING CO']) expect(exact('The Boeing Company', n), n).toBe(true);
     expect(exact('Boeing', 'BOEING COMPANY, THE')).toBe(true);
   });

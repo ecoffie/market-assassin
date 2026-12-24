@@ -25,10 +25,13 @@ Each company: `uei`, `cage`, `name`, `dba`, `city`, `state`, `country`, `status`
 - `status` is worked out from the expiry date (`deriveRegistrationStatus`): `Active`, `Expired` or `Unknown`.
 - `certifications` lists only what the copy supports. Missing means unknown, never "no". `sba_certified: true` marks
   an SBA certification listed in SAM.gov; without it, the entry can be the company's own statement (WOSB, SDVOSB,
-  VOSB). `expires` appears when SAM.gov gives a last day.
-- `as_of` is the date of the SAM.gov data: the monthly file's date, or the day of a later refresh from SAM.gov. `null`
-  means the row does not record which file it came from.
-- Names: exact names first (ignoring case, punctuation and endings such as LLC), then active registrations.
+  VOSB, and WOSB can also mean woman-owned without the small-business part). An SBA program with no SAM.gov record
+  behind it is left out. `expires` appears when SAM.gov gives a last day.
+- `as_of` is the date of the SAM.gov data: the monthly file's date, or the day Mindy's daily sync refreshed the row. `null`
+  means the row does not record which file it came from. Known limit: the daily sync can reuse a SAM.gov answer up to
+  30 days old and stamps the row with today's date, so a small share of refreshed rows (63 of 8,361 measured
+  2026-12-24) carry a date later than their data. Fixing that means changing the sync, not this route.
+- Names match whole words, so "McDonalds" does not find "MCDONALD'S". Order: exact names first (ignoring case, punctuation and endings such as LLC), then active registrations.
 
 ## Limits
 

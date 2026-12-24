@@ -141,6 +141,18 @@ describe('answers', () => {
     expect((await call('name=Test+Widgets')).status).toBe(503);
   });
 
+  it.each(['cage=1TST1', 'uei=TESTUEI00001', 'name=Test'])('a read that hangs is unavailable after 9 seconds: %s', async (q) => {
+    vi.useFakeTimers();
+    const abort = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => { setTimeout(() => abort.abort(new Error('timeout')), ms); return abort.signal; });
+    vi.stubGlobal('fetch', (_: unknown, init?: RequestInit) => new Promise((_ok, fail) => init?.signal?.addEventListener('abort', () => fail(init.signal!.reason))));
+    try {
+      const pending = call(q);
+      await vi.advanceTimersByTimeAsync(9_100);
+      expect((await pending).status).toBe(503);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('no database settings is unavailable', async () => {
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
     for (const q of ['cage=1TST1', 'uei=TESTUEI00001', 'name=Test']) expect((await call(q)).status).toBe(503);
@@ -159,7 +171,9 @@ describe('answers', () => {
 
   it('state narrows a code lookup, and reaches the database for a name', async () => {
     expect((await call('cage=1TST1&state=fl')).body.status).toBe('found');
-    expect((await call('cage=1TST1&state=GA')).body.status).toBe('not_found');
+    const other = (await call('cage=1TST1&state=GA')).body;
+    expect(other.status).toBe('not_found');
+    expect(other.message).toMatch(/^No match in GA /);
     urls = [];
     await call('name=Test&state=fl');
     expect(urls).toHaveLength(1);

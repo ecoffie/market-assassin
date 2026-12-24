@@ -396,21 +396,24 @@ const NAME_SCAN_ROWS = 200;
 /**
  * Filters for the ranked name search. Differs from `localNameFilters` on purpose: only TRAILING legal endings are
  * dropped ("Walsh Construction Company II" keeps its "Company"; dropping it mid-name found nothing), "&" and "and"
- * are the same, a leading "The" is optional, and accents are folded. `exact` is the whole name, give or take case, punctuation and legal ending.
+ * are the same, "The" at either end is optional, and accents are folded. `exact` is the whole name, give or take case, punctuation and legal ending.
  */
 export function rankedNameFilters(name: string): { ilike: string; contains: string; exact: string } | null {
   let tokens = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean);
+  // A trailing "The" goes with the endings: SAM.gov stores "BOEING COMPANY, THE".
   for (let cut = true; cut;) {
     cut = false;
-    for (const end of LEGAL_ENDINGS) {
-      if (tokens.length > end.length && end.every((t, i) => tokens[tokens.length - end.length + i].toLowerCase() === t)) {
+    for (const end of [...LEGAL_ENDINGS, ['the']]) {
+      const left = tokens.slice(0, -end.length).join('');
+      // Keep at least 2 characters, so "X Corp" stays searchable.
+      if (left.length >= 2 && end.every((t, i) => tokens[tokens.length - end.length + i].toLowerCase() === t)) {
         tokens = tokens.slice(0, -end.length);
         cut = true;
         break;
       }
     }
   }
-  if (tokens.length > 1 && tokens[0].toLowerCase() === 'the') tokens = tokens.slice(1); // SAM.gov: "BOEING COMPANY, THE"
+  if (tokens.length > 1 && tokens[0].toLowerCase() === 'the') tokens = tokens.slice(1);
   const words = tokens.filter((t) => t.toLowerCase() !== 'and');
   if (words.length) tokens = words;
   if (tokens.join('').length < 2) return null;
@@ -419,7 +422,7 @@ export function rankedNameFilters(name: string): { ilike: string; contains: stri
   return {
     ilike: `%${tokens.join('%')}%`,
     contains: `(^|${SEP})${body}(${SEP}|$)`,
-    exact: `^${SEP}*(the${NOT_WORD})?${body}(${NOT_WORD}(${endings}|the))*${SEP}*$`,
+    exact: `^${SEP}*(the${NOT_WORD})?${body}(${NOT_WORD}(${endings}|the|and))*${SEP}*$`,
   };
 }
 

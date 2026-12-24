@@ -83,10 +83,14 @@ export function publicCertifications(entity: LocalEntityHit['entity'], today: st
   const out: PublicCertification[] = [];
   for (const r of entity.certificationStatus ?? []) {
     if (r.status !== 'active' || (r.exit_date && r.exit_date < today)) continue;
+    // WOSB can be the company's own statement in SAM.gov, so it is never labelled SBA-certified here. The others
+    // exist only as SBA certifications, and a bare label can outlive one that has ended: without the SAM.gov record
+    // behind it (sam_codes) we do not know, so it is left out.
+    const ownStatement = r.program === 'WOSB';
+    if (!ownStatement && !r.sam_codes.length) continue;
     out.push({
       name: r.program,
-      // WOSB can be the company's own statement in SAM.gov, so it is never labelled SBA-certified here.
-      ...(r.program !== 'WOSB' ? { sba_certified: true as const } : {}),
+      ...(ownStatement ? {} : { sba_certified: true as const }),
       ...(r.exit_date ? { expires: r.exit_date } : {}),
     });
   }
@@ -112,12 +116,27 @@ export function toPublicCompany({ entity: e, dataAsOf }: LocalEntityHit, today =
   };
 }
 
+const UEI_TIMEOUT_MS = 9_000;
+
+/** The shared UEI reader has no time limit of its own; a read that hangs is a failed read. */
+async function ueiWithTimeout(uei: string): Promise<Awaited<ReturnType<typeof lookupLocalEntityByUEI>>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<{ status: 'unavailable'; detail: string }>((done) => {
+    timer = setTimeout(() => done({ status: 'unavailable', detail: 'timed out' }), UEI_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([lookupLocalEntityByUEI(uei), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function lookupCompanies(q: CompanyQuery): Promise<CompanyLookup> {
   let r: LocalEntitySearch;
   if (q.by === 'name') r = await searchLocalEntitiesByNameRanked(q.value, q.limit, q.state);
   else if (q.by === 'cage') r = await lookupLocalEntitiesByCage(q.value);
   else {
-    const one = await lookupLocalEntityByUEI(q.value);
+    const one = await ueiWithTimeout(q.value);
     r = one.status === 'found' ? { status: 'found', hits: [one.hit], truncated: false } : one;
   }
   if (r.status === 'unavailable') return { status: 'unavailable' };

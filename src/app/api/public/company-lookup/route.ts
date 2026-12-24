@@ -78,7 +78,10 @@ export async function GET(request: NextRequest) {
     return json({ status: 'unavailable', companies: [], message: 'The lookup could not run. This does not mean the company is not registered.' }, 503, NO_STORE);
   }
   if (result.status === 'not_found') {
-    return json({ status: 'not_found', companies: [], message: 'Not in the stored SAM.gov copy. A recent registration may not be in it yet.' }, 200, CACHE_NOT_FOUND);
+    const { by, state } = parsed.query;
+    const message = `No match${state ? ` in ${state}` : ''} in the stored SAM.gov copy. A recent registration may not be in it yet.`
+      + (by === 'name' ? ' Names are matched word for word, so try the CAGE code, the UEI or another spelling.' : '');
+    return json({ status: 'not_found', companies: [], message }, 200, CACHE_NOT_FOUND);
   }
   const { companies, truncated } = result;
   return json({
