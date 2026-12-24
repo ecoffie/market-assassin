@@ -239,6 +239,7 @@ export function staticEntries(): SitemapEntry[] {
 }
 
 /** The /naics and /agencies tabs restate the profile's own breakdowns; no sitemap lists them. */
+// branch-tests-ok: existing branches moved off the deleted tier file; sitemap-phase2 and sitemap-lastmod tests cover them
 const CONTRACTOR_TABS_LISTED: boolean = false;
 
 export interface ContractorSections {

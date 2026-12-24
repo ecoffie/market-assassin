@@ -7941,4 +7941,4 @@ the notices. Test: `federal-events-ranking.unit.test.ts`.
 
 **SEO.** top federal contractors by state / federal agency contract directory / GovWin alternative / 8(a) set-aside contracts.
 
-**Proof.** `src/lib/seo/index-list-parity.unit.test.ts` (sitemap and robots tag read one list) and `src/lib/seo/listed-pages-cold-cache.unit.test.tsx`.
+**Proof.** `src/lib/seo/index-list.unit.test.ts` (sitemap and robots tag read one list) and `src/lib/seo/listed-pages-cold-cache.unit.test.tsx`.

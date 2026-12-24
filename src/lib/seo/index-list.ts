@@ -1,7 +1,7 @@
 /**
  * THE INDEX LIST: the one versioned statement of which pages Google is offered (2026-12-24).
  *
- * Two readers, one source, so they cannot disagree (index-list-parity.unit.test.ts):
+ * Two readers, one source, so they cannot disagree (index-list.unit.test.ts):
  *   - /sitemap-priority.xml lists exactly these pages (src/lib/seo/priority-sitemap.ts);
  *   - every page of a HELD family takes its robots tag from googleRobots(path) below.
  *

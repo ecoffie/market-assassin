@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({ bq: vi.fn(), snapshot: vi.fn(), hubLinks: vi.fn(), offices: vi.fn(), feed: vi.fn(), weird: vi.fn(), expiring: vi.fn() }));
 
 vi.mock('@vercel/kv', () => ({ kv: { get: async () => null, mget: async (...k: string[]) => k.map(() => null), set: async () => null, incr: async () => 1, expire: async () => 1, eval: async () => 0 } }));
-vi.mock('@/lib/bigquery/client', async (orig) => ({ ...(await orig<typeof import('@/lib/bigquery/client')>()), bqQuery: m.bq, bqClient: () => { throw new Error('BigQuery must not be called'); } }));
+vi.mock('@/lib/bigquery/client', async (orig) => ({ ...(await orig<typeof import('@/lib/bigquery/client')>()), bqQuery: m.bq, getBigQueryClient: () => { throw new Error('BigQuery must not be called'); } }));
 vi.mock('next/cache', () => ({ unstable_cache: <T,>(fn: T) => fn, revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NOT_FOUND'); }, permanentRedirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, useRouter: () => ({}), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/leaderboards/snapshots', async (orig) => ({ ...(await orig<typeof import('@/lib/leaderboards/snapshots')>()), getLatestSnapshot: m.snapshot, getBaselineRankMap: async () => null }));
