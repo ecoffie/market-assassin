@@ -48,8 +48,7 @@ const loadHub = cache(async (): Promise<HubLoad> => {
   }
 });
 
-export async function generateMetadata(): Promise<Metadata> {
-  const hub = await loadHub();
+export function generateMetadata(): Metadata {
   const url = `${SITE_URL}/recompetes`;
   const title = 'Federal Contracts Expiring Soon — Upcoming Recompetes | Mindy';
   const description =
