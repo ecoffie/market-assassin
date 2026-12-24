@@ -7929,3 +7929,16 @@ the notices. Test: `federal-events-ranking.unit.test.ts`.
 **SEO.** federal contracting ChatGPT connector / GovCon tools in ChatGPT / SAM.gov search in ChatGPT.
 
 **Proof.** `src/lib/mcp/chatgpt-profile.unit.test.ts` and `src/app/chatgpt/mcp/__tests__/route.unit.test.ts`: ChatGPT's tool names equal the public catalog; write tools are not read-only and only delete_market_schedule is destructive; no commerce wording in any description; per-user tools run as the signed-in OAuth user, never an email argument.
+
+
+### Search engines get our best pages first — 2026-12-24
+
+**What shipped.** Google is offered one short list of complete, stable, linked pages: product, comparison, tutorial, blog, set-aside, research, agency and top-contractor pages, plus selected contractor profiles. Everything else still loads for every visitor and stays open to Bing and AI assistants.
+
+**Why it matters.** A ranking or a list page never shows a zero because a cache was empty: it shows the last saved ranking with its date, or asks the visitor to retry.
+
+**Honest scope.** This decides what Google is asked to read. It does not promise rankings. Contractor profiles join the list only when they pass a completeness check (coming).
+
+**SEO.** top federal contractors by state / federal agency contract directory / GovWin alternative / 8(a) set-aside contracts.
+
+**Proof.** `src/lib/seo/index-list-parity.unit.test.ts` (sitemap and robots tag read one list) and `src/lib/seo/listed-pages-cold-cache.unit.test.tsx`.

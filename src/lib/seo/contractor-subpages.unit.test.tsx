@@ -74,7 +74,7 @@ for (const P of PAGES) {
     it('stored count > 0 + unavailable rows ⇒ noindex, honest refreshing copy, no table, no stored count', async () => {
       P.set([], 'unavailable');
       const meta = await P.mod.generateMetadata(params());
-      expect(meta.robots).toEqual({ index: false, follow: true });
+      expect(meta.robots).toEqual({ googleBot: { index: false, follow: true } });
       expect(meta.alternates?.canonical).toBe(`https://getmindy.ai/contractors/acme-defense-inc/${P.name}`);
       expect(String(meta.description)).not.toMatch(/\b(227|31)\b/);
       const out = await html(P.mod);
@@ -88,7 +88,7 @@ for (const P of PAGES) {
     it('stored count > 0 + genuinely zero rows ⇒ noindex, honest "none" copy, no table, no stored count', async () => {
       P.set([], 'empty');
       const meta = await P.mod.generateMetadata(params());
-      expect(meta.robots).toEqual({ index: false, follow: true });
+      expect(meta.robots).toEqual({ googleBot: { index: false, follow: true } });
       expect(meta.alternates?.canonical).toBe(`https://getmindy.ai/contractors/acme-defense-inc/${P.name}`);
       const out = await html(P.mod);
       expect(out).toContain('data-subpage-state="none"');
@@ -96,12 +96,12 @@ for (const P of PAGES) {
       expect(out).not.toMatch(P.storedClaim);
     });
 
-    it('5+ real rows ⇒ table rendered, self-canonical, headline count equals rendered rows (not the stored 227/31); tabs stay noindex (contractor-index-tier)', async () => {
+    it('5+ real rows ⇒ table rendered, self-canonical, headline count equals rendered rows (not the stored 227/31); tabs stay noindex held from Google only (index-list)', async () => {
       for (const n of [5, 12]) {
         P.set(P.rows(n), 'hit');
         const meta = await P.mod.generateMetadata(params());
         // Tabs are never offered to Google since 2026-11-18 (src/lib/seo/contractor-index-tier.ts).
-        expect(meta.robots).toEqual({ index: false, follow: true });
+        expect(meta.robots).toEqual({ googleBot: { index: false, follow: true } });
         expect(meta.alternates?.canonical).toBe(`https://getmindy.ai/contractors/acme-defense-inc/${P.name}`);
         expect(String(meta.description)).toContain(String(n));
         const out = await html(P.mod);
@@ -116,7 +116,7 @@ for (const P of PAGES) {
       for (const n of [1, 4]) {
         P.set(P.rows(n), 'hit');
         const meta = await P.mod.generateMetadata(params());
-        expect(meta.robots).toEqual({ index: false, follow: true });
+        expect(meta.robots).toEqual({ googleBot: { index: false, follow: true } });
         expect(meta.alternates?.canonical).toBe(`https://getmindy.ai/contractors/acme-defense-inc/${P.name}`);
         const out = await html(P.mod);
         expect((out.match(/<tbody[\s\S]*?<\/tbody>/)?.[0].match(/<tr/g) ?? []).length).toBe(n);

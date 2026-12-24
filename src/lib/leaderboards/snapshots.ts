@@ -13,6 +13,8 @@ export interface RankMovement {
   delta: number; // positions moved (0 for same/new)
 }
 
+export interface SavedRankRow { recipient_uei: string; recipient_name: string; total_amount: number }
+
 /** Upsert one snapshot (rank per contractor, 1-based) for a listicle on a date. */
 export async function writeLeaderboardSnapshot(
   slug: string,
@@ -68,6 +70,29 @@ export async function getBaselineRankMap(slug: string, minAgeDays = 25): Promise
   const map = new Map<string, number>();
   for (const r of rows ?? []) map.set(r.recipient_uei as string, r.rank as number);
   return map.size ? map : null;
+}
+
+/** The newest saved ranking of a listicle, in rank order, or null when none was ever saved. Throws on a read error. */
+export async function getLatestSnapshot(slug: string): Promise<{ date: string; rows: SavedRankRow[] } | null> {
+  const sb = getReadClient();
+  const { data: dateRow, error: dErr } = await sb
+    .from('leaderboard_snapshots')
+    .select('snapshot_date')
+    .eq('slug', slug)
+    .order('snapshot_date', { ascending: false })
+    .limit(1);
+  if (dErr) throw new Error(`getLatestSnapshot date(${slug}): ${dErr.message}`);
+  const date = dateRow?.[0]?.snapshot_date as string | undefined;
+  if (!date) return null;
+  const { data, error } = await sb
+    .from('leaderboard_snapshots')
+    .select('recipient_uei, recipient_name, total_amount')
+    .eq('slug', slug)
+    .eq('snapshot_date', date)
+    .order('rank', { ascending: true })
+    .limit(200);
+  if (error) throw new Error(`getLatestSnapshot rows(${slug}): ${error.message}`);
+  return data?.length ? { date, rows: data as SavedRankRow[] } : null;
 }
 
 /** Movement of a contractor now at `currentRank` vs the baseline snapshot. */

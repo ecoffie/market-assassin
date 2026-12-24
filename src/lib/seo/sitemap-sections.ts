@@ -31,7 +31,7 @@ import { BLOG_POSTS } from '@/data/blog-posts';
 import { NAICS_TOP_100 } from '@/data/naics-top100';
 import { getSubpageRowCounts } from '@/lib/seo/subpage-row-counts';
 import { subpageSitemapEligible } from '@/lib/seo/subpage-contract';
-import { contractorIndexable, CONTRACTOR_TABS_INDEXABLE } from '@/lib/seo/contractor-index-tier';
+import { isThinContractor } from '@/lib/seo/warm-priority';
 import { listPublicAgencies } from '@/lib/seo/public-agency-pages';
 import { getFacetSlugsForSitemap } from '@/lib/seo/facets';
 import { COMPETITORS } from '@/data/competitors';
@@ -45,8 +45,19 @@ import { toLastmod, renderSitemapIndex, SITEMAP_URL_LIMIT, type SitemapEntry } f
 
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://getmindy.ai';
 
-/** The child sitemaps, in the order the index lists them. */
-export const SITEMAP_CHILDREN = [
+/**
+ * The child sitemaps the index lists. Exactly one (2026-12-24): Google is offered the index list
+ * (src/lib/seo/index-list.ts) and nothing else, and Search Console can report on it alone.
+ */
+export const SITEMAP_CHILDREN = ['sitemap-priority.xml'] as const;
+
+/**
+ * Per-family sitemaps that still serve but are NOT in the index, so Google is no longer offered
+ * them. Their pages load normally and are open to Bing; a family can be submitted to Bing Webmaster
+ * Tools directly by its own URL. The contractor files list every non-thin contractor with a warm
+ * profile.
+ */
+export const UNLISTED_SITEMAP_CHILDREN = [
   'sitemap-static.xml',
   'sitemap-contractors.xml',
   'sitemap-contracts.xml',
@@ -227,6 +238,9 @@ export function staticEntries(): SitemapEntry[] {
   return [...topLevel, ...glossary, ...blog, ...naics, ...agencies, ...setAsides, ...listicles];
 }
 
+/** The /naics and /agencies tabs restate the profile's own breakdowns; no sitemap lists them. */
+const CONTRACTOR_TABS_LISTED: boolean = false;
+
 export interface ContractorSections {
   profiles: SitemapEntry[];
   contracts: SitemapEntry[];
@@ -263,8 +277,8 @@ export async function contractorSections(need: { contracts?: boolean; tabs?: boo
   }
   let naicsRowCounts = new Map<string, number>();
   let agencyRowCounts = new Map<string, number>();
-  // Tabs are never offered to Google (contractor-index-tier.ts), so skip the KV row-count probe.
-  if (need.tabs && CONTRACTOR_TABS_INDEXABLE) {
+  // Tabs restate the profile and are never listed, so skip the KV row-count probe.
+  if (need.tabs && CONTRACTOR_TABS_LISTED) {
     const tabUeis = recipients.map((c) => c.rollup_uei).filter((u): u is string => !!u);
     [naicsRowCounts, agencyRowCounts] = await Promise.all([
       getSubpageRowCounts('naics', tabUeis),
@@ -279,9 +293,7 @@ export async function contractorSections(need: { contracts?: boolean; tabs?: boo
     const slug = recipientSlug(c.recipient_name);
     if (!slug || seen.has(slug)) continue;
     seen.add(slug);
-    // Index tier — MUST match the noindex predicate in contractors/[slug]/page.tsx
-    // (src/lib/seo/contractor-index-tier.ts: thin gate + spend floor).
-    if (!contractorIndexable(c.total_obligated, c.award_count)) continue;
+    if (isThinContractor(c.total_obligated, c.award_count)) continue;
     const profile = serveable.get(slug);
     if (!profile) continue;
 
@@ -311,10 +323,10 @@ export async function contractorSections(need: { contracts?: boolean; tabs?: boo
       });
     }
     // NAICS / agency tabs: only when indexable at all AND the renderer's row cache clears SUBPAGE_MIN_ROWS.
-    if (CONTRACTOR_TABS_INDEXABLE && subpageSitemapEligible(agencyRowCounts.get(c.rollup_uei), SUBPAGE_MIN_ROWS)) {
+    if (CONTRACTOR_TABS_LISTED && subpageSitemapEligible(agencyRowCounts.get(c.rollup_uei), SUBPAGE_MIN_ROWS)) {
       out.tabs.push({ url: `${SITE_URL}/contractors/${slug}/agencies`, lastModified: toLastmod(profile.lastActionDate), changeFrequency: 'weekly', priority: subPriority });
     }
-    if (CONTRACTOR_TABS_INDEXABLE && subpageSitemapEligible(naicsRowCounts.get(c.rollup_uei), SUBPAGE_MIN_ROWS)) {
+    if (CONTRACTOR_TABS_LISTED && subpageSitemapEligible(naicsRowCounts.get(c.rollup_uei), SUBPAGE_MIN_ROWS)) {
       out.tabs.push({ url: `${SITE_URL}/contractors/${slug}/naics`, lastModified: toLastmod(profile.lastActionDate), changeFrequency: 'weekly', priority: subPriority });
     }
   }

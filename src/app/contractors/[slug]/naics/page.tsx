@@ -18,7 +18,7 @@ import { resolveContractorForPage } from '@/lib/seo/contractor-page-data';
 import { SeoTemporarilyUnavailableError } from '@/lib/seo/seo-unavailable';
 import { SubpageLayout } from '@/components/contractors/SubpageLayout';
 import { NAICS_TOP_100 } from '@/data/naics-top100';
-import { CONTRACTOR_TABS_INDEXABLE } from '@/lib/seo/contractor-index-tier';
+import { googleRobots } from '@/lib/seo/index-list';
 
 const SITE_URL = 'https://getmindy.ai';
 
@@ -81,10 +81,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title,
     description,
-    // noindex,follow unless the page renders a real, non-thin table. follow keeps equity
-    // flowing to the parent profile and NAICS landing pages.
-    // Tabs restate the profile; never offered to Google (src/lib/seo/contractor-index-tier.ts).
-    robots: decision.indexable && CONTRACTOR_TABS_INDEXABLE ? undefined : { index: false, follow: true },
+    // Tabs restate the profile, so the index list never names them: held from Google only.
+    robots: googleRobots(`/contractors/${canonical}/naics`),
     alternates: { canonical: `${SITE_URL}/contractors/${canonical}/naics` },
     openGraph: {
       title,

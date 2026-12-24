@@ -19,11 +19,10 @@ import { SeoTemporarilyUnavailableError } from '@/lib/seo/seo-unavailable';
 import { SubpageLayout } from '@/components/contractors/SubpageLayout';
 import { getAwardsSourceAsOf, SERVED_MAX_PAGES } from '@/lib/awards-serving';
 import { awardHref, servableAwardIds } from '@/lib/seo/award-links';
-import { contractorIndexable } from '@/lib/seo/contractor-index-tier';
+import { googleRobots } from '@/lib/seo/index-list';
 
 const SITE_URL = 'https://getmindy.ai';
 const PAGE_SIZE = 50;
-const MAX_INDEXABLE_PAGES = 20; // we'll noindex pages past this — long tail not worth crawl budget
 
 export const revalidate = 604800; // 7d
 export const dynamicParams = true;
@@ -115,13 +114,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title: safeTitle,
     description: safeDescription,
     alternates: { canonical: `${SITE_URL}${canonicalPath}` },
-    // noindex,follow when (a) past the crawl-budget page cap, or (b) the data source
-    // CONFIRMED there is nothing to list. `follow` keeps equity flowing to the profile.
-    robots:
-      pageNum > MAX_INDEXABLE_PAGES || confirmedEmpty ||
-      !contractorIndexable(recipient.total_obligated, recipient.award_count)
-        ? { index: false, follow: true }
-        : undefined,
+    // Held from Google only unless the index list names this page (page 1 of a listed contractor;
+    // src/lib/seo/index-list.ts). A listed contractor has awards, so its table is never empty.
+    robots: googleRobots(canonicalPath),
     openGraph: {
       title: safeTitle,
       description: safeDescription,

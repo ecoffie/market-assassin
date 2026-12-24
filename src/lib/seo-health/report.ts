@@ -4,6 +4,7 @@
  * is observe-only, and states coverage honestly (days per full pass at the current
  * allocation), so a sample is never mistaken for a census.
  */
+import type { Batch1Summary } from './batch1';
 import type { Escalation, StratumIndexShare } from './escalate';
 
 interface DigestInput {
@@ -46,11 +47,22 @@ export function buildDigest({ status, summary, escalations, problems }: DigestIn
     { type: 'header', text: { type: 'plain_text', text: headline.slice(0, 150) } },
     { type: 'section', text: { type: 'mrkdwn', text: lines.join('\n') } },
   ];
+  const b1 = summary.batch1 as Batch1Summary | undefined;
+  if (b1) {
+    blocks.push({
+      type: 'section',
+      text: { type: 'mrkdwn', text: [
+        `*Batch 1, the pages offered to Google* (list ${b1.version}, counted since ${b1.since.slice(0, 10)})`,
+        `• indexed ${b1.indexed} · crawled since release ${b1.crawledSinceRelease} · crawled but refused ${b1.crawledButRefused} (Google's answer for ${b1.inspected} of ${b1.listed} pages, last 7 days)`,
+        `• our crawl: ${b1.crawled} of ${b1.listed} checked, ${b1.failures.length} failing${b1.failures.length ? `: ${b1.failures.slice(0, 10).map((f) => `${new URL(f.url).pathname} ${f.status ?? f.outcome}`).join(', ')}` : ''}`,
+      ].join('\n').slice(0, 2900) },
+    });
+  }
   if (rows.length) blocks.push({ type: 'section', text: { type: 'mrkdwn', text: ('*By stratum* (sampled; "pass" = days for one full rotation at this allocation)\n' + rows.join('\n')).slice(0, 2900) } });
   if (escalations.length) {
     blocks.push({
       type: 'section',
-      text: { type: 'mrkdwn', text: ('*Escalations (persisted across runs):*\n' + escalations.slice(0, 15).map((e) => `• ${e.severity === 'critical' ? '🔴' : '🟠'} ${e.rule}: ${e.key.split('|')[0]} — ${e.message}`).join('\n') + (escalations.length > 15 ? `\n…and ${escalations.length - 15} more` : '')).slice(0, 2900) },
+      text: { type: 'mrkdwn', text: ('*Escalations:*\n' + escalations.slice(0, 15).map((e) => `• ${e.severity === 'critical' ? '🔴' : '🟠'} ${e.rule}: ${e.key.split('|')[0]} — ${e.message}`).join('\n') + (escalations.length > 15 ? `\n…and ${escalations.length - 15} more` : '')).slice(0, 2900) },
     });
   }
   if (problems.length) blocks.push({ type: 'section', text: { type: 'mrkdwn', text: ('*Run problems:*\n' + problems.slice(0, 8).map((p) => `• ${p}`).join('\n')).slice(0, 2900) } });

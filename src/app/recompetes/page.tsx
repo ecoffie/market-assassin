@@ -13,12 +13,14 @@
  * getRecompeteHubLinks: real rows only (`quality_flag IS NULL`), end date from today forward, the
  * sitemap's real-row filters applied IN the query before the limit, then the page's own thin gate
  * (recompeteIndexVerdict) so no link points at a noindex page. Supabase only, never BigQuery.
- * A read failure renders "temporarily unavailable" + noindex — never "no contracts expiring".
+ * A read failure is a retryable 5xx — never "no contracts expiring".
  */
 import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
+import { SeoTemporarilyUnavailableError } from '@/lib/seo/seo-unavailable';
 import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
 import { getRecompeteHubLinks, type RecompeteLink } from '@/lib/seo/recompetes';
 import { formatCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact } from '@/lib/format-money';
@@ -26,13 +28,20 @@ import { formatMoneyCompact } from '@/lib/format-money';
 const SITE_URL = 'https://getmindy.ai';
 const HUB_LIMIT = 200;
 
-export const revalidate = 21600; // 6h — end dates move with the hourly sync; a failed read is replaced soon
+// Not prerendered: an unreadable list is a 5xx, and a throw during `next build` would fail the deploy.
+export const dynamic = 'force-dynamic';
+// 6h in the data cache (end dates move with the hourly sync). A failed or empty read throws, so it is never stored.
+const cachedLinks = unstable_cache(async () => {
+  const links = await getRecompeteHubLinks(HUB_LIMIT);
+  if (links.length === 0) throw new Error('no contracts returned');
+  return links;
+}, ['recompetes-hub-links-v1'], { revalidate: 21_600 });
 
 type HubLoad = { ok: true; links: RecompeteLink[] } | { ok: false };
 
 const loadHub = cache(async (): Promise<HubLoad> => {
   try {
-    return { ok: true, links: await getRecompeteHubLinks(HUB_LIMIT) };
+    return { ok: true, links: await cachedLinks() };
   } catch (e) {
     console.error('[recompetes hub] read failed:', (e as Error).message);
     return { ok: false };
@@ -49,7 +58,6 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     alternates: { canonical: url },
-    robots: hub.ok && hub.links.length > 0 ? { index: true, follow: true } : { index: false, follow: true },
     openGraph: { title, description, type: 'website', url, images: siteShareImages() },
   };
 }
@@ -77,7 +85,9 @@ function groupByAgency(links: RecompeteLink[]): Array<{ agency: string; links: R
 
 export default async function RecompetesHubPage() {
   const hub = await loadHub();
-  const groups = hub.ok ? groupByAgency(hub.links) : [];
+  // A listed page (src/lib/seo/index-list.ts): a failed or empty read is a retryable 5xx, never an empty 200 or a noindex.
+  if (!hub.ok) throw new SeoTemporarilyUnavailableError('recompetes hub: list unavailable');
+  const groups = groupByAgency(hub.links);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -113,41 +123,35 @@ export default async function RecompetesHubPage() {
           <Link href="/recompete" className="text-(--mp-navy) hover:underline">How recompetes work →</Link>
         </p>
 
-        {!hub.ok ? (
-          <div className="mt-8 rounded-lg border border-(--mp-line) bg-(--mp-surface) p-5 text-sm text-(--mp-body)">
-            The contract list is temporarily unavailable. Please try again shortly.
-          </div>
-        ) : (
-          <>
-            <p className="mt-4 text-sm text-(--mp-muted)">
-              The {hub.links.length.toLocaleString('en-US')} soonest-ending contracts with a full public record
-              (named incumbent, agency, stated value), grouped by agency. This is the start of the list, not every
-              expiring contract.
-            </p>
-            {groups.map((g) => (
-              <section key={g.agency} className="mt-10">
-                <h2 className="text-xl font-bold text-(--mp-ink) font-(family-name:--mp-font-serif)">{g.agency}</h2>
-                <ul className="mt-3 divide-y divide-(--mp-hair)">
-                  {g.links.map((l) => (
-                    <li key={l.contract_id} className="flex items-baseline justify-between gap-4 py-2">
-                      <Link href={l.href} className="text-sm text-(--mp-navy) hover:underline">
-                        {formatCompanyName(l.incumbent_name || '')}
-                        {l.piid && <span className="ml-2 font-(family-name:--mp-font-mono) text-xs text-(--mp-muted)">{l.piid}</span>}
-                        {l.subAgency && l.subAgency !== l.agency && (
-                          <span className="block text-xs text-(--mp-muted)">{l.subAgency}</span>
-                        )}
-                      </Link>
-                      <span className="shrink-0 text-right text-xs text-(--mp-muted)">
-                        ends {fmtDate(l.end)}
-                        {l.value != null && <span className="block font-(family-name:--mp-font-mono)">{formatMoneyCompact(l.value)}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </>
-        )}
+        <>
+          <p className="mt-4 text-sm text-(--mp-muted)">
+            The {hub.links.length.toLocaleString('en-US')} soonest-ending contracts with a full public record
+            (named incumbent, agency, stated value), grouped by agency. This is the start of the list, not every
+            expiring contract.
+          </p>
+          {groups.map((g) => (
+            <section key={g.agency} className="mt-10">
+              <h2 className="text-xl font-bold text-(--mp-ink) font-(family-name:--mp-font-serif)">{g.agency}</h2>
+              <ul className="mt-3 divide-y divide-(--mp-hair)">
+                {g.links.map((l) => (
+                  <li key={l.contract_id} className="flex items-baseline justify-between gap-4 py-2">
+                    <Link href={l.href} className="text-sm text-(--mp-navy) hover:underline">
+                      {formatCompanyName(l.incumbent_name || '')}
+                      {l.piid && <span className="ml-2 font-(family-name:--mp-font-mono) text-xs text-(--mp-muted)">{l.piid}</span>}
+                      {l.subAgency && l.subAgency !== l.agency && (
+                        <span className="block text-xs text-(--mp-muted)">{l.subAgency}</span>
+                      )}
+                    </Link>
+                    <span className="shrink-0 text-right text-xs text-(--mp-muted)">
+                      ends {fmtDate(l.end)}
+                      {l.value != null && <span className="block font-(family-name:--mp-font-mono)">{formatMoneyCompact(l.value)}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
 
         <div className="mt-12 flex flex-wrap gap-x-6 gap-y-2 text-sm">
           <Link href="/forecasts" className="text-(--mp-navy) hover:underline">Agency forecasts →</Link>

@@ -6,6 +6,9 @@
  * same shape — recipient_uei, recipient_name, total $, award count —
  * so the page component can render them uniformly.
  *
+ * `liveBq` is for the weekly snapshot cron ONLY. A page request reads the cache and, on a miss, the
+ * last saved ranking (src/lib/leaderboards/load.ts): no visitor or crawler starts a BigQuery job.
+ *
  * Bumped maximumBytesBilled to 10 GiB because filters on
  * awarding_agency / set_aside / naics_code aren't in the cluster key
  * and scan full partitions (~5-8 GB).
@@ -26,13 +29,9 @@ export interface TopContractorRow {
  * Powers "/top/government-contractors", "/top/largest-federal-contractors".
  * Uses the pre-built `recipients` table for fast read — no partition scan.
  */
-export async function getTopContractors(limit = 50): Promise<TopContractorRow[]> {
+export async function getTopContractors(limit = 50, liveBq = false): Promise<TopContractorRow[]> {
   return queryCached<TopContractorRow>({
-    // Cheap read (a few MB) — cold-scan on miss so the ranking page is NEVER empty.
-    // queryCached defaults cacheOnly:true (returns [] on a cold cache without scanning);
-    // that SEO-guard is for the expensive full-awards scans, not these rollup reads.
-    // With it on, /top pages rendered 0 rows on a cold cache and the snapshot cron wrote 0.
-    cacheOnly: false,
+    cacheOnly: !liveBq,
     cacheKey: `top:all-contractors:${limit}`,
     query: `
       SELECT
@@ -62,13 +61,14 @@ async function getTopFromRollup(
   values: string[],
   cacheKey: string,
   limit: number,
+  liveBq: boolean,
 ): Promise<TopContractorRow[]> {
   const placeholders = values.map((_, i) => `@v${i}`).join(', ');
   const params: Record<string, string | number> = { dim: dimension, limit };
   values.forEach((v, i) => { params[`v${i}`] = v; });
 
   return queryCached<TopContractorRow>({
-    cacheOnly: false, // cheap rollup read — cold-scan on miss (see getTopContractors)
+    cacheOnly: !liveBq,
     cacheKey,
     query: `
       WITH merged AS (
@@ -102,8 +102,9 @@ async function getTopFromRollup(
 export async function getTopContractorsByAgency(
   agencyName: string,
   limit = 50,
+  liveBq = false,
 ): Promise<TopContractorRow[]> {
-  return getTopFromRollup('agency', [agencyName], `top:agency:${agencyName}:${limit}:rollup`, limit);
+  return getTopFromRollup('agency', [agencyName], `top:agency:${agencyName}:${limit}:rollup`, limit, liveBq);
 }
 
 /**
@@ -113,8 +114,9 @@ export async function getTopContractorsByAgency(
 export async function getTopContractorsByNaics(
   naicsCode: string,
   limit = 50,
+  liveBq = false,
 ): Promise<TopContractorRow[]> {
-  return getTopFromRollup('naics', [naicsCode], `top:naics:${naicsCode}:${limit}:rollup`, limit);
+  return getTopFromRollup('naics', [naicsCode], `top:naics:${naicsCode}:${limit}:rollup`, limit, liveBq);
 }
 
 /**
@@ -128,8 +130,9 @@ export async function getTopContractorsByNaics(
 export async function getTopContractorsBySubAgency(
   subAgencyNames: string[],
   limit = 50,
+  liveBq = false,
 ): Promise<TopContractorRow[]> {
-  return getTopFromRollup('sub_agency', subAgencyNames, `top:sub-agency:${subAgencyNames.join('|')}:${limit}:rollup`, limit);
+  return getTopFromRollup('sub_agency', subAgencyNames, `top:sub-agency:${subAgencyNames.join('|')}:${limit}:rollup`, limit, liveBq);
 }
 
 /**
@@ -145,8 +148,9 @@ export async function getTopContractorsBySubAgency(
 export async function getTopContractorsByState(
   stateCode: string,
   limit = 50,
+  liveBq = false,
 ): Promise<TopContractorRow[]> {
-  return getTopFromRollup('state', [stateCode], `top:state:${stateCode}:${limit}:rollup`, limit);
+  return getTopFromRollup('state', [stateCode], `top:state:${stateCode}:${limit}:rollup`, limit, liveBq);
 }
 
 /**
@@ -161,6 +165,7 @@ export async function getTopContractorsByState(
 export async function getTopContractorsBySetAside(
   setAsidePatterns: string[],
   limit = 50,
+  liveBq = false,
 ): Promise<TopContractorRow[]> {
   // set_aside is stored as many variants ("8(A) SOLE SOURCE", "8A
   // COMPETED", ...), so we LIKE-match the patterns against the rollup's
@@ -173,7 +178,7 @@ export async function getTopContractorsBySetAside(
   setAsidePatterns.forEach((p, i) => { params[`pattern${i}`] = p; });
 
   return queryCached<TopContractorRow>({
-    cacheOnly: false, // cheap rollup read — cold-scan on miss (see getTopContractors)
+    cacheOnly: !liveBq,
     cacheKey: `top:set-aside:${setAsidePatterns.join('|')}:${limit}:rollup`,
     query: `
       WITH merged AS (

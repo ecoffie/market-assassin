@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
       break;
     }
     try {
-      const top = await fetchTopForListicle(listicle, 50);
+      const top = await fetchTopForListicle(listicle, 50, true);
       rows += await writeLeaderboardSnapshot(listicle.slug, top, today);
       // Refresh the ISR page now that its snapshot + warm cache exist, so the ▲▼ and
       // fresh rankings appear without waiting out the revalidate window.

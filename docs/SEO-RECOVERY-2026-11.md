@@ -350,3 +350,34 @@ warmer** and resolve only through the daily cold budget on a real request.
 - Contractor warming: priority queue (#1998), seeded after deploy.
 - Award cold budget stays 4,000/day; re-measure distinct demand after the rebuild.
 - 3,473 queued contractor slugs resolve only via the alias path, which stays disabled.
+
+## The index list (2026-12-24, draft PR): what Google is offered
+The sitemaps offered about 39,000 URLs and Google kept a handful. Google is now offered one short list.
+
+- **One source.** `src/lib/seo/index-list.ts` (versioned). `/sitemap-priority.xml` lists exactly those pages and
+  is the only child of the sitemap index; every page of a held family takes its robots tag from `googleRobots()`.
+  `index-list-parity.unit.test.ts` fails if the two ever disagree. It replaces the $500M rule.
+- **Held from Google only** (`<meta name="googlebot" content="noindex, follow">`): single forecasts, offices,
+  opportunities, facets, contractor pages not on the list. Bing and AI assistants are not affected. Thin or stale
+  forecasts, thin offices keep the general noindex they had.
+- **Outside the priority sitemap but indexable:** glossary and NAICS pages. Single recompete and award pages keep
+  the rules they had.
+- **The per-family sitemaps still serve** but are not in the index. IndexNow is unchanged: it posts to
+  api.indexnow.org (Bing, Yandex, Seznam, Naver), never to Google.
+- **Cold cache.** `/top/*` no longer starts a BigQuery job from a page request: cache, then the last saved ranking,
+  else a 5xx. `/offices`, `/recompetes`, `/spending`, `/discover` and `/awards` answer a retryable 5xx instead of an
+  empty or noindexed page.
+- **Monitoring.** `seo-health` crawls every listed page daily, re-checks a failure once and escalates it the same
+  day, and reports Batch 1 as its own group. The job has never run: it has no `cron_jobs` row.
+
+| Family | In the index before | After |
+|---|---|---|
+| Code-defined pages, without glossary and NAICS | 198 | 198 |
+| Glossary and NAICS (hubs included) | 166 | 0 (still indexable) |
+| Contractor profiles | 1,910 | 2 |
+| Contractor /contracts | 1,890 | 0 |
+| Opportunities | 9,505 | 0 |
+| Facets | 700 | 0 |
+| Forecasts | 24,365 | 0 |
+| Offices | 552 | 0 |
+| **Total** | **39,286** | **200** |

@@ -225,6 +225,7 @@ function memoryStore() {
     previousCompletedCanaries: async () => null,
     previousRunSummary: async () => null,
     inspections: async () => [],
+    inspectionDetails: async () => [],
     latestRuns: async () => [],
   };
 }

@@ -28,6 +28,8 @@ import {
   type Escalation,
   type StratumRate,
 } from './escalate';
+import { INDEX_LIST_VERSION } from '@/lib/seo/index-list';
+import { isListedFailure, listedPageFailed, releaseStart, summarizeBatch1 } from './batch1';
 import { classifyInspection, type IndexStatusResult } from './classify';
 import { aggregateStrata, crawlUrl, fetchSitemapUrls, pooled, type FetchFn, type PagedGscResult } from './observe';
 import { advanceCursor, buildPopulation, partitionByStratum, planBatch, populationHash } from './sample';
@@ -38,6 +40,7 @@ import {
   CRAWL_CONCURRENCY,
   CRAWL_FAILURES,
   INSPECT_ALLOCATION,
+  INSPECT_CONCURRENCY,
   RUN_TIME_BUDGET_MS,
   SITE_ORIGIN,
   STRATA,
@@ -134,8 +137,11 @@ export async function runSeoHealth(deps: RunDeps): Promise<RunResult> {
 
   // 1. Population, partitioned into strata
   let population: string[];
+  let listed: ReadonlySet<string>;
   try {
-    population = buildPopulation(await fetchSitemapUrls(deps.fetch, origin));
+    const sitemap = await fetchSitemapUrls(deps.fetch, origin);
+    population = buildPopulation(sitemap.pages);
+    listed = sitemap.priority;
   } catch (e) {
     problems.push(`sitemap unreadable: ${(e as Error).message}`);
     return finish('failed', []);
@@ -211,7 +217,9 @@ export async function runSeoHealth(deps: RunDeps): Promise<RunResult> {
     }
     const crawl = await runStream('crawl', crawlAlloc, async (urls) => {
       const res = await pooled(urls, CRAWL_CONCURRENCY, deadline, deps.now, (u) => crawlUrl(deps.fetch, u));
-      const checks = res.filter((x): x is UrlCheck => !!x);
+      // A failing page offered to Google is asked again at once, so a one-off blip is not an alert.
+      const checks = await Promise.all(res.filter((x): x is UrlCheck => !!x).map((c) =>
+        listed.has(c.url) && isListedFailure(c) && deps.now() < deadline ? crawlUrl(deps.fetch, c.url, { recheckOf: c.outcome }) : c));
       return { checks, stop: deps.now() >= deadline ? 'time budget reached' : undefined };
     });
     crawlChecks = crawl.checks;
@@ -230,9 +238,7 @@ export async function runSeoHealth(deps: RunDeps): Promise<RunResult> {
 
   // 3. URL Inspection
   const inspect = await runStream('inspect', inspectAlloc, async (urls) => {
-    const checks: UrlCheck[] = [];
-    for (const url of urls) {
-      if (deps.now() >= deadline) return { checks, stop: 'time budget reached' };
+    const inspectOne = async (url: string): Promise<{ check: UrlCheck } | { stop: string }> => {
       const started = deps.now();
       let r;
       try {
@@ -241,10 +247,18 @@ export async function runSeoHealth(deps: RunDeps): Promise<RunResult> {
         r = { ok: false as const, status: 0, error: (e as Error).message };
       }
       if (!r.ok && (r.status === 0 || r.status === 429 || r.status >= 500)) {
-        return { checks, stop: `stopped on transient inspection error (HTTP ${r.status || 'network'})` };
+        return { stop: `stopped on transient inspection error (HTTP ${r.status || 'network'})` };
       }
       const v = r.ok ? classifyInspection(url, r.result as IndexStatusResult) : classifyInspection(url, null, `HTTP ${r.status}: ${r.error}`);
-      checks.push({ url, stratum: stratumOf(url), source: 'inspect', outcome: v.outcome, http_status: r.ok ? 200 : r.status, latency_ms: deps.now() - started, detail: v.detail });
+      return { check: { url, stratum: stratumOf(url), source: 'inspect', outcome: v.outcome, http_status: r.ok ? 200 : r.status, latency_ms: deps.now() - started, detail: v.detail } };
+    };
+    const checks: UrlCheck[] = [];
+    for (let i = 0; i < urls.length; i += INSPECT_CONCURRENCY) {
+      if (deps.now() >= deadline) return { checks, stop: 'time budget reached' };
+      const results = await Promise.all(urls.slice(i, i + INSPECT_CONCURRENCY).map(inspectOne));
+      for (const r of results) if ('check' in r) checks.push(r.check);
+      const stopped = results.find((r) => 'stop' in r);
+      if (stopped && 'stop' in stopped) return { checks, stop: stopped.stop };
     }
     return { checks };
   });
@@ -268,6 +282,24 @@ export async function runSeoHealth(deps: RunDeps): Promise<RunResult> {
 
   // 5. Escalations
   const escalations: Escalation[] = [];
+  if (listed.size > 0) {
+    try {
+      const nowIso = iso(deps.now());
+      const batch1 = summarizeBatch1({
+        version: INDEX_LIST_VERSION,
+        since: releaseStart(INDEX_LIST_VERSION, await deps.store.previousRunSummary(runId), nowIso),
+        listed,
+        crawl: crawlChecks,
+        inspections: await deps.store.inspectionDetails(iso(deps.now() - 7 * 86_400_000)),
+      });
+      summary.batch1 = batch1;
+      escalations.push(...listedPageFailed(batch1));
+    } catch (e) {
+      problems.push(`batch 1 report unavailable: ${(e as Error).message}`);
+    }
+  } else {
+    problems.push('batch 1: sitemap-priority.xml is not in the sitemap index, so its pages were not reported as a group');
+  }
   const drop = stratumImpressionDrop(strataDaily, { complete: gsc.complete, endDay, strata: STRATA });
   (summary.searchConsole as Record<string, unknown>).evaluated = drop.evaluated;
   (summary.searchConsole as Record<string, unknown>).baselinePerDay = drop.baselines;

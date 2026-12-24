@@ -18,8 +18,7 @@ import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import MeetMindyStrip from '@/components/MeetMindyStrip';
 import Link from 'next/link';
-import { getLatestAwards, getLargestAwards, awardListKey } from '@/lib/bigquery/awards';
-import { bqUnavailable } from '@/lib/bigquery/cache';
+import { getLatestAwards, getLargestAwards } from '@/lib/bigquery/awards';
 import { SeoTemporarilyUnavailableError } from '@/lib/seo/seo-unavailable';
 import { formatCompanyName as fmtCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact as fmtMoney } from '@/lib/format-money';
@@ -75,12 +74,9 @@ export default async function AwardsLanding() {
     getLargestAwards(50),
   ]);
   // Both lists are materialized by /api/cron/seo-materialize and read cache-only (each is a
-  // 10-17 GB scan). Both unknown = the job has not run: answer 5xx rather than a 200 page of two
-  // empty tables, which is what Google files as a Soft 404. Found 2026-11-12 with both keys absent.
-  if (
-    bqUnavailable(awardListKey('latest', 50), latest.length) &&
-    bqUnavailable(awardListKey('largest', 50), largest.length)
-  ) {
+  // 10-17 GB scan). Either one missing = the job has not run: answer 5xx rather than a 200 page with an
+  // empty table, which is what Google files as a Soft 404. Found 2026-11-12 with both keys absent.
+  if (latest.length === 0 || largest.length === 0) {
     throw new SeoTemporarilyUnavailableError('awards landing: award lists not materialized');
   }
   const servableAwards = await servableAwardIds([...largest, ...latest].map((a) => a.award_id));

@@ -17,12 +17,21 @@ function locs(xml: string): string[] {
   return [...xml.matchAll(LOC_RE)].map((m) => m[1].replace(/&amp;/g, '&'));
 }
 
+/** The child sitemap that lists Batch 1, the pages Google is offered (src/lib/seo/index-list.ts). */
+export const PRIORITY_SITEMAP = 'sitemap-priority.xml';
+
+export interface SitemapUrls {
+  pages: string[];
+  /** The pages listed by PRIORITY_SITEMAP. */
+  priority: Set<string>;
+}
+
 /**
  * All page URLs advertised by the live sitemap(s), same-origin only.
  * Throws if the index or any child sitemap cannot be read, because a partial list
  * would silently shrink the population and shift the rotation.
  */
-export async function fetchSitemapUrls(fetchFn: FetchFn, origin = SITE_ORIGIN): Promise<string[]> {
+export async function fetchSitemapUrls(fetchFn: FetchFn, origin = SITE_ORIGIN): Promise<SitemapUrls> {
   const get = async (url: string) => {
     const res = await fetchFn(url, { method: 'GET', headers: { 'User-Agent': CRAWL_USER_AGENT }, signal: AbortSignal.timeout(60_000) });
     if (!res.ok) throw new Error(`sitemap ${url} -> HTTP ${res.status}`);
@@ -33,15 +42,17 @@ export async function fetchSitemapUrls(fetchFn: FetchFn, origin = SITE_ORIGIN): 
   const childUrls = isIndex ? locs(index) : [];
   const docs = isIndex ? await Promise.all(childUrls.map(get)) : [index];
   const host = new URL(origin).host;
-  const pages = docs.flatMap(locs).filter((u) => {
+  const sameOrigin = (u: string) => {
     try {
       return new URL(u).host === host;
     } catch {
       return false;
     }
-  });
+  };
+  const pages = docs.flatMap(locs).filter(sameOrigin);
   if (!pages.length) throw new Error('sitemap contained no page URLs');
-  return pages;
+  const at = childUrls.findIndex((u) => u.endsWith(`/${PRIORITY_SITEMAP}`));
+  return { pages, priority: new Set(at >= 0 ? locs(docs[at]).filter(sameOrigin) : []) };
 }
 
 /** GET one URL without following redirects; classify. Never throws. */

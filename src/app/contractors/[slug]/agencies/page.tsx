@@ -18,7 +18,7 @@ import { decideSubpage } from '@/lib/seo/subpage-contract';
 import { resolveContractorForPage } from '@/lib/seo/contractor-page-data';
 import { SeoTemporarilyUnavailableError } from '@/lib/seo/seo-unavailable';
 import { SubpageLayout } from '@/components/contractors/SubpageLayout';
-import { CONTRACTOR_TABS_INDEXABLE } from '@/lib/seo/contractor-index-tier';
+import { googleRobots } from '@/lib/seo/index-list';
 
 const SITE_URL = 'https://getmindy.ai';
 
@@ -85,10 +85,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title,
     description,
-    // noindex,follow unless the page renders a real, non-thin table. follow keeps equity
-    // flowing to the parent profile and agency profile pages.
-    // Tabs restate the profile; never offered to Google (src/lib/seo/contractor-index-tier.ts).
-    robots: decision.indexable && CONTRACTOR_TABS_INDEXABLE ? undefined : { index: false, follow: true },
+    // Tabs restate the profile, so the index list never names them: held from Google only.
+    robots: googleRobots(`/contractors/${canonical}/agencies`),
     alternates: { canonical: `${SITE_URL}/contractors/${canonical}/agencies` },
     openGraph: {
       title,

@@ -87,7 +87,7 @@ import {
   opportunityStatus, opportunityStatusLabel, getOpportunitySitemapEntries, getClosedOpportunitySitemapEntries,
   getRelatedOpenOpportunities, isIndexableOpp,
 } from './opportunities';
-import { contractorSections, staticEntries, SITEMAP_CHILDREN, HELD_SITEMAP_CHILDREN } from './sitemap-sections';
+import { contractorSections, staticEntries, SITEMAP_CHILDREN, UNLISTED_SITEMAP_CHILDREN, HELD_SITEMAP_CHILDREN } from './sitemap-sections';
 import { servableAwardIds, isLinkableAwardId, awardHref } from './award-links';
 import { resolveHubTargets } from './hub-links';
 import { FEATURE_PAGES } from '@/lib/public-site/features';
@@ -140,19 +140,17 @@ describe('lastmod is a data date or nothing', () => {
 });
 
 describe('the sitemap is split by page family', () => {
-  it('the index lists one child per family and no build-time lastmod', () => {
-    // The original six stay first and in order; later families are appended after them.
-    expect(SITEMAP_CHILDREN.slice(0, 6)).toEqual([
-      'sitemap-static.xml', 'sitemap-contractors.xml', 'sitemap-contracts.xml',
-      'sitemap-contractor-tabs.xml', 'sitemap-opportunities.xml', 'sitemap-facets.xml',
+  it('the index lists only the priority sitemap; every family file still serves; no build-time lastmod', () => {
+    expect([...SITEMAP_CHILDREN]).toEqual(['sitemap-priority.xml']);
+    expect([...UNLISTED_SITEMAP_CHILDREN]).toEqual([
+      'sitemap-static.xml', 'sitemap-contractors.xml', 'sitemap-contracts.xml', 'sitemap-contractor-tabs.xml',
+      'sitemap-opportunities.xml', 'sitemap-facets.xml', 'sitemap-forecasts.xml', 'sitemap-offices.xml',
     ]);
-    // Families added 2026-11-17: listed now, or held back for a phased release.
-    expect(SITEMAP_CHILDREN).toEqual(expect.arrayContaining(['sitemap-forecasts.xml', 'sitemap-offices.xml']));
     expect(HELD_SITEMAP_CHILDREN).toEqual(expect.arrayContaining([
       'sitemap-opportunities-closed.xml',
       'sitemap-recompetes-1.xml', 'sitemap-recompetes-2.xml', 'sitemap-recompetes-3.xml',
     ]));
-    const all = [...SITEMAP_CHILDREN, ...HELD_SITEMAP_CHILDREN];
+    const all = [...SITEMAP_CHILDREN, ...UNLISTED_SITEMAP_CHILDREN, ...HELD_SITEMAP_CHILDREN];
     expect(new Set(all).size).toBe(all.length);
     for (const c of all) expect(() => read(`src/app/${c}/route.ts`)).not.toThrow();
     const xml = renderSitemapIndex(SITEMAP_CHILDREN.map((c) => ({ loc: `https://getmindy.ai/${c}` })));

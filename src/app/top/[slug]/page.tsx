@@ -12,8 +12,7 @@
  * via the right BQ helper based on `kind` (all / agency / naics /
  * set-aside).
  *
- * ISR-only. Each page makes 1 BQ query (scans ~5-8 GB cold). KV
- * cache keeps subsequent renders sub-50ms.
+ * ISR-only. Reads the cached ranking, then the last saved one (src/lib/leaderboards/load.ts).
  */
 import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
@@ -21,15 +20,7 @@ import Link from 'next/link';
 import MemberAwareCta from '@/components/MemberAwareCta';
 import { notFound } from 'next/navigation';
 import { getListicleBySlug, LISTICLES } from '@/data/top-listicles';
-import {
-  getTopContractors,
-  getTopContractorsByAgency,
-  getTopContractorsBySubAgency,
-  getTopContractorsByNaics,
-  getTopContractorsBySetAside,
-  getTopContractorsByState,
-  type TopContractorRow,
-} from '@/lib/bigquery/top-listicles';
+import { loadRanking } from '@/lib/leaderboards/load';
 import { formatCompanyName as fmtCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact as fmtMoney } from '@/lib/format-money';
 import { recipientSlug } from '@/lib/bigquery/recipients';
@@ -47,11 +38,9 @@ const MEDALS = ['🥇', '🥈', '🥉'];
 // WEEK. The snapshot-leaderboards cron also revalidatePath()s these on-demand after each
 // weekly snapshot, so this is just the self-heal backstop. Reads are cheap (rollup, warm).
 export const revalidate = 86400;
-// Rendered on first request, then cached by ISR, NOT prerendered at build. Prerendering ran
-// each listicle's data query during `next build`; with builds now cache-only
-// (src/lib/bigquery/guard.ts) a cold KV key would bake "0 Contractors Ranked · $0" into the
-// build output as an indexable page. Runtime renders keep the cold-scan fallback. Unknown
-// slugs still 404 via getListicleBySlug() -> notFound() below.
+// Rendered on first request, then cached by ISR, NOT prerendered at build: builds are cache-only
+// (src/lib/bigquery/guard.ts), and loadRanking throws when nothing is stored. Unknown slugs still 404
+// via getListicleBySlug() -> notFound() below.
 export const dynamicParams = true;
 
 export async function generateStaticParams() {
@@ -88,32 +77,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-async function fetchRows(listicle: ReturnType<typeof getListicleBySlug>): Promise<TopContractorRow[]> {
-  if (!listicle) return [];
-  switch (listicle.kind) {
-    case 'all':
-      return getTopContractors(LIMIT);
-    case 'agency':
-      return getTopContractorsByAgency(listicle.filter || '', LIMIT);
-    case 'sub-agency':
-      return getTopContractorsBySubAgency(listicle.filterPatterns || [], LIMIT);
-    case 'naics':
-      return getTopContractorsByNaics(listicle.filter || '', LIMIT);
-    case 'set-aside':
-      return getTopContractorsBySetAside(listicle.filterPatterns || [], LIMIT);
-    case 'state':
-      return getTopContractorsByState(listicle.filter || '', LIMIT);
-    default:
-      return [];
-  }
-}
-
 export default async function ListiclePage({ params }: PageProps) {
   const { slug } = await params;
   const listicle = getListicleBySlug(slug);
   if (!listicle) notFound();
 
-  const rows = await fetchRows(listicle);
+  // Cache, then the last saved ranking, else a 5xx. Never a BigQuery job, never an empty table.
+  const { rows, savedOn } = await loadRanking(listicle, LIMIT);
 
   // Prior-period ranks for the ▲▼ movement badge. Defensive: a snapshot-table hiccup
   // must NEVER break a ranking page that ranks in search — fall back to no movement.
@@ -249,7 +219,7 @@ export default async function ListiclePage({ params }: PageProps) {
                     <p className="font-(family-name:--mp-font-mono) text-xs text-(--mp-muted) mt-0.5">UEI {row.recipient_uei}</p>
                   </td>
                   <td className="px-4 py-3 text-right font-(family-name:--mp-font-mono) tabular-nums text-(--mp-body) hidden md:table-cell whitespace-nowrap">
-                    {Number(row.award_count).toLocaleString()}
+                    {row.award_count === null ? 'Not stated' : Number(row.award_count).toLocaleString()}
                   </td>
                   <td className="px-4 py-3 text-right font-(family-name:--mp-font-mono) font-semibold tabular-nums text-(--mp-ink) whitespace-nowrap">
                     {fmtMoney(Number(row.total_amount))}
@@ -263,6 +233,7 @@ export default async function ListiclePage({ params }: PageProps) {
         <p className="mt-4 text-xs text-(--mp-muted)">
           Source: USAspending.gov, FY2016–FY2026. Mindy aggregates by contractor legal name and rolls up parent +
           subsidiary UEI relationships. Click any row to view full contracting profile.
+          {savedOn && ` Ranking saved ${savedOn}.`}
         </p>
       </section>
 

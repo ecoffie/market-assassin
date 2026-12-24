@@ -16,6 +16,7 @@
  * Data discipline (rule #1): every field from sam_opportunities. No fabrication.
  */
 import type { Metadata } from 'next';
+import { googleRobots } from '@/lib/seo/index-list';
 import { opportunityShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -95,6 +96,7 @@ export async function generateMetadata({
     title,
     description: desc,
     alternates: { canonical: url },
+    robots: googleRobots(`/opportunity/${slug}`), // held from Google only (index-list.ts)
     openGraph: { title: ogTitle, description: desc, type: 'article', url, images: opportunityShareImages(opp.noticeId, opp.title) },
     keywords: [
       `${opp.title.toLowerCase()} government contract`,

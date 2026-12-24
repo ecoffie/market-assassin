@@ -4,6 +4,7 @@
  * businesses (Mindy's exact buyer). ISR.
  */
 import type { Metadata } from 'next';
+import { googleRobots } from '@/lib/seo/index-list';
 import { notFound } from 'next/navigation';
 import FacetPage from '@/components/seo/FacetPage';
 import { getSetAsideNaicsOpps, SET_ASIDE_LABELS } from '@/lib/seo/facets';
@@ -24,6 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ type: str
   return {
     title, description,
     alternates: { canonical: url },
+    robots: googleRobots(`/set-aside/${type.toLowerCase()}/${naics}`), // held from Google only (index-list.ts)
     openGraph: { title, description, type: 'website', url },
     keywords: [
       `${type.toLowerCase()} contracts naics ${naics}`,

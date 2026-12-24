@@ -8,6 +8,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchAllPaged } from '@/lib/supabase/paged-read';
+import type { InspectionDetailRow } from './batch1';
 import type { Cursor, Outcome, Stratum, Stream, UrlCheck } from './types';
 
 export const SEO_HEALTH_TABLES = ['seo_health_runs', 'seo_health_url_checks', 'seo_health_cursors', 'seo_health_stratum_daily'] as const;
@@ -44,6 +45,8 @@ export interface SeoHealthStore {
   previousCompletedCanaries(beforeRunId: number): Promise<Record<string, Outcome> | null>;
   previousRunSummary(beforeRunId: number): Promise<Record<string, unknown> | null>;
   inspections(sinceIso: string): Promise<Array<{ stratum: Stratum; outcome: Outcome; checked_at: string }>>;
+  /** Inspections with their detail (Google's last crawl time), for the Batch 1 report. */
+  inspectionDetails(sinceIso: string): Promise<InspectionDetailRow[]>;
   /** Most recent runs, newest first (watchdog). */
   latestRuns(limit: number): Promise<Array<{ id: number; status: string; started_at: string; finished_at: string | null }>>;
 }
@@ -141,6 +144,12 @@ export function createStore(db: SupabaseClient): SeoHealthStore {
     async inspections(sinceIso) {
       return fetchAllPaged<{ stratum: Stratum; outcome: Outcome; checked_at: string }>(() =>
         db.from('seo_health_url_checks').select('stratum, outcome, checked_at').eq('source', 'inspect').gte('checked_at', sinceIso).order('id'),
+      );
+    },
+
+    async inspectionDetails(sinceIso) {
+      return fetchAllPaged<InspectionDetailRow>(() =>
+        db.from('seo_health_url_checks').select('url, outcome, checked_at, detail').eq('source', 'inspect').gte('checked_at', sinceIso).order('id'),
       );
     },
 
