@@ -5,15 +5,21 @@
  * The rule under test: an attendee typing their own UEI must NEVER be told their
  * company does not exist because OUR upstream failed.
  *
+ * Needs ADMIN_PASSWORD in the environment: /api/entity-lookup is admin only.
+ *
  *   node scripts/verify-uei-webinar.mjs
  *   node scripts/verify-uei-webinar.mjs --host https://getmindy.ai
  */
 const HOST = (process.argv.includes('--host') ? process.argv[process.argv.indexOf('--host')+1] : 'https://getmindy.ai').replace(/\/$/,'');
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+if (!ADMIN_PASSWORD) { console.error('ADMIN_PASSWORD is not set: /api/entity-lookup is admin only.'); process.exit(1); }
 let fail = 0;
 const ok = (c,m)=>{ if(!c) fail++; console.log(`  ${c?'✓':'✗'} ${m}`); };
 
 const get = async (path) => {
-  const r = await fetch(HOST+path, { signal: AbortSignal.timeout(60000) });
+  // Only the admin route gets the password.
+  const headers = path.startsWith('/api/entity-lookup') ? { 'x-admin-password': ADMIN_PASSWORD } : {};
+  const r = await fetch(HOST+path, { headers, signal: AbortSignal.timeout(60000) });
   let body = {}; try { body = await r.json(); } catch {}
   return { status: r.status, body };
 };
