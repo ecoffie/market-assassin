@@ -16,7 +16,7 @@ export default function PrivacyPolicyPage() {
     <main className="bg-(--mp-paper) text-(--mp-ink)">
       <div className="max-w-3xl mx-auto px-6 py-16">
         <h1 className="text-4xl font-bold text-(--mp-ink) mb-4 font-(family-name:--mp-font-serif)">Privacy Policy</h1>
-        <p className="text-(--mp-muted) mb-10">Last Updated: December 12, 2026</p>
+        <p className="text-(--mp-muted) mb-10">Last Updated: December 24, 2026</p>
 
         <div className="space-y-6 leading-relaxed">
           <p>
@@ -171,7 +171,8 @@ export default function PrivacyPolicyPage() {
             <li>
               <strong className="text-(--mp-ink)">Authentication tokens</strong> &mdash; access tokens expire
               after 1 hour, refresh tokens after 60 days, and authorization codes after 5 minutes and are
-              single-use. Revoking a connection invalidates them immediately.
+              single-use. Revoking a connection cancels its refresh
+              token right away, and an access token already issued runs out within the hour.
             </li>
             <li>
               <strong className="text-(--mp-ink)">Email and SMS delivery records</strong> &mdash; kept while your
@@ -227,8 +228,10 @@ export default function PrivacyPolicyPage() {
           </h2>
           <p>
             Mindy can be connected to AI assistants that support the Model Context Protocol (MCP), including
-            Claude, at <span className="font-(family-name:--mp-font-mono) text-(--mp-body)">https://mcp.getmindy.ai/mcp</span>. If you
-            connect it:
+            Claude and ChatGPT. The addresses are{' '}
+            <span className="font-(family-name:--mp-font-mono) text-(--mp-body)">https://mcp.getmindy.ai/mcp</span> and, for the
+            ChatGPT plugin, <span className="font-(family-name:--mp-font-mono) text-(--mp-body)">https://mcp.getmindy.ai/chatgpt/mcp</span>.
+            If you connect it:
           </p>
           <ul className="list-disc pl-6 space-y-1">
             <li>
@@ -236,20 +239,37 @@ export default function PrivacyPolicyPage() {
               credentials for the AI assistant, and the assistant never receives your Mindy password.
             </li>
             <li>
-              The assistant can then call Mindy tools on your behalf. Most tools only read data. Two write:
-              one generates a market report and saves it to your account, and one adds contacts to a CRM you
-              have connected. Tools that write are declared as such, so your assistant asks before running
-              them.
+              We identify you by the Mindy account you sign in with, not by your account with the assistant.
+            </li>
+            <li>
+              The assistant can then call Mindy tools on your behalf. Most tools only read data. The others can
+              save a past-performance record to your company profile, create, change or delete a scheduled market
+              search that emails you new matches, save a market report, and return proposal drafts, which are not
+              saved. Tools that write are declared as such so your assistant can ask before running them.
+            </li>
+            <li>
+              A market report you generate gets a link. Anyone who has that link can open the report while the link
+              is active.
+            </li>
+            <li>
+              Results can include business contact details published in federal records, such as a contracting
+              officer&apos;s name, work email and phone number, and your own company profile, past performance and
+              credit balance when you ask for them.
             </li>
             <li>
               We log each tool call &mdash; which tool, when, and what it cost in credits &mdash; because
-              that is your billing record. We do not store the surrounding conversation, and Mindy does not
-              read your chat history, memory, or files.
+              that is your billing record. For searches we also keep what was searched for: the search words the
+              assistant sent, and any industry code, product code, agency, company name or set-aside. We do not store the surrounding conversation, and Mindy
+              does not read your chat history, memory, or files.
             </li>
             <li>
               Anything a tool sends back to your assistant is then handled under that assistant vendor&apos;s
-              privacy policy, not ours. Disconnecting the connector in your assistant&apos;s settings revokes
-              its access immediately.
+              privacy policy, not ours.
+            </li>
+            <li>
+              You can disconnect Mindy in your assistant&apos;s settings. When your assistant tells us, we stop
+              renewing its access, and the access it already holds ends within an hour. A connection that is not
+              used for 60 days expires on its own.
             </li>
           </ul>
 

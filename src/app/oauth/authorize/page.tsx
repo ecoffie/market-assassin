@@ -193,32 +193,49 @@ export default function AuthorizePage() {
 
         {stage === 'signin' && (
           <>
-            <h1 className="text-xl font-semibold">Sign in or create an account</h1>
+            <h1 className="text-xl font-semibold">
+              {isChatgptResource(params?.resource) ? 'Sign in to Mindy' : 'Sign in or create an account'}
+            </h1>
             <p className="mt-2 text-sm text-slate-400">
               Connect{params?.client_id ? ' this app' : ''} to your Mindy account. This tab continues automatically once you&apos;re signed in.
             </p>
-            {/* No free plan for new users (Nov 2026): a brand-new visitor starts the 14-day trial
-                on /pricing (Pro or Team, card required, no charge for 14 days), then comes back
-                here to connect. The old "creating an account is free — N credits" promise is gone. */}
-            <p className="mt-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] px-3 py-2.5 text-[13px] text-emerald-200">
-              New here? Start a <strong className="font-semibold">14-day free trial</strong> of Pro or Team, then come back to connect.
-            </p>
-            <a
-              href="/pricing"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-400"
-            >
-              Start for free ↗
-            </a>
-            <a
-              href="/app"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2.5 inline-flex w-full items-center justify-center rounded-xl border border-white/[0.12] px-4 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/[0.04]"
-            >
-              I already have an account ↗
-            </a>
+            {/* ChatGPT connects show no trial or pricing pitch: OpenAI's plugin guidelines bar displaying
+                subscription plans or starting new subscriptions. Same rule as the consent copy below. */}
+            {isChatgptResource(params?.resource) ? (
+              <a
+                href="/app"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-400"
+              >
+                Sign in to Mindy ↗
+              </a>
+            ) : (
+              <>
+                {/* No free plan for new users (Nov 2026): a brand-new visitor starts the 14-day trial
+                    on /pricing (Pro or Team, card required, no charge for 14 days), then comes back
+                    here to connect. The old "creating an account is free — N credits" promise is gone. */}
+                <p className="mt-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] px-3 py-2.5 text-[13px] text-emerald-200">
+                  New here? Start a <strong className="font-semibold">14-day free trial</strong> of Pro or Team, then come back to connect.
+                </p>
+                <a
+                  href="/pricing"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-400"
+                >
+                  Start for free ↗
+                </a>
+                <a
+                  href="/app"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2.5 inline-flex w-full items-center justify-center rounded-xl border border-white/[0.12] px-4 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/[0.04]"
+                >
+                  I already have an account ↗
+                </a>
+              </>
+            )}
             {/* Password recovery reachable right from the MCP connect flow (was missing) — a user
                 connecting an agent who forgot/never set a password can recover here too. */}
             <a

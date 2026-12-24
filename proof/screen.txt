@@ -1,0 +1,6 @@
+sha c171d673c51c73dd7bb30c940cfeaaa14f90d5cd
+url https://market-assassin-icmlrkcha-eric-coffies-projects.vercel.app/oauth/authorize
+
+The sign-in step of a ChatGPT connect, signed out, on this commit's preview (2026-12-24). One "Sign in to Mindy"
+button, no trial and no pricing link. Opened with client_id=preview-check, a made-up app, and
+resource=https://mcp.getmindy.ai/chatgpt/mcp.
