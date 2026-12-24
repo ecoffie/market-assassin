@@ -1,0 +1,2 @@
+sha 3d984c8630b0b6a9841f3e9ede3cfa25bcdbdcf7
+url https://market-assassin-git-fix-ask-mindy-5f8e9b-eric-coffies-projects.vercel.app/app?panel=chat
