@@ -250,7 +250,7 @@ export default async function ContractorPage({ params }: PageProps) {
     agencyCount: Number(recipient.distinct_agency_count),
     yearly: yearly.map((y) => ({ fiscal_year: Number(y.fiscal_year), total_obligated: Number(y.total_obligated) })),
     topAgencies: topAgencies.map((a) => ({ awarding_agency: a.awarding_agency, total_amount: Number(a.total_amount), pct_of_total: Number(a.pct_of_total) })),
-    topNaics: topNaics.map((n) => ({ naics_code: n.naics_code, naics_description: n.naics_description, total_amount: Number(n.total_amount), award_count: Number(n.award_count ?? 0) })),
+    topNaics: topNaics.map((n) => ({ naics_code: n.naics_code, naics_description: n.naics_description, total_amount: Number(n.total_amount), award_count: n.award_count == null ? null : Number(n.award_count) })),
     expiring: expiring ? expiring.map((e) => ({ end: e.end, agency: e.agency })) : null,
     expiringLimit: 10,
   });

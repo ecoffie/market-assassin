@@ -26,7 +26,7 @@ export interface SummaryInput {
   agencyCount: number | null;
   yearly: ReadonlyArray<{ fiscal_year: number; total_obligated: number }>;
   topAgencies: ReadonlyArray<{ awarding_agency: string; total_amount: number; pct_of_total: number }>;
-  topNaics: ReadonlyArray<{ naics_code: string; naics_description: string | null; total_amount: number; award_count: number }>;
+  topNaics: ReadonlyArray<{ naics_code: string; naics_description: string | null; total_amount: number; award_count: number | null }>;
   /** null = the read failed (omit); [] = none found (also omitted — absence in one table is not a claim). */
   expiring: ReadonlyArray<{ end: string | null; agency: string | null }> | null;
   /** The read's limit: a full list means "at least N", never exactly N. */
@@ -101,11 +101,13 @@ export function buildContractorSummary(input: SummaryInput): string[] {
   }
 
   // 3. What they do.
-  const naics = input.topNaics.find((n) => n.naics_code && positive(n.total_amount) && positive(n.award_count));
+  const naics = input.topNaics.find((n) => n.naics_code && positive(n.total_amount) && (n.award_count == null || positive(n.award_count)));
   if (naics) {
     const desc = naics.naics_description ? ` (${naics.naics_description.trim().toLowerCase()})` : '';
+    // A count the source did not give is left out, never written as 0.
+    const across = naics.award_count == null ? '' : ` across ${naics.award_count.toLocaleString('en-US')} ${naics.award_count === 1 ? 'award' : 'awards'}`;
     out.push(
-      `Its largest line of work is NAICS ${naics.naics_code}${desc}: ${fmtMoney(naics.total_amount)} across ${naics.award_count.toLocaleString('en-US')} ${naics.award_count === 1 ? 'award' : 'awards'}.`,
+      `Its largest line of work is NAICS ${naics.naics_code}${desc}: ${fmtMoney(naics.total_amount)}${across}.`,
     );
   }
 
