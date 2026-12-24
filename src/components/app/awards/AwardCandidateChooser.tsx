@@ -49,8 +49,8 @@ export default function AwardCandidateChooser({
     <div className={`rounded-lg border border-hairline bg-ground-deep/50 p-3 text-xs ${className}`} data-testid="award-candidate-chooser">
       <p className="text-muted mb-2">
         {ambiguous
-          ? <>Contract number <span className="font-mono text-white">{piid}</span> names {total} different awards. Choose the one you mean.</>
-          : <>Contract number <span className="font-mono text-white">{piid}</span> matches more awards than one search returns, so these may not be all of them.</>}
+          ? <>Contract number <span className="font-mono text-ink">{piid}</span> names {total} different awards. Choose the one you mean.</>
+          : <>Contract number <span className="font-mono text-ink">{piid}</span> matches more awards than one search returns, so these may not be all of them.</>}
         {ambiguous && capped && ' More may exist past the search limit.'}
         {candidates.length > 0 && candidates.length < total && ` Showing ${candidates.length} of ${total}; narrow by the parent vehicle to reach the rest.`}
       </p>
@@ -65,7 +65,7 @@ export default function AwardCandidateChooser({
                 className="w-full text-left py-2 px-1 hover:bg-white/5"
                 onClick={(e) => { e.stopPropagation(); onChoose(c.generatedId); }}
               >
-                <div className="text-white font-medium">{c.recipient || 'Recipient not reported'}</div>
+                <div className="text-ink font-medium">{c.recipient || 'Recipient not reported'}</div>
                 <div className="text-faint">
                   {c.parentPiid ? <>under vehicle <span className="font-mono">{c.parentPiid}</span></> : 'standalone award'}
                   {(c.awardingSubAgency || c.awardingAgency) && <> · {c.awardingSubAgency || c.awardingAgency}</>}

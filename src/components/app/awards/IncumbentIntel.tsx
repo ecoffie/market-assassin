@@ -19,9 +19,10 @@ interface Incumbent {
   usaSpendingUrl: string;
 }
 
+// These are calendar dates (YYYY-MM-DD), parsed as UTC midnight: without timeZone 'UTC' they show a day (and sometimes a month) early in the US.
 const fmtDate = (s?: string | null) => {
   if (!s) return '?';
-  try { return new Date(s).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }); }
+  try { return new Date(s).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }); }
   catch { return s; }
 };
 
