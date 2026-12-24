@@ -227,7 +227,7 @@ describe('standard chat on Claude in production (Eric 2026-12-22: move standard 
   it('route wiring: production answer through resolveAnswerPrimary, planner on cached blocks with thinking headroom', () => {
     const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
     expect(route).toMatch(/resolveAnswerPrimary\(modelEnv, \{ overBudget: overBudgetEarly, openaiModel: chatModel \}\)/);
-    expect(route).toMatch(/const sys = anthropicSystemBlocks\(plannerMessages\)/);
+    expect(route).toMatch(/const sys = anthropicSystemBlocks\(plannerMessages, plannerSplit\)/);
     expect(route).toMatch(/if \(claudeEffort \|\| anthropicThinksByDefault\(t\.model\)\) cbody\.max_tokens = plannerMaxTokens \+ CLAUDE_THINKING_HEADROOM/);
   });
 });

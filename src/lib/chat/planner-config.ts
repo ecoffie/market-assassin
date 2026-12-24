@@ -133,13 +133,57 @@ export function resolvePlannerChain(env: Env, opts: { overBudget: boolean }): Pl
  * read from the prompt cache on later rounds and turns; the turn notes follow uncached. Without it a Claude planner paid
  * full price for ~54k planner tokens a turn (standard-chat benchmark, 2026-12-16).
  */
-export function anthropicSystemBlocks(messages: ReadonlyArray<{ role: string; content: string }>): Array<{ type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }> {
+export function anthropicSystemBlocks(
+  messages: ReadonlyArray<{ role: string; content: string }>,
+  split?: PlannerCacheSplit | null,
+): Array<{ type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }> {
   const parts = messages.filter((m) => m.role === 'system').map((m) => m.content).filter(Boolean);
   if (!parts.length) return [];
-  const [base, ...notes] = parts;
-  const blocks: Array<{ type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }> = [{ type: 'text', text: base, cache_control: { type: 'ephemeral' } }];
+  const [base, ...rest] = parts;
+  // The base prompt split at the cache point: the part every account shares on every day is cached, and the date,
+  // the account's profile and this question's notes follow it uncached. Only when the base is exactly the prompt the
+  // split was built from; otherwise the whole base is cached, as before.
+  const useSplit = !!split && base === split.whole;
+  const cachedText = useSplit ? split.stable : base;
+  const notes = useSplit ? [split.volatile, ...rest].filter(Boolean) : rest;
+  const blocks: Array<{ type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }> = [{ type: 'text', text: cachedText, cache_control: { type: 'ephemeral' } }];
   if (notes.length) blocks.push({ type: 'text', text: notes.join('\n\n') });
   return blocks;
+}
+
+/**
+ * The planner's base prompt cut at the cache point (Eric 2026-12-24). Before, the cached block began with TODAY and
+ * held the account's company profile and this question's notes, so it was written on every question and read on
+ * almost none (11:05Z trace: cache_write 56,135, cache_read 0): a different account could never read it, nor the same
+ * account the next day. `stable` is the template without its TODAY line and USER PROFILE section, plus the shared
+ * tail; `volatile` carries the dated TODAY line, the profile section and the question notes, in that order. `whole` is
+ * the prompt as built for every other planner, which this split leaves byte-for-byte unchanged.
+ */
+export interface PlannerCacheSplit { whole: string; stable: string; volatile: string }
+
+export function plannerCacheSplit(input: {
+  template: string;
+  today: string;
+  userProfileBlock: string;
+  /** Text appended after the filled template, identical for every account (playbooks, rules, host contract). */
+  tail: string;
+  /** This question's notes, joined after the base prompt. */
+  notes: ReadonlyArray<string | null | undefined>;
+  /** The base prompt as the route built it; the split is used only when it matches. */
+  whole: string;
+}): PlannerCacheSplit | null {
+  const { template, today, userProfileBlock, tail, notes, whole } = input;
+  const todayLine = template.split('\n').find((l) => l.includes('{today}'));
+  const profileAt = template.lastIndexOf('\nUSER PROFILE');
+  if (!todayLine || profileAt < 0 || !template.endsWith('{userProfile}')) return null;
+  const profileSection = template.slice(profileAt + 1);
+  const filled = template.replace('{today}', today).replace('{userProfile}', userProfileBlock);
+  const noteText = notes.filter(Boolean) as string[];
+  // Only split a prompt this function can rebuild exactly: anything else keeps the old single cached block.
+  if (whole !== [filled + tail, ...noteText].join('\n\n')) return null;
+  const stable = template.slice(0, profileAt).replace(`${todayLine}\n\n`, '').replace(todayLine, '').trimEnd() + tail;
+  const volatile = [todayLine.replace('{today}', today), profileSection.replace('{userProfile}', userProfileBlock), ...noteText].join('\n\n');
+  return { whole, stable, volatile };
 }
 
 /**

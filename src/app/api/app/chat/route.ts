@@ -81,7 +81,7 @@ import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-sc
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { createContactFilter } from '@/lib/chat/contact-filter';
-import { budgetDowngradeActive, spendCeilingCoversStandard, resolveChatModel, resolvePlannerChain, anthropicSystemBlocks, anthropicThinksByDefault, resolveAnswerPrimary, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, resolvePlannerReasoningEffort, plannerEffortFor, resolveClaudeEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
+import { budgetDowngradeActive, spendCeilingCoversStandard, resolveChatModel, resolvePlannerChain, anthropicSystemBlocks, plannerCacheSplit, anthropicThinksByDefault, resolveAnswerPrimary, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, resolvePlannerReasoningEffort, plannerEffortFor, resolveClaudeEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { chatModelCanary, chatModelCanaryActive } from '@/lib/chat/chat-model-canary';
 import { stagingModelConfig, STAGING_CONFIG_HEADER, plannerClaudeEffort } from '@/lib/chat/staging-model-config';
@@ -1065,13 +1065,16 @@ export async function POST(request: NextRequest) {
               ? `\n\n${FEDERAL_MARKET_PROFILE_CHAT_CONTRACT}`
               : `\n\n${findContract}`;
         const rulesBlock = !rulesLayer ? '' : federalMarketProfileAsk ? `\n\n${ASK_MINDY_RULES_LAYER}` : `\n\n${askMindyRulesPromptBlock()}`;
-        const systemPrompt = SYSTEM_PROMPT_TEMPLATE.replace('{today}', today).replace('{userProfile}', userProfileBlock)
+        // The text after the filled template: the same for every account and every day (the planner's cache split
+        // keeps it in the cached block; plannerCacheSplit).
+        const systemPromptTail = ''
           // The least-competition / where-to-start method (Claude + MCP's), for standard answers too (same tools).
           + `\n\n${COMPETITION_AND_START_PLAYBOOK}`
           // Date kinds, thin results inside the reporting lag, channels no platform can see (Eric, 2026-11-28).
           + `\n\n${ANSWER_TRUST_RULES}`
           + hostContract
           + rulesBlock;
+        const systemPrompt = SYSTEM_PROMPT_TEMPLATE.replace('{today}', today).replace('{userProfile}', userProfileBlock) + systemPromptTail;
         // Step 2–8: self-report → pathways → vehicles → market size → contacts → web gap → write-up.
         const selfReportNote = federalMarketProfileSelfReportNote(customerAskForContract);
         const pathwayNote = federalMarketProfilePathwayNote(customerAskForContract);
@@ -1289,7 +1292,11 @@ export async function POST(request: NextRequest) {
         const capabilityLabels = interpretCapabilityNaics(message).items.map((it) => it.label);
         // What the customer has said in this conversation (for the stated-filters guard).
         const conversationText = [...history.filter((h) => h.role === 'user').map((h) => String(h.content || '')), message].join('\n');
-        const plannerSystem = [systemPrompt, capabilityNote, selfReportNote, pathwayNote, vehicleNote, marketSizeNote, contactsNote, outsideWebNote, writeupNote].filter(Boolean).join('\n\n');
+        const plannerNotes = [capabilityNote, selfReportNote, pathwayNote, vehicleNote, marketSizeNote, contactsNote, outsideWebNote, writeupNote];
+        const plannerSystem = [systemPrompt, ...plannerNotes].filter(Boolean).join('\n\n');
+        // A Claude planner caches only what every account shares on every day; the date, the profile and these notes
+        // follow the cache point. Other planners get plannerSystem unchanged.
+        const plannerSplit = plannerCacheSplit({ template: SYSTEM_PROMPT_TEMPLATE, today, userProfileBlock, tail: systemPromptTail, notes: plannerNotes, whole: plannerSystem });
         const toolRoundMessages: Array<{ role: string; content: string }> = [
           { role: 'system', content: plannerSystem },
         ];
@@ -2091,7 +2098,7 @@ export async function POST(request: NextRequest) {
                 // Every system message (the base prompt and each turn note: round-1 results, alert note, ledger, card
                 // context), joined in order, so a Claude planner sees what an OpenAI planner sees (Neon review 2026-12-13).
                 // As blocks with a cache breakpoint on the base prompt (tools + base prompt read from cache on later calls).
-                const sys = anthropicSystemBlocks(plannerMessages);
+                const sys = anthropicSystemBlocks(plannerMessages, plannerSplit);
                 const convo = plannerMessages
                   .filter((m) => m.role === 'user' || m.role === 'assistant')
                   .map((m) => ({ role: m.role, content: m.content }));
