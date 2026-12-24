@@ -221,7 +221,7 @@ async function main() {
     const naicsRows = h.filter((r) => Number(r.g_naics) === 0 && r.naics_code);
     const topNaics = [...sum(naicsRows, (r) => String(r.naics_code), (r) => Number(r.amount))].filter(([, v]) => v >= MIN_SHOWN_USD).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([naics_code, v]) => ({ naics_code, naics_description: naicsNames.get(naics_code) ?? '', total_amount: num(v) }));
     const recentAwards = recent.flatMap((m) => m.get(id) ?? []).sort((a, b) => String(b.action_date).localeCompare(String(a.action_date))).filter((r) => Number(r.obligation_amount) >= MIN_SHOWN_USD).slice(0, RECENT_ROWS)
-      .map(({ rollup_uei: _company, ...r }) => ({ ...r, obligation_amount: num(r.obligation_amount) }) as unknown as RecentAwardRow);
+      .map(({ rollup_uei: company, ...r }) => ({ ...r, obligation_amount: num(r.obligation_amount) }) as unknown as RecentAwardRow);
     const p = periods.get(id) ?? [];
     const total = (period: string) => p.find((r) => r.period === period && Number(r.g_agency) === 1 && Number(r.g_uei) === 1);
     const period = (name: string, a: string, b: string) => ({ start: a, end: b, obligated: num(total(name)?.amount ?? 0), contracts: Number(total(name)?.awards ?? 0) });
