@@ -5,7 +5,10 @@
  * GET /api/entity-lookup?name=xxx&state=FL
  * GET /api/entity-lookup?naics=541512&certs=SDVOSB
  *
- * Returns SAM.gov entity registration data
+ * Returns SAM.gov entity registration data.
+ *
+ * Admin only: send ADMIN_PASSWORD in the x-admin-password header (or ?password=). Lookups here can call SAM.gov live
+ * and spend the shared key quota; until 2026-12-24 anyone could call it.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -17,10 +20,19 @@ import {
   findTeamingPartners
 } from '@/lib/sam/entity-api';
 import { resolveUei, ueiMessage } from '@/lib/sam/resolve-uei';
+import { verifyAdminPassword } from '@/lib/admin-auth';
+import { checkAdminRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
 import { registrationPurposeReadiness } from '@/lib/sam/registration-purpose';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
+
+  // Before anything else, so a refused caller can never reach SAM.gov. The limit also slows password guessing.
+  const rl = await checkAdminRateLimit(getClientIP(request));
+  if (!rl.allowed) return rateLimitResponse(rl);
+  if (!verifyAdminPassword(request.headers.get('x-admin-password') || searchParams.get('password'))) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
 
   const uei = searchParams.get('uei');
   const cageCode = searchParams.get('cage');
