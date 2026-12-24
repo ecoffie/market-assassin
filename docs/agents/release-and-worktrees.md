@@ -224,6 +224,10 @@ test. Two mechanisms, both ordinary:
   `( cd "$fixture"; git add -A; git commit )` carried on in the previous cwd — the source
   tree — when the fixture did not exist.
 
+It happened again on 2026-12-22, from a test that skipped rule 1. `.githooks/pre-push` now clears these variables, and
+`src/test/no-inherited-git.setup.ts` refuses to start any vitest run that still has one. Shell tests get only the hook's
+half, so the rules still hold.
+
 **Non-negotiable, in this order:**
 
 1. **Scrub the git environment BEFORE the first git command** — `GIT_DIR`,

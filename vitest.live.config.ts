@@ -12,7 +12,7 @@ export default mergeConfig(
     test: {
       include: ['src/**/*.live.test.{ts,tsx}'],
       exclude: ['node_modules', '.next'],
-      setupFiles: ['./src/test/no-live-bigquery.setup.ts'],
+      setupFiles: ['./src/test/no-inherited-git.setup.ts', './src/test/no-live-bigquery.setup.ts'],
       maxWorkers: 2,
     },
   }),
