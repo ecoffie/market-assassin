@@ -27,7 +27,7 @@
  */
 import { latestCompleteFiscalYear } from '@/lib/utils/fiscal-year';
 import { normalizeStateCode } from '@/lib/utils/us-states';
-import { expandUsaSpendingNaics } from '@/lib/usaspending/naics-filter';
+import { expandUsaSpendingNaics, unrecognizedCatalogNaics } from '@/lib/usaspending/naics-filter';
 
 const OVER_TIME_URL = 'https://api.usaspending.gov/api/v2/search/spending_over_time/';
 const CONTRACT_AWARD_TYPES = ['A', 'B', 'C', 'D'];
@@ -60,6 +60,8 @@ export interface NaicsFiscalYearRow {
 export interface NaicsSpendingResult {
   naics: string[];
   invalid_naics: string[];
+  /** Present when queried 2-/4-/6-digit NAICS code(s) are not in the NAICS catalog and returned $0. */
+  unrecognized_naics?: string[];
   state: string | null;
   from_fy: number;
   to_fy: number;
@@ -226,6 +228,17 @@ export async function getNaicsSpendingByYear(
   const tTot = sum('total_obligated');
   const sTot = sum('small_business_won');
   const aTot = sum('sb_set_aside_obligated');
+
+  // Post-query catalog check: never refuse 2/4/6-digit codes up front (the catalog may miss a real
+  // retired code), but when USASpending returns $0 and applied code(s) are not in the NAICS catalog,
+  // disclose them as unrecognized and return null totals rather than a settled $0.
+  const unrecognized = failed.length === 0 && tTot === 0 ? unrecognizedCatalogNaics(expandedNaics) : [];
+  if (unrecognized.length > 0) {
+    return {
+      ...empty(`NAICS code ${unrecognized.join(', ')} is not recognized in the NAICS catalog and returned no obligations.`),
+      unrecognized_naics: unrecognized,
+    };
+  }
 
   return {
     naics: valid,

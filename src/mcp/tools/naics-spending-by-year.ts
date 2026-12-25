@@ -165,26 +165,42 @@ export async function naicsSpendingByYear(input: NaicsSpendingToolInput): Promis
     if (!degraded) result._meta.result_state = 'filter_not_applied';
   }
   const rawNaicsStr = Array.isArray(input.naics) ? input.naics.join(', ').trim() : String(input.naics ?? '').trim();
+  const unrecognizedNaics = r.unrecognized_naics ?? [];
   const droppedNaics = r.invalid_naics.length > 0
     ? r.invalid_naics
     : (r.validation_error && r.naics.length === 0 && rawNaicsStr ? [rawNaicsStr] : []);
-  if (droppedNaics.length > 0) {
+  const allUnresolvedNaics = [...new Set([...droppedNaics, ...unrecognizedNaics])];
+  if (allUnresolvedNaics.length > 0) {
     const ranClean = r.naics.length > 0 && !r.validation_error && !degraded;
-    result._meta.unresolved_naics = droppedNaics;
-    result._meta.ignored_args = [{
-      arg: 'naics',
-      value: droppedNaics.join(', '),
-      reason: 'invalid_value',
-      detail: degraded
-        ? `unrecognized NAICS (${droppedNaics.join(', ')}) was not searched; USASpending query failed for the remaining code(s)`
-        : ranClean
-          ? `unrecognized NAICS (${droppedNaics.join(', ')}) was not searched; results cover ${r.naics.join(', ')} only`
-          : `unrecognized or unresolvable NAICS (${droppedNaics.join(', ')}) — search was not run`,
-    }];
+    const ignoredArgs: IgnoredArg[] = [];
+    if (droppedNaics.length > 0) {
+      ignoredArgs.push({
+        arg: 'naics',
+        value: droppedNaics.join(', '),
+        reason: 'invalid_value',
+        detail: degraded
+          ? `unrecognized NAICS (${droppedNaics.join(', ')}) was not searched; USASpending query failed for the remaining code(s)`
+          : ranClean
+            ? `unrecognized NAICS (${droppedNaics.join(', ')}) was not searched; results cover ${r.naics.join(', ')} only`
+            : `unrecognized or unresolvable NAICS (${droppedNaics.join(', ')}) — search was not run`,
+      });
+    }
+    if (unrecognizedNaics.length > 0) {
+      ignoredArgs.push({
+        arg: 'naics',
+        value: unrecognizedNaics.join(', '),
+        reason: 'invalid_value',
+        detail: `NAICS code ${unrecognizedNaics.join(', ')} is not recognized in the NAICS catalog and returned no obligations — do not conclude no spending exists`,
+      });
+    }
+    result._meta.unresolved_naics = allUnresolvedNaics;
+    result._meta.ignored_args = ignoredArgs;
     if (!degraded) {
-      result._meta.incomplete_reason = ranClean
-        ? `NAICS ${droppedNaics.join(', ')} could not be resolved and was not searched; results cover ${r.naics.join(', ')} only.`
-        : `Search was not run: NAICS ${droppedNaics.join(', ')} could not be resolved to valid USASpending codes.`;
+      result._meta.incomplete_reason = unrecognizedNaics.length > 0
+        ? `NAICS code ${unrecognizedNaics.join(', ')} is not recognized in the NAICS catalog and returned no obligations — do not conclude no spending exists.${droppedNaics.length > 0 ? ` NAICS ${droppedNaics.join(', ')} was also not searched.` : ''}`
+        : ranClean
+          ? `NAICS ${droppedNaics.join(', ')} could not be resolved and was not searched; results cover ${r.naics.join(', ')} only.`
+          : `Search was not run: NAICS ${droppedNaics.join(', ')} could not be resolved to valid USASpending codes.`;
       result._meta.result_state = ranClean && grounded ? 'partial' : 'filter_not_applied';
     }
   }

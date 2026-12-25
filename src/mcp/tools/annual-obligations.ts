@@ -57,7 +57,7 @@ export interface AnnualObligationsToolResult {
     /** Defense publication lag; present only when Defense dollars are in scope. Say it in words, without a date. */
     lag_note?: string;
     validation_error?: string;
-    result_state?: 'filter_not_applied';
+    result_state?: 'partial' | 'filter_not_applied';
     ignored_args?: IgnoredArg[];
     unresolved_naics?: string[];
     incomplete_reason?: string;
@@ -90,6 +90,48 @@ export async function getAnnualObligations(
     if (v !== undefined && v !== '') queried[k] = v as string | number;
   }
 
+  const droppedNaics = res.naicsFilter?.unresolved ?? [];
+  const unrecognizedNaics = res.unrecognized_naics ?? [];
+  const allUnresolvedNaics = [...new Set([
+    ...(res.invalid_naics ? (droppedNaics.length ? droppedNaics : [res.invalid_naics]) : droppedNaics),
+    ...unrecognizedNaics,
+  ])];
+  const ignoredArgs: IgnoredArg[] = [];
+  if (res.invalid_naics) {
+    ignoredArgs.push({
+      arg: 'naics',
+      value: allUnresolvedNaics.join(', '),
+      reason: 'invalid_value',
+      detail: res.source_note ?? `unrecognized NAICS (${allUnresolvedNaics.join(', ')}) — obligations were not queried`,
+    });
+  } else {
+    if (droppedNaics.length > 0) {
+      ignoredArgs.push({
+        arg: 'naics',
+        value: droppedNaics.join(', '),
+        reason: 'invalid_value',
+        detail: res.degraded
+          ? `unrecognized NAICS (${droppedNaics.join(', ')}) was not searched; query failed for remaining code(s)`
+          : `unrecognized NAICS (${droppedNaics.join(', ')}) was not searched; obligations cover ${res.naicsFilter!.applied.join(', ')} only`,
+      });
+    }
+    if (unrecognizedNaics.length > 0) {
+      ignoredArgs.push({
+        arg: 'naics',
+        value: unrecognizedNaics.join(', '),
+        reason: 'invalid_value',
+        detail: `NAICS code ${unrecognizedNaics.join(', ')} is not recognized in the NAICS catalog and returned no obligations — do not report $0`,
+      });
+    }
+  }
+  const incompleteReason = res.invalid_naics
+    ? (res.source_note ?? `NAICS filter "${res.invalid_naics}" could not be resolved — do not report $0.`)
+    : unrecognizedNaics.length > 0
+      ? (res.source_note ?? `NAICS code ${unrecognizedNaics.join(', ')} is not recognized in the NAICS catalog and returned no obligations — do not report $0.`)
+      : (!res.degraded && droppedNaics.length > 0)
+        ? `NAICS ${droppedNaics.join(', ')} could not be resolved and was not searched; obligations cover ${res.naicsFilter!.applied.join(', ')} only.`
+        : undefined;
+
   const result: AnnualObligationsToolResult = {
     queried,
     resolved: res.resolved,
@@ -121,37 +163,40 @@ export async function getAnnualObligations(
       source_note: res.source_note,
       scope_kind: isParent ? 'family' : 'single',
       ...(res.lag_note ? { lag_note: res.lag_note } : {}),
+      ...(allUnresolvedNaics.length > 0 ? { unresolved_naics: allUnresolvedNaics } : {}),
+      ...(ignoredArgs.length > 0 ? { ignored_args: ignoredArgs } : {}),
+      ...(incompleteReason ? { incomplete_reason: incompleteReason } : {}),
       ...(res.invalid_naics
-        ? {
-            validation_error: 'invalid_naics',
-            result_state: 'filter_not_applied' as const,
-            unresolved_naics: [res.invalid_naics],
-            ignored_args: [{
-              arg: 'naics',
-              value: res.invalid_naics,
-              reason: 'invalid_value' as const,
-              detail: res.source_note ?? `unrecognized NAICS (${res.invalid_naics}) — obligations were not queried`,
-            }],
-            incomplete_reason: res.source_note ?? `NAICS filter "${res.invalid_naics}" could not be resolved — do not report $0.`,
-          }
-        : {}),
+        ? { validation_error: 'invalid_naics', result_state: 'filter_not_applied' as const }
+        : unrecognizedNaics.length > 0
+          ? { validation_error: 'unrecognized_naics', result_state: 'filter_not_applied' as const }
+          : !res.degraded && droppedNaics.length > 0
+            ? { result_state: grounded ? ('partial' as const) : ('filter_not_applied' as const) }
+            : {}),
     },
   };
 
   if (mcpFlags.aiHint) {
     const series = res.years.map((y) => `${y.label} $${Math.round(y.obligated).toLocaleString()}`).join(', ');
+    const droppedNote = droppedNaics.length > 0 && !res.invalid_naics
+      ? ` Unresolved NAICS (${droppedNaics.join(', ')}) was not searched.`
+      : '';
     result._ai_hint = {
       summary: res.degraded
         ? 'USASpending errored — spending data is UNAVAILABLE, not $0. Do NOT report a partial series as complete, and do not state the company has no federal work.'
         : res.invalid_naics
         ? `Obligations were not queried: NAICS "${res.invalid_naics}" could not be resolved to valid USASpending codes — do not report $0.`
+        : unrecognizedNaics.length > 0
+        ? `NAICS code ${unrecognizedNaics.join(', ')} is not recognized in the NAICS catalog and returned no obligations — do not report $0.`
         : !res.resolved
         ? `No USASpending recipient matched "${res.query}". Try the exact legal entity name or the UEI before concluding there is no federal work — do not report $0.`
         : res.amount_status === 'zero'
-        ? `${res.resolved.name} resolved, but no prime obligations in the requested years (measured $0, not a missing source).`
+        ? droppedNaics.length > 0
+          ? `${res.resolved.name} resolved, with no prime obligations for the applied NAICS (${res.naicsFilter!.applied.join(', ')}) — unresolved NAICS (${droppedNaics.join(', ')}) was not searched.`
+          : `${res.resolved.name} resolved, but no prime obligations in the requested years (measured $0, not a missing source).`
         : grounded
-        ? `${res.resolved.name}${isParent ? ' (parent, consolidated)' : ' (no parent record — this entity only)'}: ${series}.`
-        : `${res.resolved.name} resolved, but no prime obligations in the requested years.`,
+        ? `${res.resolved.name}${isParent ? ' (parent, consolidated)' : ' (no parent record — this entity only)'}: ${series}.${droppedNote}`
+        : `${res.resolved.name} resolved, but no prime obligations in the requested years.${droppedNote}`,
       how_to_use: grounded
         ? 'ANNUAL flows — safe to compare year over year and to set against a segment disclosure. Do NOT sum search_past_contracts award amounts to get this: those are lifetime totals and double-count.'
         : 'No grounded results; say none matched rather than inventing a figure.',

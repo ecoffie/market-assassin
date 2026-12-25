@@ -24,7 +24,7 @@
  *     `unresolved` — never sent raw to USASpending (no HTTP 400) and never silently dropped
  *     into an unfiltered nationwide query.
  */
-import { NAICS_CATALOG } from '@/lib/naics-catalog';
+import { NAICS_CATALOG, isKnownNaics } from '@/lib/naics-catalog';
 
 export interface UsaSpendingNaicsExpansion {
   /** Deduplicated 2-, 4-, and 6-digit codes accepted by USASpending `filters.naics_codes`. */
@@ -102,4 +102,25 @@ export function expandUsaSpendingNaics(
   }
 
   return { codes, unresolved, expandedFrom };
+}
+
+/**
+ * Return any 2-, 4-, or 6-digit NAICS codes that are NOT in the authoritative NAICS catalog.
+ *
+ * Do NOT refuse these up front: the catalog may miss a real older (e.g. 2017) code that still
+ * matches historical USASpending awards. Check this AFTER a search returns zero results so an
+ * unrecognized code (e.g. "9999", "999999", "541510") never reads as a settled zero or bills.
+ */
+export function unrecognizedCatalogNaics(codes: readonly string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const c of codes) {
+    const trimmed = String(c || '').trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    if (!isKnownNaics(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  }
+  return out;
 }

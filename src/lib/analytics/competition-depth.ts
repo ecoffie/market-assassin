@@ -22,7 +22,7 @@
  */
 
 import { withCache } from '@/lib/mcp/external-cache';
-import { expandUsaSpendingNaics } from '@/lib/usaspending/naics-filter';
+import { expandUsaSpendingNaics, unrecognizedCatalogNaics } from '@/lib/usaspending/naics-filter';
 
 const SEARCH_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const AWARD_URL = (id: string) => `https://api.usaspending.gov/api/v2/awards/${encodeURIComponent(id)}/`;
@@ -379,7 +379,16 @@ export async function computeCompetitionDepth(
         if (!searchRes.ok) return empty(`USASpending search returned ${searchRes.status}`, toptier);
         const searchJson = await searchRes.json();
         const ids: string[] = (searchJson.results || []).map((r: { generated_internal_id?: string }) => r.generated_internal_id).filter(Boolean);
-        if (ids.length === 0) return empty(`No recent awards found for ${toptier}.${unresolvedNaicsNote}`, toptier);
+        if (ids.length === 0) {
+          const unrecognized = naicsCodes?.length ? unrecognizedCatalogNaics(naicsCodes) : [];
+          if (unrecognized.length > 0) {
+            return empty(
+              `NAICS code ${unrecognized.join(', ')} is not recognized in the NAICS catalog and returned no recent awards for ${toptier} — do not conclude no awards exist.${unresolvedNaicsNote}`,
+              toptier,
+            );
+          }
+          return empty(`No recent awards found for ${toptier}.${unresolvedNaicsNote}`, toptier);
+        }
 
         // 2) offers-received per award, concurrency-limited (8 at a time)
         const offers: number[] = [];

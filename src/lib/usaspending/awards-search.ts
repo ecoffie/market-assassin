@@ -21,7 +21,7 @@ import { districtFilterKey, type DistrictBasis } from '@/lib/usaspending/congres
 import { isoDay } from '@/lib/usaspending/freshness';
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
 import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
-import { expandUsaSpendingNaics } from '@/lib/usaspending/naics-filter';
+import { expandUsaSpendingNaics, unrecognizedCatalogNaics } from '@/lib/usaspending/naics-filter';
 
 const API_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const COUNT_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award_count/';
@@ -154,6 +154,8 @@ export interface AwardsByLocationResult {
     expandedFrom?: Array<{ requested: string; expandedTo: string[] }>;
     /** True when every supplied NAICS token was unusable so USASpending was NOT queried. */
     notQueried?: boolean;
+    /** Present when USASpending returned 0 awards and applied code(s) are not in the NAICS catalog. */
+    unrecognizedCatalog?: string[];
   };
 }
 
@@ -505,6 +507,10 @@ export async function searchAwardsByLocation(opts: AwardsByLocationOptions = {})
     textFilters.scan_truncated = scanTruncated;
   }
 
+  const unrecognizedCatalog = anyOk && merged.length === 0 && naicsExp && naicsExp.codes.length > 0
+    ? unrecognizedCatalogNaics(naicsExp.codes)
+    : [];
+
   return {
     awards: merged,
     count: merged.length,
@@ -520,6 +526,7 @@ export async function searchAwardsByLocation(opts: AwardsByLocationOptions = {})
             applied: naicsExp.codes,
             unresolved: naicsExp.unresolved,
             ...(naicsExp.expandedFrom.length ? { expandedFrom: naicsExp.expandedFrom } : {}),
+            ...(unrecognizedCatalog.length ? { unrecognizedCatalog } : {}),
           },
         }
       : {}),
