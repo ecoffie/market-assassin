@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { isPlaceholderNaicsSet } from '@/lib/profile/naics-provenance';
 import { safeNext } from '@/lib/mindy/safe-next';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
+import { landOnFirstQuestion } from '@/lib/onboarding/signup-landing';
 import { useRouter } from 'next/navigation';
 import SampleOpportunitiesPicker from '@/components/briefings/SampleOpportunitiesPicker';
 import MarketDataMap from '@/components/app/market/MarketDataMap';
@@ -179,6 +180,11 @@ const CITY_STATE_HINTS: Record<string, string> = {
 
 function addUnique(values: string[], additions: string[]) {
   return [...new Set([...values, ...additions.filter(Boolean)])];
+}
+
+/** This tab's sessionStorage, or null where it is unavailable (private mode): the chat box is then simply empty. */
+function sessionStore(): Storage | null {
+  try { return window.sessionStorage; } catch { return null; }
 }
 
 function getIndustriesForNaics(naicsCodes: string[]) {
@@ -781,8 +787,9 @@ export default function OnboardingPage() {
       // leaked at its very last step. Vault remains the fallback INTENT — a new user with no
       // origin still lands somewhere that completes their profile — but it is now a Maps
       // destination, not /app.
+      // A finished signup lands on one question in Mindy chat (signup-landing.ts), not the homepage.
       const rawNext = new URLSearchParams(window.location.search).get('next');
-      setFinishTo(safeNext(rawNext, `${MAPS_HOME_PATH}?onboarded=1`));
+      setFinishTo(landOnFirstQuestion(rawNext, autoProfile.naics || [], sessionStore()));
     } catch {
       setError('Failed to save your profile. Please try again.');
     } finally { setSaving(false); }
@@ -1100,10 +1107,8 @@ export default function OnboardingPage() {
       // would have left one path still ending in the legacy product. Explicit safe `next`
       // wins; otherwise the Maps front door. (The MI token was already minted just
       // before the save above — no second mindy-session round trip.)
-      setFinishTo(safeNext(
-        new URLSearchParams(window.location.search).get('next'),
-        `${MAPS_HOME_PATH}?onboarded=1`,
-      ));
+      // A finished signup lands on one question in Mindy chat (signup-landing.ts), not the homepage.
+      setFinishTo(landOnFirstQuestion(new URLSearchParams(window.location.search).get('next'), allNaicsCodes || [], sessionStore()));
     } catch {
       setError('Something went wrong saving your profile. Please try again.');
     } finally {

@@ -15,6 +15,7 @@
  * render as a small footer under that bubble.
  */
 
+import { takeChatDraft } from '@/lib/onboarding/signup-landing';
 import { canBrowseKnowledgeBase } from '@/lib/knowledge-base/access';
 import { customerErrorMessage, CUSTOMER_ERROR_MESSAGES } from '@/lib/chat/customer-errors';
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -975,6 +976,20 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       setTimeout(() => sendMessage(seed!.trim()), 50);
     }
   }, [email, sendMessage]);
+
+  // A finished signup lands here with one question left in the box (signup-landing.ts). It fills the composer
+  // once and is never sent for the customer: they choose to ask. Read-once, so a reload never refills it.
+  useEffect(() => {
+    // Deferred like the voice seed above: the draft is read (and removed) inside the callback, so a cancelled
+    // first mount never consumes it, and the composer state is set outside the effect body.
+    const id = setTimeout(() => {
+      let store: Storage | null = null;
+      try { store = window.sessionStorage; } catch { /* unavailable */ }
+      const draft = takeChatDraft(store);
+      if (draft) setInput((cur) => (cur.trim() ? cur : draft));
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
 
   // Persist the active session so Map ↔ Chat remounts do not wipe an in-progress conversation.
   // Never clear on the initial null mount — that would erase the key before the boot restore runs.

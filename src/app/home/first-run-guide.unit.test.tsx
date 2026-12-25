@@ -23,6 +23,7 @@ import {
   writeGuideState,
 } from '@/lib/onboarding/first-run-guide';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
+import { SIGNUP_LANDING_PATH } from '@/lib/onboarding/signup-landing';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -124,11 +125,16 @@ describe('first-run guide: on the homepage (call site)', () => {
     host.remove();
   });
 
-  it('onboarding finishes land on the homepage', () => {
-    // If this moves, the guide has to move with it.
+  it('a finished signup lands on Mindy chat, where the map guide never shows (Eric, 2026-12-24)', () => {
+    // The guide (open the map, save a search, ask at step 3) lives only on the homepage. Signup now lands on
+    // /app?panel=chat with one question in the box, so the guide must not render on that landing.
     expect(MAPS_HOME_PATH).toBe('/');
+    expect(SIGNUP_LANDING_PATH).toBe('/app?panel=chat');
     const onboarding = readFileSync(join(ROOT, 'src/app/app/onboarding/page.tsx'), 'utf8');
-    expect(onboarding).toContain('`${MAPS_HOME_PATH}?onboarded=1`');
+    expect(onboarding).not.toContain('`${MAPS_HOME_PATH}?onboarded=1`');
+    expect(onboarding).toContain('landOnFirstQuestion(');
+    const app = readFileSync(join(ROOT, 'src/app/app/page.tsx'), 'utf8');
+    expect(app).not.toMatch(/FirstRunGuide|first-run-guide/);
   });
 
   it('a signed-out visitor sees the sales page and no guide', () => {
