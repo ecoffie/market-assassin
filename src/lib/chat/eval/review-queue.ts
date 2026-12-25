@@ -53,12 +53,12 @@ export async function reviewerAuth(req: NextRequest): Promise<ReviewerAuth> {
 }
 
 /**
- * Opaque, stable reviewer handle: HMAC-SHA256 of the lower-cased email keyed with a server secret
- * (ASK_MINDY_REVIEWER_SALT, else the service-role key, which never leaves the server). Null when no key is
- * configured: the caller must then refuse to write rather than store something guessable.
+ * Opaque, stable reviewer handle: HMAC-SHA256 of the lower-cased email keyed with
+ * ASK_MINDY_REVIEWER_SALT only (never falls back to the database key). Null when missing or
+ * shorter than 16 chars: the caller must refuse to write rather than store something guessable.
  */
 export function reviewerHandle(email: string, env: Record<string, string | undefined> = process.env): string | null {
-  const key = env.ASK_MINDY_REVIEWER_SALT || env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = env.ASK_MINDY_REVIEWER_SALT?.trim();
   if (!key || key.length < 16) return null;
   return `reviewer_${createHmac('sha256', key).update(email.trim().toLowerCase()).digest('hex').slice(0, 16)}`;
 }

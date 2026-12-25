@@ -79,12 +79,12 @@ export interface LedgerEntry {
 export interface SourceLedger { v: 1; entries: LedgerEntry[]; sig?: string }
 
 /**
- * The ledger signing key: CHAT_LEDGER_SECRET if set, otherwise derived (HMAC with a fixed label) from the
- * service-role key every deployment already has. No key → ledgers are not signed and returned ledgers are
- * ignored (fail closed: follow-ups behave as before P3).
+ * The ledger signing key: derived (HMAC with a fixed label) from CHAT_LEDGER_SECRET only.
+ * Never falls back to the database key. No CHAT_LEDGER_SECRET → ledgers are not signed and
+ * returned ledgers are ignored (fail closed: follow-ups behave as before P3).
  */
 function ledgerKey(): Buffer | null {
-  const base = process.env.CHAT_LEDGER_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const base = process.env.CHAT_LEDGER_SECRET?.trim();
   if (!base) return null;
   return createHmac('sha256', base).update('ask-mindy-source-ledger:v1').digest();
 }

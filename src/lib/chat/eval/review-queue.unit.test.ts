@@ -133,6 +133,8 @@ describe('labels', () => {
     expect(reviewerHandle('reviewer@govcongiants.com', ENV)).toBe(h);
     expect(reviewerHandle('other@govcongiants.com', ENV)).not.toBe(h);
     expect(reviewerHandle('x@govcongiants.com', {})).toBeNull();
+    expect(reviewerHandle('x@govcongiants.com', { SUPABASE_SERVICE_ROLE_KEY: '0123456789abcdef0123456789abcdef' })).toBeNull();
+    expect(reviewerHandle('x@govcongiants.com', { ASK_MINDY_REVIEWER_SALT: '   ' })).toBeNull();
   });
 
   it('a note with an email or a phone number is rejected and nothing is stored; >500 chars rejected', async () => {

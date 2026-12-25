@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* eslint-disable @typescript-eslint/no-require-imports */
 /**
  * Merge Agency Intelligence from Supabase into agency-pain-points.json
  *
@@ -13,6 +14,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { supabaseRestHeaders } = require('../src/lib/supabase/api-key-headers.mjs');
 
 // Load .env.local BEFORE reading process.env below. These constants are captured at
 // module load, so a preloader (`node -r dotenv/config`) is too late — dotenv must run
@@ -52,10 +54,7 @@ async function fetchAgencyIntelligence() {
   const response = await fetch(
     `${SUPABASE_URL}/rest/v1/agency_intelligence?select=*`,
     {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-      },
+      headers: supabaseRestHeaders(SUPABASE_KEY),
     }
   );
 

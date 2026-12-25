@@ -60,7 +60,7 @@ vi.mock('@/lib/chat/generate-document-tool', async (orig) => {
 });
 vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: (...a: unknown[]) => h.create(...a) }; } }));
 
-const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ASK_MINDY_TRACE_EVENTS', 'VERCEL_ENV', 'ASK_MINDY_RESEARCH_EFFORT', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES', 'ASK_MINDY_HARNESS', 'ASK_MINDY_HARNESS_PRODUCTION', 'ASK_MINDY_HARNESS_ALLOWLIST', 'ASK_MINDY_HARNESS_MODEL', 'ASK_MINDY_HARNESS_EFFORT', 'ASK_MINDY_TRACE_ACCOUNTS', 'CHAT_MODEL_CANARY_MODEL', 'CHAT_MODEL_CANARY_EFFORT', 'CHAT_MODEL_CANARY_ALLOWLIST'] as const;
+const ENV_KEYS = ['OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'CHAT_LEDGER_SECRET', 'ASK_MINDY_TRACE_EVENTS', 'VERCEL_ENV', 'ASK_MINDY_RESEARCH_EFFORT', 'ASK_MINDY_INTELLIGENCE_GATE', 'ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODE', 'ASK_MINDY_RESEARCH_MODE_ALLOWLIST', 'ASK_MINDY_RESEARCH_MODEL', 'VAULT_GENERATED_FILES', 'ASK_MINDY_HARNESS', 'ASK_MINDY_HARNESS_PRODUCTION', 'ASK_MINDY_HARNESS_ALLOWLIST', 'ASK_MINDY_HARNESS_MODEL', 'ASK_MINDY_HARNESS_EFFORT', 'ASK_MINDY_TRACE_ACCOUNTS', 'CHAT_MODEL_CANARY_MODEL', 'CHAT_MODEL_CANARY_EFFORT', 'CHAT_MODEL_CANARY_ALLOWLIST'] as const;
 const saved: Record<string, string | undefined> = {};
 const openaiCalls: string[] = [];
 const openaiModels: string[] = [];
@@ -75,7 +75,8 @@ beforeEach(() => {
   for (const k of ENV_KEYS) saved[k] = process.env[k];
   process.env.OPENAI_API_KEY = 'sk-test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'srk-test';
-  for (const k of ENV_KEYS.slice(2)) delete process.env[k];
+  process.env.CHAT_LEDGER_SECRET = 'srk-test';
+  for (const k of ENV_KEYS.slice(3)) delete process.env[k];
   openaiCalls.length = 0; openaiModels.length = 0; openaiTools.length = 0; openaiSystems.length = 0; h.inserts.length = 0; h.overBudget = false; h.capUsed = 0; h.afterFns.length = 0; h.genOpts = null;
   h.runMcpTool.mockReset();
   h.runMcpTool.mockImplementation(async (name: string) => ({ result: { ok: true, grounded: true, tool: name, note: 'obligated $1.2M' }, credits: 0 }));

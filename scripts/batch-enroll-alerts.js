@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* eslint-disable @typescript-eslint/no-require-imports */
 /**
  * Batch Enroll Bootcamp Attendees into Daily Alerts
  *
@@ -13,8 +14,8 @@
  */
 
 const fs = require('fs');
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { privatePath } = require('./lib/private-path');
+const { supabaseRestHeaders } = require('../src/lib/supabase/api-key-headers.mjs');
 const path = require('path');
 
 // Supabase config
@@ -86,12 +87,10 @@ async function main() {
         `${SUPABASE_URL}/rest/v1/user_notification_settings?on_conflict=user_email`,
         {
           method: 'POST',
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': `Bearer ${SUPABASE_KEY}`,
+          headers: supabaseRestHeaders(SUPABASE_KEY, {
             'Content-Type': 'application/json',
             'Prefer': 'resolution=ignore-duplicates,return=minimal',
-          },
+          }),
           body: JSON.stringify(records),
         }
       );

@@ -14,6 +14,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { supabaseRestHeaders } from '../src/lib/supabase/api-key-headers.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -157,12 +158,10 @@ export async function restGet(base, key, path, { count = false } = {}) {
   if (!path.startsWith('/rest/v1/')) throw new Error('refusing a non-read path');
   const res = await fetch(`${base}${path}`, {
     method: 'GET',
-    headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
+    headers: supabaseRestHeaders(key, {
       Accept: 'application/json',
       ...(count ? { Prefer: 'count=exact', Range: '0-0' } : {}),
-    },
+    }),
   });
   const text = await res.text();
   let body = null;

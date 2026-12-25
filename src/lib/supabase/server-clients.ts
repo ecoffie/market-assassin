@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { withOpaqueKeyFetch } from './api-key-headers.mjs';
 
 /**
  * Server-side Supabase client factory with an optional READ REPLICA split
@@ -41,7 +42,9 @@ let _read: SupabaseClient | null = null;
  * calls scattered across the codebase.
  */
 export function getWriteClient(): SupabaseClient {
-  if (!_write) _write = createClient(PRIMARY_URL, SERVICE_KEY);
+  if (!_write) _write = createClient(PRIMARY_URL, SERVICE_KEY, {
+    global: { fetch: withOpaqueKeyFetch(SERVICE_KEY) },
+  });
   return _write;
 }
 
@@ -53,7 +56,9 @@ export function getWriteClient(): SupabaseClient {
  */
 export function getReadClient(): SupabaseClient {
   if (!REPLICA_URL) return getWriteClient(); // no replica configured → primary
-  if (!_read) _read = createClient(REPLICA_URL, SERVICE_KEY);
+  if (!_read) _read = createClient(REPLICA_URL, SERVICE_KEY, {
+    global: { fetch: withOpaqueKeyFetch(SERVICE_KEY) },
+  });
   return _read;
 }
 

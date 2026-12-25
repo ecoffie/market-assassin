@@ -23,11 +23,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const SECRET_PATTERNS = [
   ['stripe live key', /\b[rs]k_live_[0-9A-Za-z]{10,}/],
   ['stripe webhook secret', /\bwhsec_[0-9A-Za-z]{20,}/],
   ['JWT', /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/],
+  ['Supabase secret key', /\bsb_secret_[A-Za-z0-9_-]{16,}/],
   ['AWS access key', /\bAKIA[0-9A-Z]{16}\b/],
   ['Google API key', /\bAIza[0-9A-Za-z_-]{35}\b/],
   ['GitHub token', /\bgh[pousr]_[A-Za-z0-9]{36,}\b/],
@@ -116,6 +118,7 @@ function selfTest() {
   const fakes = {
     'stripe live key': 'const k = "sk_live_' + 'abcdefghijklmnop1234";',
     'JWT': 'token: "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.' + 'abcdefghijklmnopqrstu"',
+    'Supabase secret key': 'const k = "sb_secret_' + 'abcdefghijklmnop1234";',
     'AWS access key': 'AKIA' + 'ABCDEFGHIJKLMNOP',
     'Slack webhook': 'https://hooks.slack.com/services/' + 'T0000/B0000/abcdefghij',
     'private key': '-----BEGIN ' + 'PRIVATE KEY-----',
@@ -134,6 +137,7 @@ function selfTest() {
   check(scanLine('src/a.unit.test.ts', 'sk_live_' + 'abcdefghijklmnop1234').length === 1, 'credential rules still apply in tests');
   check(scanLine('src/a.ts', 'x@' + 'widgets-inc.com // secret-scan: allow').length === 0, 'the allow marker is honoured');
   check(scanLine('src/a.ts', 'const STRIPE_KEY = process.env.STRIPE_SECRET_KEY; // sk_test_ placeholder').length === 0, 'env reads and test-key prefixes pass');
+  check(scanLine('src/a.ts', 'const pub = "sb_publishable_' + 'abcdefghijklmnop1234"; // sb_secret_...').length === 0, 'publishable key and short sb_secret_ doc placeholder pass');
   const diff = ['+++ b/src/x.ts', '@@ -0,0 +10,2 @@', '+ok line', '+leak sk_live_' + 'abcdefghijklmnop1234', '+++ b/README.md', '@@ -1 +1 @@', '-old', '+new'].join('\n');
   const f = scanDiff(diff, ['.env.local', '.env.example', 'certs/server.pem']);
   check(f.some((x) => x.file === 'src/x.ts' && x.line === 11 && x.what === 'stripe live key'), `line numbers are right (${JSON.stringify(f)})`);
@@ -181,7 +185,14 @@ function selfTest() {
 
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isMain = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  }
+})();
 if (isMain) {
   const argv = process.argv.slice(2);
   if (argv.includes('--self-test')) selfTest();

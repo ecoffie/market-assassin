@@ -6,6 +6,7 @@
     <title>Sign In - Content Reaper</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="/content-generator/js/supabase-config.js"></script>
     <style>
         .gradient-bg {
             background: linear-gradient(135deg, #1e3a5f 0%, #2d5a87 50%, #0077B5 100%);
@@ -69,12 +70,15 @@
     </div>
 
     <script>
-        // Supabase configuration - Content Reaper project
-        const SUPABASE_URL = 'https://krpyelfrbicmvsmwovti.supabase.co';
-        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtycHllbGZyYmljbXZzbXdvdnRpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjgwNzU1MDAsImV4cCI6MjA4MzY1MTUwMH0.xI3qosl35ieKa5ObeExh0BiSwDdoZy74lZQWg1Fzn6M';
-        const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-            auth: { persistSession: false, autoRefreshToken: false },
-        });
+        // Supabase configuration - loaded from build-time /content-generator/js/supabase-config.js
+        const SUPABASE_CONFIG = window.__CONTENT_GENERATOR_SUPABASE__ || {};
+        const SUPABASE_URL = SUPABASE_CONFIG.url || '';
+        const SUPABASE_ANON_KEY = SUPABASE_CONFIG.key || '';
+        const supabaseClient = (typeof supabase !== 'undefined' && SUPABASE_URL && SUPABASE_ANON_KEY)
+            ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+                auth: { persistSession: false, autoRefreshToken: false },
+            })
+            : null;
 
         // Base path
         function getBasePath() {
@@ -152,6 +156,7 @@
 
         // Clear any legacy Supabase session on load — never auto-redirect (prevents flash loop)
         async function clearLegacySupabaseSession() {
+            if (!supabaseClient) return;
             try {
                 await supabaseClient.auth.signOut({ scope: 'local' });
             } catch { /* ignore */ }
@@ -161,6 +166,10 @@
         async function handleAuthCallback() {
             const hash = window.location.hash;
             if (!hash || !hash.includes('access_token')) return;
+            if (!supabaseClient) {
+                showMessage('Sign-in service is temporarily unavailable. Please try again.', true);
+                return;
+            }
 
             showMessage('Completing sign in...');
             await supabaseClient.auth.getSession();

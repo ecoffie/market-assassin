@@ -101,10 +101,13 @@ echo "--------------------------------"
 
 # Query Supabase for recent briefing logs
 SUPABASE_KEY="${SUPABASE_SERVICE_ROLE_KEY:?SUPABASE_SERVICE_ROLE_KEY env var is required}"
+SUPABASE_REST_HEADERS=(-H "apikey: ${SUPABASE_KEY}")
+if [[ "$SUPABASE_KEY" != sb_secret_* && "$SUPABASE_KEY" != sb_publishable_* ]]; then
+  SUPABASE_REST_HEADERS+=(-H "Authorization: Bearer ${SUPABASE_KEY}")
+fi
 
 BRIEFING_LOGS=$(curl -s "https://krpyelfrbicmvsmwovti.supabase.co/rest/v1/briefing_log?select=delivery_status,created_at&order=created_at.desc&limit=20" \
-  -H "apikey: ${SUPABASE_KEY}" \
-  -H "Authorization: Bearer ${SUPABASE_KEY}" 2>/dev/null)
+  "${SUPABASE_REST_HEADERS[@]}" 2>/dev/null)
 
 SENT_COUNT=$(echo "$BRIEFING_LOGS" | grep -o '"delivery_status":"sent"' | wc -l | tr -d ' ')
 FAILED_COUNT=$(echo "$BRIEFING_LOGS" | grep -o '"delivery_status":"failed"' | wc -l | tr -d ' ')
@@ -134,8 +137,7 @@ echo "TEST 3: Daily Alerts (Control)"
 echo "--------------------------------"
 
 ALERT_LOGS=$(curl -s "https://krpyelfrbicmvsmwovti.supabase.co/rest/v1/alert_log?select=delivery_status,created_at&order=created_at.desc&limit=20" \
-  -H "apikey: ${SUPABASE_KEY}" \
-  -H "Authorization: Bearer ${SUPABASE_KEY}" 2>/dev/null)
+  "${SUPABASE_REST_HEADERS[@]}" 2>/dev/null)
 
 ALERT_SENT=$(echo "$ALERT_LOGS" | grep -o '"delivery_status":"sent"' | wc -l | tr -d ' ')
 

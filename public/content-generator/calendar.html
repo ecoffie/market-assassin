@@ -7,10 +7,12 @@
     <!-- FullCalendar 6.x - CSS is bundled in the JS -->
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="/content-generator/js/supabase-config.js"></script>
     <script>
-        // Supabase Auth Configuration - Content Reaper project
-        const SUPABASE_URL = 'https://krpyelfrbicmvsmwovti.supabase.co';
-        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtycHllbGZyYmljbXZzbXdvdnRpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjgwNzU1MDAsImV4cCI6MjA4MzY1MTUwMH0.xI3qosl35ieKa5ObeExh0BiSwDdoZy74lZQWg1Fzn6M';
+        // Supabase Auth Configuration - loaded from build-time /content-generator/js/supabase-config.js
+        const SUPABASE_CONFIG = window.__CONTENT_GENERATOR_SUPABASE__ || {};
+        const SUPABASE_URL = SUPABASE_CONFIG.url || '';
+        const SUPABASE_ANON_KEY = SUPABASE_CONFIG.key || '';
 
         // API base for Content Reaper backend
         const API_BASE = '';
@@ -24,8 +26,8 @@
             return getBasePath() + page;
         }
 
-        if (typeof window.supabase === 'undefined') {
-            console.error('Supabase SDK not loaded');
+        if (typeof window.supabase === 'undefined' || !SUPABASE_URL || !SUPABASE_ANON_KEY) {
+            console.error('Supabase SDK or configuration not loaded');
             window.SupabaseAuth = {
                 initAuth: async () => null,
                 loadUserProfile: async () => null,

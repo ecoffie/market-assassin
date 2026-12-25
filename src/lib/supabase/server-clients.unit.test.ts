@@ -10,10 +10,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  * We mock @supabase/supabase-js and record which URL each createClient got.
  */
 
-const created: { url: string }[] = [];
+const created: { url: string; options?: { global?: { fetch?: unknown } } }[] = [];
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: (url: string) => {
-    created.push({ url });
+  createClient: (url: string, _key: string, options?: { global?: { fetch?: unknown } }) => {
+    created.push({ url, options });
     return { __url: url } as unknown;
   },
 }));
@@ -123,5 +123,6 @@ describe('client reuse (one pool per lambda)', () => {
     const w = getWriteClient();
     expect(r).toBe(w); // reads reuse the primary client
     expect(created).toHaveLength(1);
+    expect(typeof created[0].options?.global?.fetch).toBe('function');
   });
 });

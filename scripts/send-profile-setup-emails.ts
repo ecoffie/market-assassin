@@ -18,6 +18,7 @@
  */
 
 import dotenv from 'dotenv';
+import { supabaseRestHeaders } from '../src/lib/supabase/api-key-headers.mjs';
 dotenv.config({ path: '.env.local' });
 
 // send-email.ts builds its Resend client from RESEND_API_KEY at module load. A static import is
@@ -59,10 +60,7 @@ async function main() {
     `select=user_email&` +
     `limit=${limit}`,
     {
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-      }
+      headers: supabaseRestHeaders(SUPABASE_KEY),
     }
   );
 
@@ -156,11 +154,9 @@ async function main() {
     `${SUPABASE_URL}/rest/v1/user_notification_settings?` +
     `treatment_type=eq.needs_setup&invitation_sent_at=is.null&select=id&limit=1`,
     {
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
+      headers: supabaseRestHeaders(SUPABASE_KEY, {
         'Prefer': 'count=exact',
-      }
+      }),
     }
   );
   const range = remainingRes.headers.get('content-range');
@@ -178,12 +174,10 @@ async function markAsSent(emails: string[]) {
       `${SUPABASE_URL}/rest/v1/user_notification_settings?user_email=in.(${emailFilter})`,
       {
         method: 'PATCH',
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`,
+        headers: supabaseRestHeaders(SUPABASE_KEY, {
           'Content-Type': 'application/json',
           'Prefer': 'return=minimal',
-        },
+        }),
         body: JSON.stringify({
           invitation_sent_at: new Date().toISOString(),
         }),
