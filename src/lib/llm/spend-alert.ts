@@ -23,6 +23,7 @@
  *
  * Pure evaluation (`evaluateSpendAlert`) + readers that never select user_email. No addresses ever reach an alert.
  */
+import { isSpendHold } from './spend-hold-row';
 
 export const COST_MULTIPLIER = 2;
 export const COST_FLOOR_USD = 5;
@@ -123,6 +124,7 @@ export function evaluateSpendAlert(usage: StoreRead<UsageRow>, errors: StoreRead
   };
 
   for (const r of usage.rows) {
+    if (isSpendHold(r)) continue; // a turn's spending hold (spend-reservation.ts) is not an LLM call or a cost
     const w = which(r.created_at);
     if (!w) continue;
     const provider = normalizeProvider(r.provider);
