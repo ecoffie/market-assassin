@@ -1,22 +1,26 @@
 /**
  * Content Library API
  *
- * GET /api/content-generator/library?email=user@example.com
- *   Returns saved posts for a user (most recent first)
- *   Optional: &limit=50&offset=0&agency=X&template=Y
+ * Every method works on the signed-in Mindy account (x-mi-auth-token). `email` is optional and only
+ * cross-checked against that account (src/lib/content-reaper/account-auth.ts).
+ *
+ * GET /api/content-generator/library
+ *   Returns the account's saved posts (most recent first)
+ *   Optional: ?limit=50&offset=0&agency=X&template=Y
  *
  * POST /api/content-generator/library
- *   Body: { email, title, content, ... }
- *   Saves a post (KV-only users without Supabase session)
+ *   Body: { title, content, ... }
+ *   Saves a post
  *
  * DELETE /api/content-generator/library
- *   Body: { email, postId }
+ *   Body: { postId }
  *   Deletes a specific post from the library
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { hasContentGeneratorAccess } from '@/lib/access-codes';
+import { authorizeContentAccount, otherAccountResponse } from '@/lib/content-reaper/account-auth';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -29,16 +33,18 @@ export async function OPTIONS() {
 }
 
 export async function GET(request: NextRequest) {
+  const auth = await authorizeContentAccount(request, corsHeaders);
+  if (!auth.ok) return auth.response;
+  const { email } = auth;
+
   const { searchParams } = new URL(request.url);
-  const email = searchParams.get('email');
+  const otherAccount = otherAccountResponse(email, searchParams.get('email'), corsHeaders);
+  if (otherAccount) return otherAccount;
+
   const limit = Math.min(parseInt(searchParams.get('limit') || '50'), 200);
   const offset = parseInt(searchParams.get('offset') || '0');
   const agency = searchParams.get('agency');
   const template = searchParams.get('template');
-
-  if (!email) {
-    return NextResponse.json({ error: 'Email required' }, { status: 400, headers: corsHeaders });
-  }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -57,7 +63,7 @@ export async function GET(request: NextRequest) {
   let query = supabase
     .from('content_library')
     .select('id, title, content, tags, template_key, angle, pain_point, target_agencies, created_at', { count: 'exact' })
-    .eq('user_email', email.toLowerCase().trim())
+    .eq('user_email', email)
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1);
 
@@ -76,7 +82,7 @@ export async function GET(request: NextRequest) {
     const basicQuery = supabase
       .from('content_library')
       .select('id, title, content, tags, created_at', { count: 'exact' })
-      .eq('user_email', email.toLowerCase().trim())
+      .eq('user_email', email)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
 
@@ -106,11 +112,13 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await authorizeContentAccount(request, corsHeaders);
+    if (!auth.ok) return auth.response;
+    const { email } = auth;
+
     const body = await request.json();
-    const email = (body.email as string | undefined)?.trim().toLowerCase();
-    if (!email) {
-      return NextResponse.json({ error: 'Email required' }, { status: 400, headers: corsHeaders });
-    }
+    const otherAccount = otherAccountResponse(email, body.email, corsHeaders);
+    if (otherAccount) return otherAccount;
 
     if (!(await hasContentGeneratorAccess(email))) {
       return NextResponse.json({ error: 'No access' }, { status: 403, headers: corsHeaders });
@@ -166,11 +174,17 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { email, postId } = body;
+    const auth = await authorizeContentAccount(request, corsHeaders);
+    if (!auth.ok) return auth.response;
+    const { email } = auth;
 
-    if (!email || !postId) {
-      return NextResponse.json({ error: 'Email and postId required' }, { status: 400, headers: corsHeaders });
+    const body = await request.json();
+    const otherAccount = otherAccountResponse(email, body.email, corsHeaders);
+    if (otherAccount) return otherAccount;
+
+    const { postId } = body;
+    if (!postId) {
+      return NextResponse.json({ error: 'postId required' }, { status: 400, headers: corsHeaders });
     }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -185,7 +199,7 @@ export async function DELETE(request: NextRequest) {
       .from('content_library')
       .delete()
       .eq('id', postId)
-      .eq('user_email', email.toLowerCase().trim());
+      .eq('user_email', email);
 
     if (error) {
       return NextResponse.json({ error: 'Failed to delete post' }, { status: 500, headers: corsHeaders });

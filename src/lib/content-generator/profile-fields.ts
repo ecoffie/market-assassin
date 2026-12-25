@@ -1,6 +1,6 @@
 /**
- * The Content Reaper profile API identifies callers by email alone (KV-only logins), so it may only touch the
- * business-profile fields its page edits. Access, trial, billing and identity columns are never written or returned.
+ * The Content Reaper profile API may only touch the business-profile fields its page edits. Access, trial, billing
+ * and identity columns are never written or returned.
  */
 const WRITABLE = [
   'company_name', 'role_title', 'phone_number', 'website', 'naics_codes', 'business_type', 'core_services',

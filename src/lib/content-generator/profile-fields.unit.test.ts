@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pickReadableProfile, pickWritableProfile } from './profile-fields';
 
 describe('Content Reaper profile fields', () => {
-  it('never lets the email-only profile API write access, trial or identity columns', () => {
+  it('never lets the profile API write access, trial or identity columns', () => {
     const body = {
       company_name: 'Acme',
       naics_codes: ['541511'],

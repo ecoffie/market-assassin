@@ -102,7 +102,8 @@ All admin endpoints require `?password=$ADMIN_PASSWORD`
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
 | `/api/content-generator/generate` | POST | Generate LinkedIn posts (up to 30) |
-| `/api/content-generator/library` | GET | Fetch saved content library |
+| `/api/content-generator/library` | GET/POST/DELETE | List, save or delete the signed-in account's posts |
+| `/api/content-generator/profile` | GET/POST | Load or save the signed-in account's business profile |
 | `/api/generate-graphic` | POST | Generate social graphic |
 | `/api/generate-quote` | POST | Generate quote graphic |
 | `/api/convert-post-to-carousel` | POST | Convert post to carousel |
