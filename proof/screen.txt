@@ -1,0 +1,2 @@
+sha a9fe0b032e05efbecf0e5d991acbc4350e91fd17
+url https://market-assassin-git-chore-supabase-f2cbce-eric-coffies-projects.vercel.app/content-generator/auth.html
