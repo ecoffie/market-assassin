@@ -58,9 +58,13 @@ function holdersOfPart(part: string, byKey: ReadonlyMap<string, string>): string
   for (let i = 0; i < t.length; i++) {
     const done = from[i];
     if (!done) continue;
-    const start = i > 0 && t[i] === 'and' ? i + 1 : i; // "and" joins two holders
+    let start = i;
+    while (i > 0 && t[start] === 'and') start++; // "and" joins two holders
     for (let j = start + 1; j <= t.length; j++) {
-      const h = byKey.get(t.slice(start, j).join(''));
+      // Edge "and"s are dropped as in holderKey: "Kearney & Company, P.C., and Quillon" leaves "kearney and and quillon".
+      const run = t.slice(start, j);
+      while (run[run.length - 1] === 'and') run.pop();
+      const h = run.length ? byKey.get(run.join('')) : undefined;
       if (h && !from[j]) from[j] = [...done, h];
     }
   }

@@ -134,6 +134,10 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     expect(groundIncumbent('General Dynamics Information Technology; General Dynamics Corp', [GDIT, GD])).toBe(`${GDIT}; ${GD}`);
     expect(groundIncumbent(GDIT, [GDIT, GD, 'GENERAL DYNAMICS MISSION SYSTEMS, INC.'])).toBe(GDIT);
     expect(groundIncumbent([QUILLON, ATT], [QUILLON, ATT])).toBe(`${QUILLON}; ${ATT}`); // a list from the model
+    // Codex review at 6344097: a holder ending in "& Company" followed by "and" and a second holder.
+    const KC = 'KEARNEY & COMPANY, P.C.';
+    expect(groundIncumbent(`Kearney & Company, P.C., and ${QUILLON}`, [KC, QUILLON])).toBe(`${KC}; ${QUILLON}`);
+    expect(incumbentNotShownAsWritten(`Kearney & Company, P.C., and ${QUILLON}`, [KC, QUILLON])).toBe(false);
   });
 
   // Gemini 4 Neon at 553d1f9 (per-user-snapshot): one company in ALL CAPS and Title Case is one holder.
