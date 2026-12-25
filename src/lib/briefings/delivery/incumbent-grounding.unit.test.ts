@@ -65,6 +65,11 @@ describe('daily briefing: the incumbent field names a holder from the input or s
     expect(out).not.toMatch(/^none\b/i);
   });
 
+  it('a holder whose legal word sits inside its name is kept when copied exactly (Codex, c1e00d3)', () => {
+    const name = 'CACI, INC. - FEDERAL';
+    expect(groundIncumbent(name, JSON.stringify({ incumbentName: name }), [name])).toBe(name);
+  });
+
   it('a company the input never names is not shown', () => {
     expect(groundIncumbent('Acme Widgets LLC', promptFor(caseOf('rd-heavy')))).toBe(INCUMBENT_NOT_IDENTIFIED);
   });

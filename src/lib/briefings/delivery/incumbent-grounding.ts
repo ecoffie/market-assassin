@@ -4,7 +4,8 @@
  * "Not applicable — research grant opportunity" into the incumbent field, where a customer reads a holder's name).
  * Model-agnostic and deterministic, like date-grounding.ts:
  *   - "None", "Unknown", "No incumbent" and the like are kept as written (they name nobody);
- *   - a name is kept when the input names it, ignoring case, punctuation and the legal suffix (Inc / LLC / Corp), or
+ *   - a name is kept when the input names it as written, or ignoring case, punctuation and the legal suffix
+ *     (Inc / LLC / Corp), or
  *     when it is the initials of a holder the input names ("QFS" for "QUILLON FEDERAL SYSTEMS LLC");
  *   - any other text is dropped. When nothing remains the field says INCUMBENT_NOT_IDENTIFIED: the holder was not
  *     identified in the data. It never says there is no holder (unknown is never zero), because a real holder spelled
@@ -34,7 +35,10 @@ export function groundIncumbent(field: unknown, evidence: string, holders: reado
   if (!names.length) return field;
   const ev = words(evidence);
   const initials = new Set(holders.flatMap(holderInitials));
-  const named = (n: string) => companyIn(n, ev) || initials.has(n.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  // The unchanged name first: companyIn drops the legal word from the name only, so a holder whose legal word sits
+  // inside its name ("CACI, INC. - FEDERAL") would not match an exact copy of itself.
+  const exact = (n: string) => { const w = words(n); return w !== '' && ` ${ev} `.includes(` ${w} `); };
+  const named = (n: string) => exact(n) || companyIn(n, ev) || initials.has(n.toLowerCase().replace(/[^a-z0-9]/g, ''));
   const kept = names.filter(named);
   if (kept.length === names.length) return field;
   return kept.length ? kept.join('; ') : INCUMBENT_NOT_IDENTIFIED;
