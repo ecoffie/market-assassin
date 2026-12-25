@@ -17,8 +17,10 @@
  *     opportunity)", a second invented company) never reaches the customer;
  *   - nothing found, "None", "Unknown", "No incumbent", "Greenfield", empty: INCUMBENT_NOT_IDENTIFIED. The model's
  *     claim that there is no holder is never shown, because nothing in the row proves it (unknown is never zero).
- *   - Initials ("SAIC") are not matched: they collide with acquisition terms ("BAA", "R&D"), and a wrong match would
- *     name the wrong holder. An abbreviation reads "Not identified in the data".
+ *   - initials ("SAIC" for SCIENCE APPLICATIONS INTERNATIONAL CORPORATION) name a holder only when the whole field is
+ *     that one 3-6 letter token, it is not an acquisition or agency term ("BAA", "SBIR", "NIH"), and exactly one
+ *     holder in the list has those initials (with or without its legal and link words). Otherwise a wrong match would
+ *     name the wrong holder, so it reads "Not identified in the data".
  * Pure.
  */
 
@@ -49,13 +51,31 @@ function fieldNames(field: string[], holder: string[]): boolean {
   return false;
 }
 
+/** Acquisition and agency terms a field can hold that are never a holder's initials. */
+const NOT_INITIALS = new Set([
+  'baa', 'rfp', 'rfi', 'rfq', 'sow', 'pws', 'idiq', 'bpa', 'gwac', 'mac', 'sbir', 'sttr', 'ota', 'cso', 'sam', 'naics', 'psc',
+  'dod', 'doe', 'dhs', 'doj', 'dol', 'dot', 'doi', 'hhs', 'nih', 'nsf', 'gsa', 'nasa', 'darpa', 'disa', 'dla', 'usda', 'epa',
+  'faa', 'fema', 'usace', 'navy', 'usaf', 'army', 'socom', 'tbd', 'na', 'none', 'nci', 'cdc', 'fda', 'vha', 'nps', 'blm',
+]);
+
+/** Initials a holder is written as: all its words, and without link words; legal words kept and dropped. */
+export function holderInitials(name: string): string[] {
+  const all = name.toLowerCase().replace(/\bl\.\s*l\.\s*c\b\.?/g, ' llc ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+  const body = all[0] === 'the' ? all.slice(1) : all;
+  const link = new Set(['and', 'of', 'the', 'for']);
+  const variants = [body, body.filter((w) => !LEGAL.has(w)), body.filter((w) => !link.has(w)), body.filter((w) => !LEGAL.has(w) && !link.has(w))];
+  return [...new Set(variants.map((v) => v.map((w) => w[0]).join('')).filter((s) => s.length >= 3 && s.length <= 6))];
+}
+
 /** The holders (as the data writes them) that the model's incumbent text names. */
 export function holdersNamedIn(field: unknown, holders: readonly string[]): string[] {
   if (typeof field !== 'string' || !field.trim()) return [];
   const f = holderTokens(field);
   const out: string[] = [];
   for (const h of holders) if (!out.includes(h) && fieldNames(f, holderTokens(h))) out.push(h);
-  return out;
+  if (out.length || f.length !== 1 || !/^[a-z]{3,6}$/.test(f[0]) || NOT_INITIALS.has(f[0])) return out;
+  const byInitials = holders.filter((h) => holderInitials(h).includes(f[0]));
+  return byInitials.length === 1 ? byInitials : [];
 }
 
 /** One incumbent field: the holders it names, as the data writes them, or INCUMBENT_NOT_IDENTIFIED. */

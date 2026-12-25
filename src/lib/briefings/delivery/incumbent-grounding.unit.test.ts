@@ -98,14 +98,29 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     expect(groundIncumbent('Quillon Federal Systems and AT & T Enterprises', [QUILLON, 'AT&T ENTERPRISES, LLC'])).toBe(`${QUILLON}; AT&T ENTERPRISES, LLC`);
   });
 
-  // Initials are not matched: they collide with acquisition terms and would name the wrong holder.
+  // Initials name a holder only when unambiguous (Eric/Neon at eab5b12: "SAIC" was hidden).
   it.each([
     ['SCIENCE APPLICATIONS INTERNATIONAL CORPORATION', 'SAIC'],
-    ['BOOZ ALLEN ASSOCIATES LLC', 'BAA'],
-    ['REDSTONE DEFENSE INC', 'R&D'],
+    ['COMPUTER SCIENCES CORPORATION', 'CSC'],
+    ['NORTHROP GRUMMAN CORPORATION', 'NGC'],
+    ['L & M TECHNOLOGIES INC', 'LMT'],
+    ['QUILLON FEDERAL SYSTEMS LLC', 'QFS'],
+  ])('holder "%s": "%s" is shown as the data writes it', (holder, field) => {
+    expect(groundIncumbent(field, [holder, 'AT&T ENTERPRISES, LLC'])).toBe(holder);
+  });
+
+  it.each([
+    ['BOOZ ALLEN ASSOCIATES LLC', 'BAA'], // an acquisition term, never initials
+    ['NATIONAL INSTITUTE HOLDINGS LLC', 'NIH'], // an agency
+    ['REDSTONE DEFENSE INC', 'R&D'], // two letters
     ['REDSTONE DEFENSE INC', 'RD'],
+    ['SCIENCE APPLICATIONS INTERNATIONAL CORPORATION', 'SAIC research grant'], // not the whole field
   ])('holder "%s": "%s" reads not identified', (holder, field) => {
     expect(groundIncumbent(field, [holder])).toBe(NI);
+  });
+
+  it('initials two holders share read not identified', () => {
+    expect(groundIncumbent('CSC', ['COMPUTER SCIENCES CORPORATION', 'CENTRAL SECURITY CORP'])).toBe(NI);
   });
 
   it('only holders the prompt shows count (recompetes 50, awards 30, contractors 20); "Unknown" is not a holder', () => {
