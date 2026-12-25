@@ -11,6 +11,7 @@ import { createClient } from '@supabase/supabase-js';
 
 import { normalizeUsage, type TokenUsage } from './usage-normalize';
 import { scheduleBudgetFailOpenAlert } from './budget-fail-open-alert';
+import { isSpendHold, SPEND_RESERVATION_TTL_MS } from './spend-hold-row';
 export { normalizeUsage, addUsage, type TokenUsage } from './usage-normalize';
 
 // $ per 1M tokens: in, cached-in (cache read), out. Keyed by model substring (first match wins, so specific
@@ -43,6 +44,9 @@ const MODEL_PRICES: Price[] = [
   { match: /gpt-4o/i,                    in: 2.50, cachedIn: 1.25,  out: 10.0 },
   { match: /claude-fable-5-2|claude-mythos-5-2/i, in: 8.00, cachedIn: 0.20, out: 40.0 },
   { match: /claude-(fable|mythos)-5(-1)?\b/i,     in: 10.0, cachedIn: 0.25, out: 50.0 },
+  // Opus 5.6 (released 2026-12-21): $4/$20 per Artificial Analysis, same as 5.5; cached read 95% off, as 5.5. Without
+  // this row it matched the legacy `claude.*opus` row and logged at $15/$75.
+  { match: /claude-opus-5-6/i,           in: 4.00, cachedIn: 0.20,  out: 20.0 },
   { match: /claude-opus-5-5/i,           in: 4.00, cachedIn: 0.20,  out: 20.0 },
   { match: /claude-opus-5\b/i,           in: 5.00, cachedIn: 0.50,  out: 25.0 },
   { match: /claude-opus-4-[678]/i,       in: 5.00, cachedIn: 0.50,  out: 25.0 },
@@ -202,27 +206,37 @@ function isMissingColumn(err: { code?: string; message?: string } | null | undef
 }
 
 /**
- * Fire-and-forget: log one LLM call's usage + cost. Never throws.
+ * Log one LLM call's usage + cost. Never throws; resolves true when the row was saved WITH a known cost, false when it
+ * was not saved or its cost is unknown (NULL, or a per-request list with an unknown entry) (callers that only log may ignore it; the spending hold waits on it,
+ * spend-ceiling.ts `createTurnCosts`, and stays in place on false).
  * Until the column migration is applied, the extended row is refused as a missing column and the legacy row
  * is written instead, so logging never stops and cost_usd is correct either way.
  */
-export async function recordLlmUsage(params: RecordLlmUsageParams, db: () => ReturnType<typeof sb> = sb): Promise<void> {
+export async function recordLlmUsage(params: RecordLlmUsageParams, db: () => ReturnType<typeof sb> = sb): Promise<boolean> {
   try {
     const { legacy, extended } = usageRow(params);
+    // A row saved with an unknown (NULL) cost does not account for the call: the spending hold must not be released
+    // on it (a billed answer cut off mid-stream logs NULL and would otherwise add $0 to the month). Neither does a
+    // row whose per-request list has an unknown entry (a research loop that lost a request): its measured cost is
+    // saved, but the lost request's is not in it.
+    const priced = legacy.cost_usd !== null && !(params.requests?.some((r) => r == null));
     const client = db();
     const r = await client.from('llm_usage_log').insert(extended);
-    if (r?.error && isMissingColumn(r.error)) {
-      if ('fixture_id' in extended || 'eval_pass' in extended) {
-        const withoutEval = { ...extended };
-        delete withoutEval.fixture_id;
-        delete withoutEval.eval_pass;
-        const r2 = await client.from('llm_usage_log').insert(withoutEval);
-        if (r2?.error && isMissingColumn(r2.error)) await client.from('llm_usage_log').insert(legacy);
-      } else {
-        await client.from('llm_usage_log').insert(legacy);
-      }
+    if (!r?.error) return priced;
+    if (!isMissingColumn(r.error)) return false;
+    if ('fixture_id' in extended || 'eval_pass' in extended) {
+      const withoutEval = { ...extended };
+      delete withoutEval.fixture_id;
+      delete withoutEval.eval_pass;
+      const r2 = await client.from('llm_usage_log').insert(withoutEval);
+      if (!r2?.error) return priced;
+      if (!isMissingColumn(r2.error)) return false;
     }
-  } catch { /* telemetry must never break the request */ }
+    const r3 = await client.from('llm_usage_log').insert(legacy);
+    return !r3?.error && priced;
+  } catch { /* telemetry must never break the request */
+    return false;
+  }
 }
 
 /** Rows per page when summing usage (PostgREST caps a response at 1,000 rows). */
@@ -241,19 +255,23 @@ export async function readMonthSpend(userEmail: string, db: () => ReturnType<typ
   let usd = 0;
   try {
     const start = new Date();
-    const monthStart = `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}-01`;
+    const monthStart = `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}-01T00:00:00.000Z`;
+    // A spending hold counts only while live: an expired one (its turn's cost row never landed) stops counting, as in
+    // spend-reservation.ts, even before the account's next question zeroes it.
+    const liveSince = start.getTime() - SPEND_RESERVATION_TTL_MS;
     for (let page = 0; page < SPEND_MAX_PAGES; page++) {
       const from = page * SPEND_PAGE_ROWS;
       const { data, error } = await db()
         .from('llm_usage_log')
-        .select('cost_usd')
+        .select('cost_usd, tool, created_at')
         .eq('user_email', userEmail)
         .gte('created_at', monthStart)
         .order('created_at', { ascending: true })
         .range(from, from + SPEND_PAGE_ROWS - 1);
       if (error) return { usd, complete: false };
-      const rows = (data || []) as Array<{ cost_usd?: number | string | null }>;
-      usd += rows.reduce((sum, r) => sum + (Number(r.cost_usd) || 0), 0); // zero-ok: a NULL cost is unpriced (unknown) and adds nothing to a sum
+      const rows = (data || []) as Array<{ cost_usd?: number | string | null; tool?: string | null; created_at?: string | null }>;
+      const counted = rows.filter((r) => !isSpendHold(r) || Date.parse(String(r.created_at)) >= liveSince);
+      usd += counted.reduce((sum, r) => sum + (Number(r.cost_usd) || 0), 0); // zero-ok: a NULL cost is unpriced (unknown) and adds nothing to a sum
       if (rows.length < SPEND_PAGE_ROWS) return { usd, complete: true };
     }
     return { usd, complete: false }; // page bound hit: more rows may exist

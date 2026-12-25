@@ -1,7 +1,10 @@
 /**
- * The LLM budget cap FAILS OPEN when a user's month spend cannot be read (usage-cost.ts isUserOverBudget): by policy
- * a telemetry read never downgrades a customer. A console.warn alone meant a cap that had silently stopped working
- * would go unnoticed (Reviewer A on #2975), so each fail-open is COUNTED and raises a rate-limited ops alert.
+ * A user's month spend could not be read. Two policies meet here, and the alert names both:
+ *   - a turn Claude could serve (spend-ceiling.ts, Eric 2026-12-24) fails CLOSED: it moves to the cheaper model with a
+ *     notice, so customers get a cheaper answer than configured until the read works again;
+ *   - any other turn (usage-cost.ts isUserOverBudget) still fails OPEN: no downgrade, the cap is not applied.
+ * A console.warn alone meant a cap that had silently stopped working would go unnoticed (Reviewer A on #2975), so each
+ * unreadable read is COUNTED and raises a rate-limited ops alert. The key keeps its old name for the dedupe store.
  *
  * Rate limit, two layers:
  *   - per instance: the shared dedupe store is consulted at most once per CHECK_EVERY_MS, so a burst of failing
@@ -60,10 +63,10 @@ export async function noteBudgetFailOpen(deps: Deps = {}): Promise<'counted' | '
     if (!gate.send) return 'suppressed';
     const n = state.sinceAttempt;
     const delivery = await (deps.send ?? sendOpsAlert)({
-      subject: 'LLM budget cap is failing open: month spend unreadable',
+      subject: 'LLM budget: month spend unreadable (Claude turns on the cheaper model)',
       html: [
-        `<p>${n} chat request(s) on one server instance (${state.total} since it started) could not read the user's month spend from <code>llm_usage_log</code>, so the per-user budget cap was <b>not applied</b>.</p>`,
-        '<p>Policy: an unreadable spend never downgrades a customer (fail-open), so users over the budget may still be on the expensive model until the read works again.</p>',
+        `<p>${n} chat request(s) on one server instance (${state.total} since it started) could not read or hold the user's month spend in <code>llm_usage_log</code>.</p>`,
+        '<p>Policy: a turn Claude could serve moves to the cheaper model with a notice (fail-closed), so customers get the cheaper model until the read works again. Any other turn keeps its model and is not capped (fail-open).</p>',
         '<p>Check: <code>llm_usage_log</code> reads (PostgREST errors or timeouts) in the Vercel logs, tagged <code>[llm-budget]</code>.</p>',
       ].join(''),
       dedupe: { key: BUDGET_FAIL_OPEN_ALERT_KEY, fingerprint: day },

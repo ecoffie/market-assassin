@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   extract: vi.fn(),
   create: vi.fn(),
   overBudget: false,
+  ceiling: 'under' as 'exempt' | 'under' | 'over' | 'unknown',
   capUsed: 0,
   afterFns: [] as Array<() => unknown>,
   inserts: [] as Array<Record<string, unknown>>,
@@ -37,6 +38,7 @@ vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: vi.fn(async () => 
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: vi.fn() }));
 vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => ({}), loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => '' }));
 vi.mock('@/lib/llm/usage-cost', () => ({ isUserOverBudget: vi.fn(async () => h.overBudget), recordLlmUsage: vi.fn(async () => {}) }));
+vi.mock('@/lib/llm/spend-ceiling', async (orig) => ({ ...(await orig<typeof import('@/lib/llm/spend-ceiling')>()), reserveSpendCeiling: vi.fn(async () => ({ state: h.ceiling, release: async () => {} })) }));
 vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: vi.fn(async () => {}) }));
 vi.mock('@/lib/chat/mentioned-notice', () => ({ resolveMentionedNotice: vi.fn(async () => ({ status: 'none' })), answerUsesNotice: () => false }));
 vi.mock('@/lib/chat/card-chat-turns', () => ({ parseTurnId: () => null, claimCardTurn: vi.fn(), completeCardTurn: vi.fn(), failCardTurn: vi.fn() }));
@@ -75,7 +77,7 @@ beforeEach(() => {
   process.env.OPENAI_API_KEY = 'sk-test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'srk-test';
   for (const k of ENV_KEYS.slice(2)) delete process.env[k];
-  openaiCalls.length = 0; openaiTools.length = 0; openaiSystems.length = 0; h.inserts.length = 0; h.overBudget = false; h.capUsed = 0; h.afterFns.length = 0; h.genOpts = null;
+  openaiCalls.length = 0; openaiTools.length = 0; openaiSystems.length = 0; h.inserts.length = 0; h.overBudget = false; h.ceiling = 'under'; h.capUsed = 0; h.afterFns.length = 0; h.genOpts = null;
   h.runMcpTool.mockReset();
   h.runMcpTool.mockImplementation(async (name: string) => ({ result: { ok: true, grounded: true, tool: name, note: 'obligated $1.2M' }, credits: 0 }));
   h.runGate.mockReset(); h.extract.mockReset(); h.extract.mockImplementation(async () => 'digital marketing');
@@ -145,17 +147,49 @@ describe('research mode in the chat route', () => {
     expect(JSON.stringify(trace)).not.toContain('obligated $1.2M');
   });
 
-  it('the model is set by env and never swapped; the monthly dollar limit does NOT govern research mode (daily caps only)', async () => {
+  it('the model is set by env and never swapped', async () => {
     flagOn();
     process.env.ASK_MINDY_RESEARCH_MODEL = 'claude-sonnet-5-5';
     await ask(Q);
     expect((h.create.mock.calls[0][0] as { model: string }).model).toBe('claude-sonnet-5-5');
-    h.create.mockClear(); h.inserts.length = 0; h.overBudget = true;
+  });
+
+  // Eric 2026-12-24: one automated account must not run up Opus cost past its subscription. The monthly ceiling now
+  // governs research mode too (it used to be daily caps only, so an account could spend without a dollar limit).
+  it('past the monthly spending ceiling: no research turn, no Claude call; the standard engine answers and says so', async () => {
+    flagOn();
+    h.ceiling = 'over';
     const ev = await ask(Q);
-    expect(h.create).toHaveBeenCalled();
-    expect((h.create.mock.calls[0][0] as { model: string }).model).toBe('claude-sonnet-5-5');
-    expect(openaiCalls).toHaveLength(0);
-    expect(text(ev)).not.toMatch(/research limit/);
+    expect(h.create).not.toHaveBeenCalled();
+    expect(openaiCalls.length).toBeGreaterThan(0);
+    expect(text(ev).split('\n')[0]).toMatch(/^You've reached this month's limit for in-depth answers, so this answer uses Mindy's standard model\. The limit resets on [A-Z][a-z]{2} 1\.$/);
+    expect(text(ev)).toContain('Existing path answer.');
+  });
+
+  it('a month spend that cannot be read is unknown, never zero: no research turn, and the answer says why', async () => {
+    flagOn();
+    h.ceiling = 'unknown';
+    const ev = await ask(Q);
+    expect(h.create).not.toHaveBeenCalled();
+    expect(text(ev).split('\n')[0]).toBe("Mindy couldn't check this month's usage just now, so this answer uses Mindy's standard model.");
+  });
+
+  it('under the ceiling (or exempt staff), research runs as before with no notice', async () => {
+    for (const c of ['under', 'exempt'] as const) {
+      flagOn(); h.ceiling = c; h.create.mockClear();
+      let step = 0;
+      h.create.mockImplementation(async () => (++step === 1 ? reply([{ type: 'text', text: 'Ok.' }, { type: 'tool_use', id: 'tu1', name: 'find_opportunities', input: { query: 'x' } }], 'tool_use') : reply([{ type: 'text', text: 'Start with the Navy recruiting campaign ($1.2M awarded so far).' }], 'end_turn')));
+      const ev = await ask(Q);
+      expect(h.create).toHaveBeenCalled();
+      expect(text(ev)).not.toMatch(/limit for in-depth answers|couldn't check this month/);
+    }
+  });
+
+  it('past the ceiling the intelligence gate does not run either', async () => {
+    process.env.ASK_MINDY_INTELLIGENCE_GATE = 'true'; process.env.ASK_MINDY_INTELLIGENCE_GATE_ALLOWLIST = EMAIL;
+    h.ceiling = 'over';
+    await ask('What open opportunities are there for digital marketing in Connecticut?');
+    expect(h.runGate).not.toHaveBeenCalled();
   });
 
   it('an untraceable figure is fixed by one revision, or disclosed first', async () => {

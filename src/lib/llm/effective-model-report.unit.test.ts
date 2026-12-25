@@ -105,7 +105,8 @@ describe('effectiveModelQuery on PGlite (synthetic rows)', () => {
       ('a@x.test', 'proposal_chat', NULL, 'openai', 'gpt-6-luna', 0.01, now() - interval '1 day'),
       ('b@x.test', 'proposal_chat', NULL, 'openai', 'gpt-6-luna', NULL, now() - interval '2 days'),
       (NULL, 'chat', 'research_mode_failed', 'anthropic', 'claude-opus-5-5', 0.002, now() - interval '1 day'),
-      (NULL, 'seo_enrich', 'extraction', 'openai', 'gpt-6-luna', 0.001, now() - interval '20 days')`);
+      (NULL, 'seo_enrich', 'extraction', 'openai', 'gpt-6-luna', 0.001, now() - interval '20 days'),
+      ('c@x.test', 'spend_reservation', 'standard', NULL, NULL, 0, now() - interval '1 day')`);
   });
 
   it('aggregates per tag and model inside the window, counts failed and unpriced rows, and never returns user_email', async () => {

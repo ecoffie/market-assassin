@@ -69,7 +69,15 @@ function allowedFallback(t: { provider: string; model: string }, source: string)
  * weaker model. The downgrade now applies only when CHAT_BUDGET_DOWNGRADE=true (an explicit cost lever).
  */
 export function budgetDowngradeActive(env: Env, overBudget: boolean): boolean {
-  return overBudget && env.CHAT_BUDGET_DOWNGRADE === 'true';
+  return overBudget && spendCeilingCoversStandard(env);
+}
+
+/**
+ * Whether the monthly spending ceiling (spend-ceiling.ts) applies to a standard turn: always when Claude would serve
+ * it (Eric, 2026-12-24: no account runs up Opus cost past the ceiling), otherwise only with CHAT_BUDGET_DOWNGRADE=true.
+ */
+export function spendCeilingCoversStandard(env: Env): boolean {
+  return env.CHAT_BUDGET_DOWNGRADE === 'true' || env.CHAT_CLAUDE_ENABLED === 'true';
 }
 
 /**
@@ -119,9 +127,44 @@ export function resolvePlannerChain(env: Env, opts: { overBudget: boolean }): Pl
   });
 }
 
+/**
+ * The Anthropic planner's `system` as content blocks: the first system message (the base prompt, the same on every
+ * round of a turn) carries a cache breakpoint, so the tool catalog (rendered before `system`) and the base prompt are
+ * read from the prompt cache on later rounds and turns; the turn notes follow uncached. Without it a Claude planner paid
+ * full price for ~54k planner tokens a turn (standard-chat benchmark, 2026-12-16).
+ */
+export function anthropicSystemBlocks(messages: ReadonlyArray<{ role: string; content: string }>): Array<{ type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }> {
+  const parts = messages.filter((m) => m.role === 'system').map((m) => m.content).filter(Boolean);
+  if (!parts.length) return [];
+  const [base, ...notes] = parts;
+  const blocks: Array<{ type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }> = [{ type: 'text', text: base, cache_control: { type: 'ephemeral' } }];
+  if (notes.length) blocks.push({ type: 'text', text: notes.join('\n\n') });
+  return blocks;
+}
+
+/**
+ * Claude 5-generation models think unless told otherwise (Opus 5.5, Sonnet 5.5 and Fable cannot turn it off), and
+ * thinking counts against max_tokens: a planner call to one needs thinking headroom or it can stop mid tool call.
+ */
+export function anthropicThinksByDefault(model: string): boolean {
+  return /claude-(opus|sonnet|haiku|fable|mythos)-5/i.test(model);
+}
+
+/**
+ * The answer-step primary for a production turn. Claude answers only when CHAT_CLAUDE_ANSWER=true AND the Claude planner
+ * is on for this turn (CHAT_CLAUDE_ENABLED=true, an Anthropic key, not budget-downgraded); it answers on the planner's
+ * model (CHAT_CLAUDE_MODEL). Otherwise the OpenAI chat model answers, as before. Before this, production could plan on
+ * Claude but always answered on OpenAI (Eric 2026-12-22: standard chat on Opus).
+ */
+export function resolveAnswerPrimary(env: Env, opts: { overBudget: boolean; openaiModel: string }): AnswerTarget {
+  const claude = env.CHAT_CLAUDE_ANSWER === 'true' && env.CHAT_CLAUDE_ENABLED === 'true' && !!env.ANTHROPIC_API_KEY
+    && !budgetDowngradeActive(env, opts.overBudget);
+  return claude ? { provider: 'anthropic', model: resolveSlot(ASK_MINDY_SLOTS.claudePlanner, env) } : { provider: 'openai', model: opts.openaiModel };
+}
+
 /** Newer Claude models reject forced tool choice ({type:'any'}) with a 400. */
 export function anthropicSupportsForcedToolChoice(model: string): boolean {
-  return !/(sonnet-5-5|opus-5-5|fable-5-[12]|mythos-5-[12])/i.test(model);
+  return !/(sonnet-5-[5-9]|opus-5-[5-9]|fable-5-[12]|mythos-5-[12])/i.test(model);
 }
 
 /**
@@ -138,7 +181,7 @@ export function anthropicSupportsForcedToolChoice(model: string): boolean {
  * provider:model, providers openai|groq) replaces the default fallbacks when set; set it to
  * the literal 'none' for no fallback. Groq runs only when listed explicitly.
  */
-/** 'anthropic' is reachable ONLY as a staging config's answer primary (preview benchmark); CHAT_ANSWER_FALLBACKS accepts openai|groq. */
+/** 'anthropic' is reachable as a staging config's answer primary (preview benchmark) or, in production, through CHAT_CLAUDE_ANSWER (resolveAnswerPrimary); CHAT_ANSWER_FALLBACKS accepts openai|groq. */
 export type AnswerProvider = 'openai' | 'groq' | 'anthropic';
 export interface AnswerTarget { provider: AnswerProvider; model: string }
 
@@ -170,7 +213,7 @@ export function answerKey(env: Env, t: AnswerTarget): string | undefined {
   return t.provider === 'openai' ? env.OPENAI_API_KEY : t.provider === 'anthropic' ? env.ANTHROPIC_API_KEY : env.GROQ_API_KEY;
 }
 
-export function resolveAnswerChain(env: Env, opts: { primaryModel: string; primaryProvider?: AnswerProvider }): AnswerTarget[] {
+export function resolveAnswerChain(env: Env, opts: { primaryModel: string; primaryProvider?: AnswerProvider; secondary?: AnswerTarget }): AnswerTarget[] {
   const raw = env.CHAT_ANSWER_FALLBACKS;
   const fallbacks: AnswerTarget[] = raw === 'none'
     ? []
@@ -182,7 +225,8 @@ export function resolveAnswerChain(env: Env, opts: { primaryModel: string; prima
         .filter((t) => allowedFallback(t, 'CHAT_ANSWER_FALLBACKS'))
       : [DEFAULT_ANSWER_FALLBACK];
   const seen = new Set<string>();
-  return [{ provider: opts.primaryProvider ?? 'openai', model: opts.primaryModel }, ...fallbacks].filter((t) => {
+  // secondary: when Claude answers in production, the OpenAI chat model answers if Claude fails, before the fallbacks.
+  return [{ provider: opts.primaryProvider ?? 'openai', model: opts.primaryModel }, ...(opts.secondary ? [opts.secondary] : []), ...fallbacks].filter((t) => {
     const k = `${t.provider}:${t.model}`;
     if (seen.has(k)) return false;
     seen.add(k);
@@ -206,10 +250,10 @@ export function isReasoningFamily(model: string): boolean {
 export type ReasoningEffort = 'none' | 'low' | 'medium';
 
 /**
- * `reasoningEffort` defaults to 'none'. Only the ANSWER step may pass another value: from a preview staging config
- * (#2970), or in any environment from CHAT_ANSWER_REASONING_EFFORT (resolveAnswerReasoningEffort below). The answer
- * call sends no tools, so the gpt-6-luna function-calling limit above does not apply to it. The planner always sends
- * 'none'.
+ * `reasoningEffort` defaults to 'none'. The ANSWER step may pass another value from a preview staging config (#2970)
+ * or CHAT_ANSWER_REASONING_EFFORT; the answer call sends no tools, so the gpt-6-luna function-calling limit above does
+ * not apply to it. The planner sends 'none' unless a staging arm's plannerReasoningEffort or
+ * CHAT_PLANNER_REASONING_EFFORT names another (needed for GPT-6.2 Sol, which rejects 'none').
  */
 /**
  * Reasoning tokens count against max_completion_tokens, so an answer at effort 'low'/'medium' gets this much headroom
@@ -229,6 +273,38 @@ export function openAiChatParams(model: string, opts: { temperature: number; max
 }
 
 const REASONING_EFFORTS: ReadonlySet<string> = new Set<ReasoningEffort>(['none', 'low', 'medium']);
+
+/**
+ * Planner (tool round) reasoning effort from CHAT_PLANNER_REASONING_EFFORT ('none' | 'low' | 'medium'). Unset = 'none',
+ * today's behaviour (gpt-6-luna function calling on Chat Completions works only with 'none'). GPT-6.2 Sol rejects 'none'
+ * (Eric, from OpenAI's API docs, 2026-12-22), so a Sol (or other reasoning-only) planner needs this set. Reasoning-family
+ * models only; gpt-4o ignores it. A production env change (Eric's approval).
+ */
+export function resolvePlannerReasoningEffort(env: Env): ReasoningEffort | undefined {
+  const v = env.CHAT_PLANNER_REASONING_EFFORT?.trim().toLowerCase();
+  return v && REASONING_EFFORTS.has(v) ? (v as ReasoningEffort) : undefined;
+}
+
+/**
+ * The planner effort one OpenAI tool-round call sends. The configured effort belongs to the configured planner model
+ * (`effortModel`: the primary, or null when a budget downgrade replaced it), so a fallback or downgraded planner never
+ * inherits it; and gpt-6-luna takes only 'none' with tools, whatever is configured (Gemini review of #3613).
+ */
+export function plannerEffortFor(model: string, effortModel: string | null, effort: ReasoningEffort | undefined): ReasoningEffort | undefined {
+  if (!effort || model !== effortModel || /^gpt-6-luna/i.test(model)) return undefined;
+  return effort;
+}
+
+const CLAUDE_EFFORTS: ReadonlySet<string> = new Set(['low', 'medium', 'high']);
+
+/**
+ * Production Claude effort for the standard-chat planner and answer, from CHAT_CLAUDE_EFFORT ('low' | 'medium' |
+ * 'high'). Unset = the model's default (medium on Opus 5.5). A staging arm's own effort wins on a preview.
+ */
+export function resolveClaudeEffort(env: Env): 'low' | 'medium' | 'high' | undefined {
+  const v = env.CHAT_CLAUDE_EFFORT?.trim().toLowerCase();
+  return v && CLAUDE_EFFORTS.has(v) ? (v as 'low' | 'medium' | 'high') : undefined;
+}
 
 /**
  * Answer-step reasoning effort from CHAT_ANSWER_REASONING_EFFORT ('none' | 'low' | 'medium'). Unset or any other value
