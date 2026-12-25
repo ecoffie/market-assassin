@@ -90,6 +90,13 @@ describe('profile scope requires the signed-in owner', () => {
     expect(state.tables).toContain('user_notification_settings');
   });
 
+  it('scope is read case-insensitively: scope=PROFILE without a session is refused too (#3644 review)', async () => {
+    const { status, body } = await call('&scope=PROFILE&email=someone%40example.com');
+    expect(status).toBe(401);
+    expect(body.signInRequired).toBe(true);
+    expect(state.tables).not.toContain('user_notification_settings');
+  });
+
   it('without scope=profile nothing changes: no auth check, no profile read, the map answers', async () => {
     const { status, body } = await call('');
     expect(status).toBe(200);

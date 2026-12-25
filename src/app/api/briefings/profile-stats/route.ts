@@ -41,13 +41,12 @@ const STATE_CODE_TO_NAME: Record<string, string> = {
   'PR': 'Puerto Rico', 'VI': 'Virgin Islands', 'GU': 'Guam',
 };
 
-// Set when any count query FAILED. A failure and a genuinely empty market both produce 0,
-// and the UI renders "0 opportunities match your profile" either way — so the caller has to
-// be told which one it is.
-let statsDegraded = false;
-
 export async function GET(request: NextRequest) {
-  statsDegraded = false;   // per-request; a warm lambda serves many callers
+  // Set when any count query FAILED. A failure and a genuinely empty market both produce 0, and the UI renders
+  // "0 opportunities match your profile" either way, so the caller has to be told which one it is. Local to this
+  // request: a module-level flag was shared by every request on a warm instance, so one request's failure or reset
+  // could change another's answer.
+  let statsDegraded = false;
   const { searchParams } = new URL(request.url);
   const email = searchParams.get('email')?.toLowerCase().trim();
 
@@ -70,7 +69,14 @@ export async function GET(request: NextRequest) {
   // profile (their NAICS/keywords), not the coach's own — else every client shows
   // the coach's "N opportunities match" number. Mirrors mi-dashboard /
   // app/opportunities. The client sends x-active-workspace via getMIApiHeaders.
-  const { workspaceId, asClient } = await resolveActiveWorkspace(email, request);
+  // A failed workspace read is "unavailable" (503 JSON), never an unhandled 500 and never the owner's own numbers.
+  let workspaceId: string, asClient: boolean;
+  try {
+    ({ workspaceId, asClient } = await resolveActiveWorkspace(email, request));
+  } catch (e) {
+    console.error('[ProfileStats] workspace resolution failed:', (e as Error)?.message);
+    return NextResponse.json({ success: false, error: 'Profile stats are unavailable right now' }, { status: 503 });
+  }
   const profileEmail = asClient ? clientNotificationEmail(workspaceId) : email;
 
   try {
