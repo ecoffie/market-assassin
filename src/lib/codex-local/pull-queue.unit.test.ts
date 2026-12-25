@@ -120,6 +120,7 @@ describe('redact', () => {
       'key sk-abcdefghijklmnopqrstuvwxyz123456',
       'token ghp_abcdefghijklmnopqrstuvwxyz012345',
       'jwt eyJhbGciOiJIUzI1NiIsInR5cCI6.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcDEF12345',
+      'sb_secret_' + 'abcdefghijklmnop1234',
       'AKIAABCDEFGHIJKLMNOP',
       '-----BEGIN RSA PRIVATE KEY-----',
       'sk_live_abcdefghijklmnop1234',

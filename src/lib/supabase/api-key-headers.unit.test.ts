@@ -81,9 +81,13 @@ function makeCaptureFetch(recorded: RecordedReq[]): typeof fetch {
 }
 
 describe('isOpaqueSupabaseKey', () => {
-  it('recognises sb_publishable_ and sb_secret_ keys and rejects legacy/blank/non-string values', () => {
+  it('recognises sb_publishable_ and sb_secret_ keys and rejects bare prefixes, legacy, blank, or invalid shapes', () => {
     expect(isOpaqueSupabaseKey(FAKE_SECRET)).toBe(true);
     expect(isOpaqueSupabaseKey(`  ${FAKE_PUBLISHABLE}  `)).toBe(true);
+    expect(isOpaqueSupabaseKey('sb_secret_')).toBe(false);
+    expect(isOpaqueSupabaseKey('sb_publishable_')).toBe(false);
+    expect(isOpaqueSupabaseKey('sb_secret_has space')).toBe(false);
+    expect(isOpaqueSupabaseKey('sb_secret_has.dot')).toBe(false);
     expect(isOpaqueSupabaseKey(FAKE_LEGACY)).toBe(false);
     expect(isOpaqueSupabaseKey('')).toBe(false);
     expect(isOpaqueSupabaseKey(null)).toBe(false);
@@ -111,20 +115,47 @@ describe('supabaseRestHeaders', () => {
     });
   });
 
-  it('preserves an explicit user Authorization header passed in extra', () => {
+  it('preserves an explicit user Authorization header passed in extra (any casing, opaque or legacy key)', () => {
     const h = supabaseRestHeaders(FAKE_PUBLISHABLE, { Authorization: `Bearer ${FAKE_USER_JWT}` });
     expect(h).toEqual({
       apikey: FAKE_PUBLISHABLE,
       Authorization: `Bearer ${FAKE_USER_JWT}`,
     });
+
+    const legacyLower = supabaseRestHeaders(FAKE_LEGACY, { authorization: `Bearer ${FAKE_USER_JWT}`, Apikey: 'override-key' });
+    expect(new Headers(legacyLower).get('authorization')).toBe(`Bearer ${FAKE_USER_JWT}`);
+    expect(new Headers(legacyLower).get('apikey')).toBe('override-key');
   });
 });
 
 describe('withOpaqueKeyFetch', () => {
-  it('returns baseFetch unchanged for legacy JWT keys', () => {
+  it('returns explicit baseFetch unchanged for legacy keys, and resolves globalThis.fetch dynamically when omitted', async () => {
     const base = async () => new Response('ok');
     expect(withOpaqueKeyFetch(FAKE_LEGACY, base as typeof fetch)).toBe(base);
     expect(withOpaqueKeyFetch('', base as typeof fetch)).toBe(base);
+
+    const legacyDynamic = withOpaqueKeyFetch(FAKE_LEGACY);
+    const stub = vi.fn(async () => new Response('stubbed'));
+    vi.stubGlobal('fetch', stub);
+    try {
+      const res = await legacyDynamic(`${BASE_URL}/rest/v1/t`);
+      expect(await res.text()).toBe('stubbed');
+      expect(stub).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('handles init.headers === null without throwing', async () => {
+    const seen: Array<string | null> = [];
+    const base = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(init?.headers ? new Headers(init.headers).get('authorization') : null);
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+
+    const wrapped = withOpaqueKeyFetch(FAKE_SECRET, base);
+    await wrapped(`${BASE_URL}/rest/v1/t`, { headers: null as unknown as HeadersInit });
+    expect(seen).toEqual([null]);
   });
 
   it('strips Authorization only when it repeats the opaque key, including on Request inputs', async () => {
@@ -267,5 +298,11 @@ describe('direct REST scripts use supabaseRestHeaders instead of hardcoding Bear
     expect(src).toContain('supabaseRestHeaders');
     // Match any Authorization: Bearer interpolating a Supabase key variable (excluding Stripe keys).
     expect(src).not.toMatch(/['"]?Authorization['"]?\s*:\s*`Bearer \$\{(?!STRIPE_)[^}]*(SUPABASE|KEY|svc|key)[^}]*\}`/i);
+  });
+
+  it('tests/test-briefing-system.sh omits Bearer header for opaque Supabase keys', () => {
+    const src = readFileSync(join(ROOT, 'tests/test-briefing-system.sh'), 'utf8');
+    expect(src).toContain('sb_secret_*');
+    expect(src).toContain('SUPABASE_REST_HEADERS');
   });
 });

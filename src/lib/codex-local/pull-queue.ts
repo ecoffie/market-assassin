@@ -149,6 +149,7 @@ const SECRET_PATTERNS: Array<{ name: string; re: RegExp }> = [
   { name: 'openai-style key', re: /\bsk-[A-Za-z0-9_-]{20,}/ },
   { name: 'github token', re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}/ },
   { name: 'jwt', re: /\beyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/ },
+  { name: 'supabase secret key', re: /\bsb_secret_[A-Za-z0-9_-]{16,}/ },
   { name: 'aws access key', re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: 'private key block', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
   { name: 'stripe key', re: /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}/ },
