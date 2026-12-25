@@ -1369,7 +1369,10 @@ export async function POST(request: NextRequest) {
         // and planner reasoning effort, so a preview env setting cannot leak into it. Any other arm (current,
         // current-fixed-tools) and every production turn uses resolveAnswerPrimary, CHAT_CLAUDE_EFFORT and
         // CHAT_PLANNER_REASONING_EFFORT, as production does.
-        const armRoutesAnswer = !!staging && (staging.config.answerPrimary !== undefined || staging.config.answerProvider !== undefined || staging.config.env.CHAT_OPENAI_MODEL !== undefined);
+        // Past the spending ceiling (or unknown), a Claude arm does not keep its Claude answer: the turn takes the same
+        // downgraded routing as production, so the limit notice is true (Codex on #3613 at 984690465).
+        const ceilingDropsClaudeArm = spendCeiling !== null && overCeiling && staging?.config.answerProvider === 'anthropic';
+        const armRoutesAnswer = !!staging && !ceilingDropsClaudeArm && (staging.config.answerPrimary !== undefined || staging.config.answerProvider !== undefined || staging.config.env.CHAT_OPENAI_MODEL !== undefined);
         const claudeEffortSetting = armRoutesAnswer ? staging!.config.claudeEffort : resolveClaudeEffort(modelEnv);
         // Planner effort follows the planner model's owner: an arm that pins CHAT_OPENAI_MODEL sets its own; an arm that
         // inherits the env's planner model (current, fallback-mini) inherits the env's effort too.
@@ -3289,7 +3292,8 @@ export async function POST(request: NextRequest) {
         // Same for the answer step: the arm's answer provider was dropped before the first attempt (no fallback is flagged).
         {
           const want = staging?.config.answerProvider;
-          if (want && answerChain[0]?.provider !== want) {
+          if (ceilingDropsClaudeArm) turnTrace.notices.push('staging_arm_dropped:answer:anthropic:over_spend_ceiling');
+          else if (want && answerChain[0]?.provider !== want) {
             const target: AnswerTarget = { provider: want, model: staging?.config.answerPrimary ?? chatModel };
             turnTrace.notices.push(`staging_arm_dropped:answer:${want}:${!answerKey(modelEnv, target) ? 'no_api_key' : !providerApprovedForPrivate(want) ? 'not_on_sensitive_providers' : 'unavailable'}`);
           }

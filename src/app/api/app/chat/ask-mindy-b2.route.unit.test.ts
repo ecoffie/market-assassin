@@ -404,6 +404,32 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     }));
   });
 
+  const LIMIT_NOTICE = /limit for in-depth answers|couldn't check this month's usage/;
+  const askClaudeArm = async (arm: string) => {
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.resetModules();
+    const { POST } = await import('./route');
+    const res = await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': arm }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never);
+    const events = (await res.text()).split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5))) as Array<{ type?: string; content?: string; text?: string }>;
+    return { events, text: events.map((e) => e.content ?? e.text ?? '').join(''), claudeAnswers: anthropicBodies.filter((b) => b.body.stream).map((b) => b.body) };
+  };
+
+  it('a Claude arm (opus-5.6-low) with the month past the limit answers on the cheaper model, not Claude (Codex on #3613 at 984690465)', async () => {
+    budget.over = true;
+    const r = await askClaudeArm('opus-5.6-low');
+    expect(r.claudeAnswers).toHaveLength(0);
+    expect(anthropicBodies).toHaveLength(0);
+    expect(state.answerModels.length).toBeGreaterThan(0);
+    expect(r.text).toMatch(LIMIT_NOTICE);
+  });
+
+  it('control: the same Claude arm under the limit still answers on its own Claude model, with no limit notice', async () => {
+    budget.over = false;
+    const r = await askClaudeArm('opus-5.6-low');
+    expect(r.claudeAnswers[0]).toMatchObject({ model: 'claude-opus-5-6' });
+    expect(r.text).not.toMatch(LIMIT_NOTICE);
+  });
+
   it('a Claude arm with no Anthropic key says why in the preview trace, and production never sees the notice (#3483 review)', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', '');
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
