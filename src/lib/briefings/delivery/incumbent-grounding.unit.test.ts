@@ -108,6 +108,12 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
   it('a holder found only inside a longer holder name is not a second incumbent', () => {
     expect(groundIncumbent('General Dynamics Information Technology', [GDIT, 'GENERAL DYNAMICS CORP'])).toBe(GDIT);
   });
+  it('a holder named on its own later in the field is kept even when it also appears inside a longer name', () => {
+    const GD = 'GENERAL DYNAMICS CORP';
+    expect(groundIncumbent('General Dynamics Information Technology; General Dynamics Corp', [GDIT, GD])).toBe(`${GDIT}; ${GD}`);
+    expect(groundIncumbent('General Dynamics Corp; General Dynamics Information Technology', [GDIT, GD])).toBe(`${GDIT}; ${GD}`);
+    expect(wordsNamingNoHolder('General Dynamics Information Technology; General Dynamics Corp', [GDIT, GD])).toEqual([]);
+  });
   it('the words that name no holder are the ones the briefing drops', () => {
     expect(wordsNamingNoHolder(`${QUILLON}; Fake Corp LLC`, [QUILLON])).toEqual(['fake']);
     expect(wordsNamingNoHolder('Quillon Federal Systems and AT & T Enterprises', [QUILLON, 'AT&T ENTERPRISES, LLC'])).toEqual([]);
@@ -150,6 +156,10 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     expect(holders).toHaveLength(50);
     expect(groundIncumbent('Redstone Defense', holders)).toBe(NI);
     expect(usableHolders(['Unknown', 'N/A', ' ', null, 'None', QUILLON, QUILLON])).toEqual([QUILLON]);
+    // Codex review at af96ffe: a company whose name starts with a placeholder word is still a company.
+    expect(usableHolders(['Greenfield', 'Multiple', 'No incumbent identified', 'Greenfield Environmental Services LLC', 'Multiple Award Solutions Inc']))
+      .toEqual(['Greenfield Environmental Services LLC', 'Multiple Award Solutions Inc']);
+    expect(groundIncumbent('Greenfield Environmental Services LLC', usableHolders(['Greenfield Environmental Services LLC']))).toBe('Greenfield Environmental Services LLC');
   });
 
   it('keeps the first `max` rows and their order; a missing array keeps none', () => {
