@@ -35,20 +35,49 @@ export function holderTokens(s: string): string[] {
   return t[0] === 'the' ? t.slice(1) : t;
 }
 
-/** Does a run of the field's tokens spell the holder's name, or its first two or more tokens (separators ignored)? */
-function fieldNames(field: string[], holder: string[]): boolean {
-  if (!holder.length) return false;
+/** A run of field tokens [start, end) that spells a holder's whole name or its first two or more tokens. */
+interface Span { start: number; end: number; full: boolean; text: string }
+
+/** The longest run of the field's tokens spelling the holder's name, or its first two or more tokens (separators ignored). */
+function longestSpan(field: string[], holder: string[]): Span | null {
+  if (!holder.length) return null;
+  const whole = holder.join('');
   const targets = new Set<string>();
   for (let k = Math.min(2, holder.length); k <= holder.length; k++) targets.add(holder.slice(0, k).join(''));
-  const longest = holder.join('').length;
+  let best: Span | null = null;
   for (let i = 0; i < field.length; i++) {
     let run = '';
-    for (let j = i; j < field.length && run.length < longest; j++) {
+    for (let j = i; j < field.length && run.length < whole.length; j++) {
       run += field[j]; // a run always ends on a token boundary
-      if (targets.has(run)) return true;
+      if (targets.has(run) && (!best || j + 1 - i > best.end - best.start)) best = { start: i, end: j + 1, full: run === whole, text: run };
     }
   }
-  return false;
+  return best;
+}
+
+/** Does another holder in the list also start with this text (on a token boundary)? Then a shortened name is ambiguous. */
+function sharedPrefix(text: string, self: string, holders: readonly string[]): boolean {
+  return holders.some((h) => {
+    if (h === self) return false;
+    let run = '';
+    for (const w of holderTokens(h)) { run += w; if (run === text) return true; if (run.length >= text.length) return false; }
+    return false;
+  });
+}
+
+/**
+ * The holders the field names, each with the run of field tokens that names it. A shortened name that another holder
+ * also starts with ("General Dynamics" for GDIT and GD Mission Systems) names neither; a name found only inside another
+ * holder's longer name ("GENERAL DYNAMICS CORP" inside "General Dynamics Information Technology") is not a second holder.
+ */
+function namedSpans(f: string[], holders: readonly string[]): Array<{ holder: string; span: Span }> {
+  const found: Array<{ holder: string; span: Span }> = [];
+  for (const h of holders) {
+    if (found.some((x) => x.holder === h)) continue;
+    const span = longestSpan(f, holderTokens(h));
+    if (span && (span.full || !sharedPrefix(span.text, h, holders))) found.push({ holder: h, span });
+  }
+  return found.filter(({ span: a }) => !found.some(({ span: b }) => b !== a && b.start <= a.start && a.end <= b.end && b.end - b.start > a.end - a.start));
 }
 
 /** Acquisition and agency terms a field can hold that are never a holder's initials. */
@@ -71,11 +100,23 @@ export function holderInitials(name: string): string[] {
 export function holdersNamedIn(field: unknown, holders: readonly string[]): string[] {
   if (typeof field !== 'string' || !field.trim()) return [];
   const f = holderTokens(field);
-  const out: string[] = [];
-  for (const h of holders) if (!out.includes(h) && fieldNames(f, holderTokens(h))) out.push(h);
+  const out = namedSpans(f, holders).map((x) => x.holder);
   if (out.length || f.length !== 1 || !/^[a-z]{3,6}$/.test(f[0]) || NOT_INITIALS.has(f[0])) return out;
   const byInitials = holders.filter((h) => holderInitials(h).includes(f[0]));
   return byInitials.length === 1 ? byInitials : [];
+}
+
+/**
+ * The words of the model's incumbent text that name no holder (legal words and "and" ignored). Empty when the whole
+ * field is holders. The briefing never shows these words; the eval checker flags them, because the model wrote them.
+ */
+export function wordsNamingNoHolder(field: unknown, holders: readonly string[]): string[] {
+  if (typeof field !== 'string') return [];
+  const f = holderTokens(field);
+  if (!f.length) return [];
+  const spans = namedSpans(f, holders).map((x) => x.span);
+  if (!spans.length && holdersNamedIn(field, holders).length) return []; // unambiguous initials: the field is that one token
+  return f.filter((w, i) => w !== 'and' && !spans.some((s) => s.start <= i && i < s.end));
 }
 
 /** One incumbent field: the holders it names, as the data writes them, or INCUMBENT_NOT_IDENTIFIED. */

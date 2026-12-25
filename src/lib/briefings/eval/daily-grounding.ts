@@ -14,7 +14,7 @@
  * Company names the model suggests as teaming primes (targetPrimes, "Acme Systems Inc" in a rationale) are reported
  * as `unsourced` but do not fail: suggesting a prime is advice, not a claim about the input.
  */
-import { INCUMBENT_NOT_IDENTIFIED, holdersNamedIn } from '../delivery/incumbent-grounding';
+import { INCUMBENT_NOT_IDENTIFIED, holdersNamedIn, wordsNamingNoHolder } from '../delivery/incumbent-grounding';
 import { ungroundedFiguresInText } from '@/lib/ask-mindy/figure-grounding';
 import { namesIn } from '@/lib/ask-mindy/harness/names';
 
@@ -125,11 +125,14 @@ export function groundBriefing(b: DailyBriefingOutput, evidence: string, agencie
       for (const part of field.split(/\s*(?:\/|>|›|\(|\)|,|;|\s[-–—]\s)\s*/)) if (!agencyOk(part)) add('agency', part.trim());
     }
     if (holders) {
-      // The same rule the briefing applies (incumbent-grounding.ts): a field names a holder from the list, is the
-      // not-identified text, or is a bare "None"/"Unknown"; anything else ("None - Acme LLC", a description) is flagged.
+      // The same rule the briefing applies (incumbent-grounding.ts): a field is only holders from the list, the
+      // not-identified text, or a bare "None"/"Unknown". Anything else is flagged: a description, "None - Acme LLC",
+      // and a holder written next to an unlisted company ("Quillon ...; Fake Corp LLC"). The briefing drops those
+      // words; the checker reports that the model wrote them.
       for (const field of str(o.incumbent)) {
         const t = field.trim();
-        if (!t || t === INCUMBENT_NOT_IDENTIFIED || NOT_A_NAME.test(t) || holdersNamedIn(t, holders).length) continue;
+        if (!t || t === INCUMBENT_NOT_IDENTIFIED || NOT_A_NAME.test(t)) continue;
+        if (holdersNamedIn(t, holders).length && !wordsNamingNoHolder(t, holders).length) continue;
         add('incumbent', t);
       }
     } else {

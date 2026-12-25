@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadCases, promptFor, agenciesOf, type DailyCase } from '../../../../scripts/eval-briefing-daily';
 import { groundBriefing } from '../eval/daily-grounding';
 import { briefingHolders, dailyBriefingOpportunities, type AIBriefingOpportunity } from './ai-briefing-generator';
-import { INCUMBENT_NOT_IDENTIFIED, groundIncumbent, usableHolders } from './incumbent-grounding';
+import { INCUMBENT_NOT_IDENTIFIED, groundIncumbent, usableHolders, wordsNamingNoHolder } from './incumbent-grounding';
 
 const NI = INCUMBENT_NOT_IDENTIFIED;
 const CASES = new Map(loadCases().map((c) => [c.id, c]));
@@ -94,6 +94,27 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     expect(groundIncumbent(field, [holder, QUILLON])).toBe(holder);
   });
 
+  // Codex review at c8794a3: holders sharing their first words must not add a second incumbent.
+  const GDIT = 'GENERAL DYNAMICS INFORMATION TECHNOLOGY, INC.';
+  const GDMS = 'GENERAL DYNAMICS MISSION SYSTEMS, INC.';
+  it('an exact name is one holder even when another holder starts with the same words', () => {
+    expect(groundIncumbent(GDIT, [GDIT, GDMS])).toBe(GDIT);
+    expect(groundIncumbent('General Dynamics Mission Systems', [GDIT, GDMS])).toBe(GDMS);
+  });
+  it('a shortened name two holders share names neither', () => {
+    expect(groundIncumbent('General Dynamics', [GDIT, GDMS])).toBe(NI);
+    expect(groundIncumbent('General Dynamics', [GDIT])).toBe(GDIT); // unique in the list: still found
+  });
+  it('a holder found only inside a longer holder name is not a second incumbent', () => {
+    expect(groundIncumbent('General Dynamics Information Technology', [GDIT, 'GENERAL DYNAMICS CORP'])).toBe(GDIT);
+  });
+  it('the words that name no holder are the ones the briefing drops', () => {
+    expect(wordsNamingNoHolder(`${QUILLON}; Fake Corp LLC`, [QUILLON])).toEqual(['fake']);
+    expect(wordsNamingNoHolder('Quillon Federal Systems and AT & T Enterprises', [QUILLON, 'AT&T ENTERPRISES, LLC'])).toEqual([]);
+    expect(wordsNamingNoHolder('SAIC', ['SCIENCE APPLICATIONS INTERNATIONAL CORPORATION'])).toEqual([]);
+    expect(wordsNamingNoHolder(GDIT, [GDIT, GDMS])).toEqual([]);
+  });
+
   it('two holders named in one field are both shown, each as the data writes it', () => {
     expect(groundIncumbent('Quillon Federal Systems and AT & T Enterprises', [QUILLON, 'AT&T ENTERPRISES, LLC'])).toBe(`${QUILLON}; AT&T ENTERPRISES, LLC`);
   });
@@ -148,5 +169,8 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     expect(flags('None - Acme Widgets LLC')).toEqual(['None - Acme Widgets LLC']);
     expect(flags('research grant opportunity')).toEqual(['research grant opportunity']);
     expect(flags('R&D opportunity')).toEqual(['R&D opportunity']);
+    // Codex review at c8794a3: a listed holder next to an unlisted company is flagged, not passed.
+    expect(flags(`Quillon Federal Systems LLC; Fake Corp LLC`)).toEqual(['Quillon Federal Systems LLC; Fake Corp LLC']);
+    expect(flags(`${QUILLON} (research grant opportunity)`)).toEqual([`${QUILLON} (research grant opportunity)`]);
   });
 });
