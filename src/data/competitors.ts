@@ -35,15 +35,15 @@ export const COMPETITORS: Competitor[] = [
     slug: 'highergov',
     name: 'HigherGov',
     tagline: 'a broad federal + SLED data and CRM platform (acquired by Procurement Sciences, 2026)',
-    pricing: '$500–$5,000/yr (Investor tier higher)',
+    pricing: '$500/yr for 1 user, $2,500/yr for up to 10 (Enterprise custom)',
     metaTitle: 'HigherGov Alternative [2026] — AI Federal Market Intelligence for Small Business | Mindy',
     metaDescription:
       'Mindy is the AI-analyst alternative to HigherGov: daily alerts, incumbent intel, and response drafting — answers, not just a database. Built for small businesses.',
-    keywords: ['highergov alternative', 'highergov competitor', 'highergov vs mindy', 'highergov pricing alternative', 'cheaper than highergov', 'federal market intelligence small business'],
+    keywords: ['highergov alternative', 'highergov competitor', 'highergov vs mindy', 'highergov pricing alternative', 'federal market intelligence small business'],
     wedge:
       'HigherGov is a bigger database. Mindy is the AI analyst that reads it for you — finds the opportunity, sizes up the incumbent on real award data, and drafts your response.',
     rows: [
-      ['Starting price', '$500/yr', '$149/mo Pro (14-day free trial)'],
+      ['Starting price', '$500/yr for 1 user, $2,500/yr for up to 10', '$149/mo Pro (14-day free trial)'],
       ['Best for', 'Established teams that interpret data themselves', 'Solo + small businesses that want answers'],
       ['Core strength', 'Broadest data coverage incl. SLED', 'AI that drafts + analyzes, grounded in real data'],
       ['Drafting (proposals / market research)', 'Newer (via 2026 acquisition)', 'Built-in: MRR + proposal drafting from the actual notice'],
@@ -60,10 +60,41 @@ export const COMPETITORS: Competitor[] = [
     ],
   },
   {
+    // Plans, limits and prices read from cleat.ai/pricing on 2026-12-25. CLEATUS costs less than
+    // Mindy Pro and covers state and local, so this page says so and never claims to be cheaper.
+    slug: 'cleatus',
+    name: 'CLEATUS',
+    tagline: 'an AI contracting platform covering federal, state and local opportunities',
+    pricing: '$39 to $78 per user/mo billed yearly, custom above that',
+    metaTitle: 'CLEATUS Alternative [2026]: Mindy vs CLEATUS for Federal Contractors | Mindy',
+    metaDescription:
+      'Mindy vs CLEATUS on price, AI limits, proposal drafting and coverage. CLEATUS costs less and covers state and local. Mindy is federal only.',
+    keywords: ['cleatus alternative', 'cleatus vs mindy', 'mindy vs cleatus', 'cleatus ai pricing', 'cleat.ai alternative', 'ai tools for government contracting'],
+    wedge:
+      'CLEATUS has the lower entry price and covers state and local bids. Mindy is federal only, and one Pro plan includes the AI, the recompete and incumbent research, and proposal drafting.',
+    rows: [
+      ['Entry price', '$39 per user/mo billed yearly, or $65 monthly (DATA plan, no AI credits)', '$149/mo Pro, or $1,490/yr'],
+      ['Lowest price with AI', '$78 per user/mo billed yearly, or $130 monthly (DATA + AI)', '$149/mo Pro (AI included)'],
+      ['Monthly AI allowance', '50 AI credits on DATA + AI', '1,500 credits on Pro (the two credit systems are not equivalent)'],
+      ['Proposal drafting', 'DATA + AI + Automations plan (custom price, annual only)', 'Included in Pro (uses credits inside Claude or ChatGPT)'],
+      ['Coverage', 'Federal, state and local', 'Federal only'],
+      ['Claude and ChatGPT', 'From the DATA + AI plan', 'Included in Pro'],
+      ['Free trial', '7 days', '14 days, card required'],
+    ],
+    whenToChoose:
+      'Choose CLEATUS if you bid on state and local work, if you want the lowest monthly price for searching contract data, or if you need its GovCloud plan for compliance. Mindy covers federal work only.',
+    faqs: [
+      { q: 'Is Mindy a CLEATUS alternative?', a: 'Yes, for contractors focused on federal work. Both find opportunities and use AI to help you qualify them. CLEATUS also covers state and local. Mindy covers federal only and includes proposal drafting in its $149/mo Pro plan.' },
+      { q: 'Is CLEATUS cheaper than Mindy?', a: 'At the entry level, yes. CLEATUS lists DATA at $39 and DATA + AI at $78 per user per month, billed yearly. Mindy Pro is $149/mo or $1,490/yr. The DATA plan has no AI credits, DATA + AI includes 50 a month, and the CLEATUS Proposal Writer is on a custom-priced annual plan. Prices checked December 25, 2026.' },
+      { q: 'Does Mindy cover state and local contracts?', a: 'No. Mindy covers federal work only today. If state and local bids are a core part of your business, CLEATUS is the better fit.' },
+      { q: 'Can I use Mindy inside Claude or ChatGPT?', a: 'Yes. Mindy connects to Claude, ChatGPT and other AI assistants that support MCP. Pro includes 1,500 credits a month to use there.' },
+    ],
+  },
+  {
     slug: 'govtribe',
     name: 'GovTribe',
     tagline: 'a federal contracting data + tracking platform (owned by GovExec)',
-    pricing: 'subscription (per-seat)',
+    pricing: '$1,900/yr for one seat, $2,100/yr for GovTribe Pro',
     metaTitle: 'GovTribe Alternative [2026] — AI Federal Opportunity Intelligence for Small Business | Mindy',
     metaDescription:
       'Mindy is the AI-analyst alternative to GovTribe: daily alerts, incumbent intel, and proposal drafting grounded in real award data. Built for small federal contractors.',
@@ -71,9 +102,9 @@ export const COMPETITORS: Competitor[] = [
     wedge:
       'GovTribe tracks the data. Mindy analyzes it and drafts your response — answers, not just dashboards — with a 14-day free trial.',
     rows: [
-      ['Starting price', 'Per-seat subscription', '$149/mo Pro (14-day free trial)'],
+      ['Starting price', '$1,900/yr for one seat, billed annually (less per seat for teams)', '$149/mo or $1,490/yr Pro (14-day free trial)'],
       ['Best for', 'Tracking opportunities + agencies', 'Finding, analyzing, and responding to them'],
-      ['AI analysis + drafting', 'Limited', 'Built-in (incumbent intel + MRR + proposal drafting)'],
+      ['AI analysis + drafting', 'GovTribe AI and MCP, 5,000 AI credits per seat a year', 'Built-in (incumbent intel + MRR + proposal drafting)'],
       ['Free tier', 'No', 'No — 14-day free trial instead'],
       ['Setup', 'Account + onboarding', '3-minute signup'],
     ],

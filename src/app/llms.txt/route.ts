@@ -8,15 +8,27 @@
  * Rules for editing:
  *  - Every claim must be checkable on the linked page. No counts here: counts drift, and an
  *    unsourced number is exactly what #2391 removed from the site.
- *  - Prices: /pricing is the authority. Re-check this file whenever pricing changes
- *    (verified against the live /pricing page on 2026-11-23).
+ *  - Prices: /pricing is the authority. The Team line is built from the same billing source and
+ *    page switch /pricing uses, so it cannot go stale again (it said $499 after Team moved to
+ *    $249 for 2 users). No "Free account" line: /pricing has no free plan since 2026-11-12.
  *  - Link only to public, indexable pages.
  */
+import { isTeamSeatPricingEnabled } from '@/lib/public-site/team-seat-pricing';
+import { teamSeatPlan } from '@/lib/billing/team-seat-plans';
+
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://getmindy.ai').replace(/\/$/, '');
 
 export const dynamic = 'force-static';
 
-const BODY = `# Mindy
+/** Team's entry price, the same choice src/app/pricing/page.tsx makes. */
+function teamLine(): string {
+  const from = teamSeatPlan(2);
+  return isTeamSeatPricingEnabled() && from
+    ? `Team: from $${from.monthlyUsd} per month for ${from.seats} users`
+    : 'Team: $499 per month';
+}
+
+const body = () => `# Mindy
 
 > Mindy is federal market intelligence for government contractors (GovCon). It shows which agencies buy what a company sells, which open solicitations fit, which contracts are expiring and likely to be recompeted, what agencies plan to buy next, and who holds the work today. Built on public federal data: SAM.gov, USASpending.gov, agency procurement forecasts and the Federal Register.
 
@@ -48,14 +60,14 @@ Mindy is made by GovCon Giants. It is used through the web app at ${SITE} and in
 - [Mindy vs GovWin IQ](${SITE}/compare/govwin)
 - [Mindy vs GovTribe](${SITE}/compare/govtribe)
 - [Mindy vs HigherGov](${SITE}/compare/highergov)
+- [Mindy vs CLEATUS](${SITE}/compare/cleatus)
 - [Mindy vs SAM.gov](${SITE}/compare/sam-gov)
 - [Mindy vs Bloomberg Government](${SITE}/compare/bloomberg-government)
 - [Mindy vs Procurement Sciences](${SITE}/compare/procurement-sciences)
 
 ## Plans
-- Free account
 - Pro: $149 per month, 14-day free trial
-- Team: $499 per month, 14-day free trial
+- ${teamLine()}
 - Enterprise: contact sales
 See ${SITE}/pricing for current terms.
 
@@ -65,7 +77,7 @@ See ${SITE}/pricing for current terms.
 `;
 
 export function GET() {
-  return new Response(BODY, {
+  return new Response(body(), {
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'public, max-age=3600, s-maxage=86400',
