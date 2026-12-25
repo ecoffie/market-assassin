@@ -16,6 +16,7 @@ import { enrichContractsWithIntel, ContractIntelligence } from '../enrichment';
 import { prioritizeNaicsByIndustry } from '@/lib/industry-presets';
 import { fetchMultisiteForUser, MultisiteOpportunity, ScoredMultisiteOpportunity } from '../pipelines/multisite';
 import { extractAndParseJSON, generateBriefingJson } from './llm-router';
+import { groundBriefingIncumbents } from './incumbent-grounding';
 import { extractAnglesFromBriefing, persistAngles, getRecentAngles, formatAnglesForPrompt } from '../angle-history';
 import { pickBriefingLenses, formatLensesForPrompt, seedFromString } from '../lenses';
 import { profileTargetAgencies } from '@/lib/profile/agencies-provenance';
@@ -410,7 +411,7 @@ export async function generateAIBriefing(
       userId: userEmail,
       generatedAt: new Date().toISOString(),
       briefingDate,
-      opportunities: (aiResponse.opportunities || []).slice(0, maxOpps),
+      opportunities: dailyBriefingOpportunities(aiResponse.opportunities, userPrompt, maxOpps),
       teamingPlays: (aiResponse.teamingPlays || []).slice(0, maxPlays),
       rawDataSummary: {
         recompetesAnalyzed: organizedData.recompetes.length,
@@ -454,6 +455,14 @@ export async function generateAIBriefing(
 /**
  * Build user prompt with profile and data
  */
+/**
+ * The opportunities a daily briefing keeps: the first `max` the model returned, each incumbent grounded in the input
+ * (incumbent-grounding.ts). A model answer with no opportunities array keeps none.
+ */
+export function dailyBriefingOpportunities(opps: AIBriefingOpportunity[] | undefined, evidence: string, max: number): AIBriefingOpportunity[] {
+  return groundBriefingIncumbents((Array.isArray(opps) ? opps : []).slice(0, max), evidence);
+}
+
 export function buildUserPrompt(
   profile: {
     naics_codes: string[];
