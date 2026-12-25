@@ -1,2 +1,2 @@
-sha 6c7515f11aae25ff4daec1c841122748bb593855
-url https://market-assassin-d1li6z27n-eric-coffies-projects.vercel.app/app?panel=chat
+sha 374cae6e7624ecea1b2620747bcf37b8cfc0142f
+url https://market-assassin-hi2zfga8j-eric-coffies-projects.vercel.app/app?panel=chat
