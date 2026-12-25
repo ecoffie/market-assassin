@@ -5,6 +5,7 @@
 
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
 import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
+import { expandUsaSpendingNaics } from '@/lib/usaspending/naics-filter';
 
 const API_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 
@@ -161,18 +162,20 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
   }
 
   // Add NAICS filter - handle comma-separated codes.
-  // USASpending accepts full 6-digit codes in naics_codes.require. The old code
-  // did `substring(0,2)`, collapsing 541512 (IT systems design) → 54 (ALL
-  // professional services) — a 7x over-match (same class as the Market Research
-  // over-expansion). Keep the user's code AS ENTERED: a 6-digit code stays exact;
-  // a typed prefix (2-5 digit) stays a prefix. USASpending prefix-matches require.
-  if (naicsCode) {
-    const codes = naicsCode.split(/[,\s]+/).map(c => c.trim()).filter(Boolean);
-    const cleanedCodes = codes
-      .map(code => code.replace(/\D/g, ''))   // digits only
-      .filter(code => code.length >= 2 && code.length <= 6);
-    const uniqueCodes = [...new Set(cleanedCodes)];
-    if (uniqueCodes.length) filters.naics_codes = { require: uniqueCodes };
+  // Keep 6-digit codes exact (never collapse to 2-digit). Expand 3- and 5-digit prefixes to
+  // official 4-/6-digit children: USASpending rejects lengths 3 and 5 with HTTP 400.
+  if (naicsCode && naicsCode.trim()) {
+    const naicsExp = expandUsaSpendingNaics(naicsCode);
+    if (naicsExp.codes.length === 0) {
+      return {
+        contracts: [],
+        totalCount: 0,
+        page,
+        hasNextPage: false,
+        searchType: isTaskOrderSearch ? 'task_orders' : 'idv_contracts',
+      };
+    }
+    filters.naics_codes = { require: naicsExp.codes };
   }
 
   // Add PSC code filter

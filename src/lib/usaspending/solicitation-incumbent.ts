@@ -33,6 +33,7 @@ import {
   type IncumbentCertainty,
 } from '@/lib/usaspending/incumbent-evidence';
 import { locationTokens, splitEvidenceHits } from '@/lib/usaspending/incumbent-location-evidence';
+import { expandUsaSpendingNaics } from '@/lib/usaspending/naics-filter';
 
 const SAM_SEARCH = 'https://api.sam.gov/opportunities/v2/search';
 const SAM_PUBLIC = 'https://sam.gov/api/prod/sgs/v1/search/';
@@ -555,6 +556,26 @@ export function scoreAwardEvidence(
   return { score, distinctiveHits, workHits, locationHits, pscMatch };
 }
 
+/** Build USASpending spending_by_award filters for prior-award discovery; returns null when a supplied NAICS cannot resolve. */
+export function buildPriorAwardSearchFilters(
+  keyword: string,
+  naics: string | null | undefined,
+  window: { start: string; end: string },
+): Record<string, unknown> | null {
+  const filters: Record<string, unknown> = {
+    award_type_codes: ['A', 'B', 'C', 'D'],
+    time_period: [{ start_date: window.start, end_date: window.end }],
+    keywords: [keyword],
+  };
+  const trimmedNaics = (naics ?? '').trim();
+  if (trimmedNaics) {
+    const naicsExp = expandUsaSpendingNaics(trimmedNaics);
+    if (naicsExp.codes.length === 0) return null;
+    filters.naics_codes = { require: naicsExp.codes };
+  }
+  return filters;
+}
+
 async function searchUsasPendingAwards(opts: {
   keywords: string[];
   naics?: string | null;
@@ -567,15 +588,8 @@ async function searchUsasPendingAwards(opts: {
   const end = `${now.getUTCFullYear()}-12-31`;
 
   for (const keyword of opts.keywords.slice(0, 4)) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const filters: any = {
-      award_type_codes: ['A', 'B', 'C', 'D'],
-      time_period: [{ start_date: start, end_date: end }],
-      keywords: [keyword],
-    };
-    if (opts.naics && /^\d{4,6}$/.test(opts.naics)) {
-      filters.naics_codes = [opts.naics.slice(0, 6)];
-    }
+    const filters = buildPriorAwardSearchFilters(keyword, opts.naics, { start, end });
+    if (!filters) return [];
     // Agency filter is brittle on USASpending (name must match exactly) — score later instead.
     try {
       const res = await fetch(USAS_SEARCH, {

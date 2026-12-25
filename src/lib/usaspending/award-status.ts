@@ -14,6 +14,7 @@
 import { CONTRACT_CODES } from '@/lib/usaspending/award-type-codes';
 import type { AwardDetail } from '@/lib/usaspending/award-detail';
 import { isoDay } from '@/lib/usaspending/freshness';
+import { expandUsaSpendingNaics } from '@/lib/usaspending/naics-filter';
 
 const SEARCH = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const DAY_MS = 86_400_000;
@@ -194,7 +195,11 @@ async function fetchCandidates(
     keywords: [prefix],
     time_period: [{ start_date: window.from, end_date: window.to }],
   };
-  if (code.naics) filters.naics_codes = { require: [code.naics] };
+  if (code.naics) {
+    const naicsExp = expandUsaSpendingNaics(code.naics);
+    if (naicsExp.codes.length === 0) return { ok: false, rows: [], hasNext: false };
+    filters.naics_codes = { require: naicsExp.codes };
+  }
   if (code.psc) filters.psc_codes = [code.psc];
   try {
     const res = await fetcher(SEARCH, {
@@ -231,7 +236,8 @@ export async function probeSuccessor(
   fetcher: Fetcher = fetch,
 ): Promise<SuccessorProbe> {
   const prefix = piidOfficePrefix(award.awardId);
-  const naics = /^\d{2,6}$/.test(award.naicsCode || '') ? award.naicsCode : null;
+  const rawNaics = /^\d{2,6}$/.test(award.naicsCode || '') ? award.naicsCode! : null;
+  const naics = rawNaics && expandUsaSpendingNaics(rawNaics).codes.length > 0 ? rawNaics : null;
   const psc = (award.pscCode || '').trim().toUpperCase() || null;
   const method =
     'USASpending spending_by_award: keyword = PIID office prefix, one request per code (NAICS, PSC), action dates in the start window; ' +

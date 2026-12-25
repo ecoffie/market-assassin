@@ -148,4 +148,23 @@ describe('probeSuccessor', () => {
     expect((await probeSuccessor(award({ naicsCode: '', pscCode: '' }), '2026-07-31', NOW, f)).state).toBe('not_checked');
     expect(f).not.toHaveBeenCalled();
   });
+
+  it('expands 3-/5-digit NAICS codes and never treats an unresolvable NAICS as a successful fetch during an outage', async () => {
+    const f238 = mockFetcher({ naics: [], psc: [] });
+    await probeSuccessor(award({ naicsCode: '238', pscCode: '' }), '2026-07-31', NOW, f238);
+    const bodies = (f238 as unknown as { mock: { calls: [unknown, { body: string }][] } }).mock.calls.map((x) => JSON.parse(x[1].body));
+    expect(bodies[0].filters.naics_codes).toEqual({ require: ['2381', '2382', '2383', '2389'] });
+
+    // Unresolvable NAICS ('999') + real PSC ('R699') during a 500 outage must report 'unavailable', never 'none_found'.
+    const failFetch = mockFetcher({}, { fail: true });
+    const outage = await probeSuccessor(award({ naicsCode: '999', pscCode: 'R699' }), '2026-07-31', NOW, failFetch);
+    expect(outage.state).toBe('unavailable');
+    expect(outage.checked.naics).toBeNull();
+
+    // Unresolvable NAICS ('999') with no PSC must not run ('not_checked'), never 'none_found'.
+    const idleFetch = mockFetcher({});
+    const skipped = await probeSuccessor(award({ naicsCode: '999', pscCode: '' }), '2026-07-31', NOW, idleFetch);
+    expect(skipped.state).toBe('not_checked');
+    expect(idleFetch).not.toHaveBeenCalled();
+  });
 });

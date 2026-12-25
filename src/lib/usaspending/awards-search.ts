@@ -21,6 +21,7 @@ import { districtFilterKey, type DistrictBasis } from '@/lib/usaspending/congres
 import { isoDay } from '@/lib/usaspending/freshness';
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
 import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
+import { expandUsaSpendingNaics } from '@/lib/usaspending/naics-filter';
 
 const API_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const COUNT_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award_count/';
@@ -302,10 +303,9 @@ async function fireOne(
   }
 
   if (opts.naics) {
-    const codes = [...new Set(
-      opts.naics.split(/[,\s]+/).map((c) => c.replace(/\D/g, '')).filter((c) => c.length >= 2 && c.length <= 6),
-    )];
-    if (codes.length) filters.naics_codes = { require: codes };
+    // USASpending rejects 3- and 5-digit NAICS with HTTP 400; expand to official 4-/6-digit children.
+    const expanded = expandUsaSpendingNaics(opts.naics);
+    if (expanded.codes.length) filters.naics_codes = { require: expanded.codes };
   }
   // PSC on spending_by_award is a FLAT array of codes — NOT the { require: [...] } tiered form that
   // naics_codes takes. Passing { require: ['1385'] } 422s: "'1385' is not a valid type (array)"
@@ -418,6 +418,23 @@ export async function searchAwardsByLocation(opts: AwardsByLocationOptions = {})
   const scope: StateScope = opts.stateScope ?? 'pop';
   const state = opts.state?.trim().toUpperCase() || undefined;
   const limit = Math.min(Math.max(opts.limit ?? 25, 1), 100);
+
+  // If the caller supplied a NAICS filter that resolves to zero USASpending-valid codes (e.g. an
+  // unknown 3-/5-digit prefix like "999"), never silently drop the filter into an unfiltered search
+  // and never send a 400-ing 3-/5-digit code.
+  if (opts.naics && opts.naics.trim()) {
+    const naicsExp = expandUsaSpendingNaics(opts.naics);
+    if (naicsExp.codes.length === 0) {
+      return {
+        awards: [],
+        count: 0,
+        totalEstimate: null,
+        totalIsCount: false,
+        requestsFired: 0,
+        degraded: false,
+      };
+    }
+  }
 
   const groups: string[][] = opts.includeIdv
     ? [[...CONTRACT_CODES], [...IDV_CODES]]

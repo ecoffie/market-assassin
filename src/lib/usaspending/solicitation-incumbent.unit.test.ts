@@ -215,3 +215,18 @@ describe('incumbent matcher — variance C: notice-type boilerplate is a stopwor
     }
   });
 });
+
+describe('buildPriorAwardSearchFilters — USASpending NAICS expansion', () => {
+  it('expands 3-digit and 5-digit NAICS, omits when null, and returns null for unresolvable NAICS', async () => {
+    const { buildPriorAwardSearchFilters } = await import('./solicitation-incumbent');
+    const win = { start: '2015-01-01', end: '2024-12-31' };
+    expect(buildPriorAwardSearchFilters('janitorial', '238', win)?.naics_codes).toEqual({
+      require: ['2381', '2382', '2383', '2389'],
+    });
+    expect(buildPriorAwardSearchFilters('housing', '62422', win)?.naics_codes).toEqual({
+      require: ['624221', '624229'],
+    });
+    expect(buildPriorAwardSearchFilters('janitorial', null, win)?.naics_codes).toBeUndefined();
+    expect(buildPriorAwardSearchFilters('janitorial', '999', win)).toBeNull();
+  });
+});

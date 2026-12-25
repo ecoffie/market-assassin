@@ -22,6 +22,7 @@
  */
 
 import { withCache } from '@/lib/mcp/external-cache';
+import { expandUsaSpendingNaics } from '@/lib/usaspending/naics-filter';
 
 const SEARCH_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const AWARD_URL = (id: string) => `https://api.usaspending.gov/api/v2/awards/${encodeURIComponent(id)}/`;
@@ -269,7 +270,7 @@ export function depthCacheParams(p: { identity: string; sampleSize: number; naic
  * are orders under vehicles. Best-effort: any failure returns null (shown as unavailable), never 0.
  */
 async function ordersUnderVehiclesContext(
-  tier: 'toptier' | 'subtier', name: string, start: string, naics?: string, state?: string,
+  tier: 'toptier' | 'subtier', name: string, start: string, naicsCodes?: string[], state?: string,
 ): Promise<CompetitionDepth['ordersContext']> {
   try {
     const r = await fetch(SEARCH_URL, {
@@ -280,7 +281,7 @@ async function ordersUnderVehiclesContext(
           award_type_codes: ['A', 'B', 'C', 'D'],
           agencies: [{ type: 'awarding', tier, name }],
           time_period: [{ start_date: start, end_date: new Date().toISOString().slice(0, 10) }],
-          ...(naics ? { naics_codes: [naics] } : {}),
+          ...(naicsCodes?.length ? { naics_codes: { require: naicsCodes } } : {}),
           ...(state ? { place_of_performance_locations: [{ country: 'USA', state }] } : {}),
         },
         fields: ['Award ID', 'Contract Award Type', SAMPLE_SORT_FIELD],
@@ -308,12 +309,16 @@ export async function computeCompetitionDepth(
 ): Promise<CompetitionDepth> {
   const AG = agency.trim();
   const naics = scope.naics?.trim() || undefined;
+  const naicsCodes = naics ? expandUsaSpendingNaics(naics).codes : undefined;
   const state = scope.state?.trim().toUpperCase() || undefined;
   const empty = (note: string, resolvedAgency: string | null = null): CompetitionDepth => ({
     agency: AG, scope: { naics: naics ?? null, state: state ?? null },
     resolvedAgency, grounded: false, sampled: 0, sampledWithData: 0,
     avgBidders: null, medianBidders: null, singleBidCount: 0, singleBidPct: null, singleBidSampleInterval: null, intervalScope: INTERVAL_SCOPE, sampleOrder: SAMPLE_ORDER_LABEL, strength: 'insufficient' as EvidenceStrength, singleBidMoe: null, singleBidPlain: null, detailFailed: 0, ordersContext: null, note,
   });
+  if (naics && (!naicsCodes || naicsCodes.length === 0)) {
+    return empty(`NAICS filter "${naics}" could not be resolved to valid USASpending codes.`);
+  }
 
   // ⚠️ PROVE THE BUYER before sampling. If we can't confidently map the SAM long-name to a
   // USASpending toptier name, refuse — a guessed name would silently pull a DIFFERENT agency's
@@ -356,7 +361,7 @@ export async function computeCompetitionDepth(
               // awards carrying an offers count, BETTER coverage than the
               // agency-wide sample, because construction records offers more
               // reliably than the IDV-heavy agency mix.
-              ...(naics ? { naics_codes: [naics] } : {}),
+              ...(naicsCodes?.length ? { naics_codes: { require: naicsCodes } } : {}),
               ...(state ? { place_of_performance_locations: [{ country: 'USA', state }] } : {}),
             },
             fields: ['Award ID', SAMPLE_SORT_FIELD],
@@ -400,7 +405,7 @@ export async function computeCompetitionDepth(
         if (sampled > 0 && detailFailed / sampled > MAX_UNREAD_SHARE) {
           throw new Error(`${detailFailed} of ${sampled} award details could not be read (likely throttling); not reported or cached, will re-sample`);
         }
-        const ordersContext = await ordersUnderVehiclesContext(subtier ? 'subtier' : 'toptier', toptier, start, naics, state);
+        const ordersContext = await ordersUnderVehiclesContext(subtier ? 'subtier' : 'toptier', toptier, start, naicsCodes, state);
         const failedNote = detailFailed ? ` ${detailFailed} award detail${detailFailed === 1 ? '' : 's'} could not be read and ${detailFailed === 1 ? 'is' : 'are'} excluded (unknown, not "no offers").` : '';
         if (withData < MIN_SAMPLE) {
           // Not enough real offers data to report a meaningful average — say so, and PRESERVE the

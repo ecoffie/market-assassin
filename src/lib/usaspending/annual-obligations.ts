@@ -43,6 +43,7 @@
  */
 import { CONTRACT_AWARD_TYPE_CODES } from '@/lib/market/spend-query';
 import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
+import { expandUsaSpendingNaics } from '@/lib/usaspending/naics-filter';
 import { fiscalYearTimePeriod, latestCompleteFiscalYear } from '@/lib/utils/fiscal-year';
 import { bqQuery, BQ_TABLES } from '@/lib/bigquery/client';
 import { assessPublicationLag, warehouseDefenseLag } from '@/lib/usaspending/freshness';
@@ -266,7 +267,10 @@ export async function getRecipientAnnualObligations(
     const classified = classifyObligationAmount({ degraded: true, resolved: true, total: 0 });
     return { query, resolved: rec, years: [], ...classified, degraded: true, source: null, ueis_counted: [], source_note: 'the resolved recipient has no UEI to sum by', lag_note: null };
   }
-  const naics = (opts.naics ?? '').replace(/\D/g, '');
+  const rawNaics = (opts.naics ?? '').trim();
+  const naicsExp = rawNaics ? expandUsaSpendingNaics(rawNaics) : null;
+  const naics = /^\d{2,6}$/.test(rawNaics) && (naicsExp?.codes.length ?? 0) > 0 ? rawNaics : '';
+  const invalidNaicsFilter = rawNaics.length > 0 && !naics;
   const toYears = (rows: Array<{ fiscal_year: number | string; obligated: number | string; dod_obligated?: number | string | null }>): FiscalYearObligation[] =>
     rows.map((r) => {
       const fy = Number(r.fiscal_year);
@@ -281,6 +285,13 @@ export async function getRecipientAnnualObligations(
       if (!y.partial && `${y.fiscal_year}-09-30` > cutoff) { y.partial = true; y.partial_reason = 'defense_publication_lag'; }
     }
   };
+
+  // If caller asked for a NAICS filter that is malformed or unresolvable (e.g. "R425", "31-33", "999"),
+  // never silently drop it into unfiltered all-NAICS obligations.
+  if (invalidNaicsFilter) {
+    const classified = classifyObligationAmount({ degraded: false, resolved: true, total: 0 });
+    return { query, resolved: rec, years: [], ...classified, degraded: false, source: null, ueis_counted: ueis, source_note: `NAICS filter "${rawNaics}" could not be resolved to valid USASpending codes.`, lag_note: null };
+  }
 
   // 1. Warehouse first — unless an agency filter is asked (its name mapping is USASpending's).
   let note: string | null = opts.agency ? 'an agency filter was requested (USASpending agency names), so the live path was used' : null;
@@ -313,13 +324,15 @@ export async function getRecipientAnnualObligations(
   }
   const byFy = new Map<number, number>();
   let degraded = resolveDegraded;
+  // USASpending rejects 3- and 5-digit NAICS with HTTP 400; expand to official 4-/6-digit children.
+  const liveNaicsCodes = naicsExp?.codes ?? [];
   for (let i = 0; i < ueis.length; i += LIVE_UEI_BATCH) {
     const filters: Record<string, unknown> = {
       award_type_codes: CONTRACT_AWARD_TYPE_CODES,
       recipient_search_text: ueis.slice(i, i + LIVE_UEI_BATCH),
       time_period: [{ start_date: fiscalYearTimePeriod(fromFy).start_date, end_date: fiscalYearTimePeriod(toFy).end_date }],
     };
-    if (naics.length >= 2) filters.naics_codes = { require: [naics] };
+    if (liveNaicsCodes.length) filters.naics_codes = { require: liveNaicsCodes };
     // Sub-tier for military departments (Navy/Army/Air Force are not USASpending toptiers).
     if (opts.agency) filters.agencies = [usaSpendingAwardingAgencyFilter(opts.agency)];
     try {

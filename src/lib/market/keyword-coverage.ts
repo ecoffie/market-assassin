@@ -13,6 +13,7 @@
  */
 import { fiscalYearTimePeriod, latestCompleteFiscalYear } from '@/lib/utils/fiscal-year';
 import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
+import { expandUsaSpendingNaics } from '@/lib/usaspending/naics-filter';
 import { termOfArtSynonyms, sectorSubTradeKeywords, termOfArtPscCodes } from './sector-expansions';
 
 /**
@@ -749,7 +750,11 @@ export async function codeMarketSize(opts: {
     award_type_codes: ['A', 'B', 'C', 'D'],
   };
   if (basis === 'psc') filters.psc_codes = pscList;
-  else filters.naics_codes = [naics];
+  else {
+    const naicsExp = expandUsaSpendingNaics(naics);
+    if (naicsExp.codes.length === 0) return null;
+    filters.naics_codes = { require: naicsExp.codes };
+  }
   const agencyName = (opts.agency || '').trim();
   if (agencyName) filters.agencies = [usaSpendingAwardingAgencyFilter(agencyName)];
 
