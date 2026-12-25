@@ -273,11 +273,10 @@ describe('Ask Mindy: planner and answer chains', () => {
     expect(await askMindyChains(ALL_KEYS, false)).toMatchInlineSnapshot(`
       {
         "answer": [
-          "openai:gpt-4o",
-          "openai:gpt-4o-mini",
+          "openai:gpt-6-luna",
         ],
         "planner": [
-          "openai:gpt-4o",
+          "openai:gpt-6-luna",
         ],
       }
     `);
@@ -286,11 +285,10 @@ describe('Ask Mindy: planner and answer chains', () => {
     expect(await askMindyChains(ALL_KEYS, true)).toMatchInlineSnapshot(`
       {
         "answer": [
-          "openai:gpt-4o",
-          "openai:gpt-4o-mini",
+          "openai:gpt-6-luna",
         ],
         "planner": [
-          "openai:gpt-4o",
+          "openai:gpt-6-luna",
         ],
       }
     `);
@@ -327,10 +325,10 @@ describe('Ask Mindy: planner and answer chains', () => {
     expect(await askMindyChains({ ...ALL_KEYS, CHAT_ANSWER_FALLBACKS: 'none' }, false)).toMatchInlineSnapshot(`
       {
         "answer": [
-          "openai:gpt-4o",
+          "openai:gpt-6-luna",
         ],
         "planner": [
-          "openai:gpt-4o",
+          "openai:gpt-6-luna",
         ],
       }
     `);
@@ -348,17 +346,17 @@ describe('call-site opt-ups: resolved chain per job (A3: moved from route litera
       {
         "defaults": {
           "llm.reasoning.bid-no-bid": [
-            "openai:gpt-4o",
+            "openai:gpt-6.1-terra",
             "anthropic:claude-haiku-4-5-20251001",
             "groq:openai/gpt-oss-120b",
           ],
           "llm.reasoning.proposal-bid-gates": [
-            "openai:gpt-4o",
+            "openai:gpt-6.1-terra",
             "anthropic:claude-haiku-4-5-20251001",
             "groq:openai/gpt-oss-120b",
           ],
           "llm.reasoning.vault-doc-parse": [
-            "openai:gpt-4o",
+            "openai:gpt-6.1-terra",
             "anthropic:claude-haiku-4-5-20251001",
             "groq:openai/gpt-oss-120b",
           ],

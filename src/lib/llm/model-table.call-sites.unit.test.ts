@@ -15,8 +15,8 @@ const SITES: Array<[slot: string, file: string, env?: string]> = [
   ['proposalChat', 'src/app/api/app/proposal/chat/route.ts', 'PROPOSAL_CHAT_OPENAI_MODEL'],
 ];
 
-// Default per slot: proposal chat left gpt-4o for gpt-6.1-terra on 2026-12-13; the others have not moved yet.
-const DEFAULT: Record<string, string> = { vaultDocParse: 'gpt-4o', proposalBidGates: 'gpt-4o', bidNoBid: 'gpt-4o', proposalChat: 'gpt-6.1-terra' };
+// Default per slot: proposal chat left gpt-4o for gpt-6.1-terra on 2026-12-13; the other three on 2026-12-25.
+const DEFAULT: Record<string, string> = { vaultDocParse: 'gpt-6.1-terra', proposalBidGates: 'gpt-6.1-terra', bidNoBid: 'gpt-6.1-terra', proposalChat: 'gpt-6.1-terra' };
 
 describe('call-site model slots', () => {
   const slots = (table as unknown as { CALL_SITE_SLOTS?: Record<string, table.ModelSlot> }).CALL_SITE_SLOTS ?? {};
@@ -38,9 +38,9 @@ describe('call-site model slots', () => {
 
   it('each call site is a job in MODEL_TABLE with its real fallback order', () => {
     const chain = (job: string) => table.jobSlots(job).map((s) => `${s.provider}:${table.resolveSlot(s, {})}`);
-    expect(chain('llm.reasoning.vault-doc-parse')).toEqual(['openai:gpt-4o', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
-    expect(chain('llm.reasoning.proposal-bid-gates')).toEqual(['openai:gpt-4o', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
-    expect(chain('llm.reasoning.bid-no-bid')).toEqual(['openai:gpt-4o', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
+    expect(chain('llm.reasoning.vault-doc-parse')).toEqual(['openai:gpt-6.1-terra', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
+    expect(chain('llm.reasoning.proposal-bid-gates')).toEqual(['openai:gpt-6.1-terra', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
+    expect(chain('llm.reasoning.bid-no-bid')).toEqual(['openai:gpt-6.1-terra', 'anthropic:claude-haiku-4-5-20251001', 'groq:openai/gpt-oss-120b']);
     expect(chain('proposal.chat')).toEqual(['openai:gpt-6.1-terra', 'groq:openai/gpt-oss-20b', 'groq:openai/gpt-oss-120b']);
   });
 });

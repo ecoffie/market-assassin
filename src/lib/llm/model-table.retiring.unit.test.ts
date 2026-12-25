@@ -7,32 +7,26 @@ import * as table from './model-table';
  * names a retiring model; replacing one only removes a line from KNOWN_ON_RETIRING (the stale check makes sure
  * of that). No date comparison: the test never depends on today's date.
  */
-const KNOWN_ON_RETIRING = [
-  'ASK_MINDY_SLOTS.answerFallback',
-  'ASK_MINDY_SLOTS.chat',
-  'ASK_MINDY_SLOTS.downgrade',
-  'CALL_SITE_SLOTS.bidNoBid',
-  'CALL_SITE_SLOTS.proposalBidGates',
-  'CALL_SITE_SLOTS.vaultDocParse',
-  'briefing.daily:openai',
-];
+const KNOWN_ON_RETIRING: string[] = [];
 
 type Row = { key: string; provider: string; model: string; env?: string; shutdown: string; jobs: string[] };
 const report = (): Row[] => (table as unknown as { retiringModelReport: () => Row[] }).retiringModelReport();
 
 describe('retiring-model report over every model-table slot', () => {
-  it('reports each default on a retiring model with its model, env override, shutdown date and jobs', () => {
-    const rows = report();
-    expect(rows.map((r) => r.key).sort()).toEqual([...KNOWN_ON_RETIRING].sort());
-    const chat = rows.find((r) => r.key === 'ASK_MINDY_SLOTS.chat')!;
-    expect(chat).toEqual({
-      key: 'ASK_MINDY_SLOTS.chat', provider: 'openai', model: 'gpt-4o', env: 'CHAT_OPENAI_MODEL',
-      shutdown: table.RETIRING_MODELS['gpt-4o'].shutdown, jobs: ['ask-mindy.planner', 'ask-mindy.answer'],
-    });
-    // callLLM's openai slot left gpt-4o-mini on 2026-12-12 (gpt-6-luna).
-    expect(rows.find((r) => r.key === 'CALL_LLM_SLOTS.openai')).toBeUndefined();
-    // A slot no job lists (the over-budget downgrade) is still checked.
-    expect(rows.find((r) => r.key === 'ASK_MINDY_SLOTS.downgrade')!.jobs).toEqual([]);
+  it('reports no default on a retiring model (every gpt-4o / gpt-4o-mini default moved 2026-12-25)', () => {
+    expect(report()).toEqual([]);
+    // The report still reads every slot, including ones no job lists: retiring a model a default names brings it back.
+    const before = table.RETIRING_MODELS['gpt-6-luna'];
+    (table.RETIRING_MODELS as Record<string, { shutdown: string }>)['gpt-6-luna'] = { shutdown: '2099-01-01' };
+    try {
+      const keys = report().map((r) => r.key);
+      expect(keys).toContain('ASK_MINDY_SLOTS.downgrade');
+      expect(keys).toContain('ASK_MINDY_SLOTS.chat');
+      expect(keys).toContain('briefing.daily:openai');
+    } finally {
+      delete (table.RETIRING_MODELS as Record<string, { shutdown: string }>)['gpt-6-luna'];
+      if (before) (table.RETIRING_MODELS as Record<string, { shutdown: string }>)['gpt-6-luna'] = before;
+    }
   });
 
   it('a NEW default on a retiring model fails (and a replaced one must leave the known list)', () => {
@@ -42,11 +36,13 @@ describe('retiring-model report over every model-table slot', () => {
     expect({ added, stale }).toEqual({ added: [], stale: [] });
   });
 
-  it('checks defaults, not the live env: an override does not hide a retiring default', () => {
+  it('checks defaults, not the live env: an override is not counted either way', () => {
+    // A Production override back to a retiring name is NOT caught here; keep CHAT_OPENAI_MODEL / LLM_OPENAI_MODEL unset
+    // or on a current model.
     const before = process.env.CHAT_OPENAI_MODEL;
-    process.env.CHAT_OPENAI_MODEL = 'gpt-6.1-terra';
+    process.env.CHAT_OPENAI_MODEL = 'gpt-4o';
     try {
-      expect(report().some((r) => r.key === 'ASK_MINDY_SLOTS.chat')).toBe(true);
+      expect(report()).toEqual([]);
     } finally {
       if (before === undefined) delete process.env.CHAT_OPENAI_MODEL; else process.env.CHAT_OPENAI_MODEL = before;
     }

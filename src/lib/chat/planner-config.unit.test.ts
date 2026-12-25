@@ -6,27 +6,27 @@ import { anthropicSystemText, anthropicSystemBlocks, anthropicThinksByDefault, r
 const KEYS = { OPENAI_API_KEY: 'o', ANTHROPIC_API_KEY: 'a' };
 
 describe('resolvePlannerChain', () => {
-  it('defaults to gpt-4o and makes no Anthropic call even when CHAT_CLAUDE_MODEL is set (prod today)', () => {
+  it('defaults to gpt-6-luna (gpt-4o retired 2026-12-25) and makes no Anthropic call even when CHAT_CLAUDE_MODEL is set (prod today)', () => {
     const chain = resolvePlannerChain({ ...KEYS, CHAT_CLAUDE_MODEL: 'claude-sonnet-5' }, { overBudget: false });
-    expect(chain).toEqual([{ provider: 'openai', model: 'gpt-4o' }]);
+    expect(chain).toEqual([{ provider: 'openai', model: 'gpt-6-luna' }]);
   });
 
   it('runs Claude only behind CHAT_CLAUDE_ENABLED=true', () => {
     const chain = resolvePlannerChain({ ...KEYS, CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: 'claude-sonnet-5' }, { overBudget: false });
-    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['anthropic:claude-sonnet-5', 'openai:gpt-4o']);
+    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['anthropic:claude-sonnet-5', 'openai:gpt-6-luna']);
   });
 
   // Eric 2026-12-24 (replaces 2026-11-25 "not downgraded by default"): past the monthly ceiling an account never runs
   // on Claude, lever or not; without Claude the old rule stands (only CHAT_BUDGET_DOWNGRADE=true downgrades).
   it('past the monthly ceiling, Claude is never the planner: the cheaper OpenAI model plans, even without the downgrade lever', () => {
     const chain = resolvePlannerChain({ ...KEYS, CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: 'claude-opus-5-5' }, { overBudget: true });
-    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['openai:gpt-4o-mini']);
+    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['openai:gpt-6-luna']);
     expect(resolveAnswerPrimary({ ...KEYS, CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_ANSWER: 'true', CHAT_CLAUDE_MODEL: 'claude-opus-5-5' }, { overBudget: true, openaiModel: 'gpt-4o-mini' })).toEqual({ provider: 'openai', model: 'gpt-4o-mini' });
   });
 
   it('with Claude off and no lever, an over-budget user keeps the same OpenAI model (unchanged)', () => {
     const chain = resolvePlannerChain({ ...KEYS }, { overBudget: true });
-    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['openai:gpt-4o']);
+    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['openai:gpt-6-luna']);
     expect(spendCeilingCoversStandard({})).toBe(false);
     expect(spendCeilingCoversStandard({ CHAT_CLAUDE_ENABLED: 'true' })).toBe(true);
     expect(spendCeilingCoversStandard({ CHAT_BUDGET_DOWNGRADE: 'true' })).toBe(true);
@@ -34,7 +34,7 @@ describe('resolvePlannerChain', () => {
 
   it('with the downgrade lever on (CHAT_BUDGET_DOWNGRADE=true), over-budget users get the cheaper OpenAI model and never Claude', () => {
     const chain = resolvePlannerChain({ ...KEYS, CHAT_CLAUDE_ENABLED: 'true', CHAT_BUDGET_DOWNGRADE: 'true' }, { overBudget: true });
-    expect(chain).toEqual([{ provider: 'openai', model: 'gpt-4o-mini' }]);
+    expect(chain).toEqual([{ provider: 'openai', model: 'gpt-6-luna' }]);
   });
 
   it('has no fallback by default (Groq 8B is no longer a tool-round fallback)', () => {
@@ -43,7 +43,7 @@ describe('resolvePlannerChain', () => {
 
   it('accepts configured fallbacks only from the compatibility-tested list', () => {
     const chain = resolvePlannerChain({ ...KEYS, CHAT_PLANNER_FALLBACKS: 'openai:gpt-4o-mini, openai:some-untested-model, groq:llama-3.1-8b-instant' }, { overBudget: false });
-    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['openai:gpt-4o', 'openai:gpt-4o-mini']);
+    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['openai:gpt-6-luna', 'openai:gpt-4o-mini']);
   });
 
   it('gpt-6-luna is a compatibility-tested planner fallback (gpt-4o retirement, 2027-01-14)', () => {
@@ -190,12 +190,12 @@ describe('standard chat on Claude in production (Eric 2026-12-22: move standard 
   });
 
   it('the planner chain and the answer agree: Claude plans and answers, the OpenAI chat model is next for both', () => {
-    expect(resolvePlannerChain(on, { overBudget: false }).map((t) => `${t.provider}:${t.model}`)).toEqual(['anthropic:claude-opus-5-5', 'openai:gpt-4o']);
+    expect(resolvePlannerChain(on, { overBudget: false }).map((t) => `${t.provider}:${t.model}`)).toEqual(['anthropic:claude-opus-5-5', 'openai:gpt-6-luna']);
     const primary = resolveAnswerPrimary(on, { overBudget: false, openaiModel: 'gpt-4o' });
     const chain = resolveAnswerChain(on, { primaryModel: primary.model, primaryProvider: primary.provider, secondary: { provider: 'openai', model: 'gpt-4o' } });
-    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['anthropic:claude-opus-5-5', 'openai:gpt-4o', 'openai:gpt-4o-mini']);
+    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['anthropic:claude-opus-5-5', 'openai:gpt-4o', 'openai:gpt-6-luna']);
     // Without the setting the chain is today's: OpenAI primary, then the default fallback.
-    expect(resolveAnswerChain({ OPENAI_API_KEY: 'o' }, { primaryModel: 'gpt-4o' }).map((t) => `${t.provider}:${t.model}`)).toEqual(['openai:gpt-4o', 'openai:gpt-4o-mini']);
+    expect(resolveAnswerChain({ OPENAI_API_KEY: 'o' }, { primaryModel: 'gpt-4o' }).map((t) => `${t.provider}:${t.model}`)).toEqual(['openai:gpt-4o', 'openai:gpt-6-luna']);
   });
 
   it('Opus 5.6 and Sonnet 5.6 are treated like 5.5: no forced tool choice (a 400), thinking headroom', () => {

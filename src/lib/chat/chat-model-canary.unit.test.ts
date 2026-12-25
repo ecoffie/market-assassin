@@ -36,8 +36,10 @@ describe('chatModelCanary: a standard-chat model for named accounts only', () =>
   });
 
   it('over-budget downgrade still wins over the canary', () => {
-    const c = chatModelCanary(ENV, 'control@example.com');
-    expect(resolveChatModel(c.env, true)).not.toBe('gpt-6-luna');
+    // The canary names a model other than the downgrade default, so the downgrade is visible.
+    const c = chatModelCanary({ ...ENV, CHAT_MODEL_CANARY_MODEL: 'gpt-6.1-terra' }, 'control@example.com');
+    expect(resolveChatModel(c.env, false)).toBe('gpt-6.1-terra');
+    expect(resolveChatModel(c.env, true)).toBe('gpt-6-luna');
   });
 
   it('chatModelCanaryActive is true only for a named account with a model set', () => {

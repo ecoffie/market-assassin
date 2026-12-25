@@ -553,15 +553,16 @@ describe('B2 × charge-once (integration with #2049)', () => {
   }
 
   it('primary fails, supported fallback answers → charged exactly once, no error shown', async () => {
-    const models = stubAnswer(new Set(['gpt-4o']));
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.1-terra');
+    const models = stubAnswer(new Set(['gpt-6.1-terra']));
     const { events } = await post(card);
-    expect(models).toEqual(['gpt-4o', 'gpt-4o-mini']);
+    expect(models).toEqual(['gpt-6.1-terra', 'gpt-6-luna']);
     expect(charges()).toBe(1);
     expect(events.some((e) => e.type === 'error')).toBe(false);
   });
 
   it('every answer model fails → fixed customer message, no charge, turn free and re-askable', async () => {
-    stubAnswer(new Set(['gpt-4o', 'gpt-4o-mini']));
+    stubAnswer(new Set(['gpt-6-luna']));
     const { events } = await post(card);
     const err = events.find((e) => e.type === 'error');
     expect(err?.code).toBe('answer_unavailable');

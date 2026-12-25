@@ -80,7 +80,7 @@
       "evidence": null
     },
     "briefing.daily:openai": {
-      "model": "gpt-4o-mini",
+      "model": "gpt-6-luna",
       "longest_output_tokens": null,
       "ceiling_tokens": null,
       "evidence": null
@@ -134,25 +134,25 @@
       "evidence": null
     },
     "ask-mindy.planner:chat": {
-      "model": "gpt-4o",
+      "model": "gpt-6-luna",
       "longest_output_tokens": null,
       "ceiling_tokens": null,
       "evidence": null
     },
     "ask-mindy.answer:chat": {
-      "model": "gpt-4o",
+      "model": "gpt-6-luna",
       "longest_output_tokens": null,
       "ceiling_tokens": null,
       "evidence": null
     },
     "ask-mindy.answer:answerFallback": {
-      "model": "gpt-4o-mini",
+      "model": "gpt-6-luna",
       "longest_output_tokens": null,
       "ceiling_tokens": null,
       "evidence": null
     },
     "llm.reasoning.vault-doc-parse:vaultDocParse": {
-      "model": "gpt-4o",
+      "model": "gpt-6.1-terra",
       "longest_output_tokens": null,
       "ceiling_tokens": null,
       "evidence": null
@@ -170,7 +170,7 @@
       "evidence": null
     },
     "llm.reasoning.proposal-bid-gates:proposalBidGates": {
-      "model": "gpt-4o",
+      "model": "gpt-6.1-terra",
       "longest_output_tokens": null,
       "ceiling_tokens": null,
       "evidence": null
@@ -188,7 +188,7 @@
       "evidence": null
     },
     "llm.reasoning.bid-no-bid:bidNoBid": {
-      "model": "gpt-4o",
+      "model": "gpt-6.1-terra",
       "longest_output_tokens": null,
       "ceiling_tokens": null,
       "evidence": null
@@ -230,7 +230,7 @@
       "evidence": null
     },
     "ASK_MINDY_SLOTS.downgrade": {
-      "model": "gpt-4o-mini",
+      "model": "gpt-6-luna",
       "longest_output_tokens": null,
       "ceiling_tokens": null,
       "evidence": null
