@@ -13,10 +13,17 @@ const state = vi.hoisted(() => ({
   tables: [] as string[],
   profileMatch: [] as Array<{ op: string; value: string }>,
   profile: { data: { naics_codes: ['541512'], keywords: [], agencies: [], location_states: [] } as unknown, error: null as unknown },
+  /** Per Supabase client (one per request), in creation order: does every count query fail? */
+  clientFails: [] as boolean[],
+  workspaceThrows: false,
 }));
 
-function makeBuilder(table: string) {
-  const resolveCount = async () => ({ data: null, count: 7, error: null });
+function makeBuilder(table: string, fails = false) {
+  // A short wait so two concurrent requests interleave their count queries.
+  const resolveCount = async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    return fails ? { data: null, count: null, error: { message: 'statement timeout' } } : { data: null, count: 7, error: null };
+  };
   const proxy: unknown = new Proxy(function () {}, {
     get(_t, prop) {
       if (prop === 'then') return (onF: (v: unknown) => unknown, onR: (e: unknown) => unknown) => resolveCount().then(onF, onR);
@@ -31,7 +38,10 @@ function makeBuilder(table: string) {
 }
 
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({ from: (t: string) => { state.tables.push(t); return makeBuilder(t); } }),
+  createClient: () => {
+    const fails = state.clientFails.shift() ?? false;
+    return { from: (t: string) => { state.tables.push(t); return makeBuilder(t, fails); } };
+  },
 }));
 vi.mock('@/lib/api-auth', async (orig) => {
   const real = await orig<typeof import('@/lib/api-auth')>();
@@ -39,8 +49,13 @@ vi.mock('@/lib/api-auth', async (orig) => {
 });
 vi.mock('@/lib/app/workspace', async (orig) => {
   const real = await orig<typeof import('@/lib/app/workspace')>();
-  return { ...real, resolveActiveWorkspace: vi.fn(async () => state.workspace) };
+  return { ...real, resolveActiveWorkspace: vi.fn(async () => {
+    if (state.workspaceThrows) throw new Error('mi_beta_team_members read failed');
+    return state.workspace;
+  }) };
 });
+
+import { verifyClaimedIdentity } from '@/lib/api-auth';
 
 async function call(email: string, headers: Record<string, string> = {}) {
   const { GET } = await import('@/app/api/briefings/profile-stats/route');
@@ -54,6 +69,9 @@ beforeEach(() => {
   state.workspace = { workspaceId: 'ws-own', asClient: false };
   state.tables = [];
   state.profileMatch = [];
+  state.clientFails = [];
+  state.workspaceThrows = false;
+  vi.mocked(verifyClaimedIdentity).mockClear();
   state.profile = { data: { naics_codes: ['541512'], keywords: [], agencies: [], location_states: [] }, error: null };
 });
 
@@ -121,5 +139,33 @@ describe('a failure is never read as none', () => {
     const { status, body } = await call('owner@example.com');
     expect(status).toBe(200);
     expect(body.hasProfile).toBe(false);
+  });
+});
+
+describe('review follow-ups (#3647)', () => {
+  it('the identity check is given the claimed email, so a mismatch can be detected', async () => {
+    state.identity = { status: 'verified', email: 'owner@example.com', method: 'mi_session' };
+    await call('Owner@Example.com');
+    const [req, claimed] = vi.mocked(verifyClaimedIdentity).mock.calls[0];
+    expect(req).toBeTruthy();
+    expect(claimed).toBe('owner@example.com');
+  });
+
+  it('a failed workspace read answers 503 unavailable, never an unhandled 500', async () => {
+    state.identity = { status: 'verified', email: 'owner@example.com', method: 'mi_session' };
+    state.workspaceThrows = true;
+    const { status, body } = await call('owner@example.com');
+    expect(status).toBe(503);
+    expect(body).toMatchObject({ success: false });
+    expect(state.tables).not.toContain('user_notification_settings');
+  });
+
+  it("concurrent requests never share the degraded flag: one request's failed counts do not mark another", async () => {
+    state.identity = { status: 'verified', email: 'owner@example.com', method: 'mi_session' };
+    state.clientFails = [true, false]; // first request's counts fail, second's succeed
+    const [a, b] = await Promise.all([call('owner@example.com'), call('owner@example.com')]);
+    expect(a.body.degraded).toBe(true);
+    expect(b.body.degraded).toBeUndefined();
+    expect(b.body.stats.totalActiveMatching).toBe(7);
   });
 });

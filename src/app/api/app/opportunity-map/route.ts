@@ -202,7 +202,8 @@ export async function GET(request: NextRequest) {
   // missing or mismatched session gets a clear "sign in" refusal BEFORE any profile is read, never another
   // person's market and never the unscoped market. Requests without scope=profile are unchanged.
   let profileNaics: string[] = [], profileStates: string[] = [];
-  if (p.get('scope') === 'profile') {
+  // Same reading as the other scope helpers (trimmed, case-insensitive), so `scope=PROFILE` is refused too.
+  if ((p.get('scope') || '').trim().toLowerCase() === 'profile') {
     const email = (p.get('email') || '').trim().toLowerCase();
     const auth = await verifyUserOwnsEmail(request, email);
     if (!auth.authenticated) {

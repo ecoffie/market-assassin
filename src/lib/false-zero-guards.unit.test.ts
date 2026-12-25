@@ -52,6 +52,11 @@ describe('profile-stats binds the error on every count', () => {
     expect(bare).toEqual([]);
   });
 
+  it('the degraded flag is per request, never module-level shared state', () => {
+    expect(SRC).not.toMatch(/^let statsDegraded/m);
+    expect(SRC).toMatch(/export async function GET\(request: NextRequest\) \{[\s\S]{0,600}let statsDegraded = false;/);
+  });
+
   it('binds countErr at every call site', () => {
     const bound = SRC.match(/if \(countErr\) statsDegraded = true;/g) || [];
     expect(bound.length).toBe(5);
