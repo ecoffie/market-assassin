@@ -15,7 +15,7 @@
  * hideCommodity (default FALSE — nothing is self-filtered; the user opts to hide FSC micro-buys).
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { loadProfileBoundary, MATCH_NOTHING, readProfileScopeRow, type LoadedBoundary } from '@/lib/opportunities/profile-agency-boundary';
+import { boundaryPredicate, compileBoundary, loadProfileBoundary, readProfileScopeRow, type LoadedBoundary, type ProfileScopeRow } from '@/lib/opportunities/profile-agency-boundary';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { createClient } from '@supabase/supabase-js';
 import { DIBBS_MAP_ENABLED } from '@/lib/dibbs/availability';
@@ -26,7 +26,7 @@ import { sbirExcludingFilters } from '@/lib/sbir/sbir-open-filters';
 import { sapBuyerTier } from '@/lib/opportunities/sap-friendly-agencies';
 import { computeGenome } from '@/lib/opportunities/genome';
 import { multiVal } from '@/lib/opportunities/map-filters';
-import { mapsOpenRequest, applyMapsOpenFilters, profileAgencyBoundaryUse, mapsOpenDiscoveryMeta } from '@/lib/opportunities/maps-open-discovery';
+import { mapsOpenRequest, applyMapsOpenFilters, profileAgencyBoundaryUse, mapsProfileAgencyBoundaryUse, mapsOpenDiscoveryMeta } from '@/lib/opportunities/maps-open-discovery';
 import { dedupeByListing } from '@/lib/opportunities/canonical-listing';
 import { countOpenMarket } from '@/lib/opportunities/open-market-count';
 import { decorateWithEarlySignal, filterByEarlySignal, dodaacFromSolicitation } from '@/lib/opportunities/early-signal-pins';
@@ -146,19 +146,35 @@ function estComparableCount(vr: unknown): number {
 
 // Profile NAICS/states for scope=profile — same table/columns as mi-dashboard — plus the customer's CONFIRMED-agency
 // boundary (issue #3564): the alert boundary's own decision, sent as exact values (profile-agency-boundary.ts).
-async function loadProfile(email: string): Promise<{ naics: string[]; states: string[]; boundary: LoadedBoundary | null; failed?: boolean }> {
+async function loadProfile(email: string): Promise<{ naics: string[]; states: string[]; row: ProfileScopeRow | null; failed?: boolean }> {
   try {
     const { data, error } = await readProfileScopeRow(sb(), email);
     // A failed read is not an empty profile: the caller answers "unavailable", never the unscoped market.
-    if (error) { console.error('[opportunity-map] profile load error:', error.message); return { naics: [], states: [], boundary: null, failed: true }; }
-    let boundary: LoadedBoundary;
-    try { boundary = await loadProfileBoundary(sb(), data); } catch (e) { boundary = { state: 'unavailable', predicate: null, reason: (e as Error)?.message || 'threw' }; }
-    if (boundary.state === 'unavailable') console.error('[opportunity-map] confirmed-agency boundary unavailable:', boundary.reason);
-    if (boundary.state === 'all_unresolvable') {
-      console.warn(`[agency-filter] [opportunity-map] All ${boundary.unresolved.length} profile agency entries matched no known agency — no agency boundary applied`);
+    if (error) { console.error('[opportunity-map] profile load error:', error.message); return { naics: [], states: [], row: null, failed: true }; }
+    return { naics: data?.naics_codes || [], states: data?.location_states || [], row: data };
+  } catch (e) { console.error('[opportunity-map] profile load threw:', (e as Error)?.message); return { naics: [], states: [], row: null, failed: true }; }
+}
+
+/**
+ * The confirmed-agency boundary for this request. The pairs view is read ONLY when a confirmed boundary would apply:
+ * an agency pick or a market-naming query replaces it, so such a request never depends on the view and is reported
+ * as `bypassed`, never as `unavailable` (Reviewer B on #3642; the alerts cron already does the same).
+ */
+async function resolveProfileBoundary(row: ProfileScopeRow | null, wouldApply: ReturnType<typeof profileAgencyBoundaryUse>):
+  Promise<{ boundary: LoadedBoundary | null; bypassedBy: 'agency' | 'query' | null }> {
+  const compiled = compileBoundary(row?.agencies, row?.agencies_source ?? null);
+  if (!compiled.applied) {
+    const b = boundaryPredicate(compiled, []);
+    if (b.state === 'all_unresolvable') {
+      console.warn(`[agency-filter] [opportunity-map] All ${b.unresolved.length} profile agency entries matched no known agency — no agency boundary applied`);
     }
-    return { naics: data?.naics_codes || [], states: data?.location_states || [], boundary };
-  } catch (e) { console.error('[opportunity-map] profile load threw:', (e as Error)?.message); return { naics: [], states: [], boundary: null, failed: true }; }
+    return { boundary: b, bypassedBy: null };
+  }
+  if (!wouldApply.applied) return { boundary: null, bypassedBy: wouldApply.bypassedBy };  // never null here: a predicate was passed
+  let boundary: LoadedBoundary;
+  try { boundary = await loadProfileBoundary(sb(), row); } catch (e) { boundary = { state: 'unavailable', predicate: null, reason: (e as Error)?.message || 'threw' }; }
+  if (boundary.state === 'unavailable') console.error('[opportunity-map] confirmed-agency boundary unavailable:', boundary.reason);
+  return { boundary, bypassedBy: null };
 }
 
 export async function GET(request: NextRequest) {
@@ -208,6 +224,7 @@ export async function GET(request: NextRequest) {
   // person's market and never the unscoped market. Requests without scope=profile are unchanged.
   let profileNaics: string[] = [], profileStates: string[] = [];
   let profileBoundary: LoadedBoundary | null = null;
+  let profileBoundaryBypassedBy: 'agency' | 'query' | null = null;
   if (p.get('scope') === 'profile') {
     const email = (p.get('email') || '').trim().toLowerCase();
     const auth = await verifyUserOwnsEmail(request, email);
@@ -226,7 +243,10 @@ export async function GET(request: NextRequest) {
         { status: 503 },
       );
     }
-    profileNaics = prof.naics; profileStates = prof.states; profileBoundary = prof.boundary;
+    profileNaics = prof.naics; profileStates = prof.states;
+    // Would a confirmed-agency boundary be applied here? Asked with a placeholder predicate, BEFORE the view is read.
+    const wouldApply = mapsProfileAgencyBoundaryUse((k) => p.get(k), { profileNaics, profileStates });
+    ({ boundary: profileBoundary, bypassedBy: profileBoundaryBypassedBy } = await resolveProfileBoundary(prof.row, wouldApply));
   }
 
   // ONE canonical plan for this request; the headline count, unmapped count and viewport pins
@@ -235,11 +255,10 @@ export async function GET(request: NextRequest) {
   const applyFilters = (q: any) => applyMapsOpenFilters(q, openReq); // eslint-disable-line @typescript-eslint/no-explicit-any
   // Whether the confirmed-agency boundary is really applied here (an explicit agency or a market-naming query drops it).
   const boundaryUse = profileAgencyBoundaryUse(openReq);
-  // A confirmed-agency boundary that SHOULD apply here (not replaced by an agency pick or a market-naming query) but
-  // could not be built: answer "unavailable" rather than show other agencies' work as "matched to my profile". The Map
-  // reads a non-success answer as "couldn't load" (never 0) and never caches it. Same rule as the alerts cron, which
-  // skips such a search (Codex on #3642).
-  if (profileBoundary?.state === 'unavailable' && profileAgencyBoundaryUse({ ...openReq, profileAgencyPredicate: MATCH_NOTHING }).applied) {
+  // A confirmed-agency boundary that SHOULD apply here could not be built (it is only built when it would apply):
+  // answer "unavailable" rather than show other agencies' work as "matched to my profile". The Map reads a non-success
+  // answer as "couldn't load" (never 0) and never caches it. Same rule as the alerts cron, which skips such a search.
+  if (profileBoundary?.state === 'unavailable') {
     return NextResponse.json(
       { success: false, profileBoundaryUnavailable: true, error: 'Your confirmed agencies could not be loaded right now. Try again shortly.' },
       { status: 503 },
@@ -461,10 +480,11 @@ export async function GET(request: NextRequest) {
       // Canonical discovery status for the Open query. needs_positive_scope / needs_refinement mean
       // "not a searchable market yet" — the SAM counts are then 0 by construction, not market truth.
       discovery: mapsOpenDiscoveryMeta(openReq.plan),
-      // scope=profile: the confirmed-agency boundary's state. 'unavailable' = it should apply but could not be built,
-      // so these results are NOT bounded by the customer's agencies (never shown as zero).
-      // 'bypassed' = a confirmed boundary exists but this request's agency pick or market-naming query replaced it.
-      ...(profileBoundary ? { profileAgencyBoundary: profileBoundary.state === 'applied' && !boundaryUse.applied
+      // scope=profile: the confirmed-agency boundary's state. 'bypassed' = a confirmed boundary exists but this request's
+      // agency pick or market-naming query replaced it (the pairs view was not read). An 'unavailable' boundary never
+      // reaches here: the request answered 503 above.
+      ...(profileBoundaryBypassedBy ? { profileAgencyBoundary: { state: 'bypassed', bypassedBy: profileBoundaryBypassedBy } }
+        : profileBoundary ? { profileAgencyBoundary: profileBoundary.state === 'applied' && !boundaryUse.applied
         ? { state: 'bypassed', bypassedBy: boundaryUse.bypassedBy }
         : { state: profileBoundary.state, ...(profileBoundary.state === 'applied' ? { acceptedPairs: profileBoundary.acceptedPairs } : {}) } } : {}),
       // counts=0 (map-counts-mode.ts): the market-wide fields below are OMITTED, never 0/null — the

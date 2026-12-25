@@ -12,6 +12,7 @@
  *
  * Record: tasks/canonical-discovery-phase-c-maps-open-2026-09-22.md
  */
+import { MATCH_NOTHING } from '@/lib/opportunities/profile-agency-boundary';
 import { buildDiscoveryPlan, applyOps, MAPS_POLICY, contextFor, type DiscoveryInput, type DiscoveryPlan, type PlanContext } from '@/lib/discovery';
 import { applyMapFilters, parseMapFilters, multiVal, type MapFilters } from './map-filters';
 import { multiAgency } from './agency-match';
@@ -123,4 +124,16 @@ export function profileAgencyBoundaryUse(req: MapsOpenRequest):
 /** The additive `discovery` block on the API response (status is never presented as a zero market). */
 export function mapsOpenDiscoveryMeta(plan: DiscoveryPlan) {
   return { version: plan.version, status: plan.status, refinement: plan.refinement, via: plan.horizons.open.via };
+}
+
+/**
+ * Would a confirmed-agency boundary be APPLIED to this Map request? Asked BEFORE the pairs view is read, with a
+ * placeholder predicate: the same profileAgencyBoundaryUse decision (an agency pick or a market-naming query replaces
+ * it). The route calls this, not mapsOpenRequest, so its own query still runs on ONE plan.
+ */
+export function mapsProfileAgencyBoundaryUse(
+  get: Get,
+  profile: { profileNaics?: string[]; profileStates?: string[]; ctx?: PlanContext },
+): ReturnType<typeof profileAgencyBoundaryUse> {
+  return profileAgencyBoundaryUse(mapsOpenRequest(get, { ...profile, profileAgencyPredicate: MATCH_NOTHING }));
 }

@@ -110,8 +110,8 @@ export interface ProfileScopeRow {
 
 /**
  * The boundary as the caller sees it. `unavailable` means a confirmed boundary SHOULD apply but could not be built
- * (the pairs view is missing or failed): the caller shows the market without it and says so; it is never read as
- * "no agencies" and never as zero results.
+ * (the pairs read failed): the Map answers 503 `profileBoundaryUnavailable` and the alerts cron skips the search as
+ * `profile_query_failed`. It is never read as "no agencies", never as zero results, and never served unbounded.
  */
 export type LoadedBoundary =
   | ProfileBoundary

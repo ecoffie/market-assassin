@@ -341,7 +341,7 @@ async function evaluateSavedSearch(
       // to everything: an alert claiming to be "your market" must not be the whole corpus. A confirmed-agency-only
       // profile is a bounded market under canonical, as it is on the Map (Codex on #3642).
       if (!pn.length && boundary?.state !== 'applied') {
-        console.warn(`[saved-search-alerts] skipping ${s.id}: scope=profile but no profile NAICS for ${s.user_email}`);
+        console.warn(`[saved-search-alerts] skipping ${s.id}: scope=profile but no profile NAICS and no applied agency boundary for ${s.user_email}`);
         if (!preview) {
           const stamped = await stampSearchEvaluation(db, s.id, {});
           if (!stamped) return { failureClass: 'state_update_failed' };

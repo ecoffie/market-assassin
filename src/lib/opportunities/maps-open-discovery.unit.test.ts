@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { profileAgencyBoundaryUse, mapsOpenRequest, applyMapsOpenFilters, mapsSurfaceScope, queryNamesMarket } from './maps-open-discovery';
+import { mapsProfileAgencyBoundaryUse, profileAgencyBoundaryUse, mapsOpenRequest, applyMapsOpenFilters, mapsSurfaceScope, queryNamesMarket } from './maps-open-discovery';
 import { buildSearchOr } from '@/lib/mi-dashboard/search';
 import type { PlanContext } from '@/lib/discovery';
 
@@ -150,5 +150,16 @@ describe('the confirmed-agency boundary: one decision for the filter and the rep
     expect(r.plan.status).not.toBe('needs_positive_scope');
     const none = req({ scope: 'profile', q: '-construction' }, { profileNaics: [], predicate: null });
     expect(none.plan.status).toBe('needs_positive_scope');
+  });
+});
+
+describe('mapsProfileAgencyBoundaryUse — decided before the pairs view is read (Reviewer B on #3642)', () => {
+  const get = (params: Record<string, string>) => (k: string) => (k === 'status' ? 'active' : params[k] ?? null);
+  it('plain "my profile": the boundary would apply', () => {
+    expect(mapsProfileAgencyBoundaryUse(get({ scope: 'profile' }), { profileNaics: ['541512'], ctx: CTX }).applied).toBe(true);
+  });
+  it('an agency pick or a market-naming query: it would not, and says why', () => {
+    expect(mapsProfileAgencyBoundaryUse(get({ scope: 'profile', agency: 'NASA' }), { profileNaics: ['541512'], ctx: CTX })).toEqual({ applied: false, bypassedBy: 'agency' });
+    expect(mapsProfileAgencyBoundaryUse(get({ scope: 'profile', q: 'USDA janitorial' }), { profileNaics: ['541512'], ctx: CTX })).toEqual({ applied: false, bypassedBy: 'query' });
   });
 });

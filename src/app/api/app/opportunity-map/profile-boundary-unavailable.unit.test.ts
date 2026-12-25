@@ -99,3 +99,19 @@ describe('a failed profile read under "my profile" is unavailable, never the uns
     expect(status).toBe(503);
   });
 });
+
+describe('a bypassed boundary never reads the view and is reported as bypassed (Reviewer B on #3642)', () => {
+  it('an agency pick with a failing view: 200, the view is not read, state is bypassed by agency', async () => {
+    const { status, body } = await call('&agency=NASA');
+    expect(status).toBe(200);
+    expect(state.tables).not.toContain('sam_active_agency_pairs');
+    expect(body.profileAgencyBoundary).toEqual({ state: 'bypassed', bypassedBy: 'agency' });
+  });
+
+  it('a market-naming query with a failing view: 200, the view is not read, state is bypassed by query', async () => {
+    const { status, body } = await call('&q=USDA%20janitorial');
+    expect(status).toBe(200);
+    expect(state.tables).not.toContain('sam_active_agency_pairs');
+    expect(body.profileAgencyBoundary).toEqual({ state: 'bypassed', bypassedBy: 'query' });
+  });
+});
