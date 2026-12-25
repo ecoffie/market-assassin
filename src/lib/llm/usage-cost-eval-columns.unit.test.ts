@@ -72,14 +72,14 @@ describe('recordLlmUsage missing-column fallback (extended -> withoutEval -> leg
 
   it('writes the full extended row once when no column is missing', async () => {
     const { inserted, db } = scripted([ok]);
-    await recordLlmUsage(evalCall, db);
+    await expect(recordLlmUsage(evalCall, db)).resolves.toBe(true);
     expect(inserted).toHaveLength(1);
     expect(inserted[0]).toMatchObject({ fixture_id: 'winhall-brook-2026-12', eval_pass: true, cached_input_tokens: 400, reasoning_tokens: 50 });
   });
 
   it('hop 1: PGRST204 on the extended row retries without fixture_id/eval_pass and keeps the other extended columns', async () => {
     const { inserted, db } = scripted([missing(), ok]);
-    await expect(recordLlmUsage(evalCall, db)).resolves.toBeUndefined();
+    await expect(recordLlmUsage(evalCall, db)).resolves.toBe(true);
     expect(inserted).toHaveLength(2);
     expect('fixture_id' in inserted[1]).toBe(false);
     expect('eval_pass' in inserted[1]).toBe(false);
@@ -89,7 +89,7 @@ describe('recordLlmUsage missing-column fallback (extended -> withoutEval -> leg
 
   it('hop 2: PGRST204 on both the extended and withoutEval rows falls back to the legacy row only', async () => {
     const { inserted, db } = scripted([missing(), missing(), ok]);
-    await expect(recordLlmUsage(evalCall, db)).resolves.toBeUndefined();
+    await expect(recordLlmUsage(evalCall, db)).resolves.toBe(true);
     expect(inserted).toHaveLength(3);
     const legacyKeys = ['user_email', 'tool', 'job', 'provider', 'model', 'prompt_tokens', 'completion_tokens', 'cost_usd'].sort();
     expect(Object.keys(inserted[2]).sort()).toEqual(legacyKeys);
@@ -99,7 +99,7 @@ describe('recordLlmUsage missing-column fallback (extended -> withoutEval -> leg
 
   it('a non-eval row refused as a missing column goes straight to legacy (one retry, no withoutEval hop)', async () => {
     const { inserted, db } = scripted([missing('42703'), ok]);
-    await recordLlmUsage({ tool: 'mindy_chat', model: 'gpt-4o', usage: { prompt_tokens: 10, completion_tokens: 5 } }, db);
+    await expect(recordLlmUsage({ tool: 'mindy_chat', model: 'gpt-4o', usage: { prompt_tokens: 10, completion_tokens: 5 } }, db)).resolves.toBe(true);
     expect(inserted).toHaveLength(2);
     expect('cached_input_tokens' in inserted[0]).toBe(true);
     expect('cached_input_tokens' in inserted[1]).toBe(false);
@@ -113,21 +113,21 @@ describe('recordLlmUsage missing-column fallback (extended -> withoutEval -> leg
 
   it('does not fall back on an error that is not a missing column', async () => {
     const { inserted, db } = scripted([{ error: { code: '23505', message: 'duplicate key' } }]);
-    await expect(recordLlmUsage(evalCall, db)).resolves.toBeUndefined();
+    await expect(recordLlmUsage(evalCall, db)).resolves.toBe(false);
     expect(inserted).toHaveLength(1);
   });
 
   it('stops after withoutEval when that failure is not a missing column (no legacy write)', async () => {
     const { inserted, db } = scripted([missing(), { error: { code: '57014', message: 'statement timeout' } }]);
-    await expect(recordLlmUsage(evalCall, db)).resolves.toBeUndefined();
+    await expect(recordLlmUsage(evalCall, db)).resolves.toBe(false);
     expect(inserted).toHaveLength(2);
   });
 
   it('never throws when the legacy write or the client itself fails', async () => {
     const legacyFails = scripted([missing(), missing(), new Error('network down')]);
-    await expect(recordLlmUsage(evalCall, legacyFails.db)).resolves.toBeUndefined();
+    await expect(recordLlmUsage(evalCall, legacyFails.db)).resolves.toBe(false);
     expect(legacyFails.inserted).toHaveLength(3);
-    await expect(recordLlmUsage(evalCall, (() => { throw new Error('no client'); }) as never)).resolves.toBeUndefined();
+    await expect(recordLlmUsage(evalCall, (() => { throw new Error('no client'); }) as never)).resolves.toBe(false);
   });
 });
 
