@@ -1,2 +1,2 @@
-sha 1615428607ef161a5155fdc530ac56d9c9ded9b1
-url https://market-assassin-lu1bz8k12-eric-coffies-projects.vercel.app/compare/cleatus
+sha 374cae6e7624ecea1b2620747bcf37b8cfc0142f
+url https://market-assassin-hi2zfga8j-eric-coffies-projects.vercel.app/app?panel=chat

@@ -64,6 +64,9 @@ vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: async (_r: unknown, emai
 vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: async () => state.pro }));
 vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => null, loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => '' }));
 vi.mock('@/lib/llm/usage-cost', () => ({ isUserOverBudget: async () => false, recordLlmUsage: async () => {} }));
+// The monthly spending ceiling (spend-ceiling.ts) reads the same month spend; mirror this file's budget state.
+const holds = vi.hoisted(() => ({ count: 0 }));
+vi.mock('@/lib/llm/spend-ceiling', async (orig) => ({ ...(await orig<typeof import('@/lib/llm/spend-ceiling')>()), reserveSpendCeiling: vi.fn(async () => { holds.count++; return { state: 'under' as const, release: async () => {} }; }) }));
 vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: async () => {} }));
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));
 vi.mock('@/lib/chat/card-chat-turns', async (orig) => ({
@@ -224,6 +227,20 @@ describe('card chat: intelligence gate', () => {
     expect(state.allowedToolNames).not.toBeNull();
     expect(completeCardTurn).toHaveBeenCalledWith(expect.objectContaining({ credits: 10 }));
     expect(state.balance).toBe(before - 10);
+  });
+
+  it('billed card turn, gate on, Claude off: the gate cannot run, so no month spend is held for it (Gemini on #3613 at ab9c88ce3)', async () => {
+    state.pro = false; gateOn(); holds.count = 0;
+    const { res } = await post({ ...card, message: MARKET_Q });
+    expect(res.status).toBe(200);
+    expect(gate.run).not.toHaveBeenCalled();
+    expect(holds.count).toBe(0);
+  });
+
+  it('control: Pro card turn, gate on: the gate can run, so the month spend is held first', async () => {
+    state.pro = true; gateOn(); holds.count = 0;
+    await post({ ...card, message: MARKET_Q });
+    expect(holds.count).toBe(1);
   });
 
   it('Pro card turn, gate flag off: unchanged — the gate never runs; the answer path completes at 0 credits', async () => {

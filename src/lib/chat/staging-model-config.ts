@@ -29,6 +29,11 @@ export interface StagingModelConfig {
    */
   answerReasoningEffort?: ReasoningEffort;
   /**
+   * Reasoning effort for the PLANNER (tool rounds) on a reasoning-family model. Absent = 'none', as in production.
+   * GPT-6.2 Sol rejects 'none' (Eric 2026-12-22), so its arm sets this.
+   */
+  plannerReasoningEffort?: ReasoningEffort;
+  /**
    * Eval (#2970, step 2D caching): skip the per-turn intent filter (filterToolsForTurn) so the planner sees the same
    * offered tool list, in the same order, on every turn: a stable prompt prefix for provider caching. Policy and
    * phase filters still apply. Measures cached tokens against the default; never a production behaviour.
@@ -36,8 +41,8 @@ export interface StagingModelConfig {
   fixedToolOrder?: boolean;
   /**
    * Benchmark (2026-12-11, Eric: in-app Ask Mindy vs Claude Opus + the Mindy MCP connector): the answer primary's
-   * provider. 'anthropic' sends `answerPrimary` to Claude through anthropic-answer.ts. Preview-only by construction:
-   * no production setting can select it.
+   * provider. 'anthropic' sends `answerPrimary` to Claude through anthropic-answer.ts. This field is preview-only;
+   * production reaches a Claude answer only through CHAT_CLAUDE_ANSWER (resolveAnswerPrimary).
    */
   answerProvider?: 'anthropic';
   /** Claude effort (output_config.effort) for the Claude planner AND the Claude answer in this config. */
@@ -67,7 +72,7 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   // leak into the baseline arm of a model comparison.
   standard: { env: { CHAT_OPENAI_MODEL: 'gpt-4o', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK } },
   // Proposed long-term primary with both fallbacks configured.
-  terra: { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: 'openai:gpt-6-luna,groq:openai/gpt-oss-120b' } },
+  terra: { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: 'openai:gpt-6-luna,groq:openai/gpt-oss-120b' } },
   // Same-provider fallback: the answer primary fails for real, gpt-6-luna must answer.
   'fallback-luna': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: 'openai:gpt-6-luna' }, answerPrimary: FORCED_FAILURE_MODEL },
   // Interim code-default fallback (what #2053 ships with no env change): current primary, the answer
@@ -80,11 +85,11 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   'fallback-groq': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: 'groq:openai/gpt-oss-120b' }, answerPrimary: FORCED_FAILURE_MODEL },
   // Eval candidates (#2970 step 2A): planner and answer on the named model, planner at reasoning 'none', the answer
   // step at the named effort. The runner treats any fallback-answered item as invalid for the candidate.
-  'terra-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
-  // luna-low pins CHAT_CLAUDE_ENABLED off like luna-medium, so a preview with Claude on cannot plan its turns on Claude.
+  'terra-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
+  // luna-* and terra* pin CHAT_CLAUDE_ENABLED off, so a preview with Claude on cannot plan their turns on Claude.
   'luna-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
   'luna-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
-  'terra-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
+  'terra-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
   // Benchmark Claude arms: Claude plans (CHAT_CLAUDE_ENABLED) and answers on the named model at the named effort.
   // If the Claude planner fails, the OpenAI primary (gpt-4o) plans that turn: trace_usage.planner shows it, and the
   // runner must count such an item as invalid for the arm, like a fallback-answered one.
@@ -94,6 +99,12 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   ...claudeArm('haiku-5.5-medium', 'claude-haiku-5-5', 'medium'),
   // Top of the range (Eric 2026-12-16: "our goal is to get fable results"): the bar a cheaper standard-chat model is
   // measured against, next to Opus. Medium matches the Opus arm; high is the effort Anthropic suggests starting Fable at.
+  // Standard chat off gpt-4o (Eric 2026-12-22): Opus 5.6 at low effort is the quality reference (Artificial Analysis
+  // scores it 59 at low and at medium); GPT-6.3 Astra and GPT-6.2 Sol at medium are the challengers. The OpenAI arms
+  // plan and answer at medium (Sol rejects reasoning effort 'none'), Claude off so the arm is the OpenAI model alone.
+  ...claudeArm('opus-5.6-low', 'claude-opus-5-6', 'low'),
+  'astra-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6.3-astra', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium', plannerReasoningEffort: 'medium' },
+  'sol-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6.2-sol', CHAT_CLAUDE_ENABLED: 'false', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium', plannerReasoningEffort: 'medium' },
   ...claudeArm('fable-5.2-medium', 'claude-fable-5-2', 'medium'),
   ...claudeArm('fable-5.2-high', 'claude-fable-5-2', 'high'),
   // Benchmark research arms (preview only): Research Mode (production's main path: Opus at the production effort) on

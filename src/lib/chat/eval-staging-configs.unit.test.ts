@@ -61,6 +61,13 @@ describe('benchmark staging configs: Claude arms (preview only)', () => {
       answerProvider: 'anthropic', answerPrimary: model, claudeEffort: effort,
     });
   });
+  // Gemini at 6f6af2b and again at ab9c88ce3: removing CHAT_CLAUDE_ENABLED 'false' from the terra arm left every test passing.
+  it('every OpenAI-only arm (standard, terra*, luna*, astra, sol) pins Claude off, so a preview with Claude on cannot plan their turns on Claude', () => {
+    const arms = Object.keys(STAGING_MODEL_CONFIGS).filter((n) => /^(standard|terra|luna|astra|sol)/.test(n));
+    expect(arms).toEqual(expect.arrayContaining(['standard', 'terra', 'terra-low', 'terra-medium', 'luna-low', 'luna-medium', 'astra-medium', 'sol-medium']));
+    for (const n of arms) expect([n, STAGING_MODEL_CONFIGS[n].env.CHAT_CLAUDE_ENABLED]).toEqual([n, 'false']);
+  });
+
   it('terra-medium is terra-low at medium answer effort', () => {
     expect(STAGING_MODEL_CONFIGS['terra-medium']).toEqual({ ...STAGING_MODEL_CONFIGS['terra-low'], answerReasoningEffort: 'medium' });
   });
@@ -106,5 +113,15 @@ describe('plannerClaudeEffort (standard chat, 2026-12-13)', () => {
     const { readFileSync } = await import('node:fs');
     const route = readFileSync('src/app/api/app/chat/route.ts', 'utf8');
     expect(route).toMatch(/plannerClaudeEffort\([^;]*anthropicSupportsForcedToolChoice\(t\.model\)\)/);
+  });
+});
+
+describe('standard chat off gpt-4o arms (Eric 2026-12-22: Opus 5.6 low reference, Astra / Sol medium challengers)', () => {
+  it('opus-5.6-low plans and answers on Claude at low; Astra and Sol plan and answer at medium with Claude off', () => {
+    expect(STAGING_MODEL_CONFIGS['opus-5.6-low']).toMatchObject({ env: { CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: 'claude-opus-5-6' }, answerProvider: 'anthropic', answerPrimary: 'claude-opus-5-6', claudeEffort: 'low' });
+    for (const [arm, model] of [['astra-medium', 'gpt-6.3-astra'], ['sol-medium', 'gpt-6.2-sol']]) {
+      expect(STAGING_MODEL_CONFIGS[arm]).toMatchObject({ env: { CHAT_OPENAI_MODEL: model, CHAT_CLAUDE_ENABLED: 'false' }, answerReasoningEffort: 'medium', plannerReasoningEffort: 'medium' });
+      expect(STAGING_MODEL_CONFIGS[arm].answerPrimary).toBeUndefined();
+    }
   });
 });

@@ -12,6 +12,7 @@
  *   - the caller says whether its read was complete. An incomplete read gives { kind: 'unknown' }, never "no breach";
  *   - a history day with no rows inside a complete read is a measured $0 (the read covered it).
  */
+import { isSpendHold } from './spend-hold-row';
 
 export const HISTORY_DAYS = 7;
 export const SPIKE_MULTIPLE = 3;
@@ -72,6 +73,7 @@ const bump = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k
 export function aggregateByDay(rows: UsageRow[]): Map<string, DayAgg> {
   const out = new Map<string, DayAgg>();
   for (const r of rows) {
+    if (isSpendHold(r)) continue; // a turn's spending hold (spend-reservation.ts) is not an LLM call or a cost
     const day = utcDay(r.created_at);
     let a = out.get(day);
     if (!a) {
