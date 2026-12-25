@@ -9,6 +9,7 @@
  */
 import { awardRowStatus } from '@/lib/usaspending/award-status';
 import { searchIDVContracts, type IDVContract } from '@/lib/idv-search';
+import type { IgnoredArg } from '@/lib/mcp/result-contract';
 import { mcpFlags } from '@/lib/mcp/flags';
 import { searchScopedTaskOrders, validMinValue, normalizeStates, MAX_MIN_VALUE, type ScopedTaskOrderResult, type ScopedTaskOrderRow } from '@/lib/vehicles/task-order-search';
 
@@ -66,7 +67,17 @@ export interface IdvContractsToolResult {
   /** Scoped searches: filters that cannot run on this data — the search was NOT run. */
   refused_filters?: { filter: string; reason: string }[];
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
-  _meta: { grounded: boolean; degraded: boolean; count: number; total: number | null };
+  _meta: {
+    grounded: boolean;
+    degraded: boolean;
+    count: number;
+    total: number | null;
+    result_state?: 'partial' | 'filter_not_applied';
+    validation_error?: string;
+    ignored_args?: IgnoredArg[];
+    unresolved_naics?: string[];
+    incomplete_reason?: string;
+  };
 }
 
 function toScopedContract(r: ScopedTaskOrderRow): ScopedContract {
@@ -235,23 +246,64 @@ export async function idvContracts(input: IdvContractsToolInput): Promise<IdvCon
     if (v !== undefined && v !== '') queried[k] = v as string | number;
   }
 
+  const naicsFilter = res?.naicsFilter;
+  const naicsNotQueried = naicsFilter?.notQueried === true;
+  const unresolvedNaics = naicsNotQueried && (!naicsFilter?.unresolved.length)
+    ? [naicsFilter.requested]
+    : (naicsFilter?.unresolved ?? []);
+  const ignoredArgs: IgnoredArg[] = (naicsNotQueried || unresolvedNaics.length > 0)
+    ? [{
+        arg: 'naics',
+        value: unresolvedNaics.join(', '),
+        reason: 'invalid_value',
+        detail: naicsNotQueried
+          ? `unrecognized or unresolvable NAICS (${unresolvedNaics.join(', ')}); expected 2-, 4-, or 6-digit codes or a recognized 3-/5-digit prefix — search was not run`
+          : `unrecognized NAICS (${unresolvedNaics.join(', ')}) was not searched; only ${naicsFilter!.applied.join(', ')} was applied`,
+      }]
+    : [];
+  const incompleteReason = naicsNotQueried
+    ? `Search was not run: NAICS ${unresolvedNaics.join(', ')} could not be resolved to valid USASpending codes — do not conclude no vehicles exist.`
+    : (!degraded && unresolvedNaics.length > 0)
+      ? `NAICS ${unresolvedNaics.join(', ')} could not be resolved and was not searched; results cover ${naicsFilter!.applied.join(', ')} only.`
+      : undefined;
+
   const result: IdvContractsToolResult = {
     queried,
     search_type: res?.searchType ?? (input.search_type === 'task' ? 'task_orders' : 'idv_contracts'),
     contracts,
     has_next_page: typeof res?.hasNextPage === 'boolean' ? res.hasNextPage : null,
+    ...(naicsNotQueried ? { status: 'needs_refinement' as const, reason: incompleteReason } : {}),
     // spending_by_award has no total. totalCount is this page's length, so it is not published.
-    _meta: { grounded, degraded, count: contracts.length, total: null },
+    _meta: {
+      grounded,
+      degraded,
+      count: contracts.length,
+      total: null,
+      ...(ignoredArgs.length ? { ignored_args: ignoredArgs, unresolved_naics: unresolvedNaics } : {}),
+      ...(incompleteReason ? { incomplete_reason: incompleteReason } : {}),
+      ...(naicsNotQueried
+        ? { validation_error: 'invalid_naics', result_state: 'filter_not_applied' as const }
+        : unresolvedNaics.length > 0
+          ? { result_state: grounded ? ('partial' as const) : ('filter_not_applied' as const) }
+          : {}),
+    },
   };
 
   if (mcpFlags.aiHint) {
     const top = contracts[0];
     const isTask = result.search_type === 'task_orders';
+    const unresolvedNote = unresolvedNaics.length > 0 && !naicsNotQueried
+      ? ` Unresolved NAICS (${unresolvedNaics.join(', ')}) was not searched.`
+      : '';
     result._ai_hint = {
       summary: degraded
         ? 'IDV search errored — retry; do not state there are no vehicles.'
+        : naicsNotQueried
+        ? incompleteReason!
         : grounded
-        ? `${contracts.length} ${isTask ? 'task order(s)' : 'IDV(s)'} returned${result.has_next_page ? '; more exist beyond this page' : ''}. Top: ${top.recipientName} — ${top.description?.slice(0, 80) ?? 'n/a'} (${top.agency}).`
+        ? `${contracts.length} ${isTask ? 'task order(s)' : 'IDV(s)'} returned${result.has_next_page ? '; more exist beyond this page' : ''}. Top: ${top.recipientName} — ${top.description?.slice(0, 80) ?? 'n/a'} (${top.agency}).${unresolvedNote}`
+        : unresolvedNaics.length > 0
+        ? `No ${isTask ? 'task orders' : 'IDVs'} matched for the applied NAICS (${naicsFilter!.applied.join(', ')}).${unresolvedNote}`
         : `No ${isTask ? 'task orders' : 'IDVs'} matched. Broaden the NAICS/PSC or drop the agency filter.`,
       how_to_use: grounded
         ? isTask

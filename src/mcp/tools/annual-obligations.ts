@@ -13,6 +13,7 @@
  * `_meta` always ships; `_ai_hint` OFF by default.
  */
 import { getRecipientAnnualObligations, type FiscalYearObligation, type ResolvedRecipient } from '@/lib/usaspending/annual-obligations';
+import type { IgnoredArg } from '@/lib/mcp/result-contract';
 import { mcpFlags } from '@/lib/mcp/flags';
 
 export interface AnnualObligationsToolInput {
@@ -55,6 +56,11 @@ export interface AnnualObligationsToolResult {
     scope_kind: 'family' | 'single';
     /** Defense publication lag; present only when Defense dollars are in scope. Say it in words, without a date. */
     lag_note?: string;
+    validation_error?: string;
+    result_state?: 'filter_not_applied';
+    ignored_args?: IgnoredArg[];
+    unresolved_naics?: string[];
+    incomplete_reason?: string;
   };
 }
 
@@ -115,6 +121,20 @@ export async function getAnnualObligations(
       source_note: res.source_note,
       scope_kind: isParent ? 'family' : 'single',
       ...(res.lag_note ? { lag_note: res.lag_note } : {}),
+      ...(res.invalid_naics
+        ? {
+            validation_error: 'invalid_naics',
+            result_state: 'filter_not_applied' as const,
+            unresolved_naics: [res.invalid_naics],
+            ignored_args: [{
+              arg: 'naics',
+              value: res.invalid_naics,
+              reason: 'invalid_value' as const,
+              detail: res.source_note ?? `unrecognized NAICS (${res.invalid_naics}) — obligations were not queried`,
+            }],
+            incomplete_reason: res.source_note ?? `NAICS filter "${res.invalid_naics}" could not be resolved — do not report $0.`,
+          }
+        : {}),
     },
   };
 
@@ -123,6 +143,8 @@ export async function getAnnualObligations(
     result._ai_hint = {
       summary: res.degraded
         ? 'USASpending errored — spending data is UNAVAILABLE, not $0. Do NOT report a partial series as complete, and do not state the company has no federal work.'
+        : res.invalid_naics
+        ? `Obligations were not queried: NAICS "${res.invalid_naics}" could not be resolved to valid USASpending codes — do not report $0.`
         : !res.resolved
         ? `No USASpending recipient matched "${res.query}". Try the exact legal entity name or the UEI before concluding there is no federal work — do not report $0.`
         : res.amount_status === 'zero'

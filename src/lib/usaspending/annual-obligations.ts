@@ -126,6 +126,8 @@ export interface AnnualObligationsResult {
    * newest FYs can be short. Present only when Defense dollars are in scope; null otherwise.
    */
   lag_note: string | null;
+  /** Present when the caller supplied a NAICS filter that could not be resolved; no money query ran. */
+  invalid_naics?: string;
 }
 
 export type ObligationAmountStatus = 'unavailable' | 'zero' | 'positive' | 'unresolved';
@@ -256,6 +258,29 @@ export async function getRecipientAnnualObligations(
   }
   const fromFy = toFy - requestedFrom + 1 > MAX_SERIES_YEARS ? toFy - (MAX_SERIES_YEARS - 1) : requestedFrom;
 
+  const rawNaics = (opts.naics ?? '').trim();
+  const naicsExp = rawNaics ? expandUsaSpendingNaics(rawNaics) : null;
+  const naics = /^\d{2,6}$/.test(rawNaics) && (naicsExp?.codes.length ?? 0) > 0 ? rawNaics : '';
+  const invalidNaicsFilter = rawNaics.length > 0 && !naics;
+  // If caller asked for a NAICS filter that is malformed or unresolvable (e.g. "R425", "31-33", "999"),
+  // refuse before touching USASpending or the warehouse — never silently drop it into unfiltered
+  // all-NAICS obligations AND never report a fabricated $0.
+  if (invalidNaicsFilter) {
+    return {
+      query,
+      resolved: null,
+      years: [],
+      amount_status: 'unresolved',
+      total: null,
+      degraded: false,
+      source: null,
+      ueis_counted: [],
+      source_note: `NAICS filter "${rawNaics}" could not be resolved to valid USASpending codes — obligations were not queried.`,
+      lag_note: null,
+      invalid_naics: rawNaics,
+    };
+  }
+
   const { rec, degraded: resolveDegraded } = await resolveParent(query, deps);
   if (!rec?.id) {
     const classified = classifyObligationAmount({ degraded: resolveDegraded, resolved: false, total: 0 });
@@ -267,10 +292,6 @@ export async function getRecipientAnnualObligations(
     const classified = classifyObligationAmount({ degraded: true, resolved: true, total: 0 });
     return { query, resolved: rec, years: [], ...classified, degraded: true, source: null, ueis_counted: [], source_note: 'the resolved recipient has no UEI to sum by', lag_note: null };
   }
-  const rawNaics = (opts.naics ?? '').trim();
-  const naicsExp = rawNaics ? expandUsaSpendingNaics(rawNaics) : null;
-  const naics = /^\d{2,6}$/.test(rawNaics) && (naicsExp?.codes.length ?? 0) > 0 ? rawNaics : '';
-  const invalidNaicsFilter = rawNaics.length > 0 && !naics;
   const toYears = (rows: Array<{ fiscal_year: number | string; obligated: number | string; dod_obligated?: number | string | null }>): FiscalYearObligation[] =>
     rows.map((r) => {
       const fy = Number(r.fiscal_year);
@@ -285,13 +306,6 @@ export async function getRecipientAnnualObligations(
       if (!y.partial && `${y.fiscal_year}-09-30` > cutoff) { y.partial = true; y.partial_reason = 'defense_publication_lag'; }
     }
   };
-
-  // If caller asked for a NAICS filter that is malformed or unresolvable (e.g. "R425", "31-33", "999"),
-  // never silently drop it into unfiltered all-NAICS obligations.
-  if (invalidNaicsFilter) {
-    const classified = classifyObligationAmount({ degraded: false, resolved: true, total: 0 });
-    return { query, resolved: rec, years: [], ...classified, degraded: false, source: null, ueis_counted: ueis, source_note: `NAICS filter "${rawNaics}" could not be resolved to valid USASpending codes.`, lag_note: null };
-  }
 
   // 1. Warehouse first — unless an agency filter is asked (its name mapping is USASpending's).
   let note: string | null = opts.agency ? 'an agency filter was requested (USASpending agency names), so the live path was used' : null;

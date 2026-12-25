@@ -30,8 +30,14 @@ describe('searchIDVContracts — USASpending NAICS expansion', () => {
       contracts: [],
       totalCount: 0,
       page: 2,
-      hasNextPage: false,
+      hasNextPage: null,
       searchType: 'task_orders',
+      naicsFilter: {
+        requested: '999',
+        applied: [],
+        unresolved: ['999'],
+        notQueried: true,
+      },
     });
   });
 });

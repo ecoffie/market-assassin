@@ -59,6 +59,14 @@ export interface IDVSearchResult {
   page: number;
   hasNextPage: boolean | null;
   searchType: 'idv_contracts' | 'task_orders';
+  /** Present when `naicsCode` was provided: which codes ran vs which could not be resolved. */
+  naicsFilter?: {
+    requested: string;
+    applied: string[];
+    unresolved: string[];
+    expandedFrom?: Array<{ requested: string; expandedTo: string[] }>;
+    notQueried?: boolean;
+  };
 }
 
 /**
@@ -105,6 +113,7 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
           ? false
           : null,
       searchType: recip.searchType,
+      ...(recip.naicsFilter ? { naicsFilter: recip.naicsFilter } : {}),
     };
   }
 
@@ -164,15 +173,23 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
   // Add NAICS filter - handle comma-separated codes.
   // Keep 6-digit codes exact (never collapse to 2-digit). Expand 3- and 5-digit prefixes to
   // official 4-/6-digit children: USASpending rejects lengths 3 and 5 with HTTP 400.
-  if (naicsCode && naicsCode.trim()) {
-    const naicsExp = expandUsaSpendingNaics(naicsCode);
+  const rawNaics = naicsCode?.trim() || '';
+  const naicsExp = rawNaics ? expandUsaSpendingNaics(rawNaics) : null;
+  if (naicsExp) {
     if (naicsExp.codes.length === 0) {
+      const unresolved = naicsExp.unresolved.length > 0 ? naicsExp.unresolved : [rawNaics];
       return {
         contracts: [],
         totalCount: 0,
         page,
-        hasNextPage: false,
+        hasNextPage: null,
         searchType: isTaskOrderSearch ? 'task_orders' : 'idv_contracts',
+        naicsFilter: {
+          requested: rawNaics,
+          applied: [],
+          unresolved,
+          notQueried: true,
+        },
       };
     }
     filters.naics_codes = { require: naicsExp.codes };
@@ -258,7 +275,17 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
     page,
     // Missing page_metadata.hasNext is unknown. false is only the API's own false.
     hasNextPage: typeof data.page_metadata?.hasNext === 'boolean' ? data.page_metadata.hasNext : null,
-    searchType: isTaskOrderSearch ? 'task_orders' : 'idv_contracts'
+    searchType: isTaskOrderSearch ? 'task_orders' : 'idv_contracts',
+    ...(naicsExp
+      ? {
+          naicsFilter: {
+            requested: rawNaics,
+            applied: naicsExp.codes,
+            unresolved: naicsExp.unresolved,
+            ...(naicsExp.expandedFrom.length ? { expandedFrom: naicsExp.expandedFrom } : {}),
+          },
+        }
+      : {}),
   };
 }
 

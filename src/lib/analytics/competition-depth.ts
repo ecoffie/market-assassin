@@ -309,7 +309,12 @@ export async function computeCompetitionDepth(
 ): Promise<CompetitionDepth> {
   const AG = agency.trim();
   const naics = scope.naics?.trim() || undefined;
-  const naicsCodes = naics ? expandUsaSpendingNaics(naics).codes : undefined;
+  const naicsExp = naics ? expandUsaSpendingNaics(naics) : null;
+  const naicsCodes = naicsExp?.codes;
+  const unresolvedNaics = naicsExp?.unresolved ?? [];
+  const unresolvedNaicsNote = unresolvedNaics.length > 0
+    ? ` Unresolved NAICS (${unresolvedNaics.join(', ')}) was not applied.`
+    : '';
   const state = scope.state?.trim().toUpperCase() || undefined;
   const empty = (note: string, resolvedAgency: string | null = null): CompetitionDepth => ({
     agency: AG, scope: { naics: naics ?? null, state: state ?? null },
@@ -317,7 +322,8 @@ export async function computeCompetitionDepth(
     avgBidders: null, medianBidders: null, singleBidCount: 0, singleBidPct: null, singleBidSampleInterval: null, intervalScope: INTERVAL_SCOPE, sampleOrder: SAMPLE_ORDER_LABEL, strength: 'insufficient' as EvidenceStrength, singleBidMoe: null, singleBidPlain: null, detailFailed: 0, ordersContext: null, note,
   });
   if (naics && (!naicsCodes || naicsCodes.length === 0)) {
-    return empty(`NAICS filter "${naics}" could not be resolved to valid USASpending codes.`);
+    const bad = unresolvedNaics.length > 0 ? unresolvedNaics.join(', ') : naics;
+    return empty(`Search was not run: NAICS filter "${bad}" could not be resolved to valid USASpending codes.`);
   }
 
   // ⚠️ PROVE THE BUYER before sampling. If we can't confidently map the SAM long-name to a
@@ -373,7 +379,7 @@ export async function computeCompetitionDepth(
         if (!searchRes.ok) return empty(`USASpending search returned ${searchRes.status}`, toptier);
         const searchJson = await searchRes.json();
         const ids: string[] = (searchJson.results || []).map((r: { generated_internal_id?: string }) => r.generated_internal_id).filter(Boolean);
-        if (ids.length === 0) return empty(`No recent awards found for ${toptier}.`, toptier);
+        if (ids.length === 0) return empty(`No recent awards found for ${toptier}.${unresolvedNaicsNote}`, toptier);
 
         // 2) offers-received per award, concurrency-limited (8 at a time)
         const offers: number[] = [];
@@ -412,7 +418,7 @@ export async function computeCompetitionDepth(
           // real counts (`sampled`/`sampledWithData`) so the card can disclose "only N of M carried
           // offers", never a fabricated average.
           return {
-            ...empty(`Only ${withData} of ${sampled} sampled stand-alone awards carried a reported offer count${naics ? ` for NAICS ${naics}` : ''}${state ? ` in ${state}` : ''} — too few to report a meaningful average.${failedNote}`, toptier),
+            ...empty(`Only ${withData} of ${sampled} sampled stand-alone awards carried a reported offer count${naics ? ` for NAICS ${naics}` : ''}${state ? ` in ${state}` : ''} — too few to report a meaningful average.${failedNote}${unresolvedNaicsNote}`, toptier),
             sampled,
             sampledWithData: withData,
             detailFailed,
@@ -445,7 +451,7 @@ export async function computeCompetitionDepth(
           singleBidPlain: plainRate(singlePct),
           detailFailed,
           ordersContext,
-          note: `Sampled ${withData} of ${sampled} ${toptier}${scopeLabel ? ` (${scopeLabel})` : ''} stand-alone awards (purchase orders and definitive contracts, ${SAMPLE_ORDER_LABEL}) that reported at least one offer. Single-bid = exactly one reported offer. Orders under vehicles are not sampled: their offers are recorded on the vehicle. A reported 0 or a missing count is excluded from both numerator and denominator, never counted as zero.${failedNote}`,
+          note: `Sampled ${withData} of ${sampled} ${toptier}${scopeLabel ? ` (${scopeLabel})` : ''} stand-alone awards (purchase orders and definitive contracts, ${SAMPLE_ORDER_LABEL}) that reported at least one offer. Single-bid = exactly one reported offer. Orders under vehicles are not sampled: their offers are recorded on the vehicle. A reported 0 or a missing count is excluded from both numerator and denominator, never counted as zero.${failedNote}${unresolvedNaicsNote}`,
         };
       },
     );

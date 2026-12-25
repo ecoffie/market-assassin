@@ -675,6 +675,8 @@ export const CHATGPT_META_ALLOW: ReadonlySet<string> = new Set([
   'ignored_parameters',
   // search_agency_opps_by_office: the office code the caller passed that was not applied (a disclosure, not commerce)
   'ignored_dodaac',
+  // USASpending NAICS honesty: unusable or dropped NAICS codes and why the search was partial or not run
+  'unresolved_naics', 'incomplete_reason',
   // capability_market_match: grounded | candidate | empty | degraded (2026-10-04)
   'result_tier',
   // section / coverage accounting

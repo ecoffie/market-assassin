@@ -146,6 +146,15 @@ export interface AwardsByLocationResult {
     /** True when the server-side scan stopped at the page cap with more rows remaining. */
     scan_truncated?: boolean;
   };
+  /** Present when `opts.naics` was provided: which codes ran vs which could not be resolved. */
+  naicsFilter?: {
+    requested: string;
+    applied: string[];
+    unresolved: string[];
+    expandedFrom?: Array<{ requested: string; expandedTo: string[] }>;
+    /** True when every supplied NAICS token was unusable so USASpending was NOT queried. */
+    notQueried?: boolean;
+  };
 }
 
 /** Pages scanned per request when a client-side keyword filter runs over a PIID-prefix query. */
@@ -347,7 +356,10 @@ async function fireOne(
         return { rows: [], total: null, hasNext: false, ok: false };
       }
       const data = await resp.json();
-      const rows: AwardRow[] = (data.results || []).map((c: Record<string, unknown>) => mapAwardRow(c, opts));
+      const mapFilter = opts.naics
+        ? { ...opts, naics: expandUsaSpendingNaics(opts.naics).codes.join(', ') || opts.naics }
+        : opts;
+      const rows: AwardRow[] = (data.results || []).map((c: Record<string, unknown>) => mapAwardRow(c, mapFilter));
       return { rows, total: data.page_metadata?.total ?? null, hasNext: !!data.page_metadata?.hasNext, ok: true };
     } catch (err) {
       console.error('[usaspending:awards-search] fetch failed:', err);
@@ -421,19 +433,26 @@ export async function searchAwardsByLocation(opts: AwardsByLocationOptions = {})
 
   // If the caller supplied a NAICS filter that resolves to zero USASpending-valid codes (e.g. an
   // unknown 3-/5-digit prefix like "999"), never silently drop the filter into an unfiltered search
-  // and never send a 400-ing 3-/5-digit code.
-  if (opts.naics && opts.naics.trim()) {
-    const naicsExp = expandUsaSpendingNaics(opts.naics);
-    if (naicsExp.codes.length === 0) {
-      return {
-        awards: [],
-        count: 0,
-        totalEstimate: null,
-        totalIsCount: false,
-        requestsFired: 0,
-        degraded: false,
-      };
-    }
+  // and never send a 400-ing 3-/5-digit code. Mark `naicsFilter.notQueried` so callers never report
+  // this empty result as a settled zero.
+  const rawNaics = opts.naics?.trim() || '';
+  const naicsExp = rawNaics ? expandUsaSpendingNaics(rawNaics) : null;
+  if (naicsExp && naicsExp.codes.length === 0) {
+    const unresolved = naicsExp.unresolved.length > 0 ? naicsExp.unresolved : [rawNaics];
+    return {
+      awards: [],
+      count: 0,
+      totalEstimate: null,
+      totalIsCount: false,
+      requestsFired: 0,
+      degraded: false,
+      naicsFilter: {
+        requested: rawNaics,
+        applied: [],
+        unresolved,
+        notQueried: true,
+      },
+    };
   }
 
   const groups: string[][] = opts.includeIdv
@@ -494,5 +513,15 @@ export async function searchAwardsByLocation(opts: AwardsByLocationOptions = {})
     requestsFired: jobs.length,
     degraded: !anyOk,
     ...(prefix || keyword ? { textFilters } : {}),
+    ...(naicsExp
+      ? {
+          naicsFilter: {
+            requested: rawNaics,
+            applied: naicsExp.codes,
+            unresolved: naicsExp.unresolved,
+            ...(naicsExp.expandedFrom.length ? { expandedFrom: naicsExp.expandedFrom } : {}),
+          },
+        }
+      : {}),
   };
 }
