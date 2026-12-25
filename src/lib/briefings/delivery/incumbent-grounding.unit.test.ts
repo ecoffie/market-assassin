@@ -182,5 +182,8 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     // Codex review at c8794a3: a listed holder next to an unlisted company is flagged, not passed.
     expect(flags(`Quillon Federal Systems LLC; Fake Corp LLC`)).toEqual(['Quillon Federal Systems LLC; Fake Corp LLC']);
     expect(flags(`${QUILLON} (research grant opportunity)`)).toEqual([`${QUILLON} (research grant opportunity)`]);
+    // Codex review at 07d7603: a placeholder word followed by an invented company is checked, not exempt.
+    for (const f of ['Greenfield; Fake Corp LLC', 'Multiple - Fake Corp LLC', 'No incumbent, Fake Corp LLC']) expect(flags(f)).toEqual([f]);
+    for (const f of ['Greenfield', 'No incumbent identified', 'Unknown']) expect(flags(f)).toEqual([]);
   });
 });

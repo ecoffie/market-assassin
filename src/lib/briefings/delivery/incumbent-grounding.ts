@@ -133,6 +133,11 @@ export function groundIncumbent(field: unknown, holders: readonly string[]): str
   return named.length ? named.join('; ') : INCUMBENT_NOT_IDENTIFIED;
 }
 
+/** Is the whole value a placeholder that names nobody ("None", "Greenfield", "No incumbent identified")? */
+export function isPlaceholder(value: string): boolean {
+  return NOT_A_HOLDER.test(value.trim());
+}
+
 /** Holder names usable for grounding: drop blanks and values that name nobody ("Unknown"). */
 export function usableHolders(names: ReadonlyArray<string | null | undefined>): string[] {
   const out: string[] = [];
