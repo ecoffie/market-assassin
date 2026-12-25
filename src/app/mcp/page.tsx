@@ -12,6 +12,10 @@ const MCP_SHARE_DESCRIPTION =
   'Ask Claude, ChatGPT or Cursor about open bids, incumbents, pricing and buyers. Mindy answers with real federal data, not guesses.';
 
 export const metadata: Metadata = {
+  // Own title + description: without them the route showed the site-wide tagline in search results.
+  title: 'Mindy MCP: Federal Contract Data in Claude and ChatGPT',
+  description:
+    'Connect Mindy to Claude, ChatGPT or Cursor. Ask about open federal bids, expiring contracts, incumbents and buyers, answered from real federal data.',
   alternates: { canonical: '/mcp' },
   openGraph: {
     title: MCP_SHARE_TITLE,

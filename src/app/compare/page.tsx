@@ -9,7 +9,7 @@ import { COMPETITORS } from '@/data/competitors';
 export const metadata: Metadata = {
   title: 'Compare Mindy to GovWin, HigherGov, GovTribe & more — Federal Market Intelligence',
   description:
-    'How Mindy stacks up against GovWin, HigherGov, GovTribe, Bloomberg Government, and SAM.gov for federal market intelligence. $149/mo Pro with a 14-day free trial, no sales call.',
+    'How Mindy stacks up against GovWin, HigherGov, GovTribe, CLEATUS, Bloomberg Government, and SAM.gov for federal market intelligence. $149/mo Pro with a 14-day free trial, no sales call.',
   alternates: { canonical: 'https://getmindy.ai/compare' },
   keywords: ['federal market intelligence comparison', 'govcon software comparison', 'mindy vs', 'best federal contracting software', 'govwin alternative', 'highergov alternative'],
 };

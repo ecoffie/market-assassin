@@ -7929,3 +7929,17 @@ the notices. Test: `federal-events-ranking.unit.test.ts`.
 **SEO.** federal contracting ChatGPT connector / GovCon tools in ChatGPT / SAM.gov search in ChatGPT.
 
 **Proof.** `src/lib/mcp/chatgpt-profile.unit.test.ts` and `src/app/chatgpt/mcp/__tests__/route.unit.test.ts`: ChatGPT's tool names equal the public catalog; write tools are not read-only and only delete_market_schedule is destructive; no commerce wording in any description; per-user tools run as the signed-in OAuth user, never an email argument.
+
+---
+
+## Mindy vs CLEATUS comparison page (2026-12-25)
+
+**What.** A new page at /compare/cleatus sets Mindy beside CLEATUS on price, AI allowance, proposal drafting, coverage and trial length. The file AI assistants read about Mindy (/llms.txt) now shows the current Team price, and the Mindy MCP pages have their own search titles.
+
+**Why it matters.** Buyers ask AI assistants to compare these two tools, and we had no page to answer from.
+
+**Honest scope.** CLEATUS costs less at the entry level and covers state and local work. Mindy is federal only. The two credit systems are not equivalent, and the page says so.
+
+**SEO.** cleatus alternative / mindy vs cleatus / cleatus ai pricing / AI tools for government contracting.
+
+**Proof.** CLEATUS plans and limits read from cleat.ai/pricing on 2026-12-25. Mindy prices from /pricing, and credits from `src/lib/mcp/packages.ts`.

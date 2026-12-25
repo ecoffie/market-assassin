@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
-import { existsSync } from 'node:fs';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { teamSeatPlan } from '@/lib/billing/team-seat-plans';
+import { COMPETITORS } from '@/data/competitors';
 import { GET } from './route';
 
 const APP = join(process.cwd(), 'src', 'app');
@@ -12,7 +14,6 @@ function routeExists(path: string): boolean {
     if (i === parts.length) return existsSync(join(dir, 'page.tsx')) || existsSync(join(dir, 'route.ts'));
     if (existsSync(join(dir, parts[i])) && walk(join(dir, parts[i]), i + 1)) return true;
     try {
-      const { readdirSync } = require('node:fs') as typeof import('node:fs');
       return readdirSync(dir).some((d) => /^\[[^.]/.test(d) && walk(join(dir, d), i + 1));
     } catch { return false; }
   };
@@ -20,6 +21,25 @@ function routeExists(path: string): boolean {
 }
 
 describe('/llms.txt', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('states the Team price /pricing shows with the seat picker on (as in production)', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TEAM_SEAT_PRICING', 'on');
+    const body = await GET().text();
+    expect(body).toContain(`Team: from $${teamSeatPlan(2)!.monthlyUsd} per month for 2 users`);
+    expect(body).not.toContain('$499');
+  });
+  it('falls back to the $499 Team price with the seat picker off, like /pricing', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TEAM_SEAT_PRICING', '');
+    expect(await GET().text()).toContain('Team: $499 per month');
+  });
+  it('offers no free account, because /pricing has no free plan', async () => {
+    expect(await GET().text()).not.toMatch(/free account|free plan|free forever/i);
+  });
+  it('links every data-driven comparison page', async () => {
+    const body = await GET().text();
+    for (const c of COMPETITORS) expect(body).toContain(`/compare/${c.slug})`);
+  });
   it('is plain text with the core sections', async () => {
     const res = GET();
     expect(res.headers.get('Content-Type')).toContain('text/plain');

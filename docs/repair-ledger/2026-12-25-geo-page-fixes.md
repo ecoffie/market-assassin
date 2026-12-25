@@ -1,0 +1,5 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-12-25 | llms.txt / Team price | The file written for AI assistants said Team is $499 and offered a free account. /pricing shows Team from $249 for 2 users and no free plan. The Team line now comes from the billing seat plans and the same page switch /pricing uses. | `Team: from $${from.monthlyUsd} per month` → `src/app/llms.txt/route.ts` | `llms-txt.unit.test.ts` | PR |
+| 2026-12-25 | Compare / CLEATUS | New /compare/cleatus. It states that CLEATUS has the lower entry price and covers state and local. HigherGov and GovTribe prices updated from their pricing pages. | `slug: 'cleatus'` → `src/data/competitors.ts` | `cleatus-claims.unit.test.ts` | PR |
+| 2026-12-25 | MCP pages / search titles | /mcp and /mcp/tools showed the site-wide title and description in search results. Each now has its own. | `Mindy MCP: Federal Contract Data in Claude and ChatGPT` → `src/app/mcp/page.tsx` | `cleatus-claims.unit.test.ts` | PR |
