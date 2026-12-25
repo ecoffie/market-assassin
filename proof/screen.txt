@@ -1,0 +1,2 @@
+sha ddfc03ada20d8dfcdd0c23bfe46254e7eba32ae0
+url https://market-assassin-git-claude-content-c6dad2-eric-coffies-projects.vercel.app/content-generator/index.html
