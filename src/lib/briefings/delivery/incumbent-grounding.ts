@@ -1,52 +1,81 @@
 /**
- * The incumbent a daily briefing shows must be a holder the data names (2026-12-25 length run of the daily briefing
- * on gpt-6-luna: on R&D / BAA / grant rows the model wrote "research grant opportunity", "R&D BAA" and
- * "Not applicable — research grant opportunity" into the incumbent field, where a customer reads a holder's name).
- * Model-agnostic and deterministic, like date-grounding.ts:
- *   - "None", "Unknown", "No incumbent" and the like are kept as written (they name nobody);
- *   - a name is kept when the input names it as written, or ignoring case, punctuation and the legal suffix
- *     (Inc / LLC / Corp), or
- *     when it is the initials of a holder the input names ("QFS" for "QUILLON FEDERAL SYSTEMS LLC");
- *   - any other text is dropped. When nothing remains the field says INCUMBENT_NOT_IDENTIFIED: the holder was not
- *     identified in the data. It never says there is no holder (unknown is never zero), because a real holder spelled
- *     in a way the data does not show can land here too.
+ * The incumbent a daily briefing shows is either a holder named in the rows the model was given, written as the data
+ * writes it, or INCUMBENT_NOT_IDENTIFIED. Nothing else reaches the customer.
+ *
+ * Why (2026-12-25 length run of the daily briefing on gpt-6-luna): on R&D / BAA / grant rows the model wrote
+ * "research grant opportunity" and "R&D BAA" into the incumbent field. A Gemini 4 Neon review of the first version
+ * showed that matching against the whole prompt let descriptions through (the prompt itself says "R&D opportunity",
+ * "DARPA BAA"), that "None" / "No incumbent" from the model claimed an absence nobody established, and that splitting
+ * the field on "and" / "," / "/" broke real names. So:
+ *   - only the structured holder list counts (briefingHolders: the recompete incumbents, award recipients and
+ *     contractors the prompt shows), never free prompt text;
+ *   - the model's text is searched for each holder, never split into names; a holder is found when a run of the
+ *     field's words equals the holder's name, or its first two or more words, ignoring case, punctuation, "&" and
+ *     hyphen spacing ("AT & T" = "AT&T", "L3Harris" = "L3 HARRIS") and legal words on both sides (Inc, Incorporated,
+ *     LLC, Corp, Corporation, Company, Ltd, Limited, Liability, LLP, LP, PLLC);
+ *   - the briefing shows each found holder as the data writes it, so text around a name ("(research grant
+ *     opportunity)", a second invented company) never reaches the customer;
+ *   - nothing found, "None", "Unknown", "No incumbent", "Greenfield", empty: INCUMBENT_NOT_IDENTIFIED. The model's
+ *     claim that there is no holder is never shown, because nothing in the row proves it (unknown is never zero).
+ *   - Initials ("SAIC") are not matched: they collide with acquisition terms ("BAA", "R&D"), and a wrong match would
+ *     name the wrong holder. An abbreviation reads "Not identified in the data".
  * Pure.
  */
-import type { AIBriefingOpportunity } from './ai-briefing-generator';
-import { companyIn, incumbentNames, words } from '../eval/daily-grounding';
 
 export const INCUMBENT_NOT_IDENTIFIED = 'Not identified in the data';
 
-const LEGAL_WORDS = new Set(['inc', 'llc', 'l', 'c', 'corp', 'corporation', 'company', 'co', 'ltd', 'llp', 'lp', 'pllc']);
-const LINK_WORDS = new Set(['and', '&', 'of', 'the', 'for']);
+const LEGAL = new Set(['inc', 'incorporated', 'llc', 'corp', 'corporation', 'company', 'co', 'ltd', 'limited', 'liability', 'llp', 'lp', 'pllc']);
+const NOT_A_HOLDER = /^(none|n\/?a|unknown|tbd|not (specified|identified|listed|available|known)|no (current )?incumbent|greenfield|new requirement|various|multiple|several)\b/i;
 
-/** Initials a holder is commonly written as: with and without link words, legal suffix never counted. */
-export function holderInitials(name: string): string[] {
-  const w = words(name).split(' ').filter((x) => x && !LEGAL_WORDS.has(x));
-  const all = w.map((x) => x[0]).join('');
-  const core = w.filter((x) => !LINK_WORDS.has(x)).map((x) => x[0]).join('');
-  return [...new Set([all, core])].filter((s) => s.length >= 2);
+/** Lower-case word tokens with legal words and a leading "the" removed; "l.l.c." -> llc; "&" and hyphens split tokens. */
+export function holderTokens(s: string): string[] {
+  const t = s.toLowerCase().replace(/\bl\.\s*l\.\s*c\b\.?/g, ' llc ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((w) => w && !LEGAL.has(w));
+  return t[0] === 'the' ? t.slice(1) : t;
 }
 
-/** One incumbent field, grounded in `evidence` (the user prompt the model was given) and the holders it names. */
-export function groundIncumbent(field: unknown, evidence: string, holders: readonly string[] = []): string {
-  if (typeof field !== 'string' || !field.trim()) return INCUMBENT_NOT_IDENTIFIED;
-  const names = incumbentNames(field);
-  if (!names.length) return field;
-  const ev = words(evidence);
-  const initials = new Set(holders.flatMap(holderInitials));
-  // The unchanged name first: companyIn drops the legal word from the name only, so a holder whose legal word sits
-  // inside its name ("CACI, INC. - FEDERAL") would not match an exact copy of itself.
-  const exact = (n: string) => { const w = words(n); return w !== '' && ` ${ev} `.includes(` ${w} `); };
-  const named = (n: string) => exact(n) || companyIn(n, ev) || initials.has(n.toLowerCase().replace(/[^a-z0-9]/g, ''));
-  const kept = names.filter(named);
-  if (kept.length === names.length) return field;
-  return kept.length ? kept.join('; ') : INCUMBENT_NOT_IDENTIFIED;
+/** Does a run of the field's tokens spell the holder's name, or its first two or more tokens (separators ignored)? */
+function fieldNames(field: string[], holder: string[]): boolean {
+  if (!holder.length) return false;
+  const targets = new Set<string>();
+  for (let k = Math.min(2, holder.length); k <= holder.length; k++) targets.add(holder.slice(0, k).join(''));
+  const longest = holder.join('').length;
+  for (let i = 0; i < field.length; i++) {
+    let run = '';
+    for (let j = i; j < field.length && run.length < longest; j++) {
+      run += field[j]; // a run always ends on a token boundary
+      if (targets.has(run)) return true;
+    }
+  }
+  return false;
 }
 
-/** Every opportunity's incumbent grounded in the briefing's input. */
-export function groundBriefingIncumbents<T extends Pick<AIBriefingOpportunity, 'incumbent'>>(
-  opps: readonly T[], evidence: string, holders: readonly string[] = [],
-): T[] {
-  return opps.map((o) => ({ ...o, incumbent: groundIncumbent(o.incumbent, evidence, holders) }));
+/** The holders (as the data writes them) that the model's incumbent text names. */
+export function holdersNamedIn(field: unknown, holders: readonly string[]): string[] {
+  if (typeof field !== 'string' || !field.trim()) return [];
+  const f = holderTokens(field);
+  const out: string[] = [];
+  for (const h of holders) if (!out.includes(h) && fieldNames(f, holderTokens(h))) out.push(h);
+  return out;
+}
+
+/** One incumbent field: the holders it names, as the data writes them, or INCUMBENT_NOT_IDENTIFIED. */
+export function groundIncumbent(field: unknown, holders: readonly string[]): string {
+  const named = holdersNamedIn(field, holders);
+  return named.length ? named.join('; ') : INCUMBENT_NOT_IDENTIFIED;
+}
+
+/** Holder names usable for grounding: drop blanks and values that name nobody ("Unknown"). */
+export function usableHolders(names: ReadonlyArray<string | null | undefined>): string[] {
+  const out: string[] = [];
+  for (const n of names) {
+    if (typeof n !== 'string') continue;
+    const t = n.trim();
+    if (t && !NOT_A_HOLDER.test(t) && holderTokens(t).length && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+
+/** Every opportunity's incumbent grounded in the briefing's holder list. */
+export function groundBriefingIncumbents<T extends { incumbent: string }>(opps: readonly T[], holders: readonly string[]): T[] {
+  return opps.map((o) => ({ ...o, incumbent: groundIncumbent(o.incumbent, holders) }));
 }

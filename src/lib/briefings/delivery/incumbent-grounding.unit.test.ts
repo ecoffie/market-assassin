@@ -2,90 +2,136 @@ import { describe, expect, it } from 'vitest';
 import { loadCases, promptFor, agenciesOf, type DailyCase } from '../../../../scripts/eval-briefing-daily';
 import { groundBriefing } from '../eval/daily-grounding';
 import { briefingHolders, dailyBriefingOpportunities, type AIBriefingOpportunity } from './ai-briefing-generator';
-import { INCUMBENT_NOT_IDENTIFIED, groundIncumbent } from './incumbent-grounding';
+import { INCUMBENT_NOT_IDENTIFIED, groundIncumbent, usableHolders } from './incumbent-grounding';
 
-// The five incumbent fields gpt-6-luna wrote on the 2026-12-25 daily-briefing length run (10 synthetic cases, 1 run):
-// a description of the row, not a holder. Case ids are the fixture's.
-const SEEN: Array<[string, string]> = [
-  ['it-services-dod-full', 'BAA R&D opportunity'],
-  ['health-it-va', 'Not applicable — research grant opportunity'],
-  ['cloud-hosting', 'R&D BAA'],
-  ['rd-heavy', 'research award opportunity'],
-  ['rd-heavy', 'research grant opportunity'],
-];
-
+const NI = INCUMBENT_NOT_IDENTIFIED;
 const CASES = new Map(loadCases().map((c) => [c.id, c]));
 const caseOf = (id: string): DailyCase => { const c = CASES.get(id); if (!c) throw new Error(`no fixture case ${id}`); return c; };
 const opp = (incumbent: string, rank = 1): AIBriefingOpportunity => ({
   rank, contractName: 'Row', agency: 'Department of Energy', incumbent, value: '$1M', window: 'now', displacementAngle: 'x',
 });
-const incumbentFlags = (c: DailyCase, opps: AIBriefingOpportunity[]) =>
-  groundBriefing({ opportunities: opps, teamingPlays: [] }, promptFor(c), agenciesOf(c)).invented.filter((f) => f.kind === 'incumbent');
+/** What the customer reads for one model incumbent on a fixture case, through the production path. */
+const shown = (id: string, incumbent: string) => {
+  const c = caseOf(id);
+  return dailyBriefingOpportunities([opp(incumbent)], briefingHolders(c.data), 10)[0].incumbent;
+};
+const QUILLON = 'QUILLON FEDERAL SYSTEMS LLC'; // rd-heavy's first recompete incumbent
 
-describe('daily briefing: the incumbent field names a holder from the input or says it was not identified', () => {
-  it.each(SEEN)('%s: "%s" is not shown as the incumbent', (id, phrase) => {
-    const c = caseOf(id);
-    expect(incumbentFlags(c, [opp(phrase)])).toHaveLength(1); // the checker flags the raw model field
-    const [out] = dailyBriefingOpportunities([opp(phrase)], promptFor(c), 10, briefingHolders(c.data));
-    expect(out.incumbent).toBe(INCUMBENT_NOT_IDENTIFIED);
-    expect(incumbentFlags(c, [out])).toEqual([]);
+describe('daily briefing incumbent: a holder from the rows the model saw, as the data writes it, or "not identified"', () => {
+  it('the fixture holder is what the tests below assume', () => {
+    expect(caseOf('rd-heavy').data.recompetes[0].incumbentName).toBe(QUILLON);
   });
 
-  it('a holder named in the input is kept as written', () => {
-    const c = caseOf('rd-heavy');
-    const holder = c.data.recompetes[0].incumbentName as string;
-    expect(dailyBriefingOpportunities([opp(holder)], promptFor(c), 10, briefingHolders(c.data))[0].incumbent).toBe(holder);
-  });
-
-  it('a real holder next to a description keeps only the holder', () => {
-    const c = caseOf('rd-heavy');
-    const holder = c.data.recompetes[0].incumbentName as string;
-    expect(dailyBriefingOpportunities([opp(`${holder}; research grant opportunity`)], promptFor(c), 10, briefingHolders(c.data))[0].incumbent).toBe(holder);
-  });
-
-  // A real holder written differently from the data stays shown wherever the difference is case, punctuation, the
-  // legal suffix, a shorter run of its own words or its initials. Only a different wording is dropped, and then the
-  // field says the holder was NOT IDENTIFIED, never that there is none.
+  // The five fields gpt-6-luna wrote on the 2026-12-25 length run (descriptions, not holders).
   it.each([
-    ['Quillon Federal Systems, Inc.'],
-    ['Quillon Federal Systems'],
-    ['quillon federal systems llc'],
-    ['Quillon Federal'],
-    ['QFS'],
-  ])('a spelling variant of a real holder is kept: "%s"', (variant) => {
-    const c = caseOf('rd-heavy');
-    expect(c.data.recompetes[0].incumbentName).toBe('QUILLON FEDERAL SYSTEMS LLC');
-    expect(dailyBriefingOpportunities([opp(variant)], promptFor(c), 10, briefingHolders(c.data))[0].incumbent).toBe(variant);
+    ['it-services-dod-full', 'BAA R&D opportunity'],
+    ['health-it-va', 'Not applicable — research grant opportunity'],
+    ['cloud-hosting', 'R&D BAA'],
+    ['rd-heavy', 'research award opportunity'],
+    ['rd-heavy', 'research grant opportunity'],
+  ])('%s: the model wrote "%s" -> not identified', (id, field) => {
+    expect(shown(id, field)).toBe(NI);
   });
 
-  it('a real holder reworded beyond that reads "not identified", which is not a claim that there is no holder', () => {
-    const c = caseOf('rd-heavy');
-    const out = dailyBriefingOpportunities([opp('Quillon Systems')], promptFor(c), 10, briefingHolders(c.data))[0].incumbent;
-    expect(out).toBe(INCUMBENT_NOT_IDENTIFIED);
-    expect(out).not.toMatch(/^none\b/i);
+  // Gemini 4 Neon at eab5b12: words that appear in the prompt itself (match reasons, notes, agencies, NAICS text)
+  // were accepted when the whole prompt was the evidence.
+  it.each([
+    'R&D opportunity', 'DARPA BAA', 'R&D', 'BAA', 'grant', 'SBIR Phase I', 'NIH grants', 'Broad Agency Announcements',
+    'NSF SBIR/STTR solicitations', 'research opportunities', 'No multisite opportunities found', 'Department of Defense',
+    'DARPA', 'NIH', 'Computer Systems Design Services', 'Full and Open Competition', 'Not Competed', 'recompete opportunities',
+  ])('prompt text "%s" is not a holder', (field) => {
+    expect(shown('rd-heavy', field)).toBe(NI);
+    expect(shown('facilities-support', field)).toBe(NI);
   });
 
-  it('a holder whose legal word sits inside its name is kept when copied exactly (Codex, c1e00d3)', () => {
-    const name = 'CACI, INC. - FEDERAL';
-    expect(groundIncumbent(name, JSON.stringify({ incumbentName: name }), [name])).toBe(name);
+  // The model's claim that there is no holder is never shown: nothing in the row proves it (unknown is never zero).
+  it.each([
+    'None', 'No incumbent', 'Greenfield', 'Unknown', '', 'None — research grant opportunity', 'None — R&D BAA',
+    'None - Acme Widgets LLC', 'No incumbent — research grant opportunity', 'Not identified — research grant opportunity',
+    'Greenfield — research grant opportunity', 'New requirement — R&D BAA', 'Unknown (research grant opportunity)',
+    'Unknown (possibly Acme Widgets LLC)', 'Multiple (Acme Widgets LLC, Fake Corp)', 'None Technologies LLC',
+    'Greenfield Environmental Services LLC', 'Multiple Systems Inc', 'Not Known Consulting LLC', 'Acme Widgets LLC',
+  ])('"%s" -> not identified', (field) => {
+    expect(shown('rd-heavy', field)).toBe(NI);
   });
 
-  it('a company the input never names is not shown', () => {
-    expect(groundIncumbent('Acme Widgets LLC', promptFor(caseOf('rd-heavy')))).toBe(INCUMBENT_NOT_IDENTIFIED);
+  it('text around a real holder never reaches the customer: the data spelling is shown', () => {
+    for (const f of [`${QUILLON} (research grant opportunity)`, `${QUILLON} (and Fake Corp LLC)`, `${QUILLON}; research grant opportunity`,
+      'Quillon Federal Systems, Inc.', 'quillon federal systems', 'Quillon Federal', QUILLON]) {
+      expect(shown('rd-heavy', f)).toBe(QUILLON);
+    }
   });
 
-  it('"None", "Unknown" and an empty field name nobody and stay that way (unknown is never turned into a holder)', () => {
-    const ev = promptFor(caseOf('rd-heavy'));
-    expect(groundIncumbent('None', ev)).toBe('None');
-    expect(groundIncumbent('Unknown', ev)).toBe('Unknown');
-    expect(groundIncumbent('', ev)).toBe(INCUMBENT_NOT_IDENTIFIED);
-    expect(groundIncumbent(undefined, ev)).toBe(INCUMBENT_NOT_IDENTIFIED);
+  it('a different wording of a holder, or a non-leading part of it, reads not identified', () => {
+    expect(shown('rd-heavy', 'Quillon Systems')).toBe(NI);
+    expect(shown('rd-heavy', 'Federal Systems')).toBe(NI);
+    expect(shown('rd-heavy', 'Quillon')).toBe(NI); // one word is too little to name a holder with a longer name
+  });
+
+  // Gemini 4 Neon at eab5b12: real holder spellings from the repo, written the way a model writes them.
+  it.each([
+    ['AT&T ENTERPRISES, LLC', 'AT & T Enterprises'],
+    ['D&G SUPPORT SERVICES LLC', 'D & G Support Services'],
+    ['B&P SOLUTIONS, LLC', 'B & P Solutions'],
+    ['R & K ENTERPRISE SOLUTIONS INC', 'R&K Enterprise Solutions'],
+    ['T & D MECHANICAL, INC.', 'T&D Mechanical'],
+    ['ARBOR E & T LLC', 'Arbor E&T'],
+    ['BREAKFORTH SOLUTIONS INC.', 'Breakforth Solutions Incorporated'],
+    ['COLCHESTER GLOBAL INVESTORS LTD', 'Colchester Global Investors Limited'],
+    ['CREDENCE MANAGEMENT SOLUTIONS LLC', 'Credence Management Solutions Limited Liability Company'],
+    ['ACME (US) FEDERAL LLC', 'ACME (US) FEDERAL LLC'],
+    ['L-3 COMMUNICATIONS CORPORATION', 'L3 Communications'],
+    ['L3 HARRIS TECHNOLOGIES, INC.', 'L3Harris Technologies'],
+    ['CACI, INC. - FEDERAL', 'CACI Federal'],
+    ['CACI, INC. - FEDERAL', 'CACI - Federal'],
+    ['CACI, INC. - FEDERAL', 'CACI, INC. - FEDERAL'],
+    ['BLUE CORD DESIGN AND CONSTRUCTION, LLC', 'BLUE CORD DESIGN AND CONSTRUCTION, LLC; research grant opportunity'],
+    ['ADAMS AND ASSOCIATES INC', 'Adams and Associates; research grant opportunity'],
+    ['TRAINING, REHABILITATION, & DEVELOPMENT INSTITUTE, INC.', 'TRAINING, REHABILITATION, & DEVELOPMENT INSTITUTE, INC.; research grant opportunity'],
+    ['M/A-COM TECHNOLOGY SOLUTIONS INC', 'M/A-COM Technology Solutions; research grant opportunity'],
+    ['THE BOEING COMPANY', 'Boeing'],
+  ])('holder "%s" written as "%s" is shown as the data writes it', (holder, field) => {
+    expect(groundIncumbent(field, [holder, QUILLON])).toBe(holder);
+  });
+
+  it('two holders named in one field are both shown, each as the data writes it', () => {
+    expect(groundIncumbent('Quillon Federal Systems and AT & T Enterprises', [QUILLON, 'AT&T ENTERPRISES, LLC'])).toBe(`${QUILLON}; AT&T ENTERPRISES, LLC`);
+  });
+
+  // Initials are not matched: they collide with acquisition terms and would name the wrong holder.
+  it.each([
+    ['SCIENCE APPLICATIONS INTERNATIONAL CORPORATION', 'SAIC'],
+    ['BOOZ ALLEN ASSOCIATES LLC', 'BAA'],
+    ['REDSTONE DEFENSE INC', 'R&D'],
+    ['REDSTONE DEFENSE INC', 'RD'],
+  ])('holder "%s": "%s" reads not identified', (holder, field) => {
+    expect(groundIncumbent(field, [holder])).toBe(NI);
+  });
+
+  it('only holders the prompt shows count (recompetes 50, awards 30, contractors 20); "Unknown" is not a holder', () => {
+    const rec = Array.from({ length: 55 }, (_, i) => ({ incumbentName: i === 52 ? 'REDSTONE DEFENSE INC' : `HOLDER ${i} LLC` }));
+    const holders = briefingHolders({ recompetes: rec, awards: [{ recipientName: 'Unknown' }], contractors: [{ companyName: '' }] });
+    expect(holders).toHaveLength(50);
+    expect(groundIncumbent('Redstone Defense', holders)).toBe(NI);
+    expect(usableHolders(['Unknown', 'N/A', ' ', null, 'None', QUILLON, QUILLON])).toEqual([QUILLON]);
   });
 
   it('keeps the first `max` rows and their order; a missing array keeps none', () => {
-    const ev = promptFor(caseOf('rd-heavy'));
-    const out = dailyBriefingOpportunities([opp('None', 1), opp('None', 2), opp('None', 3)], ev, 2);
-    expect(out.map((o) => o.rank)).toEqual([1, 2]);
-    expect(dailyBriefingOpportunities(undefined, ev, 10)).toEqual([]);
+    const out = dailyBriefingOpportunities([opp('None', 1), opp('None', 2), opp('None', 3)], [QUILLON], 2);
+    expect(out.map((o) => [o.rank, o.incumbent])).toEqual([[1, NI], [2, NI]]);
+    expect(dailyBriefingOpportunities(undefined, [QUILLON], 10)).toEqual([]);
+  });
+
+  it('the eval checker agrees with the briefing when given the holder list', () => {
+    const c = caseOf('rd-heavy');
+    const flags = (incumbent: string) => groundBriefing({ opportunities: [opp(incumbent)], teamingPlays: [] }, promptFor(c), agenciesOf(c), briefingHolders(c.data))
+      .invented.filter((f) => f.kind === 'incumbent').map((f) => f.value);
+    expect(flags(QUILLON)).toEqual([]);
+    expect(flags('Quillon Federal Systems')).toEqual([]);
+    expect(flags(NI)).toEqual([]);
+    expect(flags('None')).toEqual([]);
+    expect(flags('None - Acme Widgets LLC')).toEqual(['None - Acme Widgets LLC']);
+    expect(flags('research grant opportunity')).toEqual(['research grant opportunity']);
+    expect(flags('R&D opportunity')).toEqual(['R&D opportunity']);
   });
 });

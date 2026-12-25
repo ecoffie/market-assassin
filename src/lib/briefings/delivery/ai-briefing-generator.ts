@@ -16,7 +16,7 @@ import { enrichContractsWithIntel, ContractIntelligence } from '../enrichment';
 import { prioritizeNaicsByIndustry } from '@/lib/industry-presets';
 import { fetchMultisiteForUser, MultisiteOpportunity, ScoredMultisiteOpportunity } from '../pipelines/multisite';
 import { extractAndParseJSON, generateBriefingJson } from './llm-router';
-import { groundBriefingIncumbents } from './incumbent-grounding';
+import { groundBriefingIncumbents, usableHolders } from './incumbent-grounding';
 import { extractAnglesFromBriefing, persistAngles, getRecentAngles, formatAnglesForPrompt } from '../angle-history';
 import { pickBriefingLenses, formatLensesForPrompt, seedFromString } from '../lenses';
 import { profileTargetAgencies } from '@/lib/profile/agencies-provenance';
@@ -411,7 +411,7 @@ export async function generateAIBriefing(
       userId: userEmail,
       generatedAt: new Date().toISOString(),
       briefingDate,
-      opportunities: dailyBriefingOpportunities(aiResponse.opportunities, userPrompt, maxOpps, briefingHolders(organizedData)),
+      opportunities: dailyBriefingOpportunities(aiResponse.opportunities, briefingHolders(organizedData), maxOpps),
       teamingPlays: (aiResponse.teamingPlays || []).slice(0, maxPlays),
       rawDataSummary: {
         recompetesAnalyzed: organizedData.recompetes.length,
@@ -456,22 +456,26 @@ export async function generateAIBriefing(
  * Build user prompt with profile and data
  */
 /**
- * The opportunities a daily briefing keeps: the first `max` the model returned, each incumbent grounded in the input
- * (incumbent-grounding.ts), initials checked against `holders`. A model answer with no opportunities array keeps none.
+ * The opportunities a daily briefing keeps: the first `max` the model returned, each incumbent grounded in the holder
+ * list the prompt showed (incumbent-grounding.ts). A model answer with no opportunities array keeps none.
  */
 // branch-tests-ok: both branches (array, missing array) are tested in incumbent-grounding.unit.test.ts
-export function dailyBriefingOpportunities(
-  opps: AIBriefingOpportunity[] | undefined, evidence: string, max: number, holders: readonly string[] = [],
-): AIBriefingOpportunity[] {
-  return groundBriefingIncumbents((Array.isArray(opps) ? opps : []).slice(0, max), evidence, holders);
+export function dailyBriefingOpportunities(opps: AIBriefingOpportunity[] | undefined, holders: readonly string[], max: number): AIBriefingOpportunity[] {
+  return groundBriefingIncumbents((Array.isArray(opps) ? opps : []).slice(0, max), holders);
 }
 
-/** Every holder the briefing's input names (recompete incumbents, award recipients, contractors), for initials. */
+/**
+ * The holders the daily prompt shows the model (buildUserPrompt sends recompetes 50, awards 30, contractors 20):
+ * recompete incumbents, award recipients and contractors. A holder the model never saw cannot ground its answer.
+ */
 export function briefingHolders(d: {
   recompetes: Array<{ incumbentName?: string | null }>; awards: Array<{ recipientName?: string | null }>; contractors: Array<{ companyName?: string | null }>;
 }): string[] {
-  return [...d.recompetes.map((r) => r.incumbentName), ...d.awards.map((a) => a.recipientName), ...d.contractors.map((c) => c.companyName)]
-    .filter((n): n is string => typeof n === 'string' && n.trim() !== '');
+  return usableHolders([
+    ...d.recompetes.slice(0, 50).map((r) => r.incumbentName),
+    ...d.awards.slice(0, 30).map((a) => a.recipientName),
+    ...d.contractors.slice(0, 20).map((c) => c.companyName),
+  ]);
 }
 
 export function buildUserPrompt(

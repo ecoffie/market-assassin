@@ -14,6 +14,7 @@
  * Company names the model suggests as teaming primes (targetPrimes, "Acme Systems Inc" in a rationale) are reported
  * as `unsourced` but do not fail: suggesting a prime is advice, not a claim about the input.
  */
+import { INCUMBENT_NOT_IDENTIFIED, holdersNamedIn } from '../delivery/incumbent-grounding';
 import { ungroundedFiguresInText } from '@/lib/ask-mindy/figure-grounding';
 import { namesIn } from '@/lib/ask-mindy/harness/names';
 
@@ -35,7 +36,7 @@ export function briefingText(b: DailyBriefingOutput): string {
 }
 
 /** Lower-case words joined by single spaces; "U.S." -> "us", punctuation dropped. */
-export const words = (s: string) => s.toLowerCase().replace(/\bu\.s\.(?=\s|$)/g, 'us').replace(/[’']s\b/g, '').replace(/[^a-z0-9&]+/g, ' ').trim();
+const words = (s: string) => s.toLowerCase().replace(/\bu\.s\.(?=\s|$)/g, 'us').replace(/[’']s\b/g, '').replace(/[^a-z0-9&]+/g, ' ').trim();
 const hasWords = (hay: string, needle: string) => needle !== '' && ` ${hay} `.includes(` ${needle} `);
 const LINK_WORDS = new Set(['of', 'the', 'and', 'for', '&']);
 
@@ -59,10 +60,10 @@ export function agencyInitials(name: string): string[] {
 }
 
 const LEGAL = /,?\s*\b(inc|llc|l\.l\.c|corp|corporation|company|co|ltd|llp|lp|pllc)\b\.?/gi;
-const NOT_A_NAME = /^(none\b.*|n\/a|na|unknown|tbd|not (specified|identified|listed|available|known)\b.*|no (current )?incumbent.*|greenfield.*|new requirement.*|various|multiple.*|several.*)$/i;
+const NOT_A_NAME = /^(none|n\/a|na|unknown|tbd|not (specified|identified|listed|available|known)|no (current )?incumbent.*|greenfield.*|new requirement.*|various|multiple.*|several.*)$/i;
 
-/** Is this company name (legal suffix ignored) in the evidence (already passed through `words`)? */
-export function companyIn(name: string, ev: string): boolean {
+/** Is this company name (legal suffix ignored) in the evidence? */
+function companyIn(name: string, ev: string): boolean {
   return hasWords(ev, words(name.replace(LEGAL, ' ')));
 }
 
@@ -93,8 +94,9 @@ const ORG_COMPANY = /\b(inc|llc|corp|corporation|company|co|ltd|llp|lp|pllc|tech
  * Facts the briefing states that its input does not contain.
  * @param evidence the user prompt the model was given (the rows it may cite)
  * @param agencies every agency / sub-agency / office name in that input (for initials such as "DISA")
+ * @param holders the holder names the input shows (briefingHolders); when given, incumbents are checked against them
  */
-export function groundBriefing(b: DailyBriefingOutput, evidence: string, agencies: readonly string[]): GroundingResult {
+export function groundBriefing(b: DailyBriefingOutput, evidence: string, agencies: readonly string[], holders?: readonly string[]): GroundingResult {
   const text = briefingText(b);
   const ev = words(evidence);
   const evCompact = evidence.toUpperCase().replace(/-/g, '');
@@ -122,7 +124,17 @@ export function groundBriefing(b: DailyBriefingOutput, evidence: string, agencie
     for (const field of [...str(o.agency), ...str(o.subAgency)]) {
       for (const part of field.split(/\s*(?:\/|>|›|\(|\)|,|;|\s[-–—]\s)\s*/)) if (!agencyOk(part)) add('agency', part.trim());
     }
-    for (const name of str(o.incumbent).flatMap(incumbentNames)) if (!companyIn(name, ev)) add('incumbent', name);
+    if (holders) {
+      // The same rule the briefing applies (incumbent-grounding.ts): a field names a holder from the list, is the
+      // not-identified text, or is a bare "None"/"Unknown"; anything else ("None - Acme LLC", a description) is flagged.
+      for (const field of str(o.incumbent)) {
+        const t = field.trim();
+        if (!t || t === INCUMBENT_NOT_IDENTIFIED || NOT_A_NAME.test(t) || holdersNamedIn(t, holders).length) continue;
+        add('incumbent', t);
+      }
+    } else {
+      for (const name of str(o.incumbent).flatMap(incumbentNames)) if (!companyIn(name, ev)) add('incumbent', name);
+    }
   }
   // "Department of ..." in free text.
   for (const m of text.matchAll(/\bDepartment of (?:the )?[A-Z][a-z]+(?:\s+(?:and\s+)?[A-Z][a-z]+)*/g)) if (!agencyOk(m[0])) add('agency', m[0]);
