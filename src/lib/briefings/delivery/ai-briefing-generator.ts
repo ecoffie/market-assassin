@@ -84,7 +84,7 @@ OUTPUT FORMAT (JSON):
       "rank": 1,
       "contractName": "descriptive name (not just numbers)",
       "agency": "Department / Sub-agency",
-      "incumbent": "current holder(s)",
+      "incumbent": "the holder(s) copied exactly as the data above writes them, or \"Not identified in the data\"",
       "value": "contract ceiling/amount with context",
       "window": "timeline, RFI status, solicitation date, industry day if known",
       "displacementAngle": "the STRATEGIC INSIGHT - why is this winnable NOW"

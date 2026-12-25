@@ -14,7 +14,7 @@
  * Company names the model suggests as teaming primes (targetPrimes, "Acme Systems Inc" in a rationale) are reported
  * as `unsourced` but do not fail: suggesting a prime is advice, not a claim about the input.
  */
-import { INCUMBENT_NOT_IDENTIFIED, holdersNamedIn, isPlaceholder, wordsNamingNoHolder } from '../delivery/incumbent-grounding';
+import { incumbentNotShownAsWritten } from '../delivery/incumbent-grounding';
 import { ungroundedFiguresInText } from '@/lib/ask-mindy/figure-grounding';
 import { namesIn } from '@/lib/ask-mindy/harness/names';
 
@@ -125,16 +125,10 @@ export function groundBriefing(b: DailyBriefingOutput, evidence: string, agencie
       for (const part of field.split(/\s*(?:\/|>|›|\(|\)|,|;|\s[-–—]\s)\s*/)) if (!agencyOk(part)) add('agency', part.trim());
     }
     if (holders) {
-      // The same rule the briefing applies (incumbent-grounding.ts): a field is only holders from the list, the
-      // not-identified text, or a whole placeholder value ("None", "Greenfield"). Anything else is flagged: a description, "None - Acme LLC",
-      // and a holder written next to an unlisted company ("Quillon ...; Fake Corp LLC"). The briefing drops those
-      // words; the checker reports that the model wrote them.
-      for (const field of str(o.incumbent)) {
-        const t = field.trim();
-        if (!t || t === INCUMBENT_NOT_IDENTIFIED || isPlaceholder(t)) continue; // whole value only: "Greenfield; Fake Corp LLC" is checked
-        if (holdersNamedIn(t, holders).length && !wordsNamingNoHolder(t, holders).length) continue;
-        add('incumbent', t);
-      }
+      // The briefing's own rule (incumbent-grounding.ts): flag every incumbent the briefing would not show as the model
+      // wrote it: a description, "None", a shortened name, a holder next to an unlisted company. Spelling differences
+      // the briefing treats as the same holder (case, punctuation, "&"/"and", legal words) are not flagged.
+      if (incumbentNotShownAsWritten(o.incumbent, holders)) add('incumbent', str(o.incumbent).join('; ').trim() || '(empty)');
     } else {
       for (const name of str(o.incumbent).flatMap(incumbentNames)) if (!companyIn(name, ev)) add('incumbent', name);
     }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadCases, promptFor, agenciesOf, type DailyCase } from '../../../../scripts/eval-briefing-daily';
 import { groundBriefing } from '../eval/daily-grounding';
 import { briefingHolders, dailyBriefingOpportunities, type AIBriefingOpportunity } from './ai-briefing-generator';
-import { INCUMBENT_NOT_IDENTIFIED, groundIncumbent, usableHolders, wordsNamingNoHolder } from './incumbent-grounding';
+import { INCUMBENT_NOT_IDENTIFIED, groundIncumbent, incumbentNotShownAsWritten, usableHolders } from './incumbent-grounding';
 
 const NI = INCUMBENT_NOT_IDENTIFIED;
 const CASES = new Map(loadCases().map((c) => [c.id, c]));
@@ -55,20 +55,44 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     expect(shown('rd-heavy', field)).toBe(NI);
   });
 
-  it('text around a real holder never reaches the customer: the data spelling is shown', () => {
-    for (const f of [`${QUILLON} (research grant opportunity)`, `${QUILLON} (and Fake Corp LLC)`, `${QUILLON}; research grant opportunity`,
-      'Quillon Federal Systems, Inc.', 'quillon federal systems', 'Quillon Federal', QUILLON]) {
+  it('a ";" part that is not wholly a holder name is dropped; the data spelling of the holder is shown', () => {
+    for (const f of [`${QUILLON}; research grant opportunity`, `${QUILLON}; Fake Corp LLC`, 'Quillon Federal Systems, Inc.',
+      'quillon federal systems', 'The Quillon Federal Systems L.L.C.', QUILLON]) {
       expect(shown('rd-heavy', f)).toBe(QUILLON);
     }
   });
 
-  it('a different wording of a holder, or a non-leading part of it, reads not identified', () => {
-    expect(shown('rd-heavy', 'Quillon Systems')).toBe(NI);
-    expect(shown('rd-heavy', 'Federal Systems')).toBe(NI);
-    expect(shown('rd-heavy', 'Quillon')).toBe(NI); // one word is too little to name a holder with a longer name
+  // Gemini 4 Neon at 553d1f9: every shortened name, initials or holder-plus-words guess named a wrong company in some
+  // list. A holder is named only by its whole name; anything else reads not identified.
+  it.each([
+    `${QUILLON} (research grant opportunity)`, `${QUILLON} (and Fake Corp LLC)`, 'Quillon Federal', 'Quillon Systems',
+    'Federal Systems', 'Quillon', 'QFS', 'Quillon Federal Partners LLC', 'None (previously Quillon Federal Systems)',
+    'Former Quillon Federal Systems subcontractor',
+  ])('rd-heavy: "%s" reads not identified', (field) => {
+    expect(shown('rd-heavy', field)).toBe(NI);
   });
 
-  // Gemini 4 Neon at eab5b12: real holder spellings from the repo, written the way a model writes them.
+  it.each([
+    [['GENERAL DYNAMICS CORPORATION', 'GENERAL DYNAMICS INFORMATION TECHNOLOGY, INC.'], 'General Dynamics Mission Systems'],
+    [['APEX CORP', 'APEX FEDERAL SYSTEMS LLC'], 'Apex Cyber Solutions LLC'],
+    [['THE BOEING COMPANY'], 'Not Boeing — Lockheed Martin'],
+    [['Multiple Award Solutions Inc'], 'Multiple award IDIQ'],
+    [['U.S. FACILITIES, INC.'], 'US Army'],
+    [['R & D ENTERPRISES LLC'], 'R&D BAA'],
+    [['A & S CONSTRUCTION INC'], 'Not applicable as research grant'],
+    [['N & A SERVICES LLC'], 'N/A'],
+    [['GREENFIELD INC'], 'Greenfield'],
+    [['ALPHA BETA CORP', 'BETA GAMMA LLC'], 'Alpha Beta Gamma LLC'],
+    [['CREDENCE MANAGEMENT SOLUTIONS LIMITED LIABILITY COMPANY'], 'CMS'],
+    [['AMBERLODE CONSTRUCTION LLC'], 'ACL'],
+    [['INFINITY TECHNOLOGY SERVICES LLC'], 'its'],
+    [['SCIENCE APPLICATIONS INTERNATIONAL CORPORATION'], 'SAIC'],
+    [['GENERAL DYNAMICS INFORMATION TECHNOLOGY, INC.', 'GENERAL DYNAMICS MISSION SYSTEMS, INC.'], 'General Dynamics'],
+  ])('holders %j: "%s" names no holder (never a wrong one)', (holders, field) => {
+    expect(groundIncumbent(field, holders)).toBe(NI);
+  });
+
+  // Real holder spellings from the repo (Neon at eab5b12 and 553d1f9), written the way a model writes them.
   it.each([
     ['AT&T ENTERPRISES, LLC', 'AT & T Enterprises'],
     ['D&G SUPPORT SERVICES LLC', 'D & G Support Services'],
@@ -86,68 +110,38 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     ['CACI, INC. - FEDERAL', 'CACI - Federal'],
     ['CACI, INC. - FEDERAL', 'CACI, INC. - FEDERAL'],
     ['BLUE CORD DESIGN AND CONSTRUCTION, LLC', 'BLUE CORD DESIGN AND CONSTRUCTION, LLC; research grant opportunity'],
-    ['ADAMS AND ASSOCIATES INC', 'Adams and Associates; research grant opportunity'],
+    ['BLUE CORD DESIGN AND CONSTRUCTION, LLC', 'Blue Cord Design & Construction'],
+    ['ADAMS AND ASSOCIATES INC', 'Adams & Associates'],
+    ['ERNST & YOUNG LLP', 'Ernst and Young'],
+    ['BUCHANAN & EDWARDS, INC.', 'Buchanan and Edwards'],
+    ['KEARNEY & COMPANY, P.C.', 'Kearney & Company'],
+    ['KEARNEY & COMPANY, P.C.', 'Kearney and Co.'],
+    ['DELOITTE & TOUCHE LLP', 'Deloitte & Touche L.L.P.'],
     ['TRAINING, REHABILITATION, & DEVELOPMENT INSTITUTE, INC.', 'TRAINING, REHABILITATION, & DEVELOPMENT INSTITUTE, INC.; research grant opportunity'],
     ['M/A-COM TECHNOLOGY SOLUTIONS INC', 'M/A-COM Technology Solutions; research grant opportunity'],
     ['THE BOEING COMPANY', 'Boeing'],
+    ['THE BUILDING PEOPLE LLC', 'The Building People'],
   ])('holder "%s" written as "%s" is shown as the data writes it', (holder, field) => {
     expect(groundIncumbent(field, [holder, QUILLON])).toBe(holder);
   });
 
-  // Codex review at c8794a3: holders sharing their first words must not add a second incumbent.
-  const GDIT = 'GENERAL DYNAMICS INFORMATION TECHNOLOGY, INC.';
-  const GDMS = 'GENERAL DYNAMICS MISSION SYSTEMS, INC.';
-  it('an exact name is one holder even when another holder starts with the same words', () => {
-    expect(groundIncumbent(GDIT, [GDIT, GDMS])).toBe(GDIT);
-    expect(groundIncumbent('General Dynamics Mission Systems', [GDIT, GDMS])).toBe(GDMS);
-  });
-  it('a shortened name two holders share names neither', () => {
-    expect(groundIncumbent('General Dynamics', [GDIT, GDMS])).toBe(NI);
-    expect(groundIncumbent('General Dynamics', [GDIT])).toBe(GDIT); // unique in the list: still found
-  });
-  it('a holder found only inside a longer holder name is not a second incumbent', () => {
-    expect(groundIncumbent('General Dynamics Information Technology', [GDIT, 'GENERAL DYNAMICS CORP'])).toBe(GDIT);
-  });
-  it('a holder named on its own later in the field is kept even when it also appears inside a longer name', () => {
+  it('several holders in one field are each shown as the data writes it', () => {
+    const ATT = 'AT&T ENTERPRISES, LLC';
+    expect(groundIncumbent('Quillon Federal Systems and AT & T Enterprises', [QUILLON, ATT])).toBe(`${QUILLON}; ${ATT}`);
+    expect(groundIncumbent(`${QUILLON}; THE BUILDING PEOPLE LLC`, [QUILLON, 'THE BUILDING PEOPLE LLC'])).toBe(`${QUILLON}; THE BUILDING PEOPLE LLC`);
+    const GDIT = 'GENERAL DYNAMICS INFORMATION TECHNOLOGY, INC.';
     const GD = 'GENERAL DYNAMICS CORP';
     expect(groundIncumbent('General Dynamics Information Technology; General Dynamics Corp', [GDIT, GD])).toBe(`${GDIT}; ${GD}`);
-    expect(groundIncumbent('General Dynamics Corp; General Dynamics Information Technology', [GDIT, GD])).toBe(`${GDIT}; ${GD}`);
-    expect(wordsNamingNoHolder('General Dynamics Information Technology; General Dynamics Corp', [GDIT, GD])).toEqual([]);
-  });
-  it('the words that name no holder are the ones the briefing drops', () => {
-    expect(wordsNamingNoHolder(`${QUILLON}; Fake Corp LLC`, [QUILLON])).toEqual(['fake']);
-    expect(wordsNamingNoHolder('Quillon Federal Systems and AT & T Enterprises', [QUILLON, 'AT&T ENTERPRISES, LLC'])).toEqual([]);
-    expect(wordsNamingNoHolder('SAIC', ['SCIENCE APPLICATIONS INTERNATIONAL CORPORATION'])).toEqual([]);
-    expect(wordsNamingNoHolder(GDIT, [GDIT, GDMS])).toEqual([]);
+    expect(groundIncumbent(GDIT, [GDIT, GD, 'GENERAL DYNAMICS MISSION SYSTEMS, INC.'])).toBe(GDIT);
+    expect(groundIncumbent([QUILLON, ATT], [QUILLON, ATT])).toBe(`${QUILLON}; ${ATT}`); // a list from the model
   });
 
-  it('two holders named in one field are both shown, each as the data writes it', () => {
-    expect(groundIncumbent('Quillon Federal Systems and AT & T Enterprises', [QUILLON, 'AT&T ENTERPRISES, LLC'])).toBe(`${QUILLON}; AT&T ENTERPRISES, LLC`);
-  });
-
-  // Initials name a holder only when unambiguous (Eric/Neon at eab5b12: "SAIC" was hidden).
-  it.each([
-    ['SCIENCE APPLICATIONS INTERNATIONAL CORPORATION', 'SAIC'],
-    ['COMPUTER SCIENCES CORPORATION', 'CSC'],
-    ['NORTHROP GRUMMAN CORPORATION', 'NGC'],
-    ['L & M TECHNOLOGIES INC', 'LMT'],
-    ['QUILLON FEDERAL SYSTEMS LLC', 'QFS'],
-  ])('holder "%s": "%s" is shown as the data writes it', (holder, field) => {
-    expect(groundIncumbent(field, [holder, 'AT&T ENTERPRISES, LLC'])).toBe(holder);
-  });
-
-  it.each([
-    ['BOOZ ALLEN ASSOCIATES LLC', 'BAA'], // an acquisition term, never initials
-    ['NATIONAL INSTITUTE HOLDINGS LLC', 'NIH'], // an agency
-    ['REDSTONE DEFENSE INC', 'R&D'], // two letters
-    ['REDSTONE DEFENSE INC', 'RD'],
-    ['SCIENCE APPLICATIONS INTERNATIONAL CORPORATION', 'SAIC research grant'], // not the whole field
-  ])('holder "%s": "%s" reads not identified', (holder, field) => {
-    expect(groundIncumbent(field, [holder])).toBe(NI);
-  });
-
-  it('initials two holders share read not identified', () => {
-    expect(groundIncumbent('CSC', ['COMPUTER SCIENCES CORPORATION', 'CENTRAL SECURITY CORP'])).toBe(NI);
+  // Gemini 4 Neon at 553d1f9 (per-user-snapshot): one company in ALL CAPS and Title Case is one holder.
+  it('one company spelled two ways in the data is one holder, shown in its first spelling', () => {
+    const holders = usableHolders([QUILLON, 'Quillon Federal Systems LLC', 'BOOZ ALLEN HAMILTON INC', 'BOOZ ALLEN HAMILTON INC.']);
+    expect(holders).toEqual([QUILLON, 'BOOZ ALLEN HAMILTON INC']);
+    expect(shown('per-user-snapshot', QUILLON)).toBe(QUILLON);
+    expect(shown('per-user-snapshot', 'Quillon Federal Systems LLC')).toBe(QUILLON);
   });
 
   it('only holders the prompt shows count (recompetes 50, awards 30, contractors 20); "Unknown" is not a holder', () => {
@@ -168,22 +162,20 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     expect(dailyBriefingOpportunities(undefined, [QUILLON], 10)).toEqual([]);
   });
 
-  it('the eval checker agrees with the briefing when given the holder list', () => {
+  it('the eval checker flags exactly what the briefing does not show as the model wrote it', () => {
     const c = caseOf('rd-heavy');
-    const flags = (incumbent: string) => groundBriefing({ opportunities: [opp(incumbent)], teamingPlays: [] }, promptFor(c), agenciesOf(c), briefingHolders(c.data))
+    const flags = (incumbent: unknown) => groundBriefing({ opportunities: [opp(incumbent as string)], teamingPlays: [] }, promptFor(c), agenciesOf(c), briefingHolders(c.data))
       .invented.filter((f) => f.kind === 'incumbent').map((f) => f.value);
-    expect(flags(QUILLON)).toEqual([]);
-    expect(flags('Quillon Federal Systems')).toEqual([]);
-    expect(flags(NI)).toEqual([]);
-    expect(flags('None')).toEqual([]);
-    expect(flags('None - Acme Widgets LLC')).toEqual(['None - Acme Widgets LLC']);
-    expect(flags('research grant opportunity')).toEqual(['research grant opportunity']);
-    expect(flags('R&D opportunity')).toEqual(['R&D opportunity']);
-    // Codex review at c8794a3: a listed holder next to an unlisted company is flagged, not passed.
-    expect(flags(`Quillon Federal Systems LLC; Fake Corp LLC`)).toEqual(['Quillon Federal Systems LLC; Fake Corp LLC']);
-    expect(flags(`${QUILLON} (research grant opportunity)`)).toEqual([`${QUILLON} (research grant opportunity)`]);
-    // Codex review at 07d7603: a placeholder word followed by an invented company is checked, not exempt.
-    for (const f of ['Greenfield; Fake Corp LLC', 'Multiple - Fake Corp LLC', 'No incumbent, Fake Corp LLC']) expect(flags(f)).toEqual([f]);
-    for (const f of ['Greenfield', 'No incumbent identified', 'Unknown']) expect(flags(f)).toEqual([]);
+    for (const f of [QUILLON, 'Quillon Federal Systems', 'The Quillon Federal Systems, Inc.', NI]) expect(flags(f)).toEqual([]);
+    for (const f of ['None', 'No incumbent identified', 'Greenfield', 'Unknown', 'Quillon Federal', 'QFS', 'None - Acme Widgets LLC',
+      'research grant opportunity', 'R&D opportunity', 'Quillon Federal Systems LLC; Fake Corp LLC', `${QUILLON} (research grant opportunity)`,
+      'Greenfield; Fake Corp LLC', 'Multiple - Fake Corp LLC', 'No incumbent, Fake Corp LLC']) expect(flags(f)).toEqual([f]);
+    expect(flags([QUILLON])).toEqual([]);
+    expect(flags(['Fake Corp LLC'])).toEqual(['Fake Corp LLC']);
+    // Every field the briefing writes passes its own checker; every other field is flagged exactly when the briefing changes it.
+    const holders = briefingHolders(c.data);
+    for (const f of [QUILLON, 'None', 'QFS', 'Quillon Federal', `${QUILLON}; Fake Corp LLC`, 'research grant opportunity']) {
+      expect(incumbentNotShownAsWritten(groundIncumbent(f, holders), holders)).toBe(false);
+    }
   });
 });
