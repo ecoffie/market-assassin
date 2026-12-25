@@ -411,7 +411,7 @@ export async function generateAIBriefing(
       userId: userEmail,
       generatedAt: new Date().toISOString(),
       briefingDate,
-      opportunities: dailyBriefingOpportunities(aiResponse.opportunities, userPrompt, maxOpps),
+      opportunities: dailyBriefingOpportunities(aiResponse.opportunities, userPrompt, maxOpps, briefingHolders(organizedData)),
       teamingPlays: (aiResponse.teamingPlays || []).slice(0, maxPlays),
       rawDataSummary: {
         recompetesAnalyzed: organizedData.recompetes.length,
@@ -457,11 +457,21 @@ export async function generateAIBriefing(
  */
 /**
  * The opportunities a daily briefing keeps: the first `max` the model returned, each incumbent grounded in the input
- * (incumbent-grounding.ts). A model answer with no opportunities array keeps none.
+ * (incumbent-grounding.ts), initials checked against `holders`. A model answer with no opportunities array keeps none.
  */
 // branch-tests-ok: both branches (array, missing array) are tested in incumbent-grounding.unit.test.ts
-export function dailyBriefingOpportunities(opps: AIBriefingOpportunity[] | undefined, evidence: string, max: number): AIBriefingOpportunity[] {
-  return groundBriefingIncumbents((Array.isArray(opps) ? opps : []).slice(0, max), evidence);
+export function dailyBriefingOpportunities(
+  opps: AIBriefingOpportunity[] | undefined, evidence: string, max: number, holders: readonly string[] = [],
+): AIBriefingOpportunity[] {
+  return groundBriefingIncumbents((Array.isArray(opps) ? opps : []).slice(0, max), evidence, holders);
+}
+
+/** Every holder the briefing's input names (recompete incumbents, award recipients, contractors), for initials. */
+export function briefingHolders(d: {
+  recompetes: Array<{ incumbentName?: string | null }>; awards: Array<{ recipientName?: string | null }>; contractors: Array<{ companyName?: string | null }>;
+}): string[] {
+  return [...d.recompetes.map((r) => r.incumbentName), ...d.awards.map((a) => a.recipientName), ...d.contractors.map((c) => c.companyName)]
+    .filter((n): n is string => typeof n === 'string' && n.trim() !== '');
 }
 
 export function buildUserPrompt(

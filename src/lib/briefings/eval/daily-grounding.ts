@@ -59,7 +59,7 @@ export function agencyInitials(name: string): string[] {
 }
 
 const LEGAL = /,?\s*\b(inc|llc|l\.l\.c|corp|corporation|company|co|ltd|llp|lp|pllc)\b\.?/gi;
-const NOT_A_NAME = /^(none\b.*|n\/a|na|unknown|tbd|not (specified|identified|listed|available|known)|no (current )?incumbent.*|greenfield.*|new requirement.*|various|multiple.*|several.*)$/i;
+const NOT_A_NAME = /^(none\b.*|n\/a|na|unknown|tbd|not (specified|identified|listed|available|known)\b.*|no (current )?incumbent.*|greenfield.*|new requirement.*|various|multiple.*|several.*)$/i;
 
 /** Is this company name (legal suffix ignored) in the evidence (already passed through `words`)? */
 export function companyIn(name: string, ev: string): boolean {
