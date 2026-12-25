@@ -459,6 +459,7 @@ export async function generateAIBriefing(
  * The opportunities a daily briefing keeps: the first `max` the model returned, each incumbent grounded in the input
  * (incumbent-grounding.ts). A model answer with no opportunities array keeps none.
  */
+// branch-tests-ok: both branches (array, missing array) are tested in incumbent-grounding.unit.test.ts
 export function dailyBriefingOpportunities(opps: AIBriefingOpportunity[] | undefined, evidence: string, max: number): AIBriefingOpportunity[] {
   return groundBriefingIncumbents((Array.isArray(opps) ? opps : []).slice(0, max), evidence);
 }
