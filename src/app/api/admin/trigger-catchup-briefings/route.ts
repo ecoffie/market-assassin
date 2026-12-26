@@ -22,6 +22,10 @@ import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const BATCH_SIZE = 10; // Reduced to fit within 60s Vercel timeout (~6s/user)
 
+// A weekly skip row (#3684) records why no weekly went out; it is not a delivery and never blocks the daily catch-up.
+type LogRow = { user_email: string; delivery_status?: string | null; briefing_type?: string | null };
+const countsAsProcessed = (r: LogRow) => !(r.briefing_type === 'weekly' && r.delivery_status === 'skipped');
+
 // Auth: human via ?password=ADMIN_PASSWORD, or the cron dispatcher via
 // Bearer CRON_SECRET / x-cron-dispatch header (see /api/cron/dispatch).
 function authed(request: NextRequest): boolean {
@@ -59,7 +63,7 @@ export async function GET(request: NextRequest) {
     .from('briefing_log')
     // truncation-ok: scoped to ONE briefing_date — daily sends peak at 164 rows (measured
     // 2026-08-23; briefing_log is 56,685 rows, but the PREDICATE is the population).
-    .select('user_email, delivery_status')
+    .select('user_email, delivery_status, briefing_type')
     .eq('briefing_date', today)
     .in('delivery_status', ['sent', 'skipped']);
   if (processedError) {
@@ -67,9 +71,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Could not read the delivery log. Try again shortly.' }, { status: 503 });
   }
 
-  const processedEmails = new Set((processedToday || []).map((s: { user_email: string }) => s.user_email));
-  const sentCount = (processedToday || []).filter((s: { delivery_status: string }) => s.delivery_status === 'sent').length;
-  const skippedCount = (processedToday || []).filter((s: { delivery_status: string }) => s.delivery_status === 'skipped').length;
+  // A weekly skip row (it records why no weekly was sent) is not a delivery: it never blocks the daily catch-up.
+  // Every other row counts exactly as before, so the set of customers mailed is unchanged.
+  const processedRows = ((processedToday || []) as LogRow[]).filter(countsAsProcessed);
+  const processedEmails = new Set(processedRows.map(s => s.user_email));
+  const sentCount = processedRows.filter(s => s.delivery_status === 'sent').length;
+  const skippedCount = processedRows.filter(s => s.delivery_status === 'skipped').length;
 
   // Get total eligible users
   const audienceResolution = await resolveBriefingAudience(supabase);
@@ -106,7 +113,7 @@ export async function GET(request: NextRequest) {
       .from('briefing_log')
       // truncation-ok: scoped to ONE briefing_date — daily sends peak at 164 rows (measured
       // 2026-08-23); briefing_log is 56,685 rows but the PREDICATE is the population.
-      .select('user_email')
+      .select('user_email, delivery_status, briefing_type')
       .eq('briefing_date', today)
       .in('delivery_status', ['sent', 'skipped']);
     if (freshProcessedError) {
@@ -118,7 +125,7 @@ export async function GET(request: NextRequest) {
       }, { status: 503 });
     }
 
-    const freshProcessedEmails = new Set((freshProcessed || []).map((s: { user_email: string }) => s.user_email));
+    const freshProcessedEmails = new Set(((freshProcessed || []) as LogRow[]).filter(countsAsProcessed).map(s => s.user_email));
     const usersToProcess = freshAudience.users
       .filter(u => !freshProcessedEmails.has(u.email))
       .slice(0, BATCH_SIZE);
@@ -185,7 +192,7 @@ export async function GET(request: NextRequest) {
         await supabase.from('briefing_log').update({
           delivery_status: 'sent',
           email_sent_at: new Date().toISOString(),
-        }).eq('user_email', user.email).eq('briefing_date', today);
+        }).eq('user_email', user.email).eq('briefing_date', today).eq('briefing_type', 'daily'); // never a weekly row
 
         totalSent++;
         console.log(`[CatchupBriefings] ✅ Sent to ${user.email}`);

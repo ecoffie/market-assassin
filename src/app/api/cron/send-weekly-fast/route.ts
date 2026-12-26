@@ -15,6 +15,7 @@ import {
   recordBriefingProgramDelivery,
   resolveBriefingAudience,
 } from '@/lib/briefings/delivery/rollout';
+import { isWeeklySettled, WEEKLY_SKIP_REASONS, weeklySkipRow, type WeeklySkipReason } from '@/lib/briefings/weekly-skip-log';
 import { logToolError, recordToolSuccess, ToolNames, ErrorTypes } from '@/lib/tool-errors';
 import { MINDY_APP_URL } from '@/lib/mindy/email-branding';
 import { hashNaicsProfile } from '@/lib/briefings/naics-profile-hash';
@@ -314,16 +315,18 @@ function getSupabase() {
 
     // Step 2: Get users to process
     const audienceResolution = await resolveBriefingAudience(getSupabase());
-    let usersToProcess = audienceResolution.users.filter(u => u.naics_codes.length > 0);
     activeCohortId = audienceResolution.activeCohort?.id || null;
-
     // Internal test accounts never receive a scheduled briefing; an explicit
     // ?email= QA run below can still reach one on purpose.
+    let usersToProcess = audienceResolution.users;
     if (!testEmail) usersToProcess = usersToProcess.filter(u => !isInternalTestAccount(u.email));
+    if (testEmail) usersToProcess = usersToProcess.filter(u => u.email === testEmail.toLowerCase());
+    // Entitled but nothing to match on: logged as 'no NAICS' below, never silently dropped.
+    const noNaicsUsers = usersToProcess.filter(u => !(u.naics_codes?.length > 0));
+    usersToProcess = usersToProcess.filter(u => u.naics_codes?.length > 0);
 
     if (testEmail) {
-      usersToProcess = usersToProcess.filter(u => u.email === testEmail.toLowerCase());
-      if (usersToProcess.length === 0) {
+      if (usersToProcess.length === 0 && noNaicsUsers.length === 0) {
         return NextResponse.json({
           success: false,
           error: `No user found with email: ${testEmail}`,
@@ -339,7 +342,7 @@ function getSupabase() {
       // 56,685 rows, but TABLE SIZE IS NOT THE POPULATION — the predicate is. Revisit if daily sends
       // ever approach ~1,000 users/day.
       // truncation-ok: predicate-bounded (see the note above) — measured, not assumed.
-      .select('user_email')
+      .select('user_email, delivery_status, tools_included')
       .eq('briefing_date', weekOf)
       .eq('briefing_type', 'weekly')
       .in('delivery_status', ['sent', 'skipped']);
@@ -355,7 +358,41 @@ function getSupabase() {
       }, { status: 503 });
     }
 
-    const sentEmails = new Set((sentThisWeek || []).map((s: { user_email: string }) => s.user_email));
+    type LogRow = { user_email: string; delivery_status?: string | null; tools_included?: string[] | null };
+    const logRows = (sentThisWeek || []) as LogRow[];
+    // A retryable skip (no NAICS / no template) is not settled, so a later run this week tries again.
+    const sentEmails = new Set(logRows.filter(isWeeklySettled).map(s => s.user_email));
+    // A skip row is never written over a delivered briefing.
+    const deliveredEmails = new Set(logRows.filter(s => s.delivery_status === 'sent').map(s => s.user_email));
+    const skipCounts: Record<WeeklySkipReason, number> = { no_naics: 0, no_template: 0, no_opportunities: 0 };
+    const logSkip = async (email: string, reason: WeeklySkipReason, detail?: Record<string, unknown>) => {
+      if (deliveredEmails.has(email)) return;
+      skipCounts[reason]++;
+      // Never throws: one customer's unsaved reason must not stop the send for everyone after them.
+      let failure: string | undefined;
+      try {
+        const { error } = await getSupabase().from('briefing_log')
+          .upsert(weeklySkipRow(email, weekOf, reason, detail), { onConflict: 'user_email,briefing_date,briefing_type' });
+        failure = error?.message;
+      } catch (err) {
+        failure = err instanceof Error ? err.message : String(err);
+      }
+      if (failure === undefined) return;
+      console.error(`[SendWeeklyFast] could not log skip (${reason}) for ${email}:`, failure);
+      await logToolError({
+        tool: ToolNames.BRIEFINGS,
+        errorType: ErrorTypes.INTERNAL,
+        errorMessage: `Weekly skip row not written (${WEEKLY_SKIP_REASONS[reason].message}): ${failure}`,
+        userEmail: email,
+        requestPath: '/api/cron/send-weekly-fast',
+      }).catch(() => {});
+    };
+
+    for (const u of noNaicsUsers) {
+      if (sentEmails.has(u.email)) continue;
+      await logSkip(u.email, 'no_naics');
+    }
+
     usersToProcess = usersToProcess
       .filter(u => !sentEmails.has(u.email))
       .slice(0, BATCH_SIZE);
@@ -380,12 +417,14 @@ function getSupabase() {
         if (!template) {
           noTemplateCount++;
           await queueForRetry(getSupabase(), user.email, userNaics, 'No matching template (exact or prefix)', weekOf);
+          await logSkip(user.email, 'no_template', { naics: userNaics });
           continue;
         }
 
         const templateBriefing = template.briefing_content as WeeklyBriefing;
         if (!templateBriefing) {
           briefingsSkipped++;
+          await logSkip(user.email, 'no_template', { naics: userNaics, template_empty: true });
           continue;
         }
         // Clone per user so agency/sanitization filtering never mutates the shared template map.
@@ -414,6 +453,10 @@ function getSupabase() {
         }
         if (briefing.opportunities.length === 0) {
           briefingsSkipped++;
+          await logSkip(user.email, 'no_opportunities', {
+            template_opportunities: opportunities.kept.length,
+            dropped_off_agency: agencyFilteredOpps.droppedOffAgency,
+          });
           continue;
         }
         const calendar = sanitizeBriefingCalendar(briefing.calendar || []);
@@ -508,6 +551,7 @@ function getSupabase() {
       briefingsSkipped,
       briefingsFailed,
       noTemplateCount,
+      skipReasons: skipCounts,
       prefixMatchCount,
       templatesAvailable: templates.length,
       prefixMappings: prefixMap.size,

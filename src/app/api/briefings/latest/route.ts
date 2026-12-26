@@ -13,6 +13,7 @@ import { createClient } from '@supabase/supabase-js';
 import { hasProAccess } from '@/lib/access/resolve-access';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { NOT_SKIPPED } from '@/lib/briefings/weekly-skip-log';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -59,6 +60,7 @@ function getSupabase() {
     .from('briefing_log')
     .select('id, briefing_date, briefing_type, briefing_content, items_count, created_at')
     .eq('user_email', auth.email!)
+    .or(NOT_SKIPPED) // a skip row records why nothing was sent; it is not a briefing
     .lte('briefing_date', today)
     .order('briefing_date', { ascending: false })
     .order('created_at', { ascending: false })

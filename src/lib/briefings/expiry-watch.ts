@@ -19,6 +19,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fingerprint } from '@/lib/ops-alert-dedup';
 import { rowHealth, ENTITLING_TIERS } from './entitlement-semantics';
+import { NOT_SKIPPED } from '@/lib/briefings/weekly-skip-log';
 
 export interface ExpiryFinding {
   email: string;
@@ -66,6 +67,7 @@ export async function findExpiringEntitlements(
     const { data, error } = await supabase
       .from('briefing_log')
       .select('user_email, briefing_date')
+      .or(NOT_SKIPPED) // a skip row means nothing was received
       .gte('briefing_date', cutoff)
       .range(from, from + 999);
     if (error) return { findings: [], checked: rows.length, error: error.message };
