@@ -322,7 +322,7 @@ export async function getAwardDetail(
         : degraded
         ? `Mindy's award table could not be read for ${piid || rawId || 'this award'} (temporary error) — retry; do NOT state the award doesn't exist.`
         : grounded
-        ? `${holder} — ${award!.ceiling ? `ceiling $${award!.ceiling.toLocaleString()}` : 'ceiling n/a'}${award!.popPotentialEnd ? `, expires ${award!.popPotentialEnd}` : ''}${award!.parentIdvPiid ? `, under vehicle ${award!.parentIdvPiid}` : ''}. Status: ${result.status}${result.days_until_end !== null ? ` (${result.days_until_end} days to end)` : ''}.${successor ? ` Successor probe: ${successor.state}.` : ''}`
+        ? `${holder} — ${award!.ceiling ? `ceiling $${award!.ceiling.toLocaleString()}` : 'ceiling n/a'}${award!.popEnd ? `, current period ends ${award!.popEnd} (options may run later; not in the copy)` : ''}${award!.parentIdvPiid ? `, under vehicle ${award!.parentIdvPiid}` : ''}. Status: ${result.status}${result.days_until_end !== null ? ` (${result.days_until_end} days to end)` : ''}.${successor ? ` Successor probe: ${successor.state}.` : ''}`
         : relatedCount
         ? `No award record for ${piid || rawId}; related_announced_actions lists ${relatedCount} announced modification(s) or order(s) referencing this contract (announced by DoD; not in our copy of the award record). Each amount is that action's value, not the award's.`
         : `${piid || rawId || 'No key given'}: ${missNote ?? 'nothing to look up.'} Do not invent award figures.`,
@@ -333,7 +333,7 @@ export async function getAwardDetail(
         : excludedAll
         ? 'Say Mindy\'s copy holds the contract number but no award fits the filters given; ask which filter to change. Never say the award does not exist.'
         : grounded
-        ? `Cite obligated→ceiling as the prize size, the parent IDV as the gate to compete, and popPotentialEnd as the recompete window. All figures trace to the returned award object.${announcementNote}`
+        ? `Cite obligated→ceiling as the prize size, the parent IDV as the gate to compete, and popEnd as the end of the current period (popPotentialEnd is blank: the copy does not hold option years). All figures trace to the returned award object.${announcementNote}`
         : relatedCount
         ? 'Present related_announced_actions only as orders or modifications referencing this contract (announced by DoD; not in our copy of the award record), never as the award itself. Never attribute an action\'s amount or contractor to the parent contract.'
         : 'Repeat _meta.source_note (not in the copy), never that the award does not exist. Do not invent numbers.',

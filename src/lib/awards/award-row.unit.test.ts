@@ -63,6 +63,11 @@ describe('readAward', () => {
     expect(saved).toHaveBeenCalledWith('award', 'N0018921F3006', 'mcp');
   });
 
+  it('a full page of rows on one number is unavailable, not a trusted partial list', async () => {
+    awardTable.reset(Array.from({ length: 200 }, (_, i) => awardRow({ contract_id: `CONT_AWD_36C24823P1623_${i}`, incumbent_uei: `UEI${i}` })));
+    expect((await readAward({ piid: '36C24823P1623' }, 'app')).state).toBe('unavailable');
+  });
+
   it('a legacy grouped row is not a contract, so it is a miss', async () => {
     awardTable.reset([awardRow({ contract_id: 'grouped-1', piid: 'GROUPED1', quality_flag: 'grouped_synthetic' })]);
     expect((await readAward({ id: 'grouped-1' }, 'app')).state).toBe('not_in_copy');
@@ -82,7 +87,7 @@ describe('readAward', () => {
 describe('awardFromRow: a missing field stays blank', () => {
   it('an amount the row does not hold is null, never $0', () => {
     const a = awardFromRow(awardRow({ total_obligation: null, potential_total_value: null, set_aside_type: null }));
-    expect(a).toMatchObject({ obligated: null, currentValue: null, ceilingSource: 'not_reported', setAsideDescription: null, fundingAccount: null, recipientCity: '' });
+    expect(a).toMatchObject({ obligated: null, currentValue: null, ceilingSource: 'not_reported', setAsideDescription: null, popEnd: '2027-08-31', popPotentialEnd: null, fundingAccount: null, recipientCity: '' });
   });
   it('a ceiling equal to the obligation is an obligation copy, so not reported', () => {
     expect(awardFromRow(awardRow({ potential_total_value: 4307059.84 })).ceilingSource).toBe('not_reported');

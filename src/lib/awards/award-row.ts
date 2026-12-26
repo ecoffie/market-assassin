@@ -37,8 +37,8 @@ export interface AwardKey extends PiidNarrowing {
 type Row = Record<string, unknown>;
 
 const READ_TIMEOUT_MS = 4_000;
-/** Rows read for one contract number. The most seen is 28 awards sharing one number (#3465). */
-const MAX_SHARED = 1_000;
+/** Rows read for one contract number. The most seen is 28 awards sharing one number (#3465). A full page is refused, not trusted. */
+const MAX_SHARED = 200;
 /** Dollar figures the sync quarantined: shown as not reported, never as an amount. */
 const BAD_VALUE_FLAGS = new Set(['implausible_value', 'placeholder_value', 'sentinel_value']);
 /** Legacy "recipient + agency + NAICS" groups. Not a contract, so never an award. */
@@ -67,7 +67,6 @@ export function awardFromRow(r: Row): AwardDetail {
   const badValue = BAD_VALUE_FLAGS.has(String(r.quality_flag ?? ''));
   const obligated = badValue ? null : reportedAmount(r.total_obligation);
   const { ceiling } = badValue ? { ceiling: null } : contractCeiling(r as Parameters<typeof contractCeiling>[0]);
-  const end = date(r.period_of_performance_current_end);
   const recipientName = text(r.incumbent_name);
   const award: AwardDetail = {
     awardId: text(r.piid) || id,
@@ -85,8 +84,8 @@ export function awardFromRow(r: Row): AwardDetail {
     parentIdvId: parent_vehicle_id,
     parentIdvPiid: parent_vehicle_piid,
     popStart: date(r.period_of_performance_start),
-    popEnd: end,
-    popPotentialEnd: end,
+    popEnd: date(r.period_of_performance_current_end),
+    popPotentialEnd: null, // the row holds the current period's end only; options may run later
     naicsCode: cleanNaicsCode(r.naics_code as string | null) ?? '',
     naicsDescription: text(r.naics_description),
     pscCode: text(r.psc_code),
@@ -160,6 +159,7 @@ export async function readAward(key: AwardKey, surface: MissedKeySurface): Promi
     const { data, error } = await (id ? base.eq('contract_id', id) : base.eq('piid', piid))
       .order('contract_id').limit(id ? 1 : MAX_SHARED).abortSignal(AbortSignal.timeout(READ_TIMEOUT_MS));
     if (error) return { state: 'unavailable', reason: error.message };
+    if (!id && (data?.length ?? 0) >= MAX_SHARED) return { state: 'unavailable', reason: `more than ${MAX_SHARED - 1} rows share this number` };
     const rows = dropLegacyDuplicates(((data ?? []) as unknown as Row[]).filter((r) => r.quality_flag !== NOT_A_CONTRACT));
     if (!rows.length) {
       void saveMissedKey('award', id || piid, surface);
