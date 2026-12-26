@@ -7,18 +7,13 @@
  * Only bureau-anchored children are checkable here. An office_code child (NAVFAC/NAVAIR/NAVSEA) anchors on
  * contracting_office, which the bureau census does not count: it is reported as `not_checkable`, never as 0.
  */
-import { FORECAST_CHILD_IDENTITIES, type ForecastChildIdentity } from '@/lib/forecasts/agency-identity';
+import { FORECAST_CHILD_IDENTITIES, bureauMatchesChild, type ForecastChildIdentity } from '@/lib/forecasts/agency-identity';
 import type { CensusRow } from './bureau-census';
 
 export type FloorVerdict = 'ok' | 'below_audit' | 'not_subset' | 'reaudit' | 'not_checkable';
 export interface FloorResult { key: string; parent: string; audited: number; measured: number | null; parentRows: number | null; verdict: FloorVerdict }
 
-function matches(c: ForecastChildIdentity, bureau: string): boolean {
-  const a = c.anchor;
-  if (a.kind === 'bureau_exact') return a.values.includes(bureau);
-  if (a.kind === 'bureau_component') return a.components.some((comp) => bureau === comp || bureau.startsWith(`${comp}/`));
-  return false;
-}
+const matches = bureauMatchesChild;
 
 export function checkChildFloors(census: readonly CensusRow[], children: readonly ForecastChildIdentity[] = FORECAST_CHILD_IDENTITIES): FloorResult[] {
   return children.map((c) => {
