@@ -14,34 +14,46 @@ type Turn = { case: string; planner_calls: Call[]; answer: Call };
 const root = join(__dirname, '..', '..', '..');
 const ceilings = (JSON.parse(readFileSync(join(__dirname, 'model-output-ceilings.json'), 'utf8')) as { slots: Record<string, Ceiling> }).slots;
 const RUN_FILE = 'docs/benchmarks/gpt4o-exit/lengths-8811977.json';
-const run = JSON.parse(readFileSync(join(root, RUN_FILE), 'utf8'));
+const BID_FILE = 'docs/benchmarks/gpt4o-exit/bid-lengths-de9fbc0.json';
+const read = (f: string) => JSON.parse(readFileSync(join(root, f), 'utf8'));
+const run = read(RUN_FILE);
+const bid = read(BID_FILE);
 const turns = (cfg: string): Turn[] => run.askMindy.configs[cfg].turns;
 
-// Each slot that cites the run file, and the calls in it that measure that slot.
-const CALLS: Record<string, () => Call[]> = {
-  'ask-mindy.planner:chat': () => turns('current').flatMap((t) => t.planner_calls),
-  'ask-mindy.answer:chat': () => turns('current').map((t) => t.answer),
-  'ASK_MINDY_SLOTS.downgrade': () => turns('over-budget-terra').flatMap((t) => [...t.planner_calls, t.answer]),
-  'ask-mindy.answer:answerFallback': () => turns('fallback-luna').map((t) => t.answer),
-  'briefing.daily:openai': () => run.dailyBriefing.calls,
-  'llm.reasoning.vault-doc-parse:vaultDocParse': () => run.vaultParse.calls,
+// Each slot that cites a run file, that file, and the calls in it that measure that slot.
+const CALLS: Record<string, { file: string; calls: () => Call[] }> = {
+  'ask-mindy.planner:chat': { file: RUN_FILE, calls: () => turns('current').flatMap((t) => t.planner_calls) },
+  'ask-mindy.answer:chat': { file: RUN_FILE, calls: () => turns('current').map((t) => t.answer) },
+  'ASK_MINDY_SLOTS.downgrade': { file: RUN_FILE, calls: () => turns('over-budget-terra').flatMap((t) => [...t.planner_calls, t.answer]) },
+  'ask-mindy.answer:answerFallback': { file: RUN_FILE, calls: () => turns('fallback-luna').map((t) => t.answer) },
+  'briefing.daily:openai': { file: RUN_FILE, calls: () => run.dailyBriefing.calls },
+  'llm.reasoning.vault-doc-parse:vaultDocParse': { file: RUN_FILE, calls: () => run.vaultParse.calls },
+  'llm.reasoning.proposal-bid-gates:proposalBidGates': { file: BID_FILE, calls: () => bid.bidGates.calls },
+  'llm.reasoning.bid-no-bid:bidNoBid': { file: BID_FILE, calls: () => bid.bidNoBid.calls },
 };
 
 describe('model-output-ceilings: entries that cite a per-call run file match it', () => {
-  const citing = Object.entries(ceilings).filter(([, c]) => c.evidence?.includes(RUN_FILE)).map(([k]) => k).sort();
-
-  it('every entry citing the file is mapped to its calls, and every mapped slot cites it', () => {
-    expect(citing).toEqual(Object.keys(CALLS).sort());
+  it.each([RUN_FILE, BID_FILE])('every entry citing %s is mapped to its calls, and every slot mapped to it cites it', (file) => {
+    const citing = Object.entries(ceilings).filter(([, c]) => c.evidence?.includes(file)).map(([k]) => k).sort();
+    expect(citing).toEqual(Object.keys(CALLS).filter((k) => CALLS[k].file === file).sort());
   });
 
   it.each(Object.keys(CALLS))('%s: longest output, model and finish come from the saved calls', (key) => {
     const entry = ceilings[key];
-    const calls = CALLS[key]();
+    const calls = CALLS[key].calls();
     expect(calls.length).toBeGreaterThan(0);
     expect(new Set(calls.map((c) => c.model))).toEqual(new Set([entry.model]));
     expect(entry.longest_output_tokens).toBe(Math.max(...calls.map((c) => c.output_tokens)));
     expect(calls.filter((c) => c.finish === 'length')).toEqual([]);
     expect(entry.longest_output_tokens!).toBeLessThan(entry.ceiling_tokens!);
+    // A call that records the limit it was sent stays under that limit.
+    expect(calls.filter((c) => typeof c.max_tokens === 'number' && c.output_tokens >= c.max_tokens)).toEqual([]);
+  });
+
+  it('the bid entries use the ceiling the run recorded as sent', () => {
+    expect(ceilings['llm.reasoning.proposal-bid-gates:proposalBidGates'].ceiling_tokens).toBe(bid.bidGates.ceiling_tokens);
+    expect(ceilings['llm.reasoning.bid-no-bid:bidNoBid'].ceiling_tokens).toBe(bid.bidNoBid.ceiling_tokens);
+    expect(bid.exit_code).toBe(0);
   });
 
   it('the answer-fallback calls were all answered by the fallback', () => {
