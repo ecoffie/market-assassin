@@ -20,10 +20,11 @@
  *  - $500M targets ~3,000: 1,007 at $1B+ plus an estimated ~1,700 of the $100M–$1B band
  *    (log-uniform assumption). Verify against the URL count of sitemap-contractors.xml after
  *    deploy and adjust here.
+ *  - $10M again (Eric, 2026-12-26), so profiles of $10M–$500M firms can be found in search.
  */
 import { isThinContractor } from '@/lib/seo/warm-priority';
 
-export const CONTRACTOR_INDEX_MIN_OBLIGATED = 500_000_000;
+export const CONTRACTOR_INDEX_MIN_OBLIGATED = 10_000_000;
 
 /** Are profile and /contracts pages for this contractor offered to Google? */
 export function contractorIndexable(
