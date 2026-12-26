@@ -80,6 +80,8 @@ async function thursdayThenFriday(users: Json[]) {
   expect(res).toMatchObject({ briefingsSent: users.length, briefingsFailed: 0 });
   return users.map((u) => h.sent.find((m) => m.to === u.email)!);
 }
+/** The market-wide counts the generator writes itself from NOTICES. They have no sourceId. */
+const COUNTS = ['12 matched active SAM notices', '2 Sources Sought / RFI notices are open', '1 active solicitation-stage notices'];
 const shown = (items: Array<[string, unknown]>, html: string) => items.map(([name]) => name).filter((name) => html.includes(name));
 
 beforeEach(() => {
@@ -105,5 +107,12 @@ describe('weekly briefing: generated plays and signals name the opportunity they
     const [m] = await thursdayThenFriday([UNCONFIRMED]);
     expect(shown(PLAYS, m.html)).toEqual(expect.arrayContaining(['Education Data Partnership', 'VA Records Partnership']));
     expect(shown(SIGNALS, m.html)).toEqual(expect.arrayContaining(['Education modernization news', 'VA modernization news']));
+  });
+
+  it('SAM notice counts: a customer without a confirmed list keeps them, a confirmed customer in the same run does not', async () => {
+    const [confirmed, unconfirmed] = await thursdayThenFriday([CIVILIAN, UNCONFIRMED]);
+    for (const body of [unconfirmed.html, unconfirmed.text]) for (const count of COUNTS) expect(body).toContain(count);
+    for (const body of [confirmed.html, confirmed.text]) for (const count of COUNTS) expect(body).not.toContain(count);
+    expect(shown(SIGNALS, confirmed.html)).toEqual(['Education modernization news']);
   });
 });

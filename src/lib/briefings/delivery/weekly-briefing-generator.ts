@@ -643,11 +643,12 @@ Return ONLY valid JSON.`;
     recommendedApproach: String(row.recommendedApproach || ''),
   }));
 
-  // Only an item that copied the sourceId of an opportunity in this briefing is stored. The SAM notice counts are about
-  // the whole market, not one opportunity, so they have no sourceId and are left out too.
+  // Only a play or signal that copied the sourceId of an opportunity in this briefing is stored. The SAM notice counts
+  // are the one exception: they are about the whole market, so they never get an id. The send drops them for a customer
+  // with a confirmed agency list, because the count can include agencies they left out.
   const sourceIds = new Set(opportunities.map((o) => o.sourceId));
   const plays = keepLinkedToOpportunities(teamingPlays, sourceIds);
-  const signals = keepLinkedToOpportunities([...buildWeeklyNoticeSignals(noticeSummary), ...llmSignals], sourceIds);
+  const signals = keepLinkedToOpportunities(llmSignals, sourceIds);
   if (plays.dropped + signals.dropped > 0) {
     console.warn(`[WeeklyBriefingGen] dropped ${plays.dropped} teaming plays and ${signals.dropped} market signals with no matching sourceId (${provider}/${model})`);
   }
@@ -656,7 +657,7 @@ Return ONLY valid JSON.`;
     weekOf: weekOfDate,
     opportunities,
     teamingPlays: plays.kept,
-    marketSignals: signals.kept.slice(0, 6),
+    marketSignals: [...buildWeeklyNoticeSignals(noticeSummary), ...signals.kept].slice(0, 6),
     calendar: calendarEntriesFromSources(verifiedSourcesFromContracts(catalogContracts)),
     processingTimeMs: 0,
     llmProvider: provider,
