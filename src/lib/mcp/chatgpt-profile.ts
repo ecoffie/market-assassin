@@ -134,7 +134,7 @@ export const CHATGPT_TOOL_COPY: Readonly<Record<string, ChatgptToolCopy>> = {
   lookup_sam_entity: {
     title: 'SAM.gov Registration',
     description:
-      'Check a company\'s live SAM.gov registration: UEI and CAGE code, legal name, registration status, NAICS codes, small-business certifications (such as 8(a), HUBZone, WOSB and SDVOSB), location, and the names of its registered points of contact. Search by UEI for an exact match, or by company name with an optional state. SAM.gov does not publish contact emails or phone numbers, so only names are returned. Set-aside eligibility depends on the current status shown, not on past awards.',
+      'Check a company\'s SAM.gov registration in Mindy\'s copy of SAM.gov (not a live check): UEI and CAGE code, legal name, registration status, NAICS codes, small-business certifications (such as 8(a), HUBZone, WOSB and SDVOSB), location, and the names of its registered points of contact. Search by UEI for an exact match, or by company name with an optional state. SAM.gov does not publish contact emails or phone numbers, so only names are returned. A recent change on SAM.gov may not show yet. No match means Mindy\'s copy has no row, not that the company is unregistered.',
     openWorldHint: true,
   },
   assess_market_depth: {
@@ -694,6 +694,8 @@ export const CHATGPT_META_ALLOW: ReadonlySet<string> = new Set([
   'mode', 'source', 'lookup_status', 'match_status', 'reconciliation',
   // when Mindy's copy of the registration was taken; the host rule tells ChatGPT to quote it (sam-expiry-as-of-date)
   'registration_as_of',
+  // the returned mirror row's date; the mirror's date on a miss
+  'synced_at', 'mirror_as_of',
   // get_agency_intel
   'has_spending', 'spending_scope', 'sourced_pain_points', 'legacy_pain_points',
   // claims withheld for having no GAO / IG citation: a grounding/provenance count, not commerce or diagnostics

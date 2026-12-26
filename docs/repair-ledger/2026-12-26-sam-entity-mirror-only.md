@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-12-26 | MCP / lookup_sam_entity | The tool called live SAM.gov before Mindy's own copy: in 30 days, 33 lookups called SAM for a company the mirror held, and 106 more failed live with no mirror row. It now reads `sam_entities` only. A hit carries the row's `synced_at`; a miss carries the mirror's date, is not charged, and says the company may still be registered. Research mode is unchanged. | `{ mirrorOnly: true })) as unknown` → `src/lib/mcp/tool-registry.ts` | `sam-entity-mirror-only.unit.test.ts`: 11 of 12 fail on main, 12 of 12 pass here | PR |
