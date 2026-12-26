@@ -36,12 +36,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Depth 2 keeps HEAD^1 (the exact base branch commit) on GitHub's PR merge commit for self-check --base HEAD^1.
-          fetch-depth: 2
+          # Full history keeps origin/main for pre-push-proof.sh and HEAD^1 for self-check --base HEAD^1.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
+
+      # Required screen-proof / finding-evidence gate (main's script, never --draft).
+      # Running inside the required `verify` check makes missing proof fail GitHub's live main ruleset,
+      # merge-gate, auto-merge-ready and release trains on every pull request.
+      - name: Pre-push proof (main's scripts/pre-push-proof.sh)
+        if: github.event_name == 'pull_request'
+        run: |
+          git show origin/main:scripts/pre-push-proof.sh > "$RUNNER_TEMP/pre-push-proof.sh"
+          bash "$RUNNER_TEMP/pre-push-proof.sh"
+
       - run: npm ci
 
       - name: Typecheck
