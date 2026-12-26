@@ -155,10 +155,10 @@ describe('coverage honesty', () => {
     const codes = (child('NAVFAC').anchor as { codes: string[] }).codes;
     expect(codes).not.toContain('N44225');
   });
-  it('the 37 deterministic children are marked as such', () => {
+  it('the 40 deterministic children are marked as such', () => {
     const det = FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic');
-    expect(det).toHaveLength(37);
-    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(40);
+    expect(det).toHaveLength(40);
+    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(43);
   });
 });
 
