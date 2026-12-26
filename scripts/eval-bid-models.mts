@@ -63,7 +63,7 @@ import { recordLlmUsage, costOf, normalizeUsage } from '../src/lib/llm/usage-cos
 import {
   parseBidModelArgs, pickEvalProfile, callRecord, longestOutput, agreementWithBaseline, parseGates,
   armOf, armLabel, FLOOR_MODEL, anthropicBody, anthropicCallRecord, anthropicText, blindLabels, buildReviewPacket,
-  parseGold, scoreGates, scoreRecommendations, pctOfCeiling,
+  parseGold, scoreGates, scoreRecommendations, pctOfCeiling, openAiArmRecord,
   type CallRecord, type Verdict, type Gold, type PacketInput,
 } from '../src/lib/evals/bid-models';
 
@@ -199,9 +199,8 @@ async function main() {
       const r = await callLLM({ system, user, json: true, maxTokens: call.maxTokens, temperature: call.temperature, job: 'reasoning', openaiModel: model, tool: 'eval_bid_models' });
       text = r.model === model ? r.text : null;
     } catch { /* counted below */ }
-    const rec: CallRecord = observed.length === 1 && observed[0].model === model
-      ? { ...observed[0], failed: observed[0].failed || text === null && observed[0].finish !== 'length' }
-      : { model, ceiling: observed[0]?.ceiling ?? null, completionTokens: null, finish: null, failed: true };
+    // The model counted is the one OpenAI's response names; any other (or none) fails the call.
+    const rec = openAiArmRecord(model, observed, text !== null);
     return { text, rec };
   };
 
@@ -328,6 +327,8 @@ async function main() {
   writeFileSync(outPath, JSON.stringify({
     models, arms: Object.fromEntries(models.map((m) => [m, armOf(m)])), profile_account: `account_${picked.index}`,
     blinding, gold_file: args.gold, gates: gateRows, bid_no_bid: bnbRows,
+    // Wire records per model, in input order: served model, ceiling sent, output tokens, finish reason. Numbers only.
+    calls: { bid_gates: gateCalls, bid_no_bid: bnbCalls },
   }, null, 2));
   console.log(`side-by-side outputs + blinding: ${outPath}`);
   // exitCode, not process.exit(): callLLM logs each OpenAI call's usage fire-and-forget, and an explicit exit would

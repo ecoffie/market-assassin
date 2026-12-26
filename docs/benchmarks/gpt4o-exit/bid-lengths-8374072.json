@@ -1,0 +1,264 @@
+{
+ "about": "Wire records behind the 2026-12-26 bid entries in src/lib/llm/model-output-ceilings.json: per call, the model OpenAI's response named, the max_completion_tokens sent, output tokens and finish reason (scripts/eval-bid-models.mts --out calls). Length-only run, one pass, inputs from the support test account and one internal account, database reads only. Numbers only: no input ids, no text.",
+ "code": {
+  "run_head": "837407291d1fb6a22ed12aa8808641c2b6679778"
+ },
+ "command": "npx tsx --env-file=.env.local scripts/eval-bid-models.mts --n 15 --models gpt-6.1-terra --out <outside the repo>",
+ "exit_code": 0,
+ "script_lines": {
+  "bid_gates": "longest output: 293 tokens over 15 call(s); ceiling 2400 (route maxTokens 1200; callLLM sends 2400)",
+  "bid_no_bid": "longest output: 227 tokens over 15 call(s); ceiling 2400 (route maxTokens 1200; callLLM sends 2400)"
+ },
+ "bidGates": {
+  "slot": "llm.reasoning.proposal-bid-gates:proposalBidGates",
+  "ceiling_tokens": 2400,
+  "calls": [
+   {
+    "input": 1,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 293,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 2,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 11,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 3,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 77,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 4,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 11,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 5,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 11,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 6,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 118,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 7,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 97,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 8,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 266,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 9,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 120,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 10,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 11,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 11,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 11,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 12,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 84,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 13,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 11,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 14,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 231,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 15,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 290,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   }
+  ]
+ },
+ "bidNoBid": {
+  "slot": "llm.reasoning.bid-no-bid:bidNoBid",
+  "ceiling_tokens": 2400,
+  "calls": [
+   {
+    "input": 1,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 218,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 2,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 166,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 3,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 190,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 4,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 181,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 5,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 227,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 6,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 219,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 7,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 186,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 8,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 183,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 9,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 196,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 10,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 181,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 11,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 175,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 12,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 195,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 13,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 180,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 14,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 196,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   },
+   {
+    "input": 15,
+    "model": "gpt-6.1-terra",
+    "output_tokens": 216,
+    "max_tokens": 2400,
+    "finish": "stop",
+    "failed": false
+   }
+  ]
+ }
+}
