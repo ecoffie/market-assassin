@@ -407,9 +407,14 @@ export function docCliIssues(files, readFile) {
   return issues;
 }
 
-/** The block to paste into the PR body. */
-export function selfReviewBlock(touched, branches = []) {
-  const lines = ['## Self-review', ''];
+/**
+ * The block to paste into the PR body. `head` is the commit it was generated on: the merge-gate (src/lib/release/
+ * self-review-gate.ts) fails a block whose `Head:` stamp is not the PR head, so a block copied from an older commit
+ * cannot pass. Without a full 40-character `head` the stamp says so and the gate rejects it.
+ */
+export function selfReviewBlock(touched, branches = [], head = '') {
+  const stamp = /^[0-9a-f]{40}$/i.test(head) ? head.toLowerCase() : '<unstamped: commit first, then re-run>';
+  const lines = ['## Self-review', '', `Head: ${stamp}`, ''];
   if (!touched.length) lines.push('No known trap matched this diff (docs/agents/known-traps.md).');
   else {
     lines.push('Known traps this diff touches (docs/agents/known-traps.md):', '');
@@ -553,7 +558,10 @@ function main(argv) {
       console.log('  An audit script changed: also run it against the whole repo and put its finding count in the PR body.');
     }
   }
-  console.log(`\n${selfReviewBlock(touched, ba.branches)}\n`);
+  const dirty = git(['status', '--porcelain']).trim() !== '';
+  const headSha = dirty ? '' : git(['rev-parse', 'HEAD']).trim();
+  if (dirty) console.log('\n  Uncommitted changes: the Self-review block below is NOT stamped. Commit, then re-run so it is stamped with the commit it describes.');
+  console.log(`\n${selfReviewBlock(touched, ba.branches, headSha)}\n`);
   console.log(ok ? '✓ self-check passed. Paste the Self-review block into the PR body, answer it, then request review.'
     : '✗ self-check found problems. Fix them before requesting review.');
   return ok ? 0 : 1;

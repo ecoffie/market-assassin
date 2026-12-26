@@ -6,6 +6,12 @@
         "command": ".cursor/hooks/auto-stash.sh",
         "timeout": 15
       }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": ".cursor/hooks/guard-undraft.sh",
+        "timeout": 60
+      }
     ]
   }
 }

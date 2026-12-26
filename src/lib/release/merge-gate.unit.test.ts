@@ -197,9 +197,12 @@ describe('merge-gate', () => {
     const files = ['package.json'];
     const both = [reviewerA(), reviewerB()];
     expect(gate({ files, reviews: [...both, codex({ body: `Codex verdict: FAIL ${HEAD}` })] }).summary).toMatch(/is FAIL/);
-    expect(gate({ files, reviews: [...both, codex({ body: 'P1: open finding', commitId: HEAD, threadResolved: false })] }).summary).toMatch(/unresolved P0 or P1/);
+    expect(gate({ files, reviews: [...both, codex({ body: 'P1: open finding', commitId: HEAD, threadResolved: false })] }).summary).toMatch(/unresolved P0, P1 or P2/);
     expect(gate({ files, reviews: [...both, codex({ body: 'P1: open finding', commitId: HEAD, threadResolved: true })] }).pass).toBe(true);
-    expect(gate({ files, reviews: [...both, codex({ body: 'P2: a nit', commitId: HEAD })] }).pass).toBe(true);
+    // Eric, 2026-12-22: no PASS WITH NITS over a P1 or P2. An open Codex P2 blocks like a P1; a resolved thread, P3 and a count do not.
+    expect(gate({ files, reviews: [...both, codex({ body: 'P2: a finding', commitId: HEAD })] }).summary).toMatch(/unresolved P0, P1 or P2/);
+    expect(gate({ files, reviews: [...both, codex({ body: 'P2: a finding', commitId: HEAD, threadResolved: true })] }).pass).toBe(true);
+    expect(gate({ files, reviews: [...both, codex({ body: 'P3: a style nit', commitId: HEAD })] }).pass).toBe(true);
   });
 
   it('a reviewer from the PR author\'s own family does not count, but its FAIL still blocks', () => {
@@ -767,10 +770,14 @@ describe('Codex verdict', () => {
       codex({ submittedAt: '2024-12-01T01:00:00Z', body: 'P1 badge still open', commitId: HEAD }),
     ], null, HEAD);
     expect(later.ok).toBe(false);
-    expect(later.reason).toMatch(/P0 or P1/);
+    expect(later.reason).toMatch(/P0, P1 or P2/);
     expect(codexApproved([
       codex({ submittedAt: '2024-12-01T00:00:00Z' }),
-      codex({ submittedAt: '2024-12-01T01:00:00Z', body: 'P2: a nit', commitId: HEAD }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z', body: 'P2: a finding', commitId: HEAD }),
+    ], null, HEAD).ok).toBe(false);
+    expect(codexApproved([
+      codex({ submittedAt: '2024-12-01T00:00:00Z' }),
+      codex({ submittedAt: '2024-12-01T01:00:00Z', body: 'P3: a style nit', commitId: HEAD }),
     ], null, HEAD).ok).toBe(true);
     expect(codexApproved([
       codex({ submittedAt: '2024-12-01T00:00:00Z' }),
@@ -996,6 +1003,18 @@ describe('codexStatus fails closed when no trusted verdict exists', () => {
       expect(gate({ files, reviews: [...both, wiped, pass('2024-12-01T01:00:00Z')] }).pass, files[0]).toBe(false);
       expect(gate({ files, reviews: [...both, wiped] }).pass, files[0]).toBe(false);
     }
+  });
+
+  it('Reviewer A on #3635 (P2): an old conversation comment naming a P2 on another SHA does not wedge a later head after a PASS on it', () => {
+    const old = codex({ commitId: null, submittedAt: '2024-12-01T00:00:00Z', body: `P2: a finding on ${OLD}\nCodex verdict: FAIL ${OLD}` });
+    const pass = codex({ submittedAt: '2024-12-01T03:00:00Z' });
+    expect(codexStatus([old, pass], null, HEAD).state).toBe('pass');
+    expect(gate({ reviews: [old, pass] }).pass).toBe(true);
+    // A P2 in the same comment as the head's own PASS, or in a comment about this head, still blocks.
+    const own = codex({ commitId: null, submittedAt: '2024-12-01T03:00:00Z', body: `P2: bad thing on ${HEAD}\nCodex verdict: PASS ${HEAD}` });
+    expect(codexStatus([own], null, HEAD).state).toBe('fail');
+    const aboutHead = codex({ commitId: null, submittedAt: '2024-12-01T04:00:00Z', body: `P2: bad thing on ${HEAD}` });
+    expect(codexStatus([pass, aboutHead], null, HEAD).state).toBe('fail');
   });
 
   it('the superseded edited comment never lets an untrusted item tied to the head, or an unchecked edit, through', () => {

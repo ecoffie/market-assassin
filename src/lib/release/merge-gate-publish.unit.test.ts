@@ -25,7 +25,7 @@ const REVIEWS_PASS: PullReview[] = [HEAD, NEXT].flatMap((sha) => [
   { login: 'cursor[bot]', state: 'COMMENTED', commitId: null, submittedAt: '2024-12-01T00:31:00Z', body: `Reviewer B (gemini-4-neon) review at ${sha}: PASS`, userType: 'Bot' },
 ]);
 
-function harness(over: { runs: () => GateCheckRun[]; pull?: () => GatePull; reviews?: () => Promise<PullReview[]>; commits?: string[] }) {
+function harness(over: { runs: () => GateCheckRun[]; pull?: () => GatePull; reviews?: () => Promise<PullReview[]>; commits?: string[]; hardGates?: GatePublishDeps['hardGates'] }) {
   const posted: GateCheckBody[] = [];
   const deps: GatePublishDeps = {
     getPull: async () => (over.pull ?? (() => ({ state: 'open', merged: false, head: { sha: HEAD }, labels: [] })))(),
@@ -33,6 +33,7 @@ function harness(over: { runs: () => GateCheckRun[]; pull?: () => GatePull; revi
     reviews: over.reviews ?? (async () => REVIEWS_PASS),
     commitMessages: async () => over.commits ?? ['feat: x'],
     checkRuns: async () => over.runs(),
+    hardGates: over.hardGates ?? (async () => []),
     postCheck: async (body) => { posted.push(body); },
     appId: String(APP.id),
     appSlug: APP.slug,

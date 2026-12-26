@@ -8,8 +8,12 @@
  *   HIGH needs PASS verdicts from two model families (src/lib/release/merge-gate.ts); Eric's "merge N" stays in chat.
  */
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { installationToken } from '../../src/lib/orbital/github-app';
 import { readCodexThread } from '../../src/lib/release/codex-thread';
+import { evaluateHardGates, type HardGateDeps } from '../../src/lib/release/hard-gates';
+import { compareIsAncestor } from '../../src/lib/release/proof-gate';
+import { noticePathsFromRegistry, type NoticeRegistry } from '../../src/lib/release/notice-gate';
 import { evaluateAndPublish, type GateCheckRun, type GatePull } from '../../src/lib/release/merge-gate-publish';
 import type { ChangedFile } from '../../src/lib/release/risk-tier';
 
@@ -30,6 +34,61 @@ async function gh<T>(token: string, method: string, path: string, body?: unknown
   });
   if (!res.ok) throw new Error(`GitHub ${method} ${path}: HTTP ${res.status}`);
   return (await res.json()) as T;
+}
+
+const encodePath = (path: string): string => path.split('/').map(encodeURIComponent).join('/');
+
+/**
+ * The PR's files at ONE sha, read through the API. The job runs main's code and never checks the PR out: a file of the PR is
+ * data here, never something that runs. A 404 is `null` (the file is not there); any other failure throws so the hard gate
+ * reports it instead of passing.
+ */
+function hardGateDeps(token: string, sha: string): HardGateDeps {
+  const raw = async (path: string): Promise<Response> => fetch(`https://api.github.com/repos/${REPO}/contents/${encodePath(path)}?ref=${sha}`, {
+    headers: { accept: 'application/vnd.github.raw+json', authorization: `Bearer ${token}`, 'user-agent': 'mindy-merge-gate' },
+  });
+  return {
+    async readFile(path) {
+      const res = await raw(path);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`GitHub contents ${path}: HTTP ${res.status}`);
+      return res.text();
+    },
+    async listDir(path) {
+      const res = await fetch(`https://api.github.com/repos/${REPO}/contents/${encodePath(path)}?ref=${sha}`, {
+        headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}`, 'user-agent': 'mindy-merge-gate' },
+      });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`GitHub contents ${path}: HTTP ${res.status}`);
+      const listing = (await res.json()) as unknown;
+      if (!Array.isArray(listing)) throw new Error(`GitHub contents ${path}: not a directory`);
+      return (listing as Array<{ name: string; type: string }>).filter((e) => e.type === 'file').map((e) => e.name);
+    },
+    async changedBetween(older, head) {
+      const names: string[] = [];
+      for (let page = 1; page <= 30; page++) {
+        const res = await fetch(`https://api.github.com/repos/${REPO}/compare/${older}...${head}?per_page=100&page=${page}`, {
+          headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}`, 'user-agent': 'mindy-merge-gate' },
+        });
+        if (res.status === 404 || res.status === 422) return null;
+        if (!res.ok) throw new Error(`GitHub compare ${older.slice(0, 9)}...${head.slice(0, 9)}: HTTP ${res.status}`);
+        const cmp = (await res.json()) as { status?: string; files?: Array<{ filename: string }> };
+        // Only an `older` that is an ancestor of the head has a meaningful diff: `behind` returns no files and `diverged`
+        // only the merge-base diff, and either would read as "nothing else changed".
+        if (!compareIsAncestor(cmp.status)) return null;
+        const files = cmp.files ?? [];
+        names.push(...files.map((f) => f.filename));
+        if (files.length < 100) return names;
+      }
+      throw new Error(`GitHub compare ${older.slice(0, 9)}...${head.slice(0, 9)}: more than 3000 changed files`);
+    },
+  };
+}
+
+/** Main's checkout, not the PR's: the registry is the path authority for notice-verify (Principle 11). */
+function noticePaths(): string[] {
+  const registry = JSON.parse(readFileSync(join(process.cwd(), 'scripts/ma-skill-registry.json'), 'utf8')) as NoticeRegistry;
+  return noticePathsFromRegistry(registry);
 }
 
 function eventTarget(eventName: string, event: Record<string, unknown>): { pr: number; sha: string } | null {
@@ -54,8 +113,8 @@ function eventTarget(eventName: string, event: Record<string, unknown>): { pr: n
 async function filesOf(token: string, pr: number): Promise<ChangedFile[]> {
   const out: ChangedFile[] = [];
   for (let page = 1; page <= 30; page++) {
-    const batch = await gh<Array<{ filename: string; status: string; patch?: string; previous_filename?: string }>>(token, 'GET', `repos/${REPO}/pulls/${pr}/files?per_page=100&page=${page}`);
-    out.push(...batch.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}) })));
+    const batch = await gh<Array<{ filename: string; status: string; patch?: string; additions?: number; previous_filename?: string }>>(token, 'GET', `repos/${REPO}/pulls/${pr}/files?per_page=100&page=${page}`);
+    out.push(...batch.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch, additions: f.additions, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}) })));
     if (batch.length < 100) break;
   }
   return out;
@@ -112,6 +171,15 @@ async function main(): Promise<number> {
     reviews: (pr) => reviewsOf(token, pr),
     commitMessages: (pr) => commitMessagesOf(token, pr),
     checkRuns: (sha) => checkRunsOf(token, sha),
+    hardGates: async (pr, ctx) => {
+      let paths: string[];
+      try { paths = noticePaths(); }
+      catch (e) { return [`Notice: the notice-verify path registry could not be read (${(e as Error).message}); unknown is never a pass`]; }
+      return evaluateHardGates(
+        { prNumber: pr, headSha: ctx.headSha, body: ctx.body, files: ctx.files, noticePaths: paths, noticeFixtureDir: 'src/lib/chat/eval/notice-verify-fixtures' },
+        hardGateDeps(token, ctx.headSha),
+      );
+    },
     postCheck: async (body) => { await gh(token, 'POST', `repos/${REPO}/check-runs`, body); },
     appId,
     appSlug,
