@@ -187,7 +187,6 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     ['ALPHA BETA JOINT VENTURE', 'Alpha Beta JV'],
     ['JOSÉ GARCÍA CONSTRUCTION LLC', 'Jose Garcia Construction'],
     ['JOSE GARCIA CONSTRUCTION LLC', 'José García Construction'],
-    ['ACME; WIDGETS LLC', 'ACME; Widgets'],
     ['B & P RESEARCH INSTITUTE', 'B & P Research Institute'],
   ])('holder "%s" is named exactly by "%s"', (holder, field) => {
     expect(groundIncumbent(field, [holder, QUILLON])).toBe(holder);
@@ -211,37 +210,70 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     expect(incumbentNotShownAsWritten(42, [QUILLON])).toBe(true);
   });
 
-  it('a holder whose name contains ";" names itself, written whole and alone', () => {
-    const AW = 'ACME; WIDGETS LLC';
-    expect(groundIncumbent(AW, [AW, QUILLON])).toBe(AW);
-    expect(groundIncumbent('Acme; Widgets', [AW])).toBe(AW);
-    expect(groundIncumbent([AW], [AW])).toBe(AW);
-    expect(incumbentNotShownAsWritten(AW, [AW])).toBe(false);
-    // Neon at 3400a94: a holder written verbatim with ";;" is shown.
-    expect(groundIncumbent('ACME;;WIDGETS LLC', ['ACME;;WIDGETS LLC'])).toBe('ACME;;WIDGETS LLC');
-    expect(incumbentNotShownAsWritten('ACME;;WIDGETS LLC', ['ACME;;WIDGETS LLC'])).toBe(false);
-    // Beside another holder it cannot be told apart from the ";" between holders: the other holder is shown, and the
-    // checker flags the field (Codex at bdb8174 / bbc3a13; Neon at 3400a94). No such holder is in the repo's data.
-    for (const f of [`${AW}; ${QUILLON}`, `${QUILLON}; ${AW}`, [AW, QUILLON]]) {
-      expect(groundIncumbent(f, [AW, QUILLON])).toBe(QUILLON);
-      expect(incumbentNotShownAsWritten(f, [AW, QUILLON])).toBe(true);
+  // Codex (bdb8174, bbc3a13) and Neon (3400a94, 72f3bab) each found a new wrong holder in ";"-name matching. A ";" in
+  // a name cannot be told from the separator between holders, and no holder name in the repo's data has one.
+  it('a name with ";" in it is never a holder; parts are never joined into a holder', () => {
+    for (const h of ['ACME; WIDGETS LLC', 'ACME;;WIDGETS LLC', 'THE; ACME LLC', 'ACME; THE WIDGETS LLC']) {
+      expect(usableHolders([h]), h).toEqual([]);
+      expect(groundIncumbent(h, [h]), h).toBe(NI);
     }
-    // Parts are never joined into a holder, with or without ";" in its name.
+    expect(groundIncumbent('ACME; WIDGETS LLP', ['ACME; WIDGETS INC.', 'ACME; WIDGETS LLP'])).toBe(NI);
+    expect(groundIncumbent(`ACME; WIDGETS LLC; ${QUILLON}`, ['ACME; WIDGETS LLC', QUILLON])).toBe(QUILLON);
+    expect(incumbentNotShownAsWritten(`ACME; WIDGETS LLC; ${QUILLON}`, ['ACME; WIDGETS LLC', QUILLON])).toBe(true);
     const SC = ['SUMMIT INC', 'CONSULTING LLC', 'SUMMIT CONSULTING LLC'];
     expect(groundIncumbent('Summit; Consulting LLC', SC)).toBe('SUMMIT INC; CONSULTING LLC');
     expect(incumbentNotShownAsWritten('Summit; Consulting LLC', SC)).toBe(false);
     expect(groundIncumbent('Summit; Consulting LLC', ['SUMMIT CONSULTING LLC'])).toBe(NI);
-    const AB = ['ACME INC', 'BETA LLC', 'ACME; BETA LLC'];
+    const AB = ['ACME INC', 'BETA LLC'];
     expect(groundIncumbent('ACME INC; BETA LLC', AB)).toBe('ACME INC; BETA LLC');
-    expect(incumbentNotShownAsWritten('ACME INC; BETA LLC', AB)).toBe(false);
-    expect(groundIncumbent('ACME; BETA LLC', AB)).toBe('ACME; BETA LLC');
-    // Legal words in the middle of a ";" holder count.
-    expect(groundIncumbent('ACME; WIDGETS', ['ACME CORP; WIDGETS LLC'])).toBe(NI);
-    const overlap = ['ACME; BETA LLC', 'BETA; GAMMA LLC', 'ACME LLC', 'GAMMA INC'];
-    expect(groundIncumbent('ACME LLC; BETA; GAMMA LLC', overlap)).toBe('ACME LLC; GAMMA INC'); // the two written; BETA names nobody
-    expect(incumbentNotShownAsWritten('ACME LLC; BETA; GAMMA LLC', overlap)).toBe(true);
-    expect(groundIncumbent(`${AW}; Fake Corp`, [AW, QUILLON])).toBe(NI);
-    expect(incumbentNotShownAsWritten(`${AW}; Fake Corp`, [AW, QUILLON])).toBe(true);
+    expect(groundIncumbent('ACME LLC; BETA; GAMMA LLC', ['ACME LLC', 'GAMMA INC'])).toBe('ACME LLC; GAMMA INC');
+    expect(incumbentNotShownAsWritten('ACME LLC; BETA; GAMMA LLC', ['ACME LLC', 'GAMMA INC'])).toBe(true);
+  });
+
+  // Neon at 72f3bab.
+  it('"&" and "and" never join letters into another word', () => {
+    const cases: Array<[string, string]> = [
+      ['THE RAND CORPORATION', 'R &'], ['THE RAND CORPORATION', 'R and'], ['THE RAND CORPORATION', 'R & Co.'],
+      ['SANDS CONSTRUCTION LLC', 'S & S Construction'], ["LAND O'LAKES  INC.", "L & O'Lakes Inc."],
+      ['ROCKY BRANDS  INC.', 'Rocky Br & s Inc.'], ['CHAND LLC', 'CH & CO.'],
+    ];
+    for (const [holder, f] of cases) {
+      expect(groundIncumbent(f, [holder]), f).toBe(NI);
+      expect(incumbentNotShownAsWritten(f, [holder]), f).toBe(true);
+    }
+    expect(groundIncumbent('S&S Construction', ['S & S CONSTRUCTION LLC'])).toBe('S & S CONSTRUCTION LLC');
+    expect(groundIncumbent('Land O Lakes', ["LAND O'LAKES  INC."])).toBe("LAND O'LAKES  INC.");
+  });
+
+  it('a spelling without a legal form is the same holder as the one with it', () => {
+    const pairs: Array<[string, string]> = [['LEIDOS INC', 'Leidos'], ['PERATON INC.', 'Peraton'], ['KPMG L.L.P.', 'KPMG'],
+      ['GENERAL DYNAMICS INFORMATION TECHNOLOGY  INC.', 'General Dynamics Information Technology'], [QUILLON, 'Quillon Federal Systems']];
+    for (const [suffixed, bare] of pairs) {
+      for (const order of [[suffixed, bare], [bare, suffixed]]) {
+        expect(usableHolders(order), bare).toEqual([suffixed]);
+        expect(groundIncumbent(`${bare} LLC`, order), bare).toBe(suffixed);
+        expect(groundIncumbent(`${bare} Corp`, order), bare).toBe(suffixed);
+        expect(groundIncumbent(`${suffixed}; ${bare}`, order), bare).toBe(suffixed);
+        expect(incumbentNotShownAsWritten(`${suffixed}; ${bare}`, order), bare).toBe(true);
+      }
+    }
+    const d = { recompetes: [{ incumbentName: 'LEIDOS INC' }], awards: [], contractors: [{ companyName: 'Leidos' }] };
+    expect(briefingHolders(d)).toEqual(['LEIDOS INC']);
+    // Two legal forms in the data: a bare spelling cannot say which, so it is dropped.
+    expect(usableHolders(['Guidehouse', 'GUIDEHOUSE INC.', 'GUIDEHOUSE LLP'])).toEqual(['GUIDEHOUSE INC.', 'GUIDEHOUSE LLP']);
+  });
+
+  it('the checker flags the not-identified text written twice', () => {
+    expect(incumbentNotShownAsWritten([NI, NI], [QUILLON])).toBe(true);
+    expect(incumbentNotShownAsWritten(`${NI}; ${NI}`, [QUILLON])).toBe(true);
+  });
+
+  it('"The" is dropped from one end only; L.C. and foreign legal forms are legal forms', () => {
+    expect(groundIncumbent('The Quillon Federal Systems the', [QUILLON])).toBe(NI);
+    expect(groundIncumbent('Gryphon Technologies', ['GRYPHON TECHNOLOGIES  L.C.'])).toBe('GRYPHON TECHNOLOGIES  L.C.');
+    expect(groundIncumbent('Siemens', ['SIEMENS AG'])).toBe('SIEMENS AG');
+    expect(groundIncumbent('Arcadis', ['ARCADIS N.V.'])).toBe('ARCADIS N.V.');
+    expect(groundIncumbent('CBE Group, Inc.', ['CBE GROUP  INC. THE'])).toBe('CBE GROUP  INC. THE');
   });
 
   // Neon at 3400a94.

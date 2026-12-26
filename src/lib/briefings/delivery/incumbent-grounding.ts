@@ -10,11 +10,12 @@
  * that resolves to the wrong company is a false holder. So:
  *   - only the holder list counts (briefingHolders: the recompete incumbents, award recipients, contractors and
  *     enriched-intel incumbents the prompt shows), never free prompt text;
- *   - each ";"-part of the field must be ONE holder's name (holderKey); a holder whose own name has ";" (none in the repo's
- *     data) is named only by an entry that is that whole name, and shown only on its own. Only these differences are ignored: case, accents, punctuation and spacing
- *     (L-3 = L3, AT & T = AT&T), "&" = "and", "Joint Venture" = "JV", the article "The", and a legal form at the END of
- *     the name (Inc, LLC, Corp, Company, Co, Ltd, Limited Liability Partnership, PLLC, P.C., Professional Corporation,
- *     ...). Other words count, even legal-sounding ones ("Coast Professional", "& Co."), and so does text in parentheses;
+ *   - each ";"-part of the field must be ONE holder's name. Only these differences are ignored: case, accents,
+ *     punctuation and spacing (L-3 = L3, AT & T = AT&T), "&" = "and", "Joint Venture" = "JV", the article "The", and a
+ *     legal form at the END of the name (Inc, LLC, L.C., Corp, Company, Ltd, Limited Liability Partnership, PLLC, P.C.,
+ *     AG, N.V., ...). Other words count, even legal-sounding ones ("Coast Professional", "& Co."), and so does text in
+ *     parentheses. When the data holds one company in two legal forms (GUIDEHOUSE INC. / LLP), the form decides;
+ *     a name with ";" in it is never a holder (it cannot be told from the separator; none is in the repo's data);
  *   - placeholders (the model's "None", "Greenfield"; USASpending's "MULTIPLE RECIPIENTS", "PRIVATE INDIVIDUAL", ...,
  *     isMaskedRecipient) are never holders, alone or in a ";"-part;
  *   - a part that is not exactly one holder names nobody; nothing is split on "and" or ",", so two names are never
@@ -38,8 +39,9 @@ export const INCUMBENT_NOT_IDENTIFIED = 'Not identified in the data';
 const LEGAL_FORMS: Array<[string[], string]> = ([
   ['professional limited liability company', 'pllc'], ['limited liability company', 'llc'], ['limited liability partnership', 'llp'],
   ['professional corporation', 'pc'], ['limited partnership', 'lp'],
-  ['inc', 'inc'], ['incorporated', 'inc'], ['llc', 'llc'], ['corp', 'corp'], ['corporation', 'corp'], ['company', 'co'], ['co', 'co'],
-  ['ltd', 'ltd'], ['limited', 'ltd'], ['llp', 'llp'], ['lp', 'lp'], ['pllc', 'pllc'], ['pc', 'pc'], ['plc', 'plc'],
+  ['inc', 'inc'], ['incorporated', 'inc'], ['llc', 'llc'], ['lc', 'lc'], ['corp', 'corp'], ['corporation', 'corp'],
+  ['company', 'co'], ['co', 'co'], ['ltd', 'ltd'], ['limited', 'ltd'], ['llp', 'llp'], ['lp', 'lp'], ['pllc', 'pllc'],
+  ['pc', 'pc'], ['plc', 'plc'], ['ag', 'ag'], ['gmbh', 'gmbh'], ['nv', 'nv'], ['bv', 'bv'], ['sa', 'sa'],
 ] as Array<[string, string]>).map(([f, c]) => [f.split(' '), c]);
 
 /** A whole value that names nobody, from the model or in the data (USASpending / FPDS placeholder recipients). */
@@ -58,52 +60,37 @@ function namesNobody(text: string): boolean {
 interface ParsedName { base: string; form: string }
 
 /**
- * A name as the base (its identity) and its legal form. Parentheses stay (so "(CO)" after a name is not the legal word
- * "Co."); only legal forms at the end and the article "The" (leading, or trailing as FPDS writes "BOEING COMPANY, THE")
- * leave the base. "& Co." / "& Company" is part of the name (MERCK & CO. INC.), never a legal form.
+ * A name as the base (the company) and its legal form. "&" and the word "and" are one token, kept as "&" so it never
+ * joins letters into another word ("R & CO." is not RAND). Parentheses stay (so "(CO)" after a name is not the legal
+ * word "Co."). Only a legal form at the end and the article "The" (leading, or else trailing as FPDS writes "BOEING
+ * COMPANY, THE") leave the base. "& Co." / "& Company" is part of the name (MERCK & CO. INC.), never a legal form.
  */
 function parseName(name: string): ParsedName {
   const t = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/\bjoint\s+venture\b/g, ' jv ')
-    .replace(/&/g, ' and ')
+    .replace(/&/g, ' & ')
     .replace(/[()]/g, ' $& ')
     .replace(/\./g, '') // "L.L.C." = "LLC", "P.C." = "PC"
-    .replace(/[^a-z0-9()]+/g, ' ')
+    .replace(/[^a-z0-9()&]+/g, ' ')
     .trim().split(' ').filter(Boolean)
-    .map((w, i, all) => (w === 'company' && all[i - 1] === 'and' ? 'co' : w)); // "& Company" = "& Co."
+    .map((w) => (w === 'and' ? '&' : w))
+    .map((w, i, all) => (w === 'company' && all[i - 1] === '&' ? 'co' : w)); // "& Company" = "& Co."
   if (t[0] === 'the' && t.length > 1) t.shift();
-  if (t[t.length - 1] === 'the' && t.length > 1) t.pop();
+  else if (t[t.length - 1] === 'the' && t.length > 1) t.pop();
   const forms: string[] = [];
   for (let f = endingForm(t); f; f = endingForm(t)) { t.splice(t.length - f[0].length); forms.unshift(f[1]); }
   return { base: t.join(''), form: forms.join(' ') }; // no spaces, so word breaks do not matter ("L-3" = "L3")
 }
 
-/** A holder's identity: two names are the same company only when their keys are equal. */
+/** The company a name names: two names are the same company only when their keys are equal. */
 export function holderKey(name: string): string {
   return parseName(name).base;
 }
 
-/** The legal form that ends the name and may be dropped: never the whole name, never right after "and". */
+/** The legal form that ends the name and may be dropped: never the whole name, never right after "&". */
 function endingForm(t: readonly string[]): [string[], string] | undefined {
   return LEGAL_FORMS.find(([f]) => t.length > f.length && f.every((w, i) => t[t.length - f.length + i] === w)
-    && t[t.length - f.length - 1] !== 'and');
-}
-
-/** One legal entity: the same company in the same legal form (Inc = Incorporated, Corp = Corporation, ...). */
-function entityKey(name: string): string {
-  const p = parseName(name);
-  return `${p.base}|${p.form}`;
-}
-
-/**
- * The holder a ";"-part names. When the listed holders hold one company in several legal forms (GUIDEHOUSE INC. and
- * GUIDEHOUSE LLP), the part must give the form, or it names nobody.
- */
-function holderFor(part: string, byBase: Map<string, Map<string, string>>): string | undefined {
-  const forms = byBase.get(holderKey(part));
-  if (!forms) return undefined;
-  if (forms.size === 1) return [...forms.values()][0];
-  return forms.get(entityKey(part));
+    && t[t.length - f.length - 1] !== '&');
 }
 
 /** The model's incumbent as text entries: a list is one entry per item; a non-string item is an unreadable entry. */
@@ -113,48 +100,63 @@ function rawEntries(field: unknown): Array<string | null> {
   return [];
 }
 
+/**
+ * Holder names usable for grounding, in first-seen order. Dropped: blanks, values that name nobody, and names with ";"
+ * (the briefing separates holders with ";", so such a name could never be told apart; none is in the repo's data).
+ * One company is one holder, shown in its first spelling that carries a legal form ("LEIDOS INC" over "Leidos"),
+ * unless the data holds it in two or more legal forms (GUIDEHOUSE INC. and GUIDEHOUSE LLP): then each form is its own
+ * holder, and a spelling without a form is dropped because it cannot say which one it is.
+ */
+export function usableHolders(names: ReadonlyArray<string | null | undefined>): string[] {
+  const byBase = new Map<string, Array<{ name: string; form: string }>>();
+  for (const n of names) {
+    if (typeof n !== 'string') continue;
+    const t = n.trim();
+    if (!t || t.includes(';') || namesNobody(t)) continue;
+    const { base, form } = parseName(t);
+    if (base) byBase.set(base, [...(byBase.get(base) ?? []), { name: t, form }]);
+  }
+  const out: string[] = [];
+  for (const spellings of byBase.values()) {
+    const forms = [...new Set(spellings.map((s) => s.form).filter(Boolean))];
+    if (forms.length <= 1) out.push((spellings.find((s) => s.form) ?? spellings[0]).name);
+    else for (const f of forms) out.push(spellings.find((s) => s.form === f)!.name);
+  }
+  return out;
+}
+
 interface Reading { holders: string[]; changed: boolean }
 
 /**
  * What the briefing shows for the field, and whether that differs from what the model wrote (beyond the spelling
- * differences holderKey ignores). Each entry, or else each ";"-part of it, must be exactly one holder.
+ * differences parseName ignores). Each entry, split on ";", must be exactly one holder per part.
  */
 function read(field: unknown, holders: readonly string[]): Reading {
-  const byBase = new Map<string, Map<string, string>>(); // company -> legal entity -> holder as the data writes it
-  const whole = new Map<string, string>(); // holders whose own name has ";", by the key of the whole name
-  for (const h of holders) {
-    const k = holderKey(h);
-    if (!k || namesNobody(h)) continue;
-    if (h.includes(';')) { if (!whole.has(semiKey(h))) whole.set(semiKey(h), h); continue; }
-    const forms = byBase.get(k) ?? new Map<string, string>();
-    if (!forms.has(entityKey(h))) forms.set(entityKey(h), h);
-    byBase.set(k, forms);
+  const byBase = new Map<string, Map<string, string>>(); // company -> legal form -> holder as the data writes it
+  for (const h of usableHolders(holders)) {
+    const { base, form } = parseName(h);
+    byBase.set(base, (byBase.get(base) ?? new Map<string, string>()).set(form, h));
   }
+  // One company in one legal form: any spelling of it names it. In several forms: the written form must be one of them.
+  const holderFor = (part: string): string | undefined => {
+    const { base, form } = parseName(part);
+    const forms = byBase.get(base);
+    if (!forms) return undefined;
+    return forms.size === 1 ? [...forms.values()][0] : forms.get(form);
+  };
   const entries = rawEntries(field);
-  if (entries.length && entries.every((e) => e?.trim() === INCUMBENT_NOT_IDENTIFIED)) return { holders: [], changed: false };
+  if (entries.length === 1 && entries[0]?.trim() === INCUMBENT_NOT_IDENTIFIED) return { holders: [], changed: false };
   const out: string[] = [];
   let changed = entries.length === 0;
   for (const entry of entries) {
-    const text = entry?.trim() ?? '';
-    // ";" separates holders. A holder whose own name has ";" is named only by an entry that is that whole name.
-    const alone = text.includes(';') ? whole.get(semiKey(text)) : undefined;
-    const parts = alone ? [alone] : text.split(';').map((p) => (p.trim() && !namesNobody(p) ? holderFor(p, byBase) : undefined));
-    for (const h of parts) {
-      if (!h) changed = true; // a part that is not exactly one holder, a placeholder, or empty
+    for (const part of (entry ?? '').split(';')) {
+      const h = part.trim() && !namesNobody(part) ? holderFor(part) : undefined;
+      if (!h) changed = true; // a part that is not exactly one holder, a placeholder, empty or unreadable
       else if (out.includes(h)) changed = true; // the same holder twice is shown once
       else out.push(h);
     }
   }
-  // The briefing joins several holders with ";", so a holder whose own name has ";" can be shown only on its own.
-  if (out.length > 1 && out.some((h) => h.includes(';'))) return { holders: out.filter((h) => !h.includes(';')), changed: true };
   return { holders: out, changed: changed || out.length === 0 };
-}
-
-/** The key of a name with ";" kept where it is: each ";"-part as written, legal forms dropped only at the very end. */
-function semiKey(name: string): string {
-  const parts = name.split(';').map((p) => p.trim());
-  const last = parts.length - 1;
-  return parts.map((p, i) => (i === last ? holderKey(p) : holderKey(`${p} x`).replace(/x$/, ''))).join(';');
 }
 
 /** The holders (as the data writes them) that the model's incumbent text names exactly. */
@@ -169,26 +171,11 @@ export function groundIncumbent(field: unknown, holders: readonly string[]): str
 }
 
 /**
- * Did the model write something the briefing does not show? False only for the not-identified text, or when every
- * entry / ";"-part is exactly one distinct holder (spelled any way holderKey treats as the same).
+ * Did the model write something the briefing does not show? False only for the not-identified text alone, or when every
+ * ";"-part of every entry is exactly one distinct holder.
  */
 export function incumbentNotShownAsWritten(field: unknown, holders: readonly string[]): boolean {
   return read(field, holders).changed;
-}
-
-/** Holder names usable for grounding: drop blanks, values that name nobody and second spellings of one legal entity. */
-export function usableHolders(names: ReadonlyArray<string | null | undefined>): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const n of names) {
-    if (typeof n !== 'string') continue;
-    const t = n.trim();
-    const k = entityKey(t);
-    if (!t || namesNobody(t) || !holderKey(t) || seen.has(k)) continue;
-    seen.add(k);
-    out.push(t);
-  }
-  return out;
 }
 
 /** Every opportunity's incumbent grounded in the briefing's holder list. */
