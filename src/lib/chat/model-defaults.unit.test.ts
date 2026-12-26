@@ -9,10 +9,10 @@ import { STAGING_MODEL_CONFIGS } from './staging-model-config';
 
 // GPT-4o retirement Track A item 2 (tasks/gpt-4o-retirement-dependencies-2026-11-15.md rows A1–A3).
 describe('Ask Mindy model defaults are single named constants', () => {
-  it('values are unchanged (choosing replacements is Eric\'s decision)', () => {
-    expect(DEFAULT_CHAT_MODEL).toBe('gpt-4o');
-    expect(DEFAULT_DOWNGRADE_MODEL).toBe('gpt-4o-mini');
-    expect(DEFAULT_ANSWER_FALLBACK).toEqual({ provider: 'openai', model: 'gpt-4o-mini' });
+  it('values are Eric\'s replacements (2026-12-25: gpt-4o / gpt-4o-mini shut down 2027-01-14)', () => {
+    expect(DEFAULT_CHAT_MODEL).toBe('gpt-6-luna');
+    expect(DEFAULT_DOWNGRADE_MODEL).toBe('gpt-6-luna');
+    expect(DEFAULT_ANSWER_FALLBACK).toEqual({ provider: 'openai', model: 'gpt-6-luna' });
   });
 
   it('resolveChatModel is the planner chain\'s OpenAI primary for every env combination', () => {
@@ -27,7 +27,9 @@ describe('Ask Mindy model defaults are single named constants', () => {
   });
 
   it('the default answer chain falls back to DEFAULT_ANSWER_FALLBACK', () => {
-    expect(resolveAnswerChain({ OPENAI_API_KEY: 'k' }, { primaryModel: DEFAULT_CHAT_MODEL })).toEqual([{ provider: 'openai', model: 'gpt-4o' }, DEFAULT_ANSWER_FALLBACK]);
+    // The default primary and the default fallback are the same model now, so the chain dedupes to one entry.
+    expect(resolveAnswerChain({ OPENAI_API_KEY: 'k' }, { primaryModel: DEFAULT_CHAT_MODEL })).toEqual([{ provider: 'openai', model: 'gpt-6-luna' }]);
+    expect(resolveAnswerChain({ OPENAI_API_KEY: 'k' }, { primaryModel: 'gpt-6.1-terra' })).toEqual([{ provider: 'openai', model: 'gpt-6.1-terra' }, DEFAULT_ANSWER_FALLBACK]);
   });
 
   it('the chat route never hard-codes its own model default (it resolves through resolveChatModel)', () => {
@@ -37,23 +39,17 @@ describe('Ask Mindy model defaults are single named constants', () => {
   });
 
   it('the staging eval fallback is the code default (derived, never a second copy)', () => {
-    for (const [name, c] of Object.entries(STAGING_MODEL_CONFIGS)) {
-      if (name === 'fallback-mini') continue; // explicit preview-only config (row A6)
-      const fb = c.env.CHAT_ANSWER_FALLBACKS;
-      if (fb && fb.includes('gpt-4o-mini')) expect(fb, name).toContain(`${DEFAULT_ANSWER_FALLBACK.provider}:${DEFAULT_ANSWER_FALLBACK.model}`);
+    // Arms built on the eval fallback carry the code default, so moving the default moves them with it.
+    for (const name of ['standard', 'terra-low', 'luna-low', 'opus-5.5-medium', 'haiku-5.5-medium']) {
+      expect(STAGING_MODEL_CONFIGS[name].env.CHAT_ANSWER_FALLBACKS, name).toBe(`${DEFAULT_ANSWER_FALLBACK.provider}:${DEFAULT_ANSWER_FALLBACK.model}`);
     }
   });
 });
 
-describe('defaults on retiring models (open decisions, not changed here)', () => {
-  it('lists A1, A2 and A3 today, each with its shutdown date', () => {
-    const shutdown = RETIRING_MODELS['gpt-4o'].shutdown;
-    expect(RETIRING_MODELS['gpt-4o-mini'].shutdown).toBe(shutdown);
-    expect(defaultsOnRetiringModels()).toEqual([
-      { row: 'A1', name: 'DEFAULT_CHAT_MODEL', model: 'gpt-4o', shutdown },
-      { row: 'A2', name: 'DEFAULT_DOWNGRADE_MODEL', model: 'gpt-4o-mini', shutdown },
-      { row: 'A3', name: 'DEFAULT_ANSWER_FALLBACK', model: 'gpt-4o-mini', shutdown },
-    ]);
+describe('defaults on retiring models', () => {
+  it('lists none: A1, A2 and A3 left gpt-4o / gpt-4o-mini (shutdown 2027-01-14) on 2026-12-25', () => {
+    expect(RETIRING_MODELS['gpt-4o-mini'].shutdown).toBe(RETIRING_MODELS['gpt-4o'].shutdown);
+    expect(defaultsOnRetiringModels()).toEqual([]);
   });
   it('a model with no announced shutdown is not listed', () => {
     expect(RETIRING_MODELS['gpt-6-luna']).toBeUndefined();

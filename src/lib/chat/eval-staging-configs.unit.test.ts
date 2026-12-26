@@ -57,7 +57,7 @@ describe('benchmark staging configs: Claude arms (preview only)', () => {
   ];
   it.each(claude)('%s plans and answers on %s at %s effort, with the eval fallback', (name, model, effort) => {
     expect(STAGING_MODEL_CONFIGS[name]).toEqual({
-      env: { CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: model, CHAT_ANSWER_FALLBACKS: 'openai:gpt-4o-mini' },
+      env: { CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: model, CHAT_ANSWER_FALLBACKS: 'openai:gpt-6-luna' },
       answerProvider: 'anthropic', answerPrimary: model, claudeEffort: effort,
     });
   });
@@ -77,7 +77,7 @@ describe('benchmark staging configs: Claude arms (preview only)', () => {
     expect(resolveAnswerChain(env, { primaryModel: 'gpt-4o' })).toEqual([{ provider: 'openai', model: 'gpt-4o' }]);
     expect(resolveAnswerChain({ ...env, CHAT_ANSWER_FALLBACKS: 'openai:gpt-4o-mini' }, { primaryModel: 'claude-opus-5-5', primaryProvider: 'anthropic' }))
       .toEqual([{ provider: 'anthropic', model: 'claude-opus-5-5' }, { provider: 'openai', model: 'gpt-4o-mini' }]);
-    expect(resolveAnswerChain({ OPENAI_API_KEY: 'k' }, { primaryModel: 'claude-opus-5-5', primaryProvider: 'anthropic' })).toEqual([{ provider: 'openai', model: 'gpt-4o-mini' }]);
+    expect(resolveAnswerChain({ OPENAI_API_KEY: 'k' }, { primaryModel: 'claude-opus-5-5', primaryProvider: 'anthropic' })).toEqual([{ provider: 'openai', model: 'gpt-6-luna' }]);
   });
 });
 

@@ -93,32 +93,37 @@ const L = CALL_LLM_SLOTS;
 // The Claude fallbacks were Haiku 3.5 / Sonnet 4 / Opus 4 until those retired; claude-models.ts names the successors.
 
 // The OpenAI request in llm-router.ts sends reasoning_effort 'none' to a reasoning-family model (gpt-5/6/o).
-const briefingOpenAi = (env: string, model = 'gpt-4o-mini'): ModelSlot => ({ id: 'openai', provider: 'openai', env, default: model, reasoningEffort: 'none' });
+const briefingOpenAi = (env: string, model = 'gpt-6-luna'): ModelSlot => ({ id: 'openai', provider: 'openai', env, default: model, reasoningEffort: 'none' });
 const briefingGroq = (env?: string): ModelSlot => ({ id: 'groq', provider: 'groq', ...(env ? { env, groq: true as const } : {}), default: GROQ_LARGE_MODEL, reasoningEffort: 'low' });
 const briefingClaude = (env: string, model: string): ModelSlot => ({ id: 'anthropic', provider: 'anthropic', env, default: model, reasoningEffort: null });
 
 // ── Ask Mindy (src/lib/chat/planner-config.ts) ──────────────────────────────────────────────────────────────────────
 // Rows A1–A3 of tasks/gpt-4o-retirement-dependencies-2026-11-15.md. Planner and answer share the primary.
+// 2026-12-25 (Eric): A1–A3 moved gpt-4o / gpt-4o-mini -> gpt-6-luna (shutdown 2027-01-14). With Claude on, these are what
+// answers when Opus can't: over the monthly ceiling, unreadable spend, or a failed Claude call. A Production env
+// override back to a retiring name is not caught by model-table.retiring.unit.test.ts (it checks defaults only).
 
 export const ASK_MINDY_SLOTS = {
   /** A1: planner + answer primary (normal users). */
-  chat: { id: 'chat', provider: 'openai', env: 'CHAT_OPENAI_MODEL', default: 'gpt-4o', reasoningEffort: 'none' },
+  chat: { id: 'chat', provider: 'openai', env: 'CHAT_OPENAI_MODEL', default: 'gpt-6-luna', reasoningEffort: 'none' },
   /** A2: planner + answer primary for an over-budget user when CHAT_BUDGET_DOWNGRADE=true. */
-  downgrade: { id: 'downgrade', provider: 'openai', env: 'LLM_OPENAI_MODEL', default: 'gpt-4o-mini', reasoningEffort: 'none' },
+  downgrade: { id: 'downgrade', provider: 'openai', env: 'LLM_OPENAI_MODEL', default: 'gpt-6-luna', reasoningEffort: 'none' },
   /** Planner ahead of the OpenAI primary, only when CHAT_CLAUDE_ENABLED=true (and not downgraded). */
   claudePlanner: { id: 'claudePlanner', provider: 'anthropic', env: 'CHAT_CLAUDE_MODEL', default: 'claude-sonnet-5', reasoningEffort: null },
   /** A3: answer fallback when CHAT_ANSWER_FALLBACKS is unset. */
-  answerFallback: { id: 'answerFallback', provider: 'openai', default: 'gpt-4o-mini', reasoningEffort: 'none' },
+  answerFallback: { id: 'answerFallback', provider: 'openai', default: 'gpt-6-luna', reasoningEffort: 'none' },
 } as const satisfies Record<string, ModelSlot>;
 
 // ── Per-call opt-ups (route files) ──────────────────────────────────────────────────────────────────────────────────
 // Low-volume, high-stakes calls that ask for a stronger OpenAI model than the job default. The callLLM ones pass the
 // slot as `openaiModel` (it replaces the openai slot's model for that call; the rest of the reasoning chain is
 // unchanged). Proposal chat streams OpenAI itself, then Groq, then callLLM('reasoning').
+// 2026-12-25 (Eric): vault parse moved gpt-4o -> gpt-6.1-terra, like proposal chat on 2026-12-13. Bid gates and bid/no-bid stay
+// on gpt-4o until their output lengths are measured (Eric 2026-12-26: unmeasured, so they stay out).
 
 export const CALL_SITE_SLOTS = {
   /** Vault capability-statement parse (src/app/api/app/vault/documents/parse/route.ts). */
-  vaultDocParse: { id: 'vaultDocParse', provider: 'openai', default: 'gpt-4o', reasoningEffort: null },
+  vaultDocParse: { id: 'vaultDocParse', provider: 'openai', default: 'gpt-6.1-terra', reasoningEffort: 'none' },
   /** Proposal bid gates (src/app/api/app/proposal/bid-gates/route.ts). */
   proposalBidGates: { id: 'proposalBidGates', provider: 'openai', default: 'gpt-4o', reasoningEffort: null },
   /** Analyst bid/no-bid (src/app/api/analyst/bid-no-bid/route.ts). */
