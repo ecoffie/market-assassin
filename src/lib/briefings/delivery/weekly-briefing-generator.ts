@@ -16,7 +16,6 @@ import { prioritizeNaicsByIndustry } from '@/lib/industry-presets';
 import { SAMNoticeSummary } from '../pipelines/sam-gov';
 import { extractAndParseJSON, generateBriefingJson } from './llm-router';
 import { dateKeys, groundBriefingDates } from './date-grounding';
-import { generateLinkedPlays, type LinkedTeamingPlay, type PlayOpportunity } from './linked-plays';
 import { extractAnglesFromBriefing, persistAngles, getRecentAngles, formatAnglesForPrompt } from '../angle-history';
 import { pickBriefingLenses, formatLensesForPrompt, seedFromString } from '../lenses';
 import { calendarEntriesFromSources, verifiedSourcesFromContracts, verifiedSourcesFromWeeklyData } from '../calendar-sanitize';
@@ -115,8 +114,6 @@ export interface PrecomputedWeeklyBriefing {
     recommendedApproach: string;
   }>;
   teamingPlays: WeeklyTeamingPlay[];
-  /** Plays that record their opportunity (linked-plays.ts). Kept apart from the shared plays, which record none. */
-  linkedPlays?: LinkedTeamingPlay[];
   marketSignals: WeeklyMarketSignal[];
   calendar: Array<{ sourceId: string; date: string; event: string; type: string; priority: string }>;
   processingTimeMs: number;
@@ -516,8 +513,6 @@ export async function generateWeeklyDeepDiveFromContracts(
     naicsProfileHash?: string;
     /** Saved 6-digit NAICS for this template. Required for market-match. */
     savedNaics?: string[];
-    /** Write a play linked to each opportunity this accepts. Absent = none, and no extra model call. */
-    wantsLinkedPlay?: (opp: PlayOpportunity) => boolean;
   } = {}
 ): Promise<PrecomputedWeeklyBriefing> {
   const weekOfDate = getWeekOfDate();
@@ -641,16 +636,10 @@ Return ONLY valid JSON.`;
     recommendedApproach: String(row.recommendedApproach || ''),
   }));
 
-  const linkedPlays = options.wantsLinkedPlay
-    ? await generateLinkedPlays(opportunities, options.wantsLinkedPlay, [...dateKeys(weekOfDate), ...dateKeys(new Date().toISOString())])
-    : [];
-
   const briefing: PrecomputedWeeklyBriefing = {
     weekOf: weekOfDate,
     opportunities,
     teamingPlays,
-    // branch-tests-ok: both sides are in linked-plays-wiring.unit.test.ts and weekly-linked-plays.unit.test.ts
-    ...(linkedPlays.length > 0 ? { linkedPlays } : {}),
     marketSignals: [
       ...buildWeeklyNoticeSignals(noticeSummary),
       ...llmSignals,

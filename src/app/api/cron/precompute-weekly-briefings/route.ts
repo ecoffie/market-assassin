@@ -21,7 +21,7 @@ import { expandNaicsForBriefing as expandNaicsCodes } from '@/lib/briefings/naic
 import { fetchSamOpportunityNoticeSummaryFromCache } from '@/lib/briefings/pipelines/sam-gov';
 import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { generateWeeklyDeepDiveFromContracts } from '@/lib/briefings/delivery/weekly-briefing-generator';
-import { wantedByConfirmedList } from '@/lib/briefings/delivery/linked-plays';
+import { addLinkedPlays } from '@/lib/briefings/delivery/linked-plays';
 import { fetchContractsForProfile } from '@/lib/briefings/weekly-contracts';
 import { getPSCsForNAICS } from '@/lib/utils/psc-crosswalk';
 import { hashNaicsProfile, naicsProfileKey } from '@/lib/briefings/naics-profile-hash';
@@ -32,6 +32,9 @@ const CRON_JOB_NAME = 'precompute-weekly-briefings';
 
 const PROFILES_PER_RUN = 25; // Upper bound; soft time budget stops safely before platform timeout.
 const MAX_RUN_MS = 210_000;
+// Vercel stops the function here. Linked plays, written after every template is stored, stop well before it.
+export const maxDuration = 300;
+const LINKED_PLAYS_DEADLINE_MS = 270_000;
 const DELAY_BETWEEN_PROFILES_MS = 1000;
 
 // NAICS query-time expansion is the SHARED curated table now (naics-briefing-expansion.ts). This
@@ -216,25 +219,16 @@ function getSupabase() {
     if (profilesToProcess.length === 0) {
       // Every template for the target date already exists — genuine success.
       if (!isTest) await reportCronOutcome(CRON_JOB_NAME, 'success');
+      const linkedPlays = await addLinkedPlays(getSupabase(), weekOf, startTime + LINKED_PLAYS_DEADLINE_MS);
       return NextResponse.json({
         success: true,
         message: 'All weekly templates already generated',
+        linkedPlays,
         totalProfiles: allProfiles.length,
         templatesExisting: existingHashes.size,
         elapsed: Date.now() - startTime,
       });
     }
-
-    // A customer with a confirmed agency list is only sent plays that record an opportunity their list accepts.
-    // Read apart from the profile query above, so a failure costs those plays and never the templates.
-    const { data: confirmed, error: confirmedError } = await getReadClient()
-      .from('user_notification_settings')
-      .select('agencies') // truncation-ok: a subset of the briefings_enabled population above
-      .eq('briefings_enabled', true)
-      .eq('agencies_source', 'user_confirmed');
-    if (confirmedError) console.error('[PrecomputeWeekly] confirmed agency lists unavailable, no linked plays this run:', confirmedError.message);
-    const confirmedLists = ((confirmed || []) as Array<{ agencies: string[] | null }>).map((u) => u.agencies || []).filter((a) => a.length > 0);
-    const wantsLinkedPlay = confirmedLists.length > 0 ? wantedByConfirmedList(confirmedLists) : undefined;
 
     // Step 3: Generate template for each profile
     for (const profile of profilesToProcess) {
@@ -280,7 +274,6 @@ function getSupabase() {
         const briefing = await generateWeeklyDeepDiveFromContracts(contracts, noticeSummary, {
           naicsProfileHash: profile.naics_profile_hash,
           savedNaics: profile.naics_codes,
-          wantsLinkedPlay,
         });
         briefing.processingTimeMs = Date.now() - profileStartTime;
 
@@ -354,8 +347,13 @@ function getSupabase() {
       );
     }
 
+    // Last, after the job has stored its templates and reported: a confirmed customer is only sent plays that record
+    // an opportunity on their list. Nothing here can change the result above.
+    const linkedPlays = await addLinkedPlays(getSupabase(), weekOf, startTime + LINKED_PLAYS_DEADLINE_MS);
+
     return NextResponse.json({
       success: true,
+      linkedPlays,
       templatesGenerated,
       templatesFailed,
       profilesAttempted,

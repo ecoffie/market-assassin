@@ -77,7 +77,7 @@ interface WeeklyOpportunity {
 }
 
 interface WeeklyTeamingPlay {
-  /** The opportunity this play is about. Set on `linkedPlays` only. */
+  /** The opportunity this play is about. Trusted only on `linkedPlays`, where our code sets it. */
   sourceId?: string;
   playNumber: number;
   strategyName: string;
@@ -92,10 +92,9 @@ interface WeeklyBriefing {
   weekOf: string;
   opportunities: WeeklyOpportunity[];
   teamingPlays: WeeklyTeamingPlay[];
-  /** Template only: never emailed or logged under this name. */
+  /** On the template only (linked-plays.ts): never emailed or logged under this name. */
   linkedPlays?: WeeklyTeamingPlay[];
-  /** `sourceId`: no signal records one today. */
-  marketSignals: { sourceId?: string; headline: string; source: string; implication: string; actionRequired: boolean }[];
+  marketSignals: { headline: string; source: string; implication: string; actionRequired: boolean }[];
   calendar: { sourceId?: string; date: string; event: string; type: string; priority: string }[];
 }
 
@@ -427,16 +426,16 @@ function getSupabase() {
         briefing.calendar = keptSourceIds
           ? calendar.kept.filter((item) => !item.sourceId || keptSourceIds.has(item.sourceId))
           : calendar.kept;
-        // Plays and signals are written for the whole template, not for this customer. When the customer's agency
-        // list is enforced, only one linked to an opportunity that passed it is shown, emailed and logged.
+        // The shared plays and signals are one model answer about the whole template. Even an id on one is only the
+        // model's claim, so a customer whose agency list is enforced gets none of them: only plays whose opportunity
+        // our own code recorded, when that opportunity passed their list. No signal has such a record.
         if (keptSourceIds) {
-          const plays = keepLinkedToOpportunities([...(templateBriefing.linkedPlays || []), ...(briefing.teamingPlays || [])], keptSourceIds);
-          const signals = keepLinkedToOpportunities(briefing.marketSignals, keptSourceIds);
-          briefing.teamingPlays = plays.kept.slice(0, MAX_PLAYS).map((play, idx) => ({ ...play, playNumber: idx + 1 }));
-          briefing.marketSignals = signals.kept;
-          if (plays.dropped + signals.dropped > 0) {
-            console.log(`[SendWeeklyFast] ${user.email}: omitted ${plays.dropped} teaming plays and ${signals.dropped} market signals not linked to a kept opportunity`);
-          }
+          const seen = new Set<string>();
+          briefing.teamingPlays = keepLinkedToOpportunities(templateBriefing.linkedPlays, keptSourceIds).kept
+            .filter((play) => !seen.has(play.sourceId!) && seen.add(play.sourceId!))
+            .slice(0, MAX_PLAYS)
+            .map((play, idx) => ({ ...play, playNumber: idx + 1 }));
+          briefing.marketSignals = [];
         }
         if (calendar.dropped.length > 0) {
           console.log(`[SendWeeklyFast] ${user.email}: omitted ${calendar.dropped.length} ungrounded calendar dates`);
