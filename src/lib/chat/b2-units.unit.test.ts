@@ -79,12 +79,12 @@ describe('tool-offer guard', () => {
 });
 
 describe('resolveAnswerChain', () => {
-  it('defaults to the primary then openai:gpt-4o-mini; Groq is not a default', () => {
+  it('defaults to the primary then openai:gpt-6-luna; Groq is not a default', () => {
     expect(resolveAnswerChain({ OPENAI_API_KEY: 'k', GROQ_API_KEY: 'g' }, { primaryModel: 'gpt-4o' }))
-      .toEqual([{ provider: 'openai', model: 'gpt-4o' }, { provider: 'openai', model: 'gpt-4o-mini' }]);
+      .toEqual([{ provider: 'openai', model: 'gpt-4o' }, { provider: 'openai', model: 'gpt-6-luna' }]);
   });
-  it('dedupes when the primary is already gpt-4o-mini (over-budget users)', () => {
-    expect(resolveAnswerChain({ OPENAI_API_KEY: 'k' }, { primaryModel: 'gpt-4o-mini' })).toHaveLength(1);
+  it('dedupes when the primary is already the fallback model (over-budget users)', () => {
+    expect(resolveAnswerChain({ OPENAI_API_KEY: 'k' }, { primaryModel: 'gpt-6-luna' })).toHaveLength(1);
   });
   it("'none' disables fallbacks; an explicit Groq entry needs its key", () => {
     expect(resolveAnswerChain({ OPENAI_API_KEY: 'k', CHAT_ANSWER_FALLBACKS: 'none' }, { primaryModel: 'gpt-4o' })).toHaveLength(1);

@@ -16,7 +16,7 @@ const CHINESE = ['qwen/qwen3-32b', 'qwen-2.5-72b', 'deepseek-r1-distill-llama-70
 describe('model maker guard', () => {
   it.each(CHINESE)('an env override naming %s falls back to the slot default, with a warning', (id) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(resolveSlot(ASK_MINDY_SLOTS.chat, { CHAT_OPENAI_MODEL: id })).toBe('gpt-4o');
+    expect(resolveSlot(ASK_MINDY_SLOTS.chat, { CHAT_OPENAI_MODEL: id })).toBe('gpt-6-luna');
     expect(resolveSlot(CALL_LLM_SLOTS.openai, { LLM_OPENAI_MODEL: id })).toBe(CALL_LLM_SLOTS.openai.default);
     expect(resolveSlot(CALL_LLM_SLOTS.groq70b, { PROPOSAL_GROQ_MODEL: id })).toBe(GROQ_LARGE_MODEL);
     expect(groqModelFromEnv(id, GROQ_LARGE_MODEL)).toBe(GROQ_LARGE_MODEL);
@@ -50,8 +50,8 @@ describe('model maker guard', () => {
     const env = { OPENAI_API_KEY: 'k', GROQ_API_KEY: 'g', ANTHROPIC_API_KEY: 'a' };
     expect(resolveAnswerChain({ ...env, CHAT_ANSWER_FALLBACKS: 'groq:qwen/qwen3-32b,groq:moonshotai/kimi-k2-instruct,openai:gpt-6-luna' }, { primaryModel: 'gpt-4o' }))
       .toEqual([{ provider: 'openai', model: 'gpt-4o' }, { provider: 'openai', model: 'gpt-6-luna' }]);
-    expect(resolvePlannerChain({ ...env, CHAT_PLANNER_FALLBACKS: 'openai:deepseek-chat,openai:gpt-6-luna' }, { overBudget: false }))
-      .toEqual([{ provider: 'openai', model: 'gpt-4o' }, { provider: 'openai', model: 'gpt-6-luna' }]);
+    expect(resolvePlannerChain({ ...env, CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_PLANNER_FALLBACKS: 'openai:deepseek-chat,openai:gpt-6-luna' }, { overBudget: false }))
+      .toEqual([{ provider: 'openai', model: 'gpt-6.1-terra' }, { provider: 'openai', model: 'gpt-6-luna' }]);
   });
 });
 

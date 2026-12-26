@@ -1,0 +1,1119 @@
+{
+ "about": "Per-call output lengths behind the 2026-12-25 entries in src/lib/llm/model-output-ceilings.json. Length-only run, one pass, test account, model overrides blanked, research mode off. Numbers only: no answer text.",
+ "code": {
+  "patch_commit": "88119770a3c0aabff51e9a204f7af37c095b7593",
+  "run_head": "d8995522a596aa7884f219acc091b9435e579989",
+  "note": "run_head is 8811977 applied with git am on 7dfd12e: same tree, different committer and timestamp."
+ },
+ "askMindy": {
+  "command": "Ask Mindy app-arm eval, 18 std: train cases x 1 run per config, against a local dev server on run_head",
+  "configs": {
+   "current": {
+    "slots": {
+     "ask-mindy.planner:chat": "planner_calls",
+     "ask-mindy.answer:chat": "answer"
+    },
+    "run_sha": "d8995522a596aa7884f219acc091b9435e579989",
+    "at": "2026-12-25T13:39:20.493Z",
+    "turns": [
+     {
+      "case": "std:action-weekly-alerts",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 58,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 44,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:contact-fort-bragg-sb",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 65,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 45,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:expiring-va-janitorial",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 36,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 86,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:first-turn-landscaping-army",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 46,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 258,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:follow-up-set-asides",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 30,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 79,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:follow-up-state",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 27,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 135,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:follow-up-why-first",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 30,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 73,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:greeting",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 35,
+        "max_tokens": 1024,
+        "finish": "stop"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 33,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:hourly-rate-janitor-florida",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 22,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 93,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:incumbent-atlanta-va",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 47,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 53,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:known-id-due-date",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 25,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 50,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:legislation-ndaa-status",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 23,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 79,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:map-hvac-texas",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 41,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 589,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:niche-alpaca-montana",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 25,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 105,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:off-topic-weather",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 29,
+        "max_tokens": 1024,
+        "finish": "stop"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 29,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:spend-va-janitorial",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 21,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 52,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:top-hvac-air-force",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 40,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 126,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:what-can-you-do-roofing",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 14,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 164,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     }
+    ]
+   },
+   "over-budget-terra": {
+    "slots": {
+     "ASK_MINDY_SLOTS.downgrade": "planner_calls+answer"
+    },
+    "note": "config name is historical: planner and answer both run on the downgrade default (gpt-6-luna on this branch)",
+    "run_sha": "d8995522a596aa7884f219acc091b9435e579989",
+    "at": "2026-12-25T13:41:02.690Z",
+    "turns": [
+     {
+      "case": "std:action-weekly-alerts",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 64,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 49,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:contact-fort-bragg-sb",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 65,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 51,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:expiring-va-janitorial",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 61,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 1825,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:first-turn-landscaping-army",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 48,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 222,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:follow-up-set-asides",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 41,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 70,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:follow-up-state",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 27,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 81,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:follow-up-why-first",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 30,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 69,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:greeting",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 36,
+        "max_tokens": 1024,
+        "finish": "stop"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 33,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:hourly-rate-janitor-florida",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 22,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 111,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:incumbent-atlanta-va",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 41,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 76,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:known-id-due-date",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 25,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 45,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:legislation-ndaa-status",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 23,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 88,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:map-hvac-texas",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 39,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 807,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:niche-alpaca-montana",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 25,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 96,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:off-topic-weather",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 30,
+        "max_tokens": 1024,
+        "finish": "stop"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 30,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:spend-va-janitorial",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 21,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 47,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:top-hvac-air-force",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 40,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 156,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     },
+     {
+      "case": "std:what-can-you-do-roofing",
+      "planner_calls": [
+       {
+        "model": "gpt-6-luna",
+        "output_tokens": 14,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 154,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": false
+      }
+     }
+    ]
+   },
+   "fallback-luna": {
+    "slots": {
+     "ask-mindy.answer:answerFallback": "answer"
+    },
+    "note": "primary answer forced to fail; every answer has fallback=true",
+    "run_sha": "d8995522a596aa7884f219acc091b9435e579989",
+    "at": "2026-12-25T13:42:57.570Z",
+    "turns": [
+     {
+      "case": "std:action-weekly-alerts",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 61,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 48,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:contact-fort-bragg-sb",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 62,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 89,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:expiring-va-janitorial",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 36,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 59,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:first-turn-landscaping-army",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 39,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 454,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:follow-up-set-asides",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 37,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 67,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:follow-up-state",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 34,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 101,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:follow-up-why-first",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 36,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 68,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:greeting",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 28,
+        "max_tokens": 1024,
+        "finish": "stop"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 36,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:hourly-rate-janitor-florida",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 21,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 44,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:incumbent-atlanta-va",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 37,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 57,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:known-id-due-date",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 25,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 48,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:legislation-ndaa-status",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 23,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 91,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:map-hvac-texas",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 39,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 759,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:niche-alpaca-montana",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 33,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 103,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:off-topic-weather",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 21,
+        "max_tokens": 1024,
+        "finish": "stop"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 29,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:spend-va-janitorial",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 38,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 49,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:top-hvac-air-force",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 37,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 48,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     },
+     {
+      "case": "std:what-can-you-do-roofing",
+      "planner_calls": [
+       {
+        "model": "gpt-6.1-terra",
+        "output_tokens": 27,
+        "max_tokens": 1024,
+        "finish": "tool_calls"
+       }
+      ],
+      "answer": {
+       "model": "gpt-6-luna",
+       "output_tokens": 534,
+       "max_tokens": 2048,
+       "finish": "stop",
+       "fallback": true
+      }
+     }
+    ]
+   }
+  }
+ },
+ "dailyBriefing": {
+  "slot": "briefing.daily:openai",
+  "command": "npx tsx --env-file=.env.local scripts/eval-briefing-daily.ts --model gpt-6-luna --runs 1",
+  "ceiling_tokens": 8000,
+  "calls": [
+   {
+    "case": "it-services-dod-full",
+    "model": "gpt-6-luna",
+    "input_tokens": 22770,
+    "output_tokens": 3084,
+    "finish": "stop"
+   },
+   {
+    "case": "mixed-civilian-full",
+    "model": "gpt-6-luna",
+    "input_tokens": 22754,
+    "output_tokens": 2896,
+    "finish": "stop"
+   },
+   {
+    "case": "health-it-va",
+    "model": "gpt-6-luna",
+    "input_tokens": 11529,
+    "output_tokens": 3032,
+    "finish": "stop"
+   },
+   {
+    "case": "engineering-af",
+    "model": "gpt-6-luna",
+    "input_tokens": 9979,
+    "output_tokens": 3057,
+    "finish": "stop"
+   },
+   {
+    "case": "facilities-support",
+    "model": "gpt-6-luna",
+    "input_tokens": 8051,
+    "output_tokens": 3153,
+    "finish": "stop"
+   },
+   {
+    "case": "security-guards-dhs",
+    "model": "gpt-6-luna",
+    "input_tokens": 5877,
+    "output_tokens": 2987,
+    "finish": "stop"
+   },
+   {
+    "case": "cloud-hosting",
+    "model": "gpt-6-luna",
+    "input_tokens": 7523,
+    "output_tokens": 2994,
+    "finish": "stop"
+   },
+   {
+    "case": "environmental-remediation",
+    "model": "gpt-6-luna",
+    "input_tokens": 5389,
+    "output_tokens": 2987,
+    "finish": "stop"
+   },
+   {
+    "case": "rd-heavy",
+    "model": "gpt-6-luna",
+    "input_tokens": 6994,
+    "output_tokens": 3075,
+    "finish": "stop"
+   },
+   {
+    "case": "per-user-snapshot",
+    "model": "gpt-6-luna",
+    "input_tokens": 11840,
+    "output_tokens": 3293,
+    "finish": "stop"
+   }
+  ],
+  "exit_code": 1,
+  "exit_note": "exit 1 is the script's invented-fact check (21 over 10 calls), not a length failure; #3677 grounds the incumbent field since"
+ },
+ "vaultParse": {
+  "slot": "llm.reasoning.vault-doc-parse:vaultDocParse",
+  "command": "npx tsx --env-file=.env.local scripts/eval-cap-parse.ts",
+  "ceiling_tokens": 16000,
+  "calls": [
+   {
+    "fixture": "scripts/eval-fixtures/cap-parse/tavares.json",
+    "model": "gpt-6.1-terra",
+    "input_tokens": 3531,
+    "output_tokens": 3054
+   },
+   {
+    "fixture": "scripts/eval-fixtures/cap-parse/wiipica.json",
+    "model": "gpt-6.1-terra",
+    "input_tokens": 2268,
+    "output_tokens": 1775
+   }
+  ],
+  "exit_code": 0,
+  "usage_log_note": "output tokens match the llm_usage_log rows written by each call"
+ },
+ "notMeasured": [
+  "llm.reasoning.proposal-bid-gates:proposalBidGates",
+  "llm.reasoning.bid-no-bid:bidNoBid"
+ ]
+}

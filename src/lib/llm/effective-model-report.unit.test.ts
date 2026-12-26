@@ -71,7 +71,7 @@ describe('effectiveModelReport', () => {
   });
 
   it('briefings are one combined row (the log does not say daily/weekly/pursuit); each default counts as primary', () => {
-    const r = effectiveModelReport([row({ tool: 'briefing_generate', model: 'gpt-6-luna', calls: 5 }), row({ tool: 'briefing_generate', model: 'gpt-4o-mini', calls: 3 })]);
+    const r = effectiveModelReport([row({ tool: 'briefing_generate', model: 'gpt-6-luna', calls: 5 }), row({ tool: 'briefing_generate', model: 'gpt-6-luna-2026-12-01', calls: 3 })]);
     expect(r.jobs[0].job).toBe('briefing.daily | briefing.weekly | briefing.pursuit');
     expect(r.jobs[0].differs).toBe(false);
     expect(r.jobs[0].served.every((s) => s.role === 'primary')).toBe(true);

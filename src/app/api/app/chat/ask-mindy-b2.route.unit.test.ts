@@ -130,11 +130,11 @@ async function ask(message: string) {
 
 describe('B2: customer-safe errors', () => {
   it('every answer model failing shows the fixed message and no provider text', async () => {
-    state.failModels = new Set(['gpt-4o', 'gpt-4o-mini']);
+    state.failModels = new Set(['gpt-6-luna']);
     const { raw, events } = await ask('How do I write a capability statement?');
     const err = events.find((e) => e.type === 'error');
     expect(err?.message).toBe(CUSTOMER_ERROR_MESSAGES.find((m) => m.startsWith("Mindy couldn't answer")));
-    expect(raw).not.toMatch(/context_length|req_9f2|sk-live|AI 500|gpt-4o/);
+    expect(raw).not.toMatch(/context_length|req_9f2|sk-live|AI 500|gpt-4o|gpt-6/);
   });
 
   it('an exception while streaming shows the fixed message and not the exception text', async () => {
@@ -146,10 +146,10 @@ describe('B2: customer-safe errors', () => {
 });
 
 describe('B2: supported fallback model', () => {
-  it('primary failure falls back to openai:gpt-4o-mini; the retired Groq 8B backup is never called', async () => {
-    state.failModels = new Set(['gpt-4o']);
+  it('primary failure falls back to openai:gpt-6-luna; the retired Groq 8B backup is never called', async () => {
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.1-terra'); state.failModels = new Set(['gpt-6.1-terra']);
     const { events } = await ask('How do I write a capability statement?');
-    expect(state.answerModels).toEqual(['gpt-4o', 'gpt-4o-mini']);
+    expect(state.answerModels).toEqual(['gpt-6.1-terra', 'gpt-6-luna']);
     expect(state.answerUrls.every((u) => u.startsWith('https://api.openai.com/'))).toBe(true);
     expect(events.some((e) => e.type === 'token' && /Review the records/.test(e.content))).toBe(true);
     expect(events.some((e) => e.type === 'error')).toBe(false);
@@ -222,7 +222,7 @@ describe('B2: whole-request token budget', () => {
     state.toolContent = JSON.stringify({ ok: true, results });
     state.plannerCalls = [{ id: 'c1', function: { name: 'search_sam_opportunities', arguments: '{"query":"janitorial"}' } }];
     await ask('What janitorial opportunities are open in Florida right now?');
-    expect(state.answerModels).toEqual(['gpt-4o']);
+    expect(state.answerModels).toEqual(['gpt-6-luna']);
     expect(JSON.stringify(state.answerMessages[0]).length / 3).toBeLessThan(100_000);
   });
 
@@ -296,26 +296,26 @@ describe('B2: over-budget users, default (no silent downgrade since 2026-11-25)'
 
 describe('B2: over-budget users with the downgrade lever ON (CHAT_BUDGET_DOWNGRADE=true)', () => {
   beforeEach(() => { vi.stubEnv('CHAT_BUDGET_DOWNGRADE', 'true'); });
-  it('with the proposed release env, an over-budget user plans and answers on gpt-4o-mini; luna is the answer fallback', async () => {
+  it('with the proposed release env, an over-budget user plans and answers on gpt-6-luna (the downgrade default); a configured fallback still answers', async () => {
     budget.over = true;
-    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.1-terra'); vi.stubEnv('CHAT_ANSWER_FALLBACKS', 'openai:gpt-6-luna');
+    vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.1-terra'); vi.stubEnv('CHAT_ANSWER_FALLBACKS', 'openai:gpt-6.1-terra');
     state.plannerCalls = [{ id: 'c1', function: { name: 'search_sam_opportunities', arguments: '{}' } }];
     await ask('What janitorial opportunities are open in Florida right now?');
-    expect(state.plannerModels).toEqual(['gpt-4o-mini']);
-    expect(state.answerModels).toEqual(['gpt-4o-mini']);
+    expect(state.plannerModels).toEqual(['gpt-6-luna']);
+    expect(state.answerModels).toEqual(['gpt-6-luna']);
     state.answerModels = []; state.plannerModels = [];
-    state.failModels = new Set(['gpt-4o-mini']);
+    state.failModels = new Set(['gpt-6-luna']);
     await ask('What janitorial opportunities are open in Florida right now?');
-    expect(state.answerModels).toEqual(['gpt-4o-mini', 'gpt-6-luna']);
+    expect(state.answerModels).toEqual(['gpt-6-luna', 'gpt-6.1-terra']);
   });
 
-  it('Incident A guard: an over-budget user with a huge tool result never sends gpt-4o-mini more than its 128K window', async () => {
+  it('Incident A guard: an over-budget user with a huge tool result never sends the downgrade model more than its 128K window', async () => {
     budget.over = true;
     const results = Array.from({ length: 3000 }, (_, i) => ({ notice_id: `N${i}`, title: `T${i}`, description: 'x'.repeat(1500) }));
     state.toolContent = JSON.stringify({ ok: true, results }); // ~4.6M chars, far past 128K tokens
     state.plannerCalls = [{ id: 'c1', function: { name: 'get_expiring_contracts', arguments: '{}' } }];
     await ask('Which janitorial contracts are expiring in the next 24 months?');
-    expect(state.answerModels[0]).toBe('gpt-4o-mini');
+    expect(state.answerModels[0]).toBe('gpt-6-luna');
     for (const msgs of state.answerMessages) {
       // 3 chars/token is the guard's conservative estimate; real tokenization is ≥ 3.5 chars/token for this text.
       expect(JSON.stringify(msgs).length / 3).toBeLessThan(100_000);
@@ -335,13 +335,13 @@ describe('B2: over-budget users with the downgrade lever ON (CHAT_BUDGET_DOWNGRA
     const mk = () => new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'over-budget-terra' }, body: JSON.stringify({ email: ME, message: 'What janitorial opportunities are open in Florida right now?' }) });
     vi.resetModules();
     await (await (await import('./route')).POST(mk() as never)).text();
-    expect(state.plannerModels).toEqual(['gpt-4o-mini']);
-    expect(state.answerModels).toEqual(['gpt-4o-mini']);
+    expect(state.plannerModels).toEqual(['gpt-6-luna']);
+    expect(state.answerModels).toEqual(['gpt-6-luna']);
     state.plannerModels = []; state.answerModels = [];
     vi.stubEnv('VERCEL_ENV', 'production');
     vi.resetModules();
     await (await (await import('./route')).POST(mk() as never)).text();
-    expect(state.plannerModels).toEqual(['gpt-4o']); // header ignored: real (not over-budget) default
+    expect(state.plannerModels).toEqual(['gpt-6-luna']); // header ignored: real (not over-budget) default
   });
 });
 
@@ -532,7 +532,7 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     vi.stubEnv('CHAT_CLAUDE_ANSWER', 'false');
     const off = await askArm('current');
     expect(off.claudeAnswers).toHaveLength(0);
-    expect(off.openaiAnswers).toEqual(['gpt-4o']);
+    expect(off.openaiAnswers).toEqual(['gpt-6-luna']);
     // An arm that names its own answer model keeps it, whatever production would do.
     vi.stubEnv('CHAT_CLAUDE_ANSWER', 'true');
     const opus = await askArm('opus-5.5-high');
@@ -565,7 +565,7 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     claude.answerFails = true;
     const events = await askProd();
     expect(anthropicBodies.filter((b) => b.body.stream)).toHaveLength(1);
-    expect(state.answerModels[0]).toBe('gpt-4o');
+    expect(state.answerModels[0]).toBe('gpt-6-luna');
     expect(events.filter((e) => e.type === 'token').length).toBeGreaterThan(0);
   });
 
@@ -582,7 +582,7 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     await askProd();
     expect(anthropicBodies.filter((b) => !b.body.stream).length).toBeGreaterThan(0);
     expect(anthropicBodies.filter((b) => b.body.stream)).toHaveLength(0);
-    expect(state.answerModels[0]).toBe('gpt-4o');
+    expect(state.answerModels[0]).toBe('gpt-6-luna');
   });
 
   it('trace_usage carries planner_attempts and planner_fallback: false when the Claude planner answered', async () => {
@@ -593,13 +593,13 @@ describe('Benchmark: preview-only Claude answer arm', () => {
     expect(tu.planner_attempts.every((a) => a.ok && a.provider === 'anthropic' && a.model === 'claude-opus-5-5')).toBe(true);
   });
 
-  it('trace_usage reports planner_fallback: true with the failed attempt when gpt-4o planned after Claude failed', async () => {
+  it('trace_usage reports planner_fallback: true with the failed attempt when the OpenAI chat model planned after Claude failed', async () => {
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
     claude.plannerCutOff = true;
     const tu = (await askOpus()).find((e) => e.type === 'trace_usage') as unknown as { planner_attempts: Array<{ provider: string; model: string; ok: boolean }>; planner_fallback: boolean };
     expect(tu.planner_fallback).toBe(true);
     expect(tu.planner_attempts[0]).toMatchObject({ provider: 'anthropic', model: 'claude-opus-5-5', ok: false });
-    expect(tu.planner_attempts.some((a) => a.ok && a.model === 'gpt-4o')).toBe(true);
+    expect(tu.planner_attempts.some((a) => a.ok && a.model === 'gpt-6-luna')).toBe(true);
   });
 
   it('a turn whose planner call must use a tool drops the Claude effort setting only where forcing then holds (Haiku); Opus 5.5 cannot be forced, so it keeps effort and headroom', async () => {
@@ -636,7 +636,7 @@ describe('Benchmark: preview-only Claude answer arm', () => {
   const expectPlannerCutOffTraced = (events: Array<Record<string, unknown>>) => {
     const planner = anthropicBodies.filter((b) => !b.body.stream);
     expect(planner.length).toBeGreaterThan(0);
-    expect(state.plannerModels).toContain('gpt-4o');
+    expect(state.plannerModels).toContain('gpt-6-luna');
     const tu = events.filter((e) => e.type === 'trace_usage');
     expect(tu.length).toBeGreaterThan(0);
     expect(tu[tu.length - 1].planner).toEqual({ provider: null, model: null, usage: null, calls: planner.map((p) => ({ model: 'claude-opus-5-5', completion_tokens: p.body.max_tokens, max_tokens: p.body.max_tokens, finish_reason: 'max_tokens' })) });
@@ -647,7 +647,7 @@ describe('Benchmark: preview-only Claude answer arm', () => {
 
   it('no planner attempt succeeded: trace_usage still lists the cut-off planner call (answer path)', async () => {
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
-    claude.plannerCutOff = true; state.plannerFailModels = new Set(['gpt-4o']);
+    claude.plannerCutOff = true; state.plannerFailModels = new Set(['gpt-6-luna']);
     const events = await askOpus();
     expect(events.find((e) => e.type === 'trace_usage')?.answer).toBeTruthy();
     expectPlannerCutOffTraced(events);
@@ -655,7 +655,7 @@ describe('Benchmark: preview-only Claude answer arm', () => {
 
   it('no planner attempt succeeded and no answer model answered: the answer-unavailable trace lists it too', async () => {
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
-    claude.plannerCutOff = true; claude.answerFails = true; state.plannerFailModels = new Set(['gpt-4o']); state.failModels = new Set(['gpt-4o', 'gpt-4o-mini']);
+    claude.plannerCutOff = true; claude.answerFails = true; state.plannerFailModels = new Set(['gpt-6-luna']); state.failModels = new Set(['gpt-6-luna']);
     const events = await askOpus();
     const tu = events.filter((e) => e.type === 'trace_usage');
     expect(tu[tu.length - 1].answer).toBeNull();
@@ -665,12 +665,12 @@ describe('Benchmark: preview-only Claude answer arm', () => {
   it('is never reachable on production: the header is ignored and CHAT_ANSWER_FALLBACKS cannot name Claude', async () => {
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'production');
     vi.stubEnv('CHAT_ANSWER_FALLBACKS', 'anthropic:claude-opus-5-5');
-    state.failModels = new Set(['gpt-4o']);
+    state.failModels = new Set(['gpt-6-luna']);
     vi.resetModules();
     const { POST } = await import('./route');
     await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'opus-5.5-high' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never)).text();
     expect(anthropicBodies).toEqual([]);
-    expect(state.answerModels).toEqual(['gpt-4o']);
+    expect(state.answerModels).toEqual(['gpt-6-luna']);
   });
 });
 
@@ -680,12 +680,12 @@ describe('B2: preview-only staging model selector', () => {
     const { POST } = await import('./route');
     const mk = () => new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'fallback-groq' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) });
     await (await POST(mk() as never)).text();
-    expect(state.answerModels).toEqual(['gpt-4o']); // default config, header ignored
+    expect(state.answerModels).toEqual(['gpt-6-luna']); // default config, header ignored
     vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'production');
     state.answerModels = [];
     vi.resetModules();
     await (await (await import('./route')).POST(mk() as never)).text();
-    expect(state.answerModels).toEqual(['gpt-4o']);
+    expect(state.answerModels).toEqual(['gpt-6-luna']);
   });
 
   it('on a traced preview, fallback-groq forces a real primary failure and Groq answers', async () => {
@@ -737,7 +737,7 @@ describe('B2: preview-only staging model selector', () => {
     vi.resetModules();
     const { POST } = await import('./route');
     await (await POST(new Request('https://x/api/app/chat', { method: 'POST', headers: { 'x-ask-mindy-staging-config': 'gpt-6-astra' }, body: JSON.stringify({ email: ME, message: 'How do I write a capability statement?' }) }) as never)).text();
-    expect(state.answerModels).toEqual(['gpt-4o']);
+    expect(state.answerModels).toEqual(['gpt-6-luna']);
   });
 });
 
@@ -1067,11 +1067,11 @@ describe('B2: standard-chat model canary (CHAT_MODEL_CANARY_*, named accounts on
   });
 
   it('an account not named stays on the environment model', async () => {
-    canaryEnv(); vi.stubEnv('CHAT_MODEL_CANARY_ALLOWLIST', 'someone-else@example.com');
+    canaryEnv(); vi.stubEnv('CHAT_MODEL_CANARY_ALLOWLIST', 'someone-else@example.com'); vi.stubEnv('CHAT_OPENAI_MODEL', 'gpt-6.1-terra');
     state.plannerCalls = [{ id: 'c1', function: { name: 'search_sam_opportunities', arguments: '{}' } }];
     await ask('What janitorial opportunities are open in Florida right now?');
-    expect(state.plannerModels).not.toContain('gpt-6-luna');
-    expect(state.answerModels).not.toContain('gpt-6-luna');
+    expect(state.plannerModels).toEqual(['gpt-6.1-terra']);
+    expect(state.answerModels).toEqual(['gpt-6.1-terra']);
     expect(state.answerModels.length).toBeGreaterThan(0);
   });
 });
