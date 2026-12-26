@@ -14,6 +14,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getReadClient } from '@/lib/supabase/server-clients';
+import { fetchAllPaged } from '@/lib/supabase/paged-read';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
 import { hasCustomNaics } from '@/lib/mindy/upgrade-intent';
 import { metricsRegistryUnavailable } from '@/lib/mindy/metrics-registry-guard';
@@ -133,7 +134,7 @@ export async function GET(request: NextRequest) {
     // First, fetch purchases and smaller tables
     const [
       purchasesRes,
-      briefingLogsRes,
+      sentBriefings,
       subscriptionsRes,
       pipelineRes,
       feedbackRes,
@@ -145,13 +146,13 @@ export async function GET(request: NextRequest) {
         .order('created_at', { ascending: false })
         .limit(2000),
 
-      // Briefing delivery log (last 30 days)
-      supabase
+      // Briefings sent in the last 30 days, every page: one response stops at 1,000 rows whatever the limit says
+      fetchAllPaged<{ user_email: string | null }>(() => supabase
         .from('briefing_log')
-        .select('user_email, briefing_date, briefing_type')
+        .select('user_email')
         .eq('delivery_status', 'sent')
         .gte('briefing_date', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0])
-        .limit(10000),
+        .order('id')),
 
       // Active subscriptions
       supabase
@@ -236,7 +237,7 @@ export async function GET(request: NextRequest) {
     }
 
     const briefingsByEmail = new Map<string, number>();
-    for (const b of briefingLogsRes.data || []) {
+    for (const b of sentBriefings) {
       const email = b.user_email?.toLowerCase();
       if (!email) continue;
       briefingsByEmail.set(email, (briefingsByEmail.get(email) || 0) + 1);
