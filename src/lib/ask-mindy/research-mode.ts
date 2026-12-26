@@ -321,6 +321,21 @@ function within<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 const textOf = (content: Array<{ type: string; text?: string }>) => content.filter((b) => b.type === 'text').map((b) => b.text || '').join('').trim();
+/** Minimum time left before deadline to run a text-only fallback synthesis step after a rejected or timed-out report step. */
+const MIN_FALLBACK_MS = 15_000;
+/** True when a report tool call (create_document) rejected the payload via isError or JSON { ok: false }. */
+function isReportToolRejected(res: ResearchCallResult): boolean {
+  if (res.isError) return true;
+  const trimmed = res.content.trim();
+  if (!trimmed.startsWith('{')) return false;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return !!parsed && typeof parsed === 'object' && !Array.isArray(parsed) && (parsed as { ok?: unknown }).ok === false;
+  } catch {
+    // Truncated JSON payload: check the leading ok:false marker rather than treating unparseable JSON as accepted.
+    return /^\{\s*"ok"\s*:\s*false\b/.test(trimmed);
+  }
+}
 
 /**
  * Claude's own tool loop. Each step: one model call; tool_use blocks are executed (by the caller, in parallel where
@@ -380,6 +395,8 @@ export async function runResearchLoop(a: {
   let forced: StopReason | null = null;
   /** Harness only: a step cut off at max_tokens with no text gets one final step instead of no answer (re-run 3, r10:R1). */
   let cutOffRetry = false;
+  /** Any forced final step (max_calls / deadline / max_steps) that returns empty text gets one text-only recovery step (RC-MR3). */
+  let emptyFinalRetry = false;
   /** Any research turn: an answer cut off at max_tokens is written once more, whole, with the larger budget (unseen-12 AP-H5/AP-U2). */
   let rewrite = false;
   /** The cut answer a rewrite replaces: returned, marked truncated, if the rewrite fails or writes nothing (Codex on #3605). */
@@ -420,13 +437,15 @@ export async function runResearchLoop(a: {
       else msgs.push({ role: 'user', content: [ask] });
     }
     const stepMs = Math.max(5_000, Math.min(STEP_MAX_MS, forced ? left() - 2_000 : left() - FINAL_RESERVE_MS + 30_000));
+    const reportDirectText = !!forced && !!a.reportTool && !reportDone;
     let res: Anthropic.Message;
     try {
       res = await within(a.client.messages.create({
         model: a.model,
-        // A retry after a cut-off step (a rewrite in any research turn, the no-text retry with the harness) writes with the report budget: thinking counts against max_tokens, and at
-        // 16K Haiku's answer was cut at 1,105 characters (unseen-12 AP-H5, 2026-12-21).
-        max_tokens: forceReport || rewrite || (a.harness && cutOffRetry) ? REPORT_STEP_MAX_TOKENS : STEP_MAX_TOKENS,
+        // A retry after a cut-off step (a rewrite in any research turn, the no-text retry with the harness), a forced
+        // report step, or a direct-text fallback after a failed/timed-out report writes with the report budget: thinking
+        // counts against max_tokens, and at 16K Haiku's answer was cut at 1,105 characters (unseen-12 AP-H5, 2026-12-21).
+        max_tokens: forceReport || reportDirectText || rewrite || emptyFinalRetry || (a.harness && cutOffRetry) ? REPORT_STEP_MAX_TOKENS : STEP_MAX_TOKENS,
         // Prompt caching: the system prompt and the tool definitions are the same every step, and the conversation only
         // grows, so each step re-reads the cached prefix (0.1x) instead of paying for it again.
         system: [
@@ -447,6 +466,19 @@ export async function runResearchLoop(a: {
       // A null marks the per-request list incomplete, so the trace never prices the turn as if it were whole (Codex on #3384).
       if (failedRequestMayBeBilled(err)) requests.push(null);
       if (timedOut && !forced) { forced = 'deadline'; continue; }
+      // RC-MR6: if the forced report step (create_document) timed out at STEP_MAX_MS while time remains before the turn
+      // deadline, turn tools off and write the report directly from gathered evidence instead of returning the apology.
+      if (timedOut && forceReport && left() > MIN_FALLBACK_MS) {
+        reportForced = true;
+        const fallbackNote = {
+          type: 'text',
+          text: `[Saving the report document timed out and tools are now off. Do not try to call ${a.reportTool} again. Write the complete report directly in your reply now from the evidence already gathered, decision first: the answer, the 3 ranked moves, the risks, then the evidence.]`,
+        };
+        const last = msgs[msgs.length - 1];
+        if (last?.role === 'user' && Array.isArray(last.content)) last.content.push(fallbackNote);
+        else msgs.push({ role: 'user', content: [fallbackNote] });
+        continue;
+      }
       if (timedOut) return { text: cutText ?? '', stop: forced ?? 'deadline', calls, steps, usage, requests, evidence, resultsCut, ...(cutText ? { truncated: true } : {}) };
       // A failed rewrite keeps the answer it was replacing rather than failing the turn.
       if (cutText) return { text: cutText, stop: forced ?? 'cut_off', calls, steps, usage, requests, evidence, resultsCut, truncated: true };
@@ -478,17 +510,39 @@ export async function runResearchLoop(a: {
       a.onCalls?.(run);
       const results = run.length ? await a.execute(run) : [];
       calls += run.length;
-      if (a.reportTool && run.some((c) => c.name === a.reportTool)) reportDone = true;
+      let reportCallRejected = false;
+      if (a.reportTool) {
+        const reportCalls = run.filter((c) => c.name === a.reportTool);
+        if (reportCalls.length) {
+          const succeeded = reportCalls.some((c) => {
+            const r = results.find((x) => x.id === c.id);
+            return r ? !isReportToolRejected(r) : false;
+          });
+          if (succeeded) reportDone = true;
+          else reportCallRejected = true;
+        }
+      }
       const blocks: Array<Record<string, unknown>> = results.map((r) => {
-        const head = !r.isError && a.harness?.digest ? a.harness.digest(run.find((c) => c.id === r.id)?.name ?? '', r.content) : null;
+        const call = run.find((c) => c.id === r.id);
+        const callName = call?.name ?? '';
+        const rejectedReport = !!a.reportTool && callName === a.reportTool && isReportToolRejected(r);
+        const head = !r.isError && !rejectedReport && a.harness?.digest ? a.harness.digest(callName, r.content) : null;
         const f = fullResult(head ? `${head}\n${r.content}` : r.content);
-        if (f.cut) resultsCut.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', chars: f.cut });
+        if (f.cut) resultsCut.push({ tool: callName, chars: f.cut });
         // A failed call is never evidence: its text must not ground a figure or a contact (review of #3353).
-        if (!r.isError) evidence.push(r.content);
-        if (a.harness) { const call = run.find((c) => c.id === r.id); harnessCalls.push({ tool: call?.name ?? '', result_excerpt: r.content, args: call?.input, ...(r.isError ? { is_error: true } : {}) }); }
+        if (!r.isError && !rejectedReport) evidence.push(r.content);
+        if (a.harness) harnessCalls.push({ tool: callName, result_excerpt: r.content, args: call?.input, ...(r.isError ? { is_error: true } : {}) });
         return { type: 'tool_result', tool_use_id: r.id, content: f.content, ...(r.isError ? { is_error: true } : {}) };
       });
       for (const u of over) blocks.push({ type: 'tool_result', tool_use_id: String(u.id), content: 'Not run: the tool-call limit for this answer was reached. Answer from what you have.', is_error: true });
+      // RC-MR3: when a forced report call is rejected (e.g. invalid_document), tell the model tools are now off so the
+      // next step writes the complete report directly from gathered evidence instead of emitting empty thinking.
+      if (forceReport && reportCallRejected) {
+        blocks.push({
+          type: 'text',
+          text: `[Saving the report document failed and tools are now off. Do not try to call ${a.reportTool} again. Write the complete report directly in your reply now from the evidence already gathered, decision first: the answer, the 3 ranked moves, the risks, then the evidence.]`,
+        });
+      }
       msgs.push({ role: 'user', content: blocks });
       continue;
     }
@@ -522,6 +576,21 @@ export async function runResearchLoop(a: {
       const last = msgs[msgs.length - 1];
       if (last?.role === 'user' && Array.isArray(last.content)) last.content.push(again);
       else msgs.push({ role: 'user', content: [again] });
+      continue;
+    }
+    // RC-MR3 belt-and-suspenders: if a forced final step (max_calls / deadline / max_steps) returns empty text despite
+    // gathered evidence (e.g. thinking-only after a rejected tool call), run one text-only recovery step at 32K instead
+    // of falling through to RESEARCH_NO_ANSWER. Never raises the tool-call ceiling.
+    if (!text && forced && !cutOffRetry && !emptyFinalRetry && !cutText && calls > 0 && left() > MIN_FALLBACK_MS) {
+      emptyFinalRetry = true;
+      reportForced = true;
+      const retryNote = {
+        type: 'text',
+        text: '[Your previous response had no text and tools are now off. Write the complete report or answer directly in your reply now from the evidence already gathered, decision first: the answer, the 3 ranked moves, the risks, then the evidence.]',
+      };
+      const last = msgs[msgs.length - 1];
+      if (last?.role === 'user' && Array.isArray(last.content)) last.content.push(retryNote);
+      else msgs.push({ role: 'user', content: [retryNote] });
       continue;
     }
     // A step cut off at max_tokens never runs its (partial) tool call: stop_reason is not 'tool_use'. Its text, if any,

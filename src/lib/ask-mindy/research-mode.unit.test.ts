@@ -637,3 +637,146 @@ describe('a throw after a billed step carries what the turn cost (Gemini on #361
     expect(describeResearchError(err).progress).toMatchObject({ usage: { input: 0, output: 0 }, steps: 0, requests: [] });
   });
 });
+
+describe('apology recovery: a rejected final report call or timed-out report step still returns the report from gathered evidence (RC-MR3, RC-MR6)', () => {
+  const isReportStep = (body: { tool_choice: { type: string; disable_parallel_tool_use?: boolean } }) => body.tool_choice.type === 'auto' && body.tool_choice.disable_parallel_tool_use === true;
+  const many = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => toolUse(`${prefix}${i}`, 'find_opportunities'));
+
+  it('RC-MR3: rejected final create_document ({ok:false}) tells the model tools are off and writes the report at 32K without raising the call ceiling', async () => {
+    const create = vi.fn(async (body: { tool_choice: { type: string; disable_parallel_tool_use?: boolean }; max_tokens: number; messages: Array<{ content: unknown }> }) => {
+      if (isReportStep(body)) return msg([toolUse('doc1', 'create_document', { doc_model: { title: 'Bad' } })], 'tool_use');
+      if (body.tool_choice.type === 'none') return msg([text('Full Fort Bragg market report from gathered evidence.')], 'end_turn');
+      return msg(many(3, `r${create.mock.calls.length}-`), 'tool_use');
+    });
+    const executed: string[] = [];
+    const r = await runResearchLoop({
+      ...base,
+      client: { messages: { create } } as never,
+      maxCalls: 6,
+      reportTool: 'create_document',
+      execute: async (cs) => {
+        executed.push(...cs.map((c) => c.name));
+        return cs.map((c) => ({
+          id: c.id,
+          content: c.name === 'create_document'
+            ? JSON.stringify({ ok: false, error: 'invalid_document', issues: ['sections[1].blocks[0]: origin applies only to an assumption'] })
+            : 'award data',
+        }));
+      },
+    });
+    expect(RESEARCH_SYNTHESIS_AT_CALLS).toBe(24);
+    expect(executed.filter((n) => n === 'create_document')).toHaveLength(1);
+    const finalReq = (create.mock.calls.at(-1) as never[])[0] as { tool_choice: { type: string }; max_tokens: number; messages: Array<{ content: unknown }> };
+    expect(finalReq.tool_choice).toEqual({ type: 'none' });
+    expect(finalReq.max_tokens).toBe(32_000);
+    expect(JSON.stringify(finalReq.messages[finalReq.messages.length - 1].content)).toMatch(/report document failed.*tools are now off/i);
+    expect(r).toMatchObject({ text: 'Full Fort Bragg market report from gathered evidence.', stop: 'max_calls' });
+  });
+
+  it('RC-MR3 empty reply: if the post-rejection none-tool step still emits no text (thinking only), one recovery step writes the report; a second empty stays no_answer', async () => {
+    let noneCalls = 0;
+    const create = vi.fn(async (body: { tool_choice: { type: string; disable_parallel_tool_use?: boolean }; max_tokens: number }) => {
+      if (isReportStep(body)) return msg([toolUse('doc1', 'create_document', { doc_model: {} })], 'tool_use');
+      if (body.tool_choice.type === 'none') {
+        noneCalls++;
+        return noneCalls === 1 ? msg([{ type: 'thinking', thinking: 'hmm' }], 'end_turn') : msg([text('Recovered Fort Bragg report.')], 'end_turn');
+      }
+      return msg(many(2, `q${create.mock.calls.length}-`), 'tool_use');
+    });
+    const r = await runResearchLoop({
+      ...base,
+      client: { messages: { create } } as never,
+      maxCalls: 2,
+      reportTool: 'create_document',
+      execute: async (cs) => cs.map((c) => ({ id: c.id, content: c.name === 'create_document' ? '{"ok":false,"error":"invalid_document"}' : 'evidence' })),
+    });
+    expect(noneCalls).toBe(2);
+    expect(r).toMatchObject({ text: 'Recovered Fort Bragg report.', stop: 'max_calls' });
+
+    // Bounded: if the single recovery step also emits empty text, stop cleanly as no_answer (never loop).
+    const alwaysEmpty = vi.fn(async (body: { tool_choice: { type: string; disable_parallel_tool_use?: boolean } }) => {
+      if (isReportStep(body)) return msg([toolUse('doc1', 'create_document', { doc_model: {} })], 'tool_use');
+      if (body.tool_choice.type === 'none') return msg([{ type: 'thinking', thinking: 'empty' }], 'end_turn');
+      return msg(many(2, `e${alwaysEmpty.mock.calls.length}-`), 'tool_use');
+    });
+    const r2 = await runResearchLoop({
+      ...base,
+      client: { messages: { create: alwaysEmpty } } as never,
+      maxCalls: 2,
+      reportTool: 'create_document',
+      execute: async (cs) => cs.map((c) => ({ id: c.id, content: c.name === 'create_document' ? '{"ok":false,"error":"invalid_document"}' : 'evidence' })),
+    });
+    expect(r2.stop).toBe('no_answer');
+    expect(r2.text).toBe('');
+    expect(alwaysEmpty).toHaveBeenCalledTimes(4); // 1 research + 1 forceReport + 1 none + 1 recovery
+  });
+
+  it('RC-MR6: when the forced report step times out with deadline remaining, tools turn off and the report is written directly from gathered evidence', async () => {
+    let t = 0;
+    const create = vi.fn(async (body: { tool_choice: { type: string; disable_parallel_tool_use?: boolean }; max_tokens: number }) => {
+      if (isReportStep(body)) {
+        t += 240_000;
+        throw new Error('Request timed out');
+      }
+      if (body.tool_choice.type === 'none') return msg([text('Full PPE market report written directly in chat.')], 'end_turn');
+      t += 30_000;
+      return msg(many(3, `p${create.mock.calls.length}-`), 'tool_use');
+    });
+    const r = await runResearchLoop({
+      ...base,
+      client: { messages: { create } } as never,
+      maxCalls: 6,
+      reportTool: 'create_document',
+      now: () => t,
+      deadlineMs: 720_000,
+      execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ppe data' })),
+    });
+    expect(r).toMatchObject({ text: 'Full PPE market report written directly in chat.', stop: 'max_calls', calls: 6 });
+    expect(r.requests).toContain(null); // timed-out call stays marked unpriced (unknown is never zero)
+    const finalReq = (create.mock.calls.at(-1) as never[])[0] as { tool_choice: { type: string }; max_tokens: number; messages: Array<{ content: unknown }> };
+    expect(finalReq.tool_choice).toEqual({ type: 'none' });
+    expect(finalReq.max_tokens).toBe(32_000);
+    expect(JSON.stringify(finalReq.messages[finalReq.messages.length - 1].content)).toMatch(/report document timed out.*tools are now off/i);
+  });
+
+  it('RC-MR6 deadline guard: when the forced report step times out with no time left, exit cleanly without another call', async () => {
+    let t = 0;
+    const create = vi.fn(async (body: { tool_choice: { type: string; disable_parallel_tool_use?: boolean } }) => {
+      if (isReportStep(body)) {
+        t += 710_000;
+        throw new Error('Request timed out');
+      }
+      return msg(many(2, `d${create.mock.calls.length}-`), 'tool_use');
+    });
+    const r = await runResearchLoop({
+      ...base,
+      client: { messages: { create } } as never,
+      maxCalls: 2,
+      reportTool: 'create_document',
+      now: () => t,
+      deadlineMs: 720_000,
+      execute: async (cs) => cs.map((c) => ({ id: c.id, content: 'ok' })),
+    });
+    expect(r).toMatchObject({ text: '', stop: 'max_calls' });
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('an early rejected create_document ({ok:false}) does not mark reportDone, so max_calls still triggers the report step', async () => {
+    let step = 0;
+    const create = vi.fn(async (body: { tool_choice: { type: string; disable_parallel_tool_use?: boolean } }) => {
+      if (isReportStep(body)) return msg([toolUse('doc2', 'create_document', { doc_model: { title: 'Fixed' } })], 'tool_use');
+      if (body.tool_choice.type === 'none') return msg([text('Report saved on retry.')], 'end_turn');
+      step++;
+      return step === 1 ? msg([toolUse('doc1', 'create_document', { doc_model: {} })], 'tool_use') : msg(many(3, `z${step}-`), 'tool_use');
+    });
+    const r = await runResearchLoop({
+      ...base,
+      client: { messages: { create } } as never,
+      maxCalls: 4,
+      reportTool: 'create_document',
+      execute: async (cs) => cs.map((c) => ({ id: c.id, content: c.id === 'doc1' ? '{"ok":false,"error":"invalid_document"}' : '{"ok":true,"saved_to":"vault"}' })),
+    });
+    expect(create.mock.calls.some((c) => isReportStep((c as never[])[0]))).toBe(true);
+    expect(r).toMatchObject({ text: 'Report saved on retry.', stop: 'max_calls' });
+  });
+});
