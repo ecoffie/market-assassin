@@ -1,3 +1,3 @@
-sha 39a7036b1b6e57c2d05d5928f32a854d5faa111c
-url https://market-assassin-e2t09ws5a-eric-coffies-projects.vercel.app/api/cron/send-weekly-fast
-note Rendered email, not a page opened on the preview: the send route is cron-protected. Each column is the exact HTML the real route hands to sendEmail in a test with invented data. Left: main's route, confirmed list (Education + GSA). Middle: this head, same customer. Right: this head, unconfirmed customer, byte-identical to main (HTML, text and logged copy).
+sha b7fd48f164f0ebf2645e0c6f18865fecfdcc66bb
+url https://market-assassin-55o1h3yg3-eric-coffies-projects.vercel.app/compare/sam-gov
+note The image shows /compare/govwin and /compare/sam-gov from this commit's local production build with NEXT_PUBLIC_TEAM_SEAT_PRICING=on, the setting production uses. The preview has that switch off, so its Team price (and its /pricing) says 499.

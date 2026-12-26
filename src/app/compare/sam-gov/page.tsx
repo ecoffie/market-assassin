@@ -21,6 +21,9 @@ import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { forecastsLabel } from '@/lib/marketing-stats';
+import { teamComparePrice } from '@/lib/public-site/team-compare-price';
+
+const TEAM_PRICE = teamComparePrice();
 
 const OG_TITLE = 'SAM.gov Alternative — Mindy Reads SAM.gov For You';
 const OG_DESCRIPTION =
@@ -58,7 +61,7 @@ const comparisonRows = [
   {
     feature: 'Price',
     samGov: 'Free (government-operated)',
-    mindy: '$149 Pro / $499 Teams (14-day free trial)',
+    mindy: `Pro $149/mo, ${TEAM_PRICE.text} (14-day free trial)`,
   },
   {
     feature: 'Authoritative Source',
@@ -196,11 +199,11 @@ export default function SamGovComparePage() {
           {
             '@type': 'Offer',
             name: 'Teams',
-            price: '499',
+            price: String(TEAM_PRICE.usd),
             priceCurrency: 'USD',
             priceSpecification: {
               '@type': 'UnitPriceSpecification',
-              price: '499',
+              price: String(TEAM_PRICE.usd),
               priceCurrency: 'USD',
               unitCode: 'MON',
             },

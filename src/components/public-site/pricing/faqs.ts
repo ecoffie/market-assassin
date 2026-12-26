@@ -45,7 +45,7 @@ export function pricingFaqs(c: { signupCredits: number; proCredits: number; team
     },
     {
       q: 'How do you compare to GovWin or Bloomberg Government?',
-      a: "Same public federal data — SAM.gov, Grants.gov, USASpending, agency forecasts — in a personalized daily briefing. We skip the enterprise sales motion, which is why it's $149/mo instead of $15,000+/yr.",
+      a: "Same public federal data — SAM.gov, Grants.gov, USASpending, agency forecasts — in a personalized daily briefing. We skip the enterprise sales motion, which is why it's $149/mo.",
     },
   ];
 }
@@ -126,7 +126,7 @@ export function appPricingFaqs(c: { proCredits: number; teamCredits: number }): 
     },
     {
       q: 'How do you compare to GovWin or Bloomberg Government?',
-      a: "Same public federal data — SAM.gov, USASpending, agency forecasts — matched to your business every day. We skip the enterprise sales process, which is why Pro is $149/mo instead of $15,000+/yr.",
+      a: "Same public federal data — SAM.gov, USASpending, agency forecasts — matched to your business every day. We skip the enterprise sales process, which is why Pro is $149/mo.",
     },
     COVERAGE_FAQ,
   ];

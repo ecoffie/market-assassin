@@ -1,38 +1,53 @@
 import { describe, it, expect } from 'vitest';
-import { metadata } from './page';
+import { metadata as pricingMetadata } from './page';
+import { metadata as govwinMetadata } from '../compare/govwin/page';
+import { appPricingFaqs, mcpPricingFaqs } from '@/components/public-site/pricing/faqs';
 
-// The /pricing search snippet is copy that ships to Google. Every comparison in it must be
-// arithmetic a reader can check against Mindy's own pages. The GovWin range Mindy publishes
-// (src/app/compare/govwin/page.tsx) is $15,000–$50,000+/yr; Pro is $149/mo = $1,788/yr,
-// which is roughly 8–28x, never "100x".
-const GOVWIN_LOW_USD_PER_YEAR = 15_000;
-const GOVWIN_HIGH_USD_PER_YEAR = 50_000;
+// Copy that ships to Google and to link previews. No GovWin price is confirmed by Deltek, so none of it
+// states one (Eric, 2026-12-26). The rendered page bodies are covered by tests/unit/no-unsourced-numbers.
+const description = String(pricingMetadata.description ?? '');
+
+/** Every dollar amount in the text that is not one of Mindy's own plan prices. */
+function otherPrices(text: string): string[] {
+  const own = new Set(['$149', '$249', '$499']);
+  return (text.match(/\$\s?\d[\d,]*(?:\.\d+)?\s?[KkMm]?/g) ?? []).map((p) => p.trim()).filter((p) => !own.has(p));
+}
 
 describe('/pricing metadata', () => {
-  const description = String(metadata.description ?? '');
-
-  it('makes no multiplier claim against GovWin that the published prices do not support', () => {
-    const proMonthly = Number(/Pro at \$(\d+)\/mo/.exec(description)?.[1]);
-    expect(proMonthly).toBeGreaterThan(0);
-    const proYearly = proMonthly * 12;
-    const maxRatio = GOVWIN_HIGH_USD_PER_YEAR / proYearly;
-    for (const m of description.matchAll(/(\d+)\s*x\s+cheaper/gi)) {
-      expect(Number(m[1])).toBeLessThanOrEqual(Math.floor(maxRatio));
-    }
-    expect(description).not.toMatch(/100x/i);
-    expect(maxRatio).toBeLessThan(100);
-  });
-
-  it('states the GovWin range Mindy publishes on /compare/govwin', () => {
-    expect(description).toContain('GovWin');
-    expect(description).toContain('$15K');
-    expect(description).toContain('$50K');
-    expect(GOVWIN_LOW_USD_PER_YEAR).toBeLessThan(GOVWIN_HIGH_USD_PER_YEAR);
-  });
-
   it('keeps the visible plan prices in the snippet', () => {
     expect(description).toContain('$149/mo');
     // Team: the 2-user seat price when the seat picker is on (as in production), else $499.
     expect(description).toContain(process.env.NEXT_PUBLIC_TEAM_SEAT_PRICING === 'on' ? 'Team from $249/mo' : '$499/mo');
+  });
+
+  it.each([
+    ['/pricing', pricingMetadata],
+    ['/compare/govwin', govwinMetadata],
+  ])('%s search and share text states no GovWin or enterprise price', (_path, metadata) => {
+    const texts = [metadata.description, metadata.openGraph?.description, metadata.twitter?.description].map((t) => String(t ?? ''));
+    for (const text of texts) {
+      expect(text.length).toBeGreaterThan(0);
+      expect(otherPrices(text)).toEqual([]);
+      expect(text).not.toMatch(/\d+\s*x\s+cheaper/i);
+    }
+  });
+});
+
+describe('the GovWin question in the pricing FAQs', () => {
+  const lists = {
+    app: appPricingFaqs({ proCredits: 1500, teamCredits: 1000 }),
+    mcp: mcpPricingFaqs({ signupCredits: 50, proCredits: 1500 }),
+  };
+
+  it('the /pricing answer keeps the Mindy price and states no other', () => {
+    const faq = lists.app.find((f) => /GovWin/.test(f.q));
+    expect(faq?.a).toContain('$149/mo');
+    expect(otherPrices(faq?.a ?? '')).toEqual([]);
+  });
+
+  it('no pricing FAQ that mentions GovWin states another price', () => {
+    const mentions = [...lists.app, ...lists.mcp].filter((f) => /GovWin/.test(f.q + f.a));
+    expect(mentions.length).toBeGreaterThan(0);
+    for (const f of mentions) expect(otherPrices(f.a)).toEqual([]);
   });
 });

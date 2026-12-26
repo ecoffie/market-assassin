@@ -3,9 +3,12 @@
  *
  * Target keyword: "govwin alternative" (high-volume; every competitor
  * in the GovCon intelligence space ranks for this). GovWin (Deltek) is
- * the dominant enterprise player at $15K-$50K/yr with multi-week
- * onboarding. Mindy's wedge: same intelligence layer, 100x cheaper,
- * 3-minute signup, no sales call.
+ * the dominant enterprise player, with multi-week onboarding. Mindy's
+ * wedge: same intelligence layer, 3-minute signup, no sales call.
+ *
+ * No GovWin price appears here: none is confirmed by Deltek, so the page
+ * says "Contact Deltek" (Eric, 2026-12-26). Do not add a figure back
+ * without Deltek's own published price.
  *
  * Positioning is *honest comparison*, not bash-the-incumbent. The
  * "When to choose GovWin instead" section is deliberate credibility
@@ -20,6 +23,9 @@ import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { forecastsLabel } from '@/lib/marketing-stats';
+import { teamComparePrice } from '@/lib/public-site/team-compare-price';
+
+const TEAM_PRICE = teamComparePrice();
 
 const OG_TITLE = 'GovWin Alternative for Small Business — Mindy at $149/mo';
 const OG_DESCRIPTION =
@@ -28,7 +34,7 @@ const OG_DESCRIPTION =
 export const metadata: Metadata = {
   title: 'GovWin Alternative [2026] — Federal Market Intelligence for Small Business | Mindy',
   description:
-    'Mindy is the small business alternative to Deltek GovWin: $149/mo vs $15K-$50K/yr, self-serve signup, no sales call. Same opportunities, recompetes, and forecasts.',
+    'Mindy is the small business alternative to Deltek GovWin: $149/mo, self-serve signup, no sales call. Same opportunities, recompetes, and forecasts.',
   alternates: {
     canonical: 'https://getmindy.ai/compare/govwin',
   },
@@ -58,8 +64,9 @@ const comparisonRows = [
   {
     feature: 'Starting Price',
     mindy: '$149/mo (Pro), 14-day free trial',
-    govwin: '$15,000–$50,000+/yr',
-    winner: 'mindy' as const,
+    govwin: 'Contact Deltek',
+    // No confirmed GovWin price, so no price winner is claimed.
+    winner: 'none' as const,
   },
   {
     feature: 'Setup Time',
@@ -117,7 +124,7 @@ const comparisonRows = [
   },
   {
     feature: 'Team Collaboration',
-    mindy: 'Teams plan $499/mo (multi-user, shared pipeline)',
+    mindy: `${TEAM_PRICE.text} (multi-user, shared pipeline)`,
     govwin: 'Per-seat enterprise contract negotiation',
     winner: 'mindy' as const,
   },
@@ -138,8 +145,8 @@ const comparisonRows = [
 // FAQ is mirrored in JSON-LD below — keep in sync.
 const faqs = [
   {
-    q: 'How is Mindy actually cheaper than GovWin?',
-    a: "GovWin's enterprise pricing model spreads platform, data, and analyst-call costs across $15K–$50K annual contracts. Mindy is pure SaaS — no analyst calls, no custom onboarding, no enterprise sales team to fund. The same public data sources cost a fraction to surface when you cut out the white-glove layer that small businesses rarely use anyway.",
+    q: 'How does Mindy keep Pro at $149/mo?',
+    a: "Mindy is self-serve software. There are no analyst calls, no custom onboarding, and no enterprise sales team to fund, and it works from public federal data sources. For GovWin pricing, contact Deltek.",
   },
   {
     q: 'Does Mindy have the same data as GovWin?',
@@ -211,11 +218,11 @@ export default function GovWinComparePage() {
           {
             '@type': 'Offer',
             name: 'Teams',
-            price: '499',
+            price: String(TEAM_PRICE.usd),
             priceCurrency: 'USD',
             priceSpecification: {
               '@type': 'UnitPriceSpecification',
-              price: '499',
+              price: String(TEAM_PRICE.usd),
               priceCurrency: 'USD',
               unitCode: 'MON',
             },
@@ -255,8 +262,7 @@ export default function GovWinComparePage() {
           </h1>
 
           <p className="text-xl text-(--mp-body) max-w-2xl mx-auto mb-8">
-            GovWin charges <span className="text-(--mp-ink) font-semibold">$15,000–$50,000 a year</span>.
-            Mindy delivers the same opportunity intelligence for <span className="text-(--mp-navy) font-semibold">$149 a month</span>.
+            Mindy delivers the same opportunity intelligence as GovWin for <span className="text-(--mp-navy) font-semibold">$149 a month</span>.
             No sales calls. No annual contracts. Just a daily briefing in your inbox.
           </p>
 
@@ -271,9 +277,9 @@ export default function GovWinComparePage() {
             <div className="bg-(--mp-wash) border border-(--mp-line) rounded-lg p-6">
               <div className="text-sm font-semibold text-(--mp-muted) mb-1">Deltek GovWin</div>
               <div className="text-4xl font-bold text-(--mp-ink)">
-                $15K–$50K<span className="text-lg text-(--mp-muted)">/yr</span>
+                Contact Deltek
               </div>
-              <div className="text-sm text-(--mp-muted) mt-1">Annual contract + onboarding fees.</div>
+              <div className="text-sm text-(--mp-muted) mt-1">Annual contract.</div>
             </div>
           </div>
 
@@ -303,9 +309,9 @@ export default function GovWinComparePage() {
               <div className="text-3xl mb-3">💸</div>
               <h3 className="text-(--mp-ink) font-semibold mb-2 text-lg">The Pricing Wall</h3>
               <p className="text-(--mp-muted) text-sm">
-                GovWin starts in the $15K range for a single seat and climbs fast for teams and
-                add-ons. For a 1–10 person federal services company, that&apos;s a meaningful
-                percentage of your annual BD budget — on a tool, before you&apos;ve won anything.
+                GovWin is sold on annual enterprise contracts, and you contact Deltek for a price.
+                For a 1–10 person federal services company, that&apos;s a year-long commitment to a
+                tool before you&apos;ve won anything.
               </p>
             </div>
             <div className="bg-(--mp-surface) border border-(--mp-line) rounded-lg p-6">
@@ -386,6 +392,9 @@ export default function GovWinComparePage() {
                         <span className="inline-block px-2 py-1 bg-(--mp-wash) text-(--mp-muted) rounded text-xs font-semibold">
                           Tie
                         </span>
+                      )}
+                      {row.winner === 'none' && (
+                        <span className="text-(--mp-muted) text-xs">Not compared</span>
                       )}
                     </td>
                   </tr>
