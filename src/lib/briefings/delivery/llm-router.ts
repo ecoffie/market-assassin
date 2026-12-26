@@ -93,7 +93,8 @@ async function generateWithAnthropic(
   task: BriefingTask,
   model: string,
   prompt: string,
-  maxTokens: number
+  maxTokens: number,
+  signal?: AbortSignal
 ) {
   const apiKey = getAnthropicApiKey();
   if (!apiKey) {
@@ -108,6 +109,7 @@ async function generateWithAnthropic(
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify(anthropicBriefingBody(model, prompt, maxTokens)),
+    ...(signal ? { signal } : {}),
   });
 
   if (!response.ok) {
@@ -151,7 +153,8 @@ async function generateWithGroq(
   model: string,
   systemPrompt: string,
   userPrompt: string,
-  maxTokens: number
+  maxTokens: number,
+  signal?: AbortSignal
 ) {
   const apiKey = getGroqApiKey();
   if (!apiKey) {
@@ -174,7 +177,7 @@ async function generateWithGroq(
       ...groqChatParams(model, maxTokens),
       response_format: { type: 'json_object' },
     }),
-    signal: AbortSignal.timeout(30000), // 30s timeout (Groq is fast)
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000), // 30s timeout (Groq is fast)
   });
 
   if (!response.ok) {
@@ -234,7 +237,8 @@ async function generateWithOpenAI(
   model: string,
   systemPrompt: string,
   userPrompt: string,
-  maxTokens: number
+  maxTokens: number,
+  signal?: AbortSignal
 ) {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
@@ -248,6 +252,7 @@ async function generateWithOpenAI(
       authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify(openAiBriefingBody(model, systemPrompt, userPrompt, maxTokens)),
+    ...(signal ? { signal } : {}),
   });
 
   if (!response.ok) {
@@ -280,17 +285,21 @@ async function generateWithOpenAI(
   return text;
 }
 
+/** `signal` cancels the request in flight and stops the fallbacks. */
 export async function generateBriefingJson(
   task: BriefingTask,
   systemPrompt: string,
   userPrompt: string,
-  maxTokens: number
+  maxTokens: number,
+  signal?: AbortSignal
 ) {
   const prompt = claudeBriefingPrompt(systemPrompt, userPrompt);
   const attempts = getTaskRoutes(task);
   const failures: string[] = [];
 
   for (const attempt of attempts) {
+    // The caller has given up: never start (or fall back to) another paid call.
+    if (signal?.aborted) throw new Error(`${task}: cancelled by the caller`);
     // Groq refuses (413) one request larger than the model's tokens-per-minute limit: skip it instead of calling.
     const tpm = attempt.provider === 'groq' ? GROQ_TPM_LIMITS[attempt.model] : undefined;
     if (tpm !== undefined) {
@@ -308,13 +317,13 @@ export async function generateBriefingJson(
       let text: string;
       switch (attempt.provider) {
         case 'groq':
-          text = await generateWithGroq(task, attempt.model, systemPrompt, userPrompt, maxTokens);
+          text = await generateWithGroq(task, attempt.model, systemPrompt, userPrompt, maxTokens, signal);
           break;
         case 'anthropic':
-          text = await generateWithAnthropic(task, attempt.model, prompt, maxTokens);
+          text = await generateWithAnthropic(task, attempt.model, prompt, maxTokens, signal);
           break;
         case 'openai':
-          text = await generateWithOpenAI(task, attempt.model, systemPrompt, userPrompt, maxTokens);
+          text = await generateWithOpenAI(task, attempt.model, systemPrompt, userPrompt, maxTokens, signal);
           break;
         default:
           throw new Error(`Unknown provider: ${attempt.provider}`);

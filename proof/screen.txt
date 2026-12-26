@@ -1,3 +1,3 @@
-sha 39a7036b1b6e57c2d05d5928f32a854d5faa111c
-url https://market-assassin-e2t09ws5a-eric-coffies-projects.vercel.app/api/cron/send-weekly-fast
-note Rendered email, not a page opened on the preview: the send route is cron-protected. Each column is the exact HTML the real route hands to sendEmail in a test with invented data. Left: main's route, confirmed list (Education + GSA). Middle: this head, same customer. Right: this head, unconfirmed customer, byte-identical to main (HTML, text and logged copy).
+sha 84cf3a02a7a76ce324ad6c0c647ee708e7b6d5e8
+url https://market-assassin-1wijh4os2-eric-coffies-projects.vercel.app/api/cron/send-weekly-fast
+note Rendered email, not a page opened on the preview: the send route is cron-protected. The real template job stores the template and the real route builds the email, in a test with invented data and a fake model. Left: main, confirmed list (Education + SSA). Middle: this head, same customer. Right: this head, unconfirmed customer, byte-identical to main (HTML, subject, text and logged copy).

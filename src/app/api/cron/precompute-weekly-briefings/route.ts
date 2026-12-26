@@ -13,6 +13,7 @@
  * 4. Store in briefing_templates table
  */
 
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { createClient } from '@supabase/supabase-js';
@@ -21,6 +22,7 @@ import { expandNaicsForBriefing as expandNaicsCodes } from '@/lib/briefings/naic
 import { fetchSamOpportunityNoticeSummaryFromCache } from '@/lib/briefings/pipelines/sam-gov';
 import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { generateWeeklyDeepDiveFromContracts } from '@/lib/briefings/delivery/weekly-briefing-generator';
+import { addLinkedPlays, fetchUntil } from '@/lib/briefings/delivery/linked-plays';
 import { fetchContractsForProfile } from '@/lib/briefings/weekly-contracts';
 import { getPSCsForNAICS } from '@/lib/utils/psc-crosswalk';
 import { hashNaicsProfile, naicsProfileKey } from '@/lib/briefings/naics-profile-hash';
@@ -31,6 +33,14 @@ const CRON_JOB_NAME = 'precompute-weekly-briefings';
 
 const PROFILES_PER_RUN = 25; // Upper bound; soft time budget stops safely before platform timeout.
 const MAX_RUN_MS = 210_000;
+// Vercel stops the function here. Linked plays, written after every template is stored, stop well before it.
+export const maxDuration = 300;
+const LINKED_PLAYS_DEADLINE_MS = 270_000;
+
+/** Its own database client: at the deadline its open requests are cancelled and it sends no more. */
+const linkPlays = (weekOf: string, deadlineMs: number) => addLinkedPlays(createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { global: { fetch: fetchUntil(deadlineMs) } },
+), weekOf, deadlineMs);
 const DELAY_BETWEEN_PROFILES_MS = 1000;
 
 // NAICS query-time expansion is the SHARED curated table now (naics-briefing-expansion.ts). This
@@ -215,9 +225,11 @@ function getSupabase() {
     if (profilesToProcess.length === 0) {
       // Every template for the target date already exists — genuine success.
       if (!isTest) await reportCronOutcome(CRON_JOB_NAME, 'success');
+      const linkedPlays = await linkPlays(weekOf, startTime + LINKED_PLAYS_DEADLINE_MS);
       return NextResponse.json({
         success: true,
         message: 'All weekly templates already generated',
+        linkedPlays,
         totalProfiles: allProfiles.length,
         templatesExisting: existingHashes.size,
         elapsed: Date.now() - startTime,
@@ -282,7 +294,8 @@ function getSupabase() {
           naics_profile_hash: profile.naics_profile_hash,
           template_date: weekOf,
           briefing_type: 'weekly',
-          briefing_content: briefing,
+          // templateId names this exact template, so linked plays written for it can never land on another one.
+          briefing_content: { ...briefing, templateId: randomUUID() },
           opportunities_count: briefing.opportunities.length,
           teaming_plays_count: briefing.teamingPlays.length,
           processing_time_ms: briefing.processingTimeMs,
@@ -290,7 +303,8 @@ function getSupabase() {
           llm_model: briefing.llmModel || 'unknown',
           generated_at: new Date().toISOString(),
           expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // 7 days
-        }, { onConflict: 'naics_profile_hash,template_date,briefing_type' });
+          // Only ever fills a missing template. An overlapping run that stored it first keeps its row and its linked plays.
+        }, { onConflict: 'naics_profile_hash,template_date,briefing_type', ignoreDuplicates: true });
 
         if (insertError) {
           throw new Error(`Failed to store template: ${insertError.message}`);
@@ -341,8 +355,13 @@ function getSupabase() {
       );
     }
 
+    // Last, after the job has stored its templates and reported: a confirmed customer is only sent plays that record
+    // an opportunity on their list. Nothing here can change the result above.
+    const linkedPlays = await linkPlays(weekOf, startTime + LINKED_PLAYS_DEADLINE_MS);
+
     return NextResponse.json({
       success: true,
+      linkedPlays,
       templatesGenerated,
       templatesFailed,
       profilesAttempted,

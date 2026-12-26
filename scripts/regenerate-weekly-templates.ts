@@ -9,6 +9,7 @@
  *
  * Reconstruct never sends mail. --write upserts briefing_templates only.
  */
+import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { expandNaicsForBriefing } from '@/lib/briefings/naics-briefing-expansion';
 import { fetchSamOpportunityNoticeSummaryFromCache } from '@/lib/briefings/pipelines/sam-gov';
@@ -195,7 +196,7 @@ async function persist(profile: Profile, briefing: {
     naics_profile_hash: profile.naics_profile_hash,
     template_date: weekOf,
     briefing_type: 'weekly',
-    briefing_content: briefing,
+    briefing_content: { ...briefing, templateId: randomUUID() },
     opportunities_count: briefing.opportunities.length,
     teaming_plays_count: Array.isArray(briefing.teamingPlays) ? briefing.teamingPlays.length : 0,
     processing_time_ms: briefing.processingTimeMs,

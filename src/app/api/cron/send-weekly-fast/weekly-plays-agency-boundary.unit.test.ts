@@ -72,20 +72,26 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('weekly briefing: a confirmed agency list bounds plays and signals too', () => {
   it('teaming plays: only the one linked to a kept opportunity is emailed and logged', async () => {
-    const [c] = await send([CONFIRMED], { teamingPlays: linked(PLAYS) });
+    const [c] = await send([CONFIRMED], { linkedPlays: { rev: 1, plays: linked(PLAYS) } });
     expect(c.log.opportunities.map((o) => o.sourceId)).toEqual(['ed-1']);
     expect(c.html).toContain('Education Data Partnership');
     for (const out of ['VA Records Partnership', 'SSA Systems Partnership']) expect(c.html).not.toContain(out);
     expect(c.log.teamingPlays.map((p) => p.strategyName)).toEqual(['Education Data Partnership']);
   });
 
-  it('market signals: only the one linked to a kept opportunity is in the HTML, the text and the log', async () => {
-    const [c] = await send([CONFIRMED], { marketSignals: linked(SIGNALS) });
-    for (const body of [c.html, c.text]) {
-      expect(body).toContain('Education modernization news');
-      expect(body).not.toMatch(/(VA|SSA) modernization news/);
+  it('an accepted id on a SHARED play or signal is only the model\'s claim: neither is emailed or logged', async () => {
+    const claim = <T extends object>(items: T[]) => items.map((i) => ({ ...i, sourceId: 'ed-1' }));
+    const [c] = await send([CONFIRMED], { teamingPlays: claim(PLAYS), marketSignals: claim(SIGNALS) });
+    for (const body of [c.html, c.text]) expect(body).not.toMatch(/TEAMING PLAYS|Partnership|MARKET HIGHLIGHTS|modernization news/);
+    expect(c.log).toMatchObject({ teamingPlays: [], marketSignals: [] });
+  });
+
+  it('malformed shared or linked plays never stop a confirmed customer\'s email', async () => {
+    for (const bad of [{}, 'x', null, { plays: {} }]) {
+      const [c] = await send([CONFIRMED], { teamingPlays: bad, linkedPlays: bad });
+      expect(c.log.teamingPlays).toEqual([]);
+      h.sent.length = 0; h.logged.length = 0;
     }
-    expect(c.log.marketSignals.map((s) => s.headline)).toEqual(['Education modernization news']);
   });
 
   it('teaming plays with no link are left out, even one whose wording names a chosen agency, and the heading goes too', async () => {
@@ -113,7 +119,7 @@ describe('weekly briefing: a confirmed agency list bounds plays and signals too'
   });
 
   it('the text email still has no teaming plays, for anyone', async () => {
-    for (const m of await send([CONFIRMED, UNCONFIRMED], { teamingPlays: linked(PLAYS) })) expect(m.text).not.toMatch(/teaming|Partnership/i);
+    for (const m of await send([CONFIRMED, UNCONFIRMED], { linkedPlays: { rev: 1, plays: linked(PLAYS) } })) expect(m.text).not.toMatch(/teaming|Partnership/i);
   });
 
   it('without a confirmed list, an empty plays section looks as it did before', async () => {
