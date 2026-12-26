@@ -6,6 +6,7 @@ import { GET as backfillStripeGet } from '@/app/api/admin/backfill-stripe/route'
 import { createInternalBackfillRequest } from '@/lib/stripe/internal-backfill-auth';
 import { runDeferredCancellationReconcile } from '@/lib/billing/deferred-cancellation-reconcile-run';
 import { describeBacklog } from '@/lib/billing/deferred-cancellation-reconcile';
+import { repairLapsingSubscriptionStamps } from '@/lib/billing/refresh-subscription-stamp';
 
 /**
  * GET /api/cron/sync-stripe-cache
@@ -120,6 +121,18 @@ export async function GET(request: NextRequest) {
     const message = err instanceof Error ? err.message : 'failed';
     results.subscriptions = { error: message };
     failures.push(`subscriptions: ${message}`);
+  }
+
+  // Briefings stamps: re-apply the live-subscription stamp for rows lapsing soon or recently lapsed, from the mirror
+  // just synced, so a renewal whose webhook refresh failed is healed within a day (refresh-subscription-stamp.ts).
+  try {
+    const repair = await repairLapsingSubscriptionStamps();
+    results.briefingsStamps = repair;
+    if (!repair.complete) failures.push(`briefings_stamps: ${repair.error ?? `${repair.failed} refresh failures`}`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'failed';
+    results.briefingsStamps = { error: message };
+    failures.push(`briefings_stamps: ${message}`);
   }
 
   // Off unless STRIPE_CHARGE_SYNC_ENABLED is exactly 'true': the first run backfills months of

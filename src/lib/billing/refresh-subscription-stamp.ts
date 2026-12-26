@@ -10,7 +10,7 @@
  * Updates an existing row only (checkout's grantPaidBriefingClassification creates it). Never touches lifetime or
  * excluded; never downgrades (the cancel path, revoke-app-tier-on-cancel.ts, still clears access).
  */
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { applyLiveSubscriptionStamp, type StampableSubscription } from '@/lib/briefings/live-subscription-stamp';
 
 export type RefreshStampResult =
@@ -30,12 +30,24 @@ export async function refreshSubscriptionStamp(
   if (cErr) return { outcome: 'failed', reason: `customer read: ${cErr.message}` };
   const email = String((customer as { email?: string | null } | null)?.email || '').toLowerCase().trim();
   if (!email) return { outcome: 'skipped', reason: 'customer has no email' };
+  return refreshSubscriptionStampForEmail(db, email, now, [stripeCustomerId]);
+}
 
+/** Same rule, keyed by the classification's email (every Stripe customer id under that email is read). */
+export async function refreshSubscriptionStampForEmail(
+  db: SupabaseClient,
+  emailIn: string,
+  now: number = Date.now(),
+  knownCustomerIds: string[] = [],
+): Promise<RefreshStampResult> {
+  const email = String(emailIn || '').toLowerCase().trim();
+  if (!email) return { outcome: 'skipped', reason: 'empty email' };
   // A customer can hold several Stripe customer ids under one email; the stamp is per email.
   const { data: ids, error: iErr } = await db
     .from('stripe_customers').select('id').ilike('email', email).limit(50);
   if (iErr) return { outcome: 'failed', reason: `customer ids read: ${iErr.message}` };
-  const customerIds = Array.from(new Set([stripeCustomerId, ...((ids || []) as Array<{ id: string }>).map((r) => r.id)]));
+  const customerIds = Array.from(new Set([...knownCustomerIds, ...((ids || []) as Array<{ id: string }>).map((r) => r.id)]));
+  if (customerIds.length === 0) return { outcome: 'skipped', reason: 'no Stripe customer for email' };
 
   const { data: subs, error: sErr } = await db
     .from('stripe_subscriptions').select('status, current_period_end, livemode').in('customer_id', customerIds).limit(200);
@@ -66,4 +78,41 @@ export async function refreshSubscriptionStamp(
   }).eq('email', email);
   if (uErr) return { outcome: 'failed', reason: `classification update: ${uErr.message}` };
   return { outcome: 'updated', email, access: stamped.briefingsAccess, expiry: stamped.briefingsExpiry };
+}
+
+/**
+ * Daily repair (sync-stripe-cache): re-apply the stamp for every 'subscription' row that expires within
+ * `aheadDays` or lapsed within `behindDays`, from the freshly synced mirror. A renewal whose webhook refresh failed
+ * or never arrived is healed within a day instead of lapsing until someone re-runs classification.
+ * `complete` is false when the candidate read failed or any refresh failed (unknown is never "nothing to repair").
+ */
+export async function repairLapsingSubscriptionStamps(
+  dbIn?: SupabaseClient,
+  now: number = Date.now(),
+  opts: { aheadDays?: number; behindDays?: number; limit?: number } = {},
+): Promise<{ complete: boolean; candidates: number; updated: number; failed: number; error?: string }> {
+  const db = dbIn ?? createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } },
+  );
+  const day = 86_400_000;
+  const from = new Date(now - (opts.behindDays ?? 40) * day).toISOString();
+  const to = new Date(now + (opts.aheadDays ?? 3) * day).toISOString();
+  const { data, error } = await db
+    .from('customer_classifications')
+    .select('email')
+    .eq('briefings_access', 'subscription')
+    .gte('briefings_expiry', from)
+    .lte('briefings_expiry', to)
+    .limit(opts.limit ?? 1000);
+  if (error) return { complete: false, candidates: 0, updated: 0, failed: 0, error: error.message };
+  const emails = ((data || []) as Array<{ email: string | null }>).map((r) => r.email).filter(Boolean) as string[];
+  let updated = 0;
+  let failed = 0;
+  for (const email of emails) {
+    const r = await refreshSubscriptionStampForEmail(db, email, now);
+    if (r.outcome === 'updated') updated++;
+    else if (r.outcome === 'failed') failed++;
+  }
+  const capped = emails.length >= (opts.limit ?? 1000);
+  return { complete: failed === 0 && !capped, candidates: emails.length, updated, failed, ...(capped ? { error: 'candidate list hit its limit' } : {}) };
 }

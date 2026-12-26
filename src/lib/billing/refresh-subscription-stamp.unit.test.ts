@@ -2,13 +2,13 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { refreshSubscriptionStamp } from './refresh-subscription-stamp';
+import { refreshSubscriptionStamp, repairLapsingSubscriptionStamps } from './refresh-subscription-stamp';
 
 const NOW = Date.parse('2020-12-26T12:00:00Z');
 const OLD_END = '2020-12-27T00:00:00.000Z';
 const NEW_END = '2021-01-27T00:00:00.000Z';
 
-function fakeDb(opts: { row: Record<string, unknown> | null; subs: Array<Record<string, unknown>> }) {
+function fakeDb(opts: { row: Record<string, unknown> | null; subs: Array<Record<string, unknown>>; failClassificationRead?: boolean }) {
   const updates: Array<Record<string, unknown>> = [];
   const db = {
     from(table: string) {
@@ -17,11 +17,13 @@ function fakeDb(opts: { row: Record<string, unknown> | null; subs: Array<Record<
       const data = () => {
         if (table === 'stripe_customers') return [{ id: 'cus_1', email: 'payer@example.com' }];
         if (table === 'stripe_subscriptions') return opts.subs;
-        if (table === 'customer_classifications') return opts.row ? [opts.row] : [];
+        if (table === 'customer_classifications') return opts.row ? [{ email: 'payer@example.com', ...opts.row }] : [];
         return [];
       };
-      for (const m of ['select', 'eq', 'ilike', 'in', 'limit']) q[m] = () => q;
-      q.maybeSingle = async () => ({ data: data()[0] ?? null, error: null });
+      for (const m of ['select', 'eq', 'ilike', 'in', 'limit', 'gte', 'lte']) q[m] = () => q;
+      q.maybeSingle = async () => (table === 'customer_classifications' && opts.failClassificationRead
+        ? { data: null, error: { message: 'timeout' } }
+        : { data: data()[0] ?? null, error: null });
       q.update = (p: Record<string, unknown>) => { patch = p; return q; };
       q.then = (onF: (v: unknown) => unknown) => {
         if (patch) { updates.push(patch); return Promise.resolve({ error: null }).then(onF); }
@@ -73,5 +75,25 @@ describe('the live webhook (/api/stripe-webhook) refreshes the stamp after each 
     expect(paid.slice(0, paid.indexOf('MCP annual subscription credit grant'))).toMatch(/mirrorSubscription\(subId\)[\s\S]*refreshStampAfterMirror\(/);
     const upd = src.slice(src.indexOf("event.type === 'customer.subscription.updated') {"));
     expect(upd.slice(0, upd.indexOf('Only process if subscription is canceled'))).toMatch(/mirrorSubscription\(subscription\.id\)[\s\S]*refreshStampAfterMirror\(/);
+  });
+});
+
+describe('repairLapsingSubscriptionStamps (daily repair in sync-stripe-cache)', () => {
+  it('heals a stamp that lapsed because the renewal refresh never ran', async () => {
+    const { db, updates } = fakeDb({
+      row: { briefings_access: 'subscription', briefings_expiry: '2020-12-20T00:00:00.000Z' },
+      subs: [{ status: 'active', current_period_end: NEW_END, livemode: true }],
+    });
+    expect(await repairLapsingSubscriptionStamps(db, NOW)).toEqual({ complete: true, candidates: 1, updated: 1, failed: 0 });
+    expect(updates[0]).toMatchObject({ briefings_access: 'subscription', briefings_expiry: NEW_END });
+  });
+
+  it('a failed refresh makes the run incomplete', async () => {
+    const { db } = fakeDb({
+      row: { briefings_access: 'subscription', briefings_expiry: OLD_END },
+      subs: [{ status: 'active', current_period_end: NEW_END, livemode: true }],
+      failClassificationRead: true,
+    });
+    expect(await repairLapsingSubscriptionStamps(db, NOW)).toMatchObject({ complete: false, failed: 1 });
   });
 });
