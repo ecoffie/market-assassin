@@ -213,6 +213,19 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
 
   it('a holder whose name contains ";" names itself', () => {
     expect(groundIncumbent('ACME; WIDGETS LLC', ['ACME; WIDGETS LLC'])).toBe('ACME; WIDGETS LLC');
+    // Codex at bdb8174: alongside another holder, in either order, as text or a list, and stable when grounded again.
+    const AW = 'ACME; WIDGETS LLC';
+    for (const f of [`${AW}; ${QUILLON}`, `${QUILLON}; ${AW}`, `${QUILLON}; ACME; Widgets`]) {
+      const g = groundIncumbent(f, [AW, QUILLON]);
+      expect(g.split('; ').length, f).toBe(3);
+      expect(groundIncumbent(g, [AW, QUILLON])).toBe(g);
+      expect(incumbentNotShownAsWritten(g, [AW, QUILLON])).toBe(false);
+    }
+    const fromList = groundIncumbent([AW, QUILLON], [AW, QUILLON]);
+    expect(fromList).toBe(`${AW}; ${QUILLON}`);
+    expect(incumbentNotShownAsWritten(fromList, [AW, QUILLON])).toBe(false);
+    expect(groundIncumbent(`${AW}; Fake Corp`, [AW, QUILLON])).toBe(AW);
+    expect(incumbentNotShownAsWritten(`${AW}; Fake Corp`, [AW, QUILLON])).toBe(true);
   });
 
   it('enriched-intel incumbents count as holders the model saw, beyond the first 50 recompetes', () => {

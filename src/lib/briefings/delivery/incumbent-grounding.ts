@@ -10,7 +10,8 @@
  * that resolves to the wrong company is a false holder. So:
  *   - only the holder list counts (briefingHolders: the recompete incumbents, award recipients, contractors and
  *     enriched-intel incumbents the prompt shows), never free prompt text;
- *   - the whole field, or else each ";"-part of it, must be ONE holder's name (holderKey). Only these differences are
+ *   - each ";"-part of the field must be ONE holder's name (holderKey); a holder whose own name has ";" is matched by
+ *     the run of parts that spells it. Only these differences are
  *     ignored: case, accents, punctuation and spacing (L-3 = L3, AT & T = AT&T), "&" = "and", "Joint Venture" = "JV",
  *     one leading "The", and legal words at the END of the name (Inc, LLC, Corp, Company, Co, Ltd, Limited Liability
  *     Partnership, PLLC, P.C., Professional Corporation, ...). Legal words elsewhere and text in parentheses count;
@@ -79,9 +80,20 @@ function read(field: unknown, holders: readonly string[]): Reading {
   for (const entry of entries) {
     const text = entry?.trim() ?? '';
     if (!text || NOT_A_HOLDER.test(text)) { changed = true; continue; }
-    const found = byKey.get(holderKey(text));
-    const whole = found && (!text.includes(';') || found.includes(';')) ? found : undefined; // a holder whose own name has ";"
-    const parts = whole ? [whole] : text.split(';').map((p) => p.trim()).map((p) => (p ? byKey.get(holderKey(p)) : undefined));
+    // Split on ";", but a run of ";"-parts that is exactly one holder's own name (a holder whose name has ";") is that
+    // holder; the longest such run wins. A run never joins words across parts in any other way.
+    const segs = text.split(';');
+    const parts: Array<string | undefined> = [];
+    for (let i = 0; i < segs.length;) {
+      let j = segs.length;
+      let h: string | undefined;
+      for (; j > i; j--) {
+        const run = segs.slice(i, j);
+        if (run.every((x) => x.trim()) && (h = byKey.get(holderKey(run.join(';'))))) break; // an empty part is never a name
+      }
+      parts.push(h);
+      i = h ? j : i + 1;
+    }
     for (const h of parts) {
       if (!h) changed = true;
       else if (out.includes(h)) changed = true; // the same holder twice is shown once
