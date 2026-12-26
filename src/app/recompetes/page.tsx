@@ -19,14 +19,14 @@ import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { cache } from 'react';
-import { getRecompeteHubLinks, type RecompeteLink } from '@/lib/seo/recompetes';
+import { getRecompeteHubLinks, RECOMPETE_HUB_REVALIDATE_SECONDS, type RecompeteLink } from '@/lib/seo/recompetes';
 import { formatCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact } from '@/lib/format-money';
 
 const SITE_URL = 'https://getmindy.ai';
 const HUB_LIMIT = 200;
 
-export const revalidate = 21600; // 6h — end dates move with the hourly sync; a failed read is replaced soon
+export const revalidate = RECOMPETE_HUB_REVALIDATE_SECONDS; // 1h — matches the hourly sync; a longer cache serves links to rows the sync then quarantines (404)
 
 type HubLoad = { ok: true; links: RecompeteLink[] } | { ok: false };
 
