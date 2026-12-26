@@ -25,6 +25,7 @@ import {
   overlayOpportunityAnalysis,
   sanitizeWeeklyOpportunities,
 } from '../opportunity-sanitize';
+import { keepLinkedToOpportunities } from '../linked-items';
 import type { WeeklyContract } from '../weekly-contracts';
 import { profileTargetAgencies } from '@/lib/profile/agencies-provenance';
 import { readSettingsWithAgenciesSource } from '@/lib/profile/agencies-write-guard';
@@ -51,6 +52,8 @@ export interface WeeklyOpportunityAnalysis {
 }
 
 export interface WeeklyTeamingPlay {
+  /** The opportunity in the same briefing this play is about. Always set on a stored template (send-weekly-fast needs it). */
+  sourceId?: string;
   playNumber: number;
   strategyName: string;
   targetCompany: string;
@@ -61,6 +64,8 @@ export interface WeeklyTeamingPlay {
 }
 
 export interface WeeklyMarketSignal {
+  /** As on a play. */
+  sourceId?: string;
   headline: string;
   source: string;
   implication: string;
@@ -570,8 +575,10 @@ ${JSON.stringify(identityPayload, null, 2)}
 
 Return JSON with:
 1. "opportunities" - analysis keyed by sourceId. Each: sourceId, displacementAngle, competitiveLandscape (3-4 insights), recommendedApproach. Do not change titles.
-2. "teamingPlays" - up to 3 plays. Each: playNumber, strategyName, targetCompany, whyTarget (array), whoToContact (array), suggestedOpener, followUpMessage
-3. "marketSignals" - up to 4 news items. Each: headline, source, implication, actionRequired (boolean)
+2. "teamingPlays" - up to 3 plays. Each: sourceId, playNumber, strategyName, targetCompany, whyTarget (array), whoToContact (array), suggestedOpener, followUpMessage
+3. "marketSignals" - up to 4 news items. Each: sourceId, headline, source, implication, actionRequired (boolean)
+
+Each teaming play and market signal is about exactly one opportunity above. Copy that opportunity's sourceId exactly. Never make up a sourceId or pick one because an agency name sounds similar. If an item is not about one of these opportunities, leave it out.
 
 Do not return a calendar. Empty teamingPlays/marketSignals is acceptable when the records do not support them.
 
@@ -611,7 +618,7 @@ Return ONLY valid JSON.`;
         Array.isArray(data.opportunities) ? data.opportunities : [],
       );
       teamingPlays = data.teamingPlays || [];
-      llmSignals = data.marketSignals || [];
+      llmSignals = Array.isArray(data.marketSignals) ? data.marketSignals : [];
     } catch (err) {
       console.warn('[WeeklyBriefingGen] LLM analysis failed; keeping source-grounded opportunities:', err);
     }
@@ -636,14 +643,20 @@ Return ONLY valid JSON.`;
     recommendedApproach: String(row.recommendedApproach || ''),
   }));
 
+  // Only an item that copied the sourceId of an opportunity in this briefing is stored. The SAM notice counts are about
+  // the whole market, not one opportunity, so they have no sourceId and are left out too.
+  const sourceIds = new Set(opportunities.map((o) => o.sourceId));
+  const plays = keepLinkedToOpportunities(teamingPlays, sourceIds);
+  const signals = keepLinkedToOpportunities([...buildWeeklyNoticeSignals(noticeSummary), ...llmSignals], sourceIds);
+  if (plays.dropped + signals.dropped > 0) {
+    console.warn(`[WeeklyBriefingGen] dropped ${plays.dropped} teaming plays and ${signals.dropped} market signals with no matching sourceId (${provider}/${model})`);
+  }
+
   const briefing: PrecomputedWeeklyBriefing = {
     weekOf: weekOfDate,
     opportunities,
-    teamingPlays,
-    marketSignals: [
-      ...buildWeeklyNoticeSignals(noticeSummary),
-      ...llmSignals,
-    ].slice(0, 6),
+    teamingPlays: plays.kept,
+    marketSignals: signals.kept.slice(0, 6),
     calendar: calendarEntriesFromSources(verifiedSourcesFromContracts(catalogContracts)),
     processingTimeMs: 0,
     llmProvider: provider,
