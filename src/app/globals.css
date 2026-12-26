@@ -348,3 +348,19 @@ body {
   from { opacity: 0; filter: blur(3px); transform: scale(0.85); }
   to { opacity: 1; filter: blur(0); transform: none; }
 }
+
+/* UI batch 3: "expand the same element". A card that opens a detail view grows into it
+   (View Transitions, see expandFrom in src/components/app/motion.tsx), and an in-place detail
+   section eases in. Off for reduced motion; content is never hidden behind the animation. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(mindy-expand) { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  ::view-transition-old(mindy-expand),
+  ::view-transition-new(mindy-expand) { height: 100%; object-fit: cover; object-position: top left; }
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation-duration: 0.2s; }
+  .mindy-expand-in { animation: mindy-expand-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) 1; transform-origin: top; }
+}
+@keyframes mindy-expand-in {
+  from { opacity: 0.4; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}

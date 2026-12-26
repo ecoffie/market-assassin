@@ -27,7 +27,7 @@ import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { alertsAskAdapter, type AlertsAskParams } from '@/lib/app/tab-ask-adapters/alerts';
 import ClosedSection from '@/components/app/ClosedSection';
 import { splitByDue } from '@/lib/app/split-by-due';
-import { FeedbackLabel } from '@/components/app/motion';
+import { FeedbackLabel, expandFrom, collapseTo, EXPAND_STYLE } from '@/components/app/motion';
 
 interface AlertsPanelProps {
   email: string | null;
@@ -195,6 +195,19 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('recommendation');
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
+  // "Expand the same element" (UI batch 3): the clicked card grows into the details drawer and
+  // the drawer shrinks back into it on close. Presentation only; see expandFrom in motion.tsx.
+  const detailOrigin = useRef<HTMLElement | null>(null);
+  const openDetails = (alert: Alert, card: HTMLElement) => {
+    trackAlertEvent('tool_use', alert, 'open_details');
+    detailOrigin.current = card;
+    expandFrom(card, () => setSelectedAlert(alert));
+  };
+  const closeDetails = () => {
+    const card = detailOrigin.current;
+    detailOrigin.current = null;
+    collapseTo(card, () => setSelectedAlert(null));
+  };
   // Per-session dismissal of the generic-feed setup banner (nudge, don't nag).
   const [genericBannerDismissed, setGenericBannerDismissed] = useState(false);
   // Lazy-loaded full descriptions per notice_id. SAM stores most
@@ -1515,15 +1528,12 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
               key={alert.id}
               role="button"
               tabIndex={0}
-              onClick={() => {
-                trackAlertEvent('tool_use', alert, 'open_details');
-                setSelectedAlert(alert);
-              }}
+              data-testid="alert-card"
+              onClick={(event) => openDetails(alert, event.currentTarget)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault();
-                  trackAlertEvent('tool_use', alert, 'open_details');
-                  setSelectedAlert(alert);
+                  openDetails(alert, event.currentTarget);
                 }
               }}
               className={`block text-left bg-ground border rounded-xl p-4 hover:border-emerald-500/50 transition-colors cursor-pointer ${
@@ -1899,16 +1909,16 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
         <>
           <div
             className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40"
-            onClick={() => setSelectedAlert(null)}
+            onClick={closeDetails}
           />
-          <aside className="fixed right-0 top-0 h-full w-full max-w-2xl bg-ground-deep border-l border-surface z-50 overflow-y-auto shadow-2xl">
+          <aside data-testid="alert-detail-drawer" style={EXPAND_STYLE} className="fixed right-0 top-0 h-full w-full max-w-2xl bg-ground-deep border-l border-surface z-50 overflow-y-auto shadow-2xl">
             <div className="sticky top-0 bg-ground-deep/95 backdrop-blur border-b border-surface p-5 flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs text-faint uppercase tracking-wider">Opportunity Details</p>
                 <h2 className="text-lg font-semibold text-white mt-1 line-clamp-2">{selectedAlert.title}</h2>
               </div>
               <button
-                onClick={() => setSelectedAlert(null)}
+                onClick={closeDetails}
                 className="p-2 text-muted hover:text-white hover:bg-surface rounded-lg transition-colors"
                 aria-label="Close details"
               >
@@ -2302,7 +2312,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
                   Dismiss
                 </button>
                 <button
-                  onClick={() => setSelectedAlert(null)}
+                  onClick={closeDetails}
                   className="px-4 py-3 bg-surface hover:bg-input text-ink-soft rounded-lg transition-colors"
                 >
                   Close
