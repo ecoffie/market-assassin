@@ -1,3 +1,3 @@
-sha 92a8929693b9a24d931bc925d0108b8701ae469a
-url https://market-assassin-830tlpyk6-eric-coffies-projects.vercel.app/api/cron/send-weekly-fast
+sha bd8933c7ffb5fc183dd1ec0f21f3a8cb1dcdfe58
+url https://market-assassin-ovk9fskq5-eric-coffies-projects.vercel.app/api/cron/send-weekly-fast
 note No screen changes: this PR records why an entitled customer got no weekly briefing, and keeps those rows out of every customer-facing briefing reader. The image is the real send route's briefing_log output (test fixtures, no customer data) on this head and on main. The cron route is protected, so the preview URL is not browsable.
