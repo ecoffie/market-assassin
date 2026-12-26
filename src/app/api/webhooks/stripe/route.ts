@@ -8,6 +8,7 @@ import { updateAccessFlags } from '@/lib/supabase/user-profiles';
 import { getStripe } from '@/lib/stripe';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { briefingGrantForPurchase } from '@/lib/briefings/product-entitlement';
+import { applyLiveSubscriptionStamp } from '@/lib/briefings/live-subscription-stamp';
 // `Stripe` imported for TYPES; the client is created lazily via getStripe() so
 // this route never instantiates Stripe at build time (missing build-env key).
 
@@ -663,6 +664,12 @@ async function refreshCustomerClassification(supabase: any, customerId: string) 
     classification.briefingsExpiry = null;
     if (grant.access === 'lifetime') break;
   }
+
+  // A live (active or trialing) subscription earns 'subscription' until its period ends, whatever its price.
+  // The price bands above miss every current plan; see live-subscription-stamp.ts.
+  const stamped = applyLiveSubscriptionStamp(classification, subscriptions || []);
+  classification.briefingsAccess = stamped.briefingsAccess;
+  classification.briefingsExpiry = stamped.briefingsExpiry;
 
   // Calculate spend stats
   const totalSpend = (charges || []).reduce((sum: number, c: any) => sum + c.amount - c.amount_refunded, 0);

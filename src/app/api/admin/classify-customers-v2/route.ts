@@ -9,6 +9,7 @@ import {
   getAllRecompeteAccess,
 } from '@/lib/access-codes';
 import { verifyAdminPassword } from '@/lib/admin-auth';
+import { applyLiveSubscriptionStamp } from '@/lib/briefings/live-subscription-stamp';
 import { getClassifyV2PrivateInputs, EMPTY_CLASSIFY_V2_LISTS, type ClassifyV2Lists } from '@/lib/admin/classify-v2-private-inputs';
 
 export const runtime = 'nodejs';
@@ -118,6 +119,9 @@ interface UnifiedUser {
     briefingsAccess: boolean;
     briefingsExpiresAt: string | null;
     accessSource: string;
+    /** The briefings_access value written for this user (getBriefingsAccessTier, or 'subscription' when a live
+     *  subscription earns more; see live-subscription-stamp.ts). */
+    accessTier: string;
   };
 }
 
@@ -368,7 +372,7 @@ function buildClassificationRow(user: UnifiedUser) {
     email: user.email,
     customer_id: user.stripeCustomerIds[0] || null,
     classification: user.classification,
-    briefings_access: getBriefingsAccessTier(user),
+    briefings_access: user.accessPreview.accessTier,
     briefings_expiry: user.accessPreview.briefingsExpiresAt,
     bundle_tier: getBundleTier(user),
     total_spend: validCharges.reduce((sum, charge) => sum + charge.amount, 0),
@@ -462,7 +466,31 @@ function classifyUser(baseUser: Omit<UnifiedUser, 'matches' | 'classification' |
     matches,
     classification,
     reason,
-    accessPreview: buildAccessPreview({ ...baseUser, matches, classification, reason } as UnifiedUser),
+    accessPreview: stampLiveSubscription(baseUser, classification),
+  };
+}
+
+// A live (active or trialing) subscription earns 'subscription' until its period ends, whatever its price. The
+// price bands above (hasActiveProMember / hasActiveMISubscription) miss every current plan.
+function stampLiveSubscription(
+  baseUser: Omit<UnifiedUser, 'matches' | 'classification' | 'reason' | 'accessPreview'>,
+  classification: Classification,
+): UnifiedUser['accessPreview'] {
+  const user = { ...baseUser, classification } as UnifiedUser;
+  const preview = buildAccessPreview(user);
+  const tier = getBriefingsAccessTier(user);
+  const stamped = applyLiveSubscriptionStamp(
+    { briefingsAccess: tier, briefingsExpiry: preview.briefingsExpiresAt },
+    baseUser.subscriptions,
+  );
+  if (stamped.briefingsAccess === tier && stamped.briefingsExpiry === preview.briefingsExpiresAt) {
+    return { ...preview, accessTier: tier };
+  }
+  return {
+    briefingsAccess: true,
+    briefingsExpiresAt: stamped.briefingsExpiry,
+    accessSource: 'active_subscription',
+    accessTier: stamped.briefingsAccess,
   };
 }
 
@@ -966,7 +994,7 @@ export async function GET(request: NextRequest) {
           access_briefings: grant,
           access_daily_briefings: grant,
           briefings_expires_at: grant ? user.accessPreview.briefingsExpiresAt : null,
-          briefing_tier: grant ? getBriefingsAccessTier(user) : 'free',
+          briefing_tier: grant ? user.accessPreview.accessTier : 'free',
           updated_at: new Date().toISOString(),
         };
       });
