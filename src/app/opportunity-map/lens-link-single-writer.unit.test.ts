@@ -15,6 +15,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { todaysLensMapPath } from '@/lib/dashboard/todays-lens-link';
+import { AGENCY_PRESETS } from './agency-presets'; // the table route.ts ships, never a stand-in
 
 const MAP = readFileSync(join(__dirname, 'route.ts'), 'utf8');
 const cook = (s: string) => s.replace(/\\\\/g, '\\');
@@ -34,6 +36,13 @@ const STRATEGY_IIFE = slice(
   "    })();\n  }catch(e){} })();\n",
 );
 
+const RESOLVER = slice('window.__resolveAgencyParam=function(raw){', '  };\n');
+const AGENCY_KEY = slice('window.__agencyKey=function(v){', '  };\n');
+const AGENCY_PILL = slice(
+  "  (function(){\n    var btn=document.getElementById('agencyBtn')",
+  '    ensureInit(); setLabel();\n  })();\n',
+);
+
 const STRANDS = ['repeat_buyer', 'sb_friendly', 'sources_sought', 'closes_soon', 'set_aside'];
 const LABELS: Record<string, string> = {
   repeat_buyer: 'Repeat Buyer', sb_friendly: 'SB-Friendly', sources_sought: 'Shapeable', closes_soon: 'Close This Week', set_aside: 'Set-Aside',
@@ -42,7 +51,7 @@ const LABELS: Record<string, string> = {
 type El = { id?: string; style: Record<string, string>; textContent: string; children: El[]; attrs: Record<string, string>;
   appendChild(c: El): El; setAttribute(k: string, v: string): void; remove(): void; onclick?: () => void };
 
-function run(search: string, env: { totals?: Record<string, unknown>; lensFilters?: { strategy: string; naics: string; horizons?: string } } = {}) {
+function run(search: string, env: { totals?: Record<string, unknown>; lensFilters?: { strategy: string; naics: string; agency?: string; horizons?: string } } = {}) {
   const boxes = STRANDS.map((v) => ({ value: v, checked: false, parentNode: { textContent: LABELS[v] } }));
   const byId: Record<string, El> = {};
   const mk = (): El => {
@@ -73,7 +82,7 @@ function run(search: string, env: { totals?: Record<string, unknown>; lensFilter
   const timers: (() => void)[] = [];
   const win: Record<string, unknown> = {
     __mapMode: 'open',
-    __AGENCY_PRESETS: [],
+    __AGENCY_PRESETS: AGENCY_PRESETS,
     __isolateHorizon: () => {},
     __applySavedSearch: (ss: Ss, opts?: Record<string, unknown>) => {
       calls.applySaved.push({ ss, opts });
@@ -85,12 +94,13 @@ function run(search: string, env: { totals?: Record<string, unknown>; lensFilter
     },
     __applyStrategyBoxes: () => { calls.applyBoxes++; return boxes.filter((b) => b.checked).map((b) => b.value); },
     __mapMatchTotals: env.totals,
-    __lensFilters: () => env.lensFilters || null,
+    // The REAL getter normalizes agency to a sorted set; mirror that so a mocked value is a FILT.agency string.
+    __lensFilters: () => (env.lensFilters ? { ...env.lensFilters, agency: (win.__agencyKey as (v: unknown) => string)(env.lensFilters.agency) } : null),
   };
   const location = { search };
   const setTimeout = (fn: () => void) => { timers.push(fn); return 0; };
   const fn = new Function('window', 'document', 'location', 'setTimeout',
-    PREDICATE + '\n' + SCOPE_IIFE + '\n' + STRATEGY_IIFE);
+    PREDICATE + '\n' + RESOLVER + '\n' + AGENCY_KEY + '\n' + SCOPE_IIFE + '\n' + STRATEGY_IIFE);
   fn(win, document, location, setTimeout);
   // Drain the polling retries (bounded: the pill's 1s "now" ticker re-arms forever by design).
   for (let i = 0; i < 60 && timers.length; i++) timers.shift()!();
@@ -228,12 +238,19 @@ describe('window.__lensFilters (the REAL getter, executed)', () => {
   const GETTER = slice('window.__lensFilters=function(){', '  };\n');
   const call = (FILT: Record<string, unknown>, roundEnabled?: string[]) => {
     const win: Record<string, unknown> = { __roundEnabled: roundEnabled };
-    new Function('window', 'FILT', GETTER)(win, FILT);
-    return (win.__lensFilters as () => { strategy: string; naics: string; horizons: string })();
+    new Function('window', 'FILT', AGENCY_KEY + '\n' + GETTER)(win, FILT);
+    return (win.__lensFilters as () => { strategy: string; naics: string; agency: string; horizons: string })();
   };
   it('NAICS is a sorted, trimmed set; strands are sorted', () => {
     const lf = call({ strategy: ['sb_friendly', 'repeat_buyer'], naics: '541330, 236220,' }, ['open']);
-    expect(lf).toEqual({ strategy: 'repeat_buyer,sb_friendly', naics: '236220,541330', horizons: 'open' });
+    expect(lf).toEqual({ strategy: 'repeat_buyer,sb_friendly', naics: '236220,541330', agency: '', horizons: 'open' });
+  });
+  it('agency is a normalized SORTED SET: case-insensitive, deduped, order-independent', () => {
+    const a = call({ strategy: [], naics: '', agency: 'NASA|DEFENSE| defense |' }, ['open']).agency;
+    const b = call({ strategy: [], naics: '', agency: 'DEFENSE|NASA' }, ['open']).agency;
+    expect(a).toBe('defense|nasa');
+    expect(b).toBe(a);
+    expect(call({ strategy: [], naics: '' }, ['open']).agency).toBe('');
   });
   it('horizons = the painted round\'s enabled set, sorted; none painted yet → empty (never "open")', () => {
     expect(call({ strategy: [], naics: '' }, ['open', 'forecast']).horizons).toBe('forecast,open');
@@ -253,5 +270,159 @@ describe('source guards on the real restorer', () => {
   });
   it('the scope handler passes the strands through that one restore', () => {
     expect(MAP).toContain("if(strategy){ f.strategy=strategy; window.__applySavedSearch({ mode:_mode, filters:f },{ strategy:true }); }");
+  });
+});
+
+// ── Agency boundary on a lens link (Independent Review B, PR #3615) ─────────────────────────────────
+// The lens now links to the customer's confirmed agencies in SAM's own spelling. A single SUB-agency
+// carries no "|", and the scope handler used to resolve it by SUBSTRING against the presets, so
+// "TRANSPORTATION SECURITY ADMINISTRATION" became the whole of DOT and "DEFENSE LOGISTICS AGENCY" all of DoD.
+// These run the REAL handler against the REAL AGENCY_PRESETS, from the link the REAL builder emits.
+const lensLink = (agencies: string[]) => {
+  const path = todaysLensMapPath(
+    { lensStrategy: 'repeat_buyer,sb_friendly,sources_sought', lensNaics: ['493110'], lensAgencies: agencies, lensCount: 3 },
+    { src: 'alert', sentOn: '2026-01-21' },
+  );
+  return path.slice(path.indexOf('?'));
+};
+const appliedAgency = (agencies: string[]) => {
+  const r = run(lensLink(agencies));
+  expect(r.calls.applySaved).toHaveLength(1);
+  return r.calls.applySaved[0].ss.filters.agency;
+};
+
+describe('the real AGENCY_PRESETS table is what these tests run against', () => {
+  it('is the table route.ts injects into the page, and non-empty', () => {
+    expect(MAP).toContain("html.replace('__AGENCY_PRESETS__', () => JSON.stringify(AGENCY_PRESETS))");
+    expect(AGENCY_PRESETS.length).toBeGreaterThanOrEqual(10);
+    expect(AGENCY_PRESETS).toContainEqual({ name: 'Department of Defense', match: 'DEFENSE' });
+    expect(AGENCY_PRESETS).toContainEqual({ name: 'Department of Transportation', match: 'TRANSPORTATION' });
+  });
+});
+
+describe('a single-agency lens link keeps the agency the customer confirmed', () => {
+  // Every one of these embeds a preset needle (DEFENSE, TRANSPORTATION, LABOR, ENERGY, JUSTICE) as a substring.
+  it.each([
+    'DEFENSE LOGISTICS AGENCY',
+    'TRANSPORTATION SECURITY ADMINISTRATION',
+    'DEFENSE INFORMATION SYSTEMS AGENCY (DISA)',
+    'DEFENSE HEALTH AGENCY (DHA)',
+    'BUREAU OF LABOR STATISTICS',
+    'FEDERAL ENERGY REGULATORY COMMISSION',
+    'OFFICE OF JUSTICE PROGRAMS',
+  ])('%s reaches FILT.agency intact — not its parent department', (name) => {
+    expect(appliedAgency([name])).toBe(name);
+  });
+
+  it('a sub-agency with a comma (SAM spelling) stays whole', () => {
+    expect(appliedAgency(['COMMERCE, DEPARTMENT OF'])).toBe('COMMERCE, DEPARTMENT OF');
+  });
+
+  it('exact department spellings pass through verbatim, not through a preset guess', () => {
+    expect(appliedAgency(['DEPT OF DEFENSE'])).toBe('DEPT OF DEFENSE');
+    expect(appliedAgency(['VETERANS AFFAIRS, DEPARTMENT OF'])).toBe('VETERANS AFFAIRS, DEPARTMENT OF');
+  });
+
+  it('an EXACT preset name or match still resolves to the match needle (hub links keep working)', () => {
+    expect(appliedAgency(['Department of Defense'])).toBe('DEFENSE');
+    expect(appliedAgency(['department of transportation'])).toBe('TRANSPORTATION');
+    expect(appliedAgency(['DEFENSE'])).toBe('DEFENSE');
+  });
+
+  it('a set mixing a department and sub-agencies resolves per entry, keeps every one, drops none', () => {
+    expect(appliedAgency(['DEFENSE LOGISTICS AGENCY', 'Department of Energy', 'TRANSPORTATION SECURITY ADMINISTRATION']))
+      .toBe('DEFENSE LOGISTICS AGENCY|ENERGY|TRANSPORTATION SECURITY ADMINISTRATION');
+  });
+
+  it('single and multi go through ONE resolver (no second, looser code path)', () => {
+    const scope = SCOPE_IIFE;
+    expect(scope).toContain('window.__resolveAgencyParam(agency)');
+    expect(scope).not.toMatch(/indexOf\(mt2/);
+    expect(scope).not.toContain('toUpperCase().indexOf');
+  });
+
+  it('no agency on the link → no agency filter is invented', () => {
+    const r = run(LENS_LINK);
+    expect(r.calls.applySaved[0].ss.filters.agency).toBeUndefined();
+  });
+});
+
+describe('the pill withdraws "N match now" when the Agency filter no longer matches the link', () => {
+  const AG = ['DEFENSE LOGISTICS AGENCY', 'General Services Administration'];
+  const link = lensLink(AG);
+  const totals = { settled: true, total: 3, unmapped: 0, totalKnown: true };
+  const lf = (agency: string) => ({ strategy: 'repeat_buyer,sb_friendly,sources_sought', naics: '493110', agency, horizons: 'open' });
+  const THEN = '3 recommended when your alert was sent (Jan 21)';
+
+  // FILT.agency holds the RESOLVED needles: the exact preset name "General Services Administration" is the
+  // needle GENERAL SERVICES; the sub-agency DLA is itself.
+  it('the map still shows the link\'s agencies (any order, any case) → "now" is shown', () => {
+    expect(run(link, { totals, lensFilters: lf('DEFENSE LOGISTICS AGENCY|GENERAL SERVICES') }).counts).toBe(`${THEN} · 3 match now`);
+    expect(run(link, { totals, lensFilters: lf('general services|defense logistics agency') }).counts).toBe(`${THEN} · 3 match now`);
+  });
+
+  it('the reader CLEARED the Agency filter → "now" is withdrawn (it would count the whole market)', () => {
+    expect(run(link, { totals, lensFilters: lf('') }).counts).toBe(THEN);
+  });
+
+  it('the reader CHANGED the Agency filter (another agency, a preset, or one dropped) → withdrawn', () => {
+    expect(run(link, { totals, lensFilters: lf('NASA') }).counts).toBe(THEN);
+    expect(run(link, { totals, lensFilters: lf('DEFENSE|GENERAL SERVICES') }).counts).toBe(THEN);
+    expect(run(link, { totals, lensFilters: lf('DEFENSE LOGISTICS AGENCY') }).counts).toBe(THEN);
+  });
+
+  it('an agency added to a link that had none → withdrawn (a narrower population than the lens counted)', () => {
+    const r = run(LENS_LINK, { totals: { settled: true, total: 10, unmapped: 2, totalKnown: true },
+      lensFilters: { strategy: 'repeat_buyer,sb_friendly,sources_sought', naics: '236220,541330', agency: 'defense', horizons: 'open' } });
+    expect(r.counts).toBe('13 recommended when your alert was sent (Oct 21)');
+  });
+
+  it('a preset needle on the link compares as the resolved needle ("Department of Defense" ≡ DEFENSE)', () => {
+    const l = lensLink(['Department of Defense']);
+    expect(run(l, { totals, lensFilters: lf('DEFENSE') }).counts).toBe(`${THEN} · 3 match now`);
+    expect(run(l, { totals, lensFilters: lf('') }).counts).toBe(THEN);
+  });
+});
+
+describe('the Agency pill names every agency the link applied (the real pill code, executed)', () => {
+  type Cls = Set<string>;
+  function pill(val: string) {
+    const mkEl = () => {
+      const cls: Cls = new Set();
+      return { hidden: true, title: '', textContent: '', cls, style: { setProperty() {} }, children: [] as unknown[],
+        classList: { toggle(c: string, on?: boolean) { if (on === undefined ? !cls.has(c) : on) cls.add(c); else cls.delete(c); }, add: (c: string) => cls.add(c), remove: (c: string) => cls.delete(c) },
+        setAttribute() {}, appendChild() {}, querySelector: () => null, closest: () => null, innerHTML: '' };
+    };
+    const els: Record<string, ReturnType<typeof mkEl>> = {};
+    const document = { getElementById: (id: string) => (els[id] ||= mkEl()), addEventListener() {}, createElement: () => mkEl() };
+    const win: Record<string, unknown> = { __AGENCY_PRESETS: AGENCY_PRESETS };
+    const FILT: Record<string, unknown> = { agency: '' };
+    new Function('window', 'document', 'FILT', AGENCY_PILL)(win, document, FILT);
+    (win.__agSetFromVal as (v: string) => void)(val);
+    return { label: els.agencyLabel.textContent, title: els.agencyBtn.title, on: els.agencyBtn.cls.has('hasfilt'), win };
+  }
+
+  it('GSA (a preset) + NOAA (not a preset) is "Agency · 2", never just "General Services Administration"', () => {
+    const p = pill('GENERAL SERVICES|NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION');
+    expect(p.label).toBe('Agency · 2');
+    expect(p.title).toBe('Agency: General Services Administration, NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION');
+    expect(p.on).toBe(true);
+  });
+
+  it('a lone non-preset agency is named (clipped), not shown as an unfiltered "Agency"', () => {
+    const p = pill('TRANSPORTATION SECURITY ADMINISTRATION');
+    expect(p.label).toBe('TRANSPORTATION SECURITY ADMIN…');
+    expect(p.on).toBe(true);
+  });
+
+  it('a lone preset keeps its display name; several presets keep the count', () => {
+    expect(pill('DEFENSE').label).toBe('Department of Defense');
+    expect(pill('DEFENSE|ENERGY').label).toBe('Agency · 2');
+  });
+
+  it('empty value → plain "Agency", filter off', () => {
+    const p = pill('');
+    expect(p.label).toBe('Agency');
+    expect(p.on).toBe(false);
   });
 });

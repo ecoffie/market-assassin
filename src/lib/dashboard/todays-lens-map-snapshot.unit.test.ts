@@ -42,24 +42,65 @@ const SAM: Row[] = [
   opp({ notice_id: 'n12', solicitation_number: 'W912-C' }),
   opp({ notice_id: 'n13', solicitation_number: 'W912-C', map_lat: null, map_lng: null }),
 ];
-const PROFILES: Row[] = [{ user_email: 'test-customer@example.com', naics_codes: ['541512', '238'] }];
+// Agency boundary corpus, on its own NAICS. The DoD rows carry the same strands as the civilian ones.
+const agencyOpp = (id: string, department: string, sub_tier: string) =>
+  opp({ notice_id: id, solicitation_number: `S-${id}`, naics_code: '493110', department, sub_tier });
+SAM.push(
+  agencyOpp('a1', 'DEPT OF DEFENSE', 'DEPT OF THE NAVY'),
+  agencyOpp('a2', 'DEPT OF DEFENSE', 'DEFENSE LOGISTICS AGENCY'),
+  agencyOpp('a3', 'GENERAL SERVICES ADMINISTRATION', 'PUBLIC BUILDINGS SERVICE'),
+  agencyOpp('a4', 'COMMERCE, DEPARTMENT OF', 'NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION'),
+  agencyOpp('a5', 'COMMERCE, DEPARTMENT OF', 'NATIONAL INSTITUTE OF STANDARDS AND TECHNOLOGY'),
+);
+// Defense sub-tiers whose NAMES contain a civilian department's word, on their own NAICS.
+const sharedWord = (id: string, department: string, sub_tier: string) =>
+  opp({ notice_id: id, solicitation_number: `S-${id}`, naics_code: '488119', department, sub_tier });
+SAM.push(
+  sharedWord('t1', 'TRANSPORTATION, DEPARTMENT OF', 'FEDERAL AVIATION ADMINISTRATION'),
+  sharedWord('t2', 'DEPT OF DEFENSE', 'US TRANSPORTATION COMMAND'),
+  sharedWord('e1', 'EDUCATION, DEPARTMENT OF', 'FEDERAL STUDENT AID'),
+  sharedWord('e2', 'DEPT OF DEFENSE', 'DEPT OF DEFENSE EDUCATION ACTIVITY (DODEA)'),
+);
+const CIVILIAN = { naics_codes: ['493110'], agencies: ['GSA', 'NOAA', 'NASA'] };
+const PROFILES: Row[] = [
+  { user_email: 'test-customer@example.com', naics_codes: ['541512', '238'] },
+  { user_email: 'confirmed@example.com', ...CIVILIAN, agencies_source: 'user_confirmed' },
+  { user_email: 'seeded@example.com', ...CIVILIAN, agencies_source: 'auto_seeded' },
+  { user_email: 'unknown@example.com', ...CIVILIAN, agencies_source: null },
+  { user_email: 'typos@example.com', naics_codes: ['493110'], agencies: ['IT services'], agencies_source: 'user_confirmed' },
+  { user_email: 'transportation@example.com', naics_codes: ['488119'], agencies: ['Department of Transportation'], agencies_source: 'user_confirmed' },
+  { user_email: 'education@example.com', naics_codes: ['488119'], agencies: ['Department of Education'], agencies_source: 'user_confirmed' },
+  { user_email: 'none-open@example.com', naics_codes: ['493110'], agencies: ['NASA'], agencies_source: 'user_confirmed' },
+];
 
 // ── a minimal PostgREST-shaped fake over the fixture. Unknown operators THROW, so a new filter the
 // route or lens starts using cannot silently pass through as "matches everything".
 function matchOr(row: Row, expr: string): boolean {
-  return expr.split(',').some((c) => {
+  // Split on top-level commas only: and(...) groups, in.(...) lists and quoted regexes stay whole.
+  const clauses = expr.match(/(?:(?:and|\.in\.)\((?:"(?:[^"\\]|\\.)*"|[^"()])*\)|"(?:[^"\\]|\\.)*"|[^,"])+/g) ?? [];
+  return clauses.some((c) => {
+    if (c.startsWith('and(')) return c.slice(4, -1).split(/,(?=[a-z_]+\.)/).every((x) => matchOr(row, x));
+    const re = /^([a-z_]+)\.imatch\."?(.*?)"?$/.exec(c);
+    if (re) return new RegExp(re[2].replace(/\\+[mM]/g, '\\b'), 'i').test(String(row[re[1]] ?? ''));
+    const list = /^([a-z_]+)\.in\.\((".*")\)$/.exec(c); // exact, case-sensitive, as in Postgres
+    if (list) return (JSON.parse(`[${list[2]}]`) as string[]).includes(String(row[list[1]] ?? ''));
     const m = /^([a-z_]+)\.(eq|like)\.(.*)$/.exec(c);
     if (!m) throw new Error(`fake: unsupported or() clause ${c}`);
     const v = String(row[m[1]] ?? '');
     return m[2] === 'eq' ? v === m[3] : v.startsWith(m[3].replace(/%$/, ''));
   });
 }
+let sourceColumnMissing = false;
+let profileReadError: { code: string; message: string } | null = null;
+const profileReads: string[] = [];
 function from(table: string) {
   const src = table === 'sam_opportunities' ? SAM : table === 'user_notification_settings' ? PROFILES : [];
   const preds: Array<(r: Row) => boolean> = [];
-  let withCount = false, head = false, lo = 0, hi = Infinity;
+  let cols = '', withCount = false, head = false, lo = 0, hi = Infinity;
+  // Only the selected columns come back, as from PostgREST.
+  const pick = (r?: Row) => (r ? Object.fromEntries(cols.split(',').map((c) => [c.trim(), r[c.trim()] ?? null])) : null);
   const q = {
-    select: (_c: string, o?: { count?: string; head?: boolean }) => { withCount = !!o?.count; head = !!o?.head; return q; },
+    select: (c: string, o?: { count?: string; head?: boolean }) => { cols = c; withCount = !!o?.count; head = !!o?.head; return q; },
     eq: (c: string, v: unknown) => { preds.push((r) => r[c] === v); return q; },
     gt: (c: string, v: string) => { preds.push((r) => String(r[c] ?? '') > v); return q; },
     gte: (c: string, v: number) => { preds.push((r) => r[c] != null && (r[c] as number) >= v); return q; },
@@ -71,7 +112,11 @@ function from(table: string) {
     order: () => q,
     limit: (n: number) => { hi = Math.min(hi, n - 1); return q; },
     range: (a: number, b: number) => { lo = a; hi = b; return q; },
-    maybeSingle: async () => ({ data: src.filter((r) => preds.every((p) => p(r)))[0] ?? null, error: null }),
+    maybeSingle: async () => table === 'user_notification_settings' && (profileReads.push(cols), profileReadError)
+      ? { data: null, error: profileReadError }
+      : sourceColumnMissing && cols.includes('agencies_source')
+      ? { data: null, error: { code: '42703', message: 'column user_notification_settings.agencies_source does not exist' } }
+      : ({ data: pick(src.filter((r) => preds.every((p) => p(r)))[0]), error: null }),
     then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => {
       try {
         const all = src.filter((r) => preds.every((p) => p(r)))
@@ -93,7 +138,7 @@ const { computeTodaysLens } = await import('./todays-lens');
 const { todaysLensMapPath } = await import('./todays-lens-link');
 const { GET } = await import('@/app/api/app/opportunity-map/route');
 
-beforeEach(() => { process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://t.supabase.co'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'k'; });
+beforeEach(() => { sourceColumnMissing = false; profileReadError = null; profileReads.length = 0; process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://t.supabase.co'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'k'; });
 
 async function mapApi(path: string) {
   const u = new URL(path, 'https://getmindy.ai');
@@ -128,5 +173,80 @@ describe('one snapshot: lens CTA count === Map API market total', () => {
     expect(by).toEqual({ repeat_buyer: 5, sb_friendly: 4, sources_sought: 4 });
     // Overlapping chips sum past the headline — which is exactly why no surface may add them.
     expect(lens.strands.reduce((a, s) => a + s.count, 0)).toBeGreaterThan(lens.totalOpen);
+  });
+});
+
+describe('a confirmed agency list bounds the lens, its link and the Map it opens', () => {
+  it('counts only the chosen agencies, and the link opens exactly those', async () => {
+    const lens = await computeTodaysLens('confirmed@example.com');
+    expect(lens.totalOpen).toBe(2);                      // GSA + NOAA — not Navy, DLA or NIST
+    for (const s of lens.strands) expect(s.count).toBe(2);
+    expect(lens.lensAgencies).toEqual(['GENERAL SERVICES ADMINISTRATION', 'NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION']);
+    const api = await mapApi(todaysLensMapPath(lens, { src: 'alert' }));
+    expect(api.pins.map((p: { id?: string; nid?: string; sol?: string }) => p.sol).sort()).toEqual(['S-a3', 'S-a4']);
+    expect(api.marketTotalForFilters).toBe(2);
+    expect(lens.lensCount).toBe(2);
+  });
+
+  // The link carries SAM's department name. Before #3624 the Map reduced it to its one word, so a
+  // Transportation-only link also opened US Transportation Command, which is Defense.
+  it.each([
+    ['transportation@example.com', 'TRANSPORTATION, DEPARTMENT OF', 'S-t1'],
+    ['education@example.com', 'EDUCATION, DEPARTMENT OF', 'S-e1'],
+  ])('%s: the link opens only that department, never a Defense sub-tier sharing its word', async (email, dept, sol) => {
+    const lens = await computeTodaysLens(email);
+    expect(lens.lensAgencies).toEqual([dept]);
+    const api = await mapApi(todaysLensMapPath(lens, { src: 'alert' }));
+    expect(api.pins.map((x: { sol?: string }) => x.sol)).toEqual([sol]);
+    expect([lens.totalOpen, lens.lensCount, api.marketTotalForFilters]).toEqual([1, 1, 1]);
+  });
+
+  it('a chosen agency with nothing open is an honest quiet day, never the unfiltered market', async () => {
+    const lens = await computeTodaysLens('none-open@example.com');
+    expect(lens).toMatchObject({ grounded: false, totalOpen: 0, strands: [], lensAgencies: [] });
+  });
+
+  it.each(['seeded@example.com', 'unknown@example.com'])('%s: an unconfirmed list is not enforced', async (email) => {
+    const lens = await computeTodaysLens(email);
+    expect(lens.totalOpen).toBe(5);
+    expect(lens.lensAgencies).toEqual([]);
+    expect(todaysLensMapPath(lens, { src: 'alert' })).not.toContain('agency=');
+  });
+
+  it('a confirmed list naming no known agency falls back to unfiltered, like the alert list', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const lens = await computeTodaysLens('typos@example.com');
+    expect(lens.totalOpen).toBe(5);
+    expect(lens.lensAgencies).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[todays-lens] All 1 profile agency entries'));
+    warn.mockRestore();
+  });
+
+  it('before the agencies_source migration the lens still renders, unbounded', async () => {
+    sourceColumnMissing = true;
+    const lens = await computeTodaysLens('confirmed@example.com');
+    expect(lens.totalOpen).toBe(5);
+    expect(lens.lensAgencies).toEqual([]);
+  });
+
+  // The boundary is a hard customer choice. Only a PROVEN missing column (42703) may be read around; every
+  // other failure must surface, never silently become "no agencies chosen" (the unfiltered market).
+  it.each([
+    ['PGRST204', "Could not find the 'agencies_source' column of 'user_notification_settings' in the schema cache"],
+    ['42501', 'permission denied for table user_notification_settings (agencies_source)'],
+    ['PGRST100', 'failed to parse select parameter (agencies_source)'],
+  ])('a profile read failing with %s fails closed: it throws, and never re-reads without agencies_source', async (code, message) => {
+    profileReadError = { code, message };
+    await expect(computeTodaysLens('confirmed@example.com')).rejects.toThrow(`profile read failed: ${message}`);
+    expect(profileReads).toHaveLength(1);
+    expect(profileReads[0]).toContain('agencies_source');
+  });
+
+  it('only 42703 re-reads without the column (and then enforces nothing)', async () => {
+    sourceColumnMissing = true;
+    await computeTodaysLens('confirmed@example.com');
+    expect(profileReads).toHaveLength(2);
+    expect(profileReads[0]).toContain('agencies_source');
+    expect(profileReads[1]).not.toContain('agencies_source');
   });
 });

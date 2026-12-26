@@ -154,10 +154,14 @@ function runScope(search: string, opts: { restoringSeen?: boolean[] } = {}) {
   const applied: Applied[] = []; const isolated: string[] = [];
   const start = MAP.indexOf("  (function(){ try{\n    function P(k){ var m=(location.search||'')");
   const end = MAP.indexOf('\n  }catch(e){} })();', start) + '\n  }catch(e){} })();'.length;
+  // The scope handler resolves ?agency= through the page's ONE resolver (exact preset match, never a substring).
+  const rs = MAP.indexOf('  window.__resolveAgencyParam=function(raw){');
+  expect(rs, 'missing __resolveAgencyParam').toBeGreaterThan(0);
+  const resolver = MAP.slice(rs, MAP.indexOf('  };\n', rs) + '  };\n'.length);
   const win: Record<string, unknown> = { __AGENCY_PRESETS: PRESETS, __mapMode: 'open' };
   win.__applySavedSearch = (ss: Applied) => { applied.push(ss); opts.restoringSeen?.push(!!win.__urlRestoring); };
   win.__isolateHorizon = (h: string) => isolated.push(h);
-  new Function('location', 'localStorage', 'window', 'setTimeout', cook(MAP.slice(start, end)))(
+  new Function('location', 'localStorage', 'window', 'setTimeout', cook(resolver + MAP.slice(start, end)))(
     { search }, { getItem: () => null }, win, (f: () => void) => f(),
   );
   return { applied, isolated, restoringAfter: win.__urlRestoring };
