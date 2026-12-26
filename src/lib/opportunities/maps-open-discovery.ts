@@ -12,6 +12,7 @@
  *
  * Record: tasks/canonical-discovery-phase-c-maps-open-2026-09-22.md
  */
+import { MATCH_NOTHING } from '@/lib/opportunities/profile-agency-boundary';
 import { buildDiscoveryPlan, applyOps, MAPS_POLICY, contextFor, type DiscoveryInput, type DiscoveryPlan, type PlanContext } from '@/lib/discovery';
 import { applyMapFilters, parseMapFilters, multiVal, type MapFilters } from './map-filters';
 import { multiAgency } from './agency-match';
@@ -23,6 +24,11 @@ export interface MapsOpenRequest {
   filters: MapFilters;
   input: DiscoveryInput;
   plan: DiscoveryPlan;
+  /**
+   * The customer's CONFIRMED-agency boundary for "my profile" (profile-agency-boundary.ts): exact-value PostgREST
+   * predicate built by the alert boundary's own matcher. Applied with the profile NAICS; see applyMapsOpenFilters.
+   */
+  profileAgencyPredicate: string | null;
 }
 
 /**
@@ -45,7 +51,7 @@ export function mapsSurfaceScope(f: MapFilters): string[] {
 /** Request params (+ resolved profile) → canonical input + plan under MAPS_POLICY. */
 export function mapsOpenRequest(
   get: Get,
-  opts?: { profileNaics?: string[]; profileStates?: string[]; ctx?: PlanContext },
+  opts?: { profileNaics?: string[]; profileStates?: string[]; profileAgencyPredicate?: string | null; ctx?: PlanContext },
 ): MapsOpenRequest {
   const filters = parseMapFilters(get, { profileNaics: opts?.profileNaics, profileStates: opts?.profileStates });
   const t = (k: string) => String(get(k) ?? '').trim() || null;
@@ -58,9 +64,10 @@ export function mapsOpenRequest(
     setAside: t('setAside'),
     naics: t('naics'),
     psc: t('psc'),
-    hasSurfaceScope: mapsSurfaceScope(filters).length > 0,
+    // A confirmed-agency boundary is positive scope too: "my agencies minus construction" is a market (Reviewer B on #3642).
+    hasSurfaceScope: mapsSurfaceScope(filters).length > 0 || !!opts?.profileAgencyPredicate,
   };
-  return { filters, input, plan: buildDiscoveryPlan(input, MAPS_POLICY, opts?.ctx ?? contextFor()) };
+  return { filters, input, plan: buildDiscoveryPlan(input, MAPS_POLICY, opts?.ctx ?? contextFor()), profileAgencyPredicate: opts?.profileAgencyPredicate ?? null };
 }
 
 /**
@@ -93,10 +100,40 @@ export function applyMapsOpenFilters(query: any, req: MapsOpenRequest): any {
     profileNaics: escapeProfile ? [] : f.profileNaics,
     profileStates: escapeProfile ? [] : f.profileStates,
   };
-  return applyOps(applyMapFilters(query, surface), plan.horizons.open.ops);
+  const q = applyOps(applyMapFilters(query, surface), plan.horizons.open.ops);
+  const boundary = profileAgencyBoundaryUse(req);
+  return boundary.applied ? q.or(boundary.predicate) : q;
+}
+
+/**
+ * Whether the confirmed-agency boundary ("my profile" = the customer's confirmed agencies, issue #3564) is actually
+ * applied to this request. ONE decision, used by the filter and by what the response reports (Reviewer B on #3642).
+ * An agency picked on the Map replaces it (NASA shows NASA, never nothing); a query that names its own market drops
+ * it, as it drops the profile NAICS.
+ */
+export function profileAgencyBoundaryUse(req: MapsOpenRequest):
+  | { applied: true; predicate: string }
+  | { applied: false; bypassedBy: 'agency' | 'query' | null } {
+  if (!req.profileAgencyPredicate) return { applied: false, bypassedBy: null };
+  const explicitAgency = Array.isArray(req.input.agency) ? req.input.agency.length > 0 : !!req.input.agency;
+  if (explicitAgency) return { applied: false, bypassedBy: 'agency' };
+  if (queryNamesMarket(req.plan)) return { applied: false, bypassedBy: 'query' };
+  return { applied: true, predicate: req.profileAgencyPredicate };
 }
 
 /** The additive `discovery` block on the API response (status is never presented as a zero market). */
 export function mapsOpenDiscoveryMeta(plan: DiscoveryPlan) {
   return { version: plan.version, status: plan.status, refinement: plan.refinement, via: plan.horizons.open.via };
+}
+
+/**
+ * Would a confirmed-agency boundary be APPLIED to this Map request? Asked BEFORE the pairs view is read, with a
+ * placeholder predicate: the same profileAgencyBoundaryUse decision (an agency pick or a market-naming query replaces
+ * it). The route calls this, not mapsOpenRequest, so its own query still runs on ONE plan.
+ */
+export function mapsProfileAgencyBoundaryUse(
+  get: Get,
+  profile: { profileNaics?: string[]; profileStates?: string[]; ctx?: PlanContext },
+): ReturnType<typeof profileAgencyBoundaryUse> {
+  return profileAgencyBoundaryUse(mapsOpenRequest(get, { ...profile, profileAgencyPredicate: MATCH_NOTHING }));
 }

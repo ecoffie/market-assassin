@@ -40,9 +40,10 @@
  * fetch page, not the day's work.
  */
 import { NextRequest, NextResponse } from 'next/server';
+import { loadProfileBoundary, readProfileScopeRow, type LoadedBoundary } from '@/lib/opportunities/profile-agency-boundary';
 import { createClient } from '@supabase/supabase-js';
 import { multiVal } from '@/lib/opportunities/map-filters';
-import { openEngineChanged, resolveOpenEngine, savedSearchOpenEvaluation, type SavedSearchOpenEngine } from '@/lib/saved-searches/open-evaluator';
+import { openEngineChanged, resolveOpenEngine, savedSearchOpenEvaluation, savedSearchUsesAgencyBoundary, type SavedSearchOpenEngine } from '@/lib/saved-searches/open-evaluator';
 import { sendEmail } from '@/lib/send-email';
 import { savedSearchWantsOpen } from '@/lib/saved-searches/alert-scope';
 import type { SavedSearchMode } from '@/lib/saved-searches/constants';
@@ -231,8 +232,8 @@ function applyDueSavedSearchScope(q: any, dueFrequencies: readonly string[], exc
   return q;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function fetchDueSavedSearchBatch(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any,
   dueFrequencies: readonly string[],
   excludeIds: readonly string[],
@@ -248,8 +249,8 @@ function fetchDueSavedSearchBatch(
     .order('id', { ascending: true });
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function countDueSavedSearches(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any,
   dueFrequencies: readonly string[],
   excludeIds: readonly string[],
@@ -261,8 +262,8 @@ function countDueSavedSearches(
   );
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function evaluateSavedSearch(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any,
   s: SavedSearch,
   now: Date,
@@ -304,17 +305,15 @@ async function evaluateSavedSearch(
     // this cron was running a profile-scoped search against the ENTIRE active corpus with
     // no NAICS filter at all, then emailing the result as the user's saved market.
     const savedFilters = s.filters as Record<string, string>;
-    let profileOpts: { profileNaics?: string[]; profileStates?: string[] } | undefined;
+    let profileOpts: { profileNaics?: string[]; profileStates?: string[]; profileAgencyPredicate?: string | null } | undefined;
     if (savedFilters.scope === 'profile') {
       // Gold master: opportunity-map loadProfile. Onboarding writes NAICS/states to
       // user_notification_settings.user_email. user_profiles has no location_states
       // (PostgREST 42703) — selecting it fails every profile-scoped search, measured
       // 2026-09-09 as a standing profile_query_failed=6 on the daily cron.
-      const { data: prof, error: profErr } = await db
-        .from('user_notification_settings')
-        .select('naics_codes, location_states')
-        .eq('user_email', s.user_email)
-        .maybeSingle();
+      // + the customer's confirmed agencies (issue #3564): "my market" on the Map is bounded by them, so the alert
+      // that replays it is too (readProfileScopeRow guards the pre-migration agencies_source column).
+      const { data: prof, error: profErr } = await readProfileScopeRow(db, s.user_email);
       // A failed profile read and an empty profile are indistinguishable, and treating a
       // failure as "no codes" would fall through to the unscoped query this fix exists to
       // prevent. Skip and retry tomorrow rather than email the whole corpus once.
@@ -324,17 +323,32 @@ async function evaluateSavedSearch(
       }
       const pn = (prof?.naics_codes as string[] | null) || [];
       const ps = (prof?.location_states as string[] | null) || [];
-      // No profile codes = no way to honour the scope. Skip rather than silently widen to
-      // everything: an alert claiming to be "your market" must not be the whole corpus.
-      if (!pn.length) {
-        console.warn(`[saved-search-alerts] skipping ${s.id}: scope=profile but no profile NAICS for ${s.user_email}`);
+      // The confirmed-agency boundary is a CANONICAL-engine input only: the legacy engine (the env rollback) never
+      // reads it, so it is not built there and its view can never stop legacy delivery (Reviewer B on #3642). Under
+      // canonical it is built only when it would actually APPLY to this search: an explicit agency or a market-naming
+      // query drops it, so such a search never depends on the view (Codex on #3642). A boundary that should apply but
+      // could not be built must not email the unbounded market: skip and retry, exactly like a failed profile read.
+      // 'not_deployed' (view not yet migrated) behaves as before the boundary existed.
+      let boundary: LoadedBoundary | null = null;
+      if (openEngine === 'canonical' && savedSearchUsesAgencyBoundary(savedFilters, { profileNaics: pn, profileStates: ps })) {
+        try { boundary = await loadProfileBoundary(db, prof); } catch (e) { boundary = { state: 'unavailable', predicate: null, reason: (e as Error)?.message || 'threw' }; }
+        if (boundary.state === 'unavailable') {
+          console.error(`[saved-search-alerts] confirmed-agency boundary unavailable for ${s.id}:`, boundary.reason);
+          return { failureClass: 'profile_query_failed' };
+        }
+      }
+      // No profile codes AND no applied agency boundary = no way to honour the scope. Skip rather than silently widen
+      // to everything: an alert claiming to be "your market" must not be the whole corpus. A confirmed-agency-only
+      // profile is a bounded market under canonical, as it is on the Map (Codex on #3642).
+      if (!pn.length && boundary?.state !== 'applied') {
+        console.warn(`[saved-search-alerts] skipping ${s.id}: scope=profile but no profile NAICS and no applied agency boundary for ${s.user_email}`);
         if (!preview) {
           const stamped = await stampSearchEvaluation(db, s.id, {});
           if (!stamped) return { failureClass: 'state_update_failed' };
         }
         return { skippedNoProfile: 1 };
       }
-      profileOpts = { profileNaics: pn, profileStates: ps };
+      profileOpts = { profileNaics: pn, profileStates: ps, profileAgencyPredicate: boundary?.predicate ?? null };
     }
     // A stored filter the parser cannot read (sapBuyer saved as `true`, 2026-10-01) is THIS search's
     // failure, reported by id — never an anonymous unexpected_schedule_error, and nothing is stamped, so

@@ -19,8 +19,9 @@
  *      `blocked`, never run. The plan would turn it into `notice_id IS NULL` — a zero that would be
  *      stamped as a healthy, quiet search (silent-failure class: no execution ≠ success).
  */
+import { MATCH_NOTHING } from '@/lib/opportunities/profile-agency-boundary';
 import { applyMapFilters, parseMapFilters, withMergedSetAside, withMergedNoticeType } from '@/lib/opportunities/map-filters';
-import { applyMapsOpenFilters, mapsOpenRequest } from '@/lib/opportunities/maps-open-discovery';
+import { profileAgencyBoundaryUse, applyMapsOpenFilters, mapsOpenRequest } from '@/lib/opportunities/maps-open-discovery';
 
 export type SavedSearchOpenEngine = 'legacy' | 'canonical';
 
@@ -34,7 +35,12 @@ export function resolveOpenEngine(env: string | undefined, preview: boolean, req
   return 'legacy';
 }
 
-export interface ProfileScope { profileNaics?: string[]; profileStates?: string[] }
+export interface ProfileScope {
+  profileNaics?: string[];
+  profileStates?: string[];
+  /** Confirmed-agency boundary (profile-agency-boundary.ts). The canonical engine applies it; legacy is the byte-identical rollback. */
+  profileAgencyPredicate?: string | null;
+}
 
 /**
  * A stored saved-search row read EXACTLY as the Map reads the same search from its URL.
@@ -105,6 +111,17 @@ export function savedSearchOpenEvaluation(
   }
   req.filters.postedDays = req.filters.postedDays || window;
   return { ok: true, engine, via: req.plan.horizons.open.via, apply: (q) => applyMapsOpenFilters(q, req) };
+}
+
+/**
+ * Would a confirmed-agency boundary actually be applied to this saved search under the canonical engine? The same
+ * decision the Map makes (profileAgencyBoundaryUse): an explicit agency or a query that names its own market drops it.
+ * The cron asks this BEFORE reading the pairs view, so a search that never uses the boundary never depends on it
+ * (Codex on #3642).
+ */
+export function savedSearchUsesAgencyBoundary(savedFilters: Record<string, unknown>, profile: Omit<ProfileScope, 'profileAgencyPredicate'>): boolean {
+  const req = mapsOpenRequest(withMergedNoticeType(withMergedSetAside(savedFilterGetter(savedFilters))), { ...profile, profileAgencyPredicate: MATCH_NOTHING });
+  return profileAgencyBoundaryUse(req).applied;
 }
 
 /**

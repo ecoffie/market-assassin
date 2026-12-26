@@ -60,11 +60,15 @@ describe('C5 — scope=profile is honoured or skipped, never silently widened', 
 
   it('loads the profile when the saved search asks for profile scope', () => {
     expect(SRC).toMatch(/savedFilters\.scope === 'profile'/);
-    expect(SRC).toContain('naics_codes, location_states');
-    // Same table the map uses. user_profiles.location_states does not exist (42703).
-    expect(SRC).toContain("from('user_notification_settings')");
-    expect(SRC).toContain(".eq('user_email'");
+    // The read is the shared profile-scope reader the Map also uses (+ confirmed agencies, issue #3564).
+    expect(SRC).toContain('readProfileScopeRow(db, s.user_email)');
     expect(SRC).not.toContain("from('user_profiles')");
+    const READER = strip(read('src/lib/opportunities/profile-agency-boundary.ts'));
+    expect(READER).toContain('naics_codes, location_states');
+    // Same table the map uses. user_profiles.location_states does not exist (42703).
+    expect(READER).toContain("from('user_notification_settings')");
+    expect(READER).toContain(".eq('user_email'");
+    expect(READER).not.toContain("from('user_profiles')");
   });
 
   it('passes the profile into the Open evaluator, which is the only way it applies', () => {
