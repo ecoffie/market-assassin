@@ -54,15 +54,20 @@ describe('batch-2 children resolve to their own rows, never the parent, never un
 
   it('anchors and audited counts are the measured values', () => {
     expect(child('IHS').anchor).toEqual({ kind: 'bureau_exact', values: ['HHS IHS'] });
-    expect(child('AMS').anchor).toEqual({ kind: 'bureau_exact', values: ['Agricultural Marketing Service'] });
-    expect(child('BOR').anchor).toEqual({ kind: 'bureau_exact', values: ['U.S. Bureau of Reclamation', 'Bureau of Reclamation'] });
-    expect(child('BLM').anchor).toEqual({ kind: 'bureau_exact', values: ['Bureau of Land Management'] });
+    expect(child('AMS').anchor).toEqual({ kind: 'bureau_exact', values: ['Agricultural Marketing Service'], offices: ['Agricultural Marketing Service'] });
+    expect(child('BOR').anchor).toEqual({ kind: 'bureau_exact', values: ['U.S. Bureau of Reclamation', 'Bureau of Reclamation'], offices: ['U.S. Bureau of Reclamation', 'Bureau of Reclamation'] });
+    expect(child('BLM').anchor).toEqual({ kind: 'bureau_exact', values: ['Bureau of Land Management'], offices: ['Bureau of Land Management'] });
     expect(child('FAA').anchor).toEqual({ kind: 'bureau_exact', values: [
       'FAA - Mike Monroney Aeronautical Center', 'FAA - Central Service Area', 'FAA - Western Service Area',
       'FAA - FAA National Headquarters', 'FAA - William J. Hughes Technical Center', 'FAA - Eastern Service Area',
+    ], offices: [
+      'FAA - Mike Monroney Aeronautical Center', 'FAA - Central Service Area', 'FAA - Western Service Area',
+      'FAA - FAA National Headquarters', 'FAA - William J. Hughes Technical Center', 'FAA - Eastern Service Area',
     ] });
-    expect(child('FHWA').anchor).toEqual({ kind: 'bureau_exact', values: ['Federal Highway Administration (FHWA)'] });
+    expect(child('FHWA').anchor).toEqual({ kind: 'bureau_exact', values: ['Federal Highway Administration (FHWA)'], offices: ['Federal Highway Administration (FHWA)'] });
     expect(child('MARAD').anchor).toEqual({ kind: 'bureau_exact', values: [
+      'Maritime Administration (MARAD)', 'MARAD – New York - Kings Point', 'MARAD – Office of Acquisition', 'MARAD – South Atlantic Region',
+    ], offices: [
       'Maritime Administration (MARAD)', 'MARAD – New York - Kings Point', 'MARAD – Office of Acquisition', 'MARAD – South Atlantic Region',
     ] });
     expect(child('BOP').anchor).toEqual({ kind: 'bureau_exact', values: ['BOP-1540'] });
@@ -99,13 +104,16 @@ describe('batch-2 children resolve to their own rows, never the parent, never un
     }
   });
 
-  it('partial children SAY they are partial — the office-anchored remainder is documented, not claimed', () => {
-    // Dept-generic bureau rows (DOI/DOT/DOL/USDA) carry the real office only in contracting_office,
-    // so these bureau anchors are deterministic SUBSETS. coverage:'partial' + a note is the honest label;
-    // claiming 'represented' would overstate what the anchor returns.
+  it('formerly partial children match bureau OR the exact contracting office, and say so', () => {
+    // Dept-generic bureau rows (DOI/DOT/USDA) carry the real buyer only in contracting_office. These children
+    // were bureau-only SUBSETS (coverage:'partial'); since 2026-12-13 their anchors also match the same exact
+    // values in contracting_office, so they are no longer labelled partial. The note keeps the history.
     for (const k of ['AMS', 'BOR', 'BLM', 'FAA', 'FHWA', 'MARAD']) {
-      expect(child(k).coverage, k).toBe('partial');
-      expect(child(k).note ?? '', k).toMatch(/PARTIAL/);
+      const c = child(k);
+      expect(c.coverage, k).toBe('represented');
+      expect(c.anchor.kind === 'bureau_exact' && c.anchor.offices?.length, k).toBeTruthy();
+      expect(c.note ?? '', k).toMatch(/Was PARTIAL/);
+      expect(expr(k), k).toContain('contracting_office.in.(');
     }
     for (const k of ['IHS', 'BOP', 'FBI', 'DEA', 'USMS', 'ATF', 'OBDS', 'OASAM', 'BEP']) {
       expect(child(k).coverage, k).toBe('represented');

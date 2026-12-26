@@ -55,7 +55,7 @@ describe('structured child selection — the anchor, never the alias text', () =
   });
   it('HHS/DOI/USDA/GSA children anchor on an exact bureau value', () => {
     expect(childAnchorExpr(child('NIH'))).toBe('and(source_agency.eq.HHS,bureau.in.("HHS NIH"))');
-    expect(childAnchorExpr(child('FOREST_SERVICE'))).toBe('and(source_agency.eq.USDA,bureau.in.("Forest Service"))');
+    expect(childAnchorExpr(child('FOREST_SERVICE'))).toBe('and(source_agency.eq.USDA,or(bureau.in.("Forest Service"),contracting_office.in.("Forest Service")))');
   });
   it('NAVY children anchor on an exact DoDAAC code set', () => {
     const e = childAnchorExpr(child('NAVFAC'));
@@ -155,10 +155,10 @@ describe('coverage honesty', () => {
     const codes = (child('NAVFAC').anchor as { codes: string[] }).codes;
     expect(codes).not.toContain('N44225');
   });
-  it('the 37 deterministic children are marked as such', () => {
+  it('the 47 deterministic children are marked as such', () => {
     const det = FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic');
-    expect(det).toHaveLength(37);
-    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(40);
+    expect(det).toHaveLength(47);
+    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(50); // main's 40 + 10 office-anchored DOI/DOT/USDA children, 2026-12-13
   });
 });
 

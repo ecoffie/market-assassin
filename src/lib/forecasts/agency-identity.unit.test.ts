@@ -209,8 +209,8 @@ describe('multi-select and input shapes', () => {
 
 describe('subagency (child) identities — structured anchors, never alias text', () => {
   it('ships exactly 20 children: 17 deterministic + 3 high_confidence partial Navy', () => {
-    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(40);
-    expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic')).toHaveLength(37);
+    expect(FORECAST_CHILD_IDENTITIES).toHaveLength(50); // main's 40 + 10 office-anchored DOI/DOT/USDA children, 2026-12-13
+    expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'deterministic')).toHaveLength(47);
     expect(FORECAST_CHILD_IDENTITIES.filter((c) => c.confidence === 'high_confidence').map((c) => c.key).sort())
       .toEqual(['NAVAIR', 'NAVFAC', 'NAVSEA']);
   });
@@ -262,7 +262,7 @@ describe('subagency (child) identities — structured anchors, never alias text'
     const nps = resolveForecastChildIdentity('NPS')!;
     expect(nps.coverage).toBe('thin');
     expect(nps.auditedRows).toBe(14);
-    expect(expr('NPS')).toBe('and(source_agency.eq.DOI,bureau.in.("National Park Service"))');
+    expect(expr('NPS')).toBe('and(source_agency.eq.DOI,or(bureau.in.("National Park Service"),contracting_office.in.("National Park Service")))');
     expect(expr('NPS')).not.toMatch(/%/);
   });
 
@@ -303,6 +303,6 @@ describe('subagency (child) identities — structured anchors, never alias text'
 
   it('audited row totals for the 20 children sum to 9,852 (9,532 + CMS re-audit +64 + NIH re-audit +256, 2026-12-12)', () => {
     const sum = FORECAST_CHILD_IDENTITIES.reduce((s, c) => s + c.auditedRows, 0);
-    expect(sum).toBe(18217);
+    expect(sum).toBe(18373); // main's 18,217 + 156: USGS 17, BIA 5, NHTSA 27, FRA 17, FMCSA 9, FTA 6, DOT_OST 21, VOLPE 8, ARS 32, APHIS 14 (lower bounds, 2026-12-13)
   });
 });
