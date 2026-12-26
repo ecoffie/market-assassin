@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
  * "Deltek GovWin: $800-1,200/mo" / "Your Savings: 85%+". None of it had a source, and it
  * did not add up on its own terms: Team is $499/mo, so against $800-1,200/mo it saves
  * $301-701, not $700+; Enterprise is "Custom", so "every tier" cannot be shown at all.
- * The GovWin monthly figure also contradicted /compare/govwin ("$15,000–$50,000 a year").
+ * The GovWin monthly figure also contradicted the yearly range /compare/govwin showed at the time
+ * (that range was removed too on 2026-12-26: no GovWin price is confirmed by Deltek).
  *
  * The page now makes no GovWin price or savings claim and links to /compare/govwin,
  * the one page that carries the GovWin comparison. The test reads the page source, so it

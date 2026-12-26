@@ -2,8 +2,7 @@
  * /pricing — Mindy pricing page.
  *
  * Target: replace the getmindy.ai/pricing 404 with a real conversion
- * surface. The wedge is honest pricing transparency — GovWin charges
- * $15K-$50K/yr because they sell to enterprise primes. Mindy is
+ * surface. The wedge is honest pricing transparency. Mindy is
  * $149/mo because we built for the 1-25 person small business that
  * never could afford enterprise market intel.
  *
@@ -47,15 +46,15 @@ const TEAM_LD_USD = isTeamSeatPricingEnabled() ? TEAM_FROM_USD : 499;
 
 const PRICING_SHARE_TITLE = 'Mindy Pricing — Pro, Team and Enterprise. 14-day free trial.';
 const PRICING_SHARE_DESCRIPTION =
-  'Same federal market intelligence as the $15K/yr enterprise tools, at a price small business can actually pay.';
+  'Same federal market intelligence as the enterprise tools, at a price small business can actually pay.';
 export const metadata: Metadata = {
   title: 'Pricing — Pro, Team and Enterprise | Mindy',
   // Search snippet follows what /pricing actually shows: with the Team seat picker on, Team starts
   // at $249/mo for 2 users and yearly is paid up front (no trial), so only Pro claims the trial.
   // "Save on yearly plans" stays true through the Mindy Day week (2 months free) and after (33%).
   description: isTeamSeatPricingEnabled()
-    ? `Pro at $149/mo with a 14-day free trial. Team from $${TEAM_FROM_USD}/mo for 2 users. Save on yearly plans. GovWin runs $15K–$50K/yr.`
-    : 'Pro at $149/mo, Team at $499/mo, both with a 14-day free trial. Save on yearly plans. GovWin runs $15K–$50K/yr.',
+    ? `Pro at $149/mo with a 14-day free trial. Team from $${TEAM_FROM_USD}/mo for 2 users. Save on yearly plans.`
+    : 'Pro at $149/mo, Team at $499/mo, both with a 14-day free trial. Save on yearly plans.',
   alternates: {
     canonical: 'https://getmindy.ai/pricing',
   },

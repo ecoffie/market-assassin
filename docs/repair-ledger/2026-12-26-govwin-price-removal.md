@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-12-26 | /compare/govwin and /pricing: GovWin price | The pages stated a yearly GovWin price range that Deltek does not confirm. The figure is gone from the comparison page, the /pricing search and share text, and the pricing FAQs. The page says "Contact Deltek" and names no price winner. The number guard no longer allows those figures on these pages. | `govwin: 'Contact Deltek',` → `src/app/compare/govwin/page.tsx` | Unit tests that fail on the old copy, production build, and both pages viewed locally. | PR |

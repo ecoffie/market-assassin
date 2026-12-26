@@ -32,8 +32,6 @@ const SURFACES: Record<string, Array<[claim: string, reason: string]>> = {
   ],
   'src/app/pricing/page.tsx': [
     ['33%', 'annual discount computed from prices (packages.ts)'],
-    ['$15K', 'competitor price (GovWin): held for Eric’s decision'],
-    ['$50K', 'competitor price (GovWin): held for Eric’s decision'],
   ],
   'src/components/public-site/pricing/UnifiedPricing.tsx': [
     ['17%', 'annual discount computed from prices'],
@@ -55,12 +53,7 @@ const SURFACES: Record<string, Array<[claim: string, reason: string]>> = {
     ['30%', 'worked example or audience descriptor in guidance copy, not a market stat'],
   ],
   'src/app/compare/govwin/page.tsx': [
-    ['$15K', 'competitor price: held for Eric’s decision'],
-    ['$15,000', 'competitor price: held for Eric’s decision'],
-    ['$50,000+', 'competitor price: held for Eric’s decision'],
-    ['$50,000', 'competitor price: held for Eric’s decision'],
     ['$1M', 'worked example or audience descriptor in guidance copy, not a market stat'],
-    ['$50K', 'worked example or audience descriptor in guidance copy, not a market stat'],
     ['100+', 'worked example or audience descriptor in guidance copy, not a market stat'],
     ['50+', 'worked example or audience descriptor in guidance copy, not a market stat'],
     ['$50M', 'worked example or audience descriptor in guidance copy, not a market stat'],
@@ -119,7 +112,6 @@ const SURFACES: Record<string, Array<[claim: string, reason: string]>> = {
   'src/components/public-site/pricing/faqs.ts': [
     ['17%', 'annual discount computed from prices'],
     ['33%', 'annual discount computed from prices'],
-    ['$15,000+', 'competitor price: held for Eric’s decision'],
     ['$1,490', 'price (c): matches src/lib/mcp/packages.ts'],
     ['$1,788', 'price (c): twelve monthly Pro payments'],
     ['$4,027', 'price (c): matches src/lib/mcp/packages.ts'],
