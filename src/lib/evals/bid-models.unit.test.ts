@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { CLAUDE_THINKING_HEADROOM } from '@/lib/llm/claude-models';
 import {
-  parseBidModelArgs, filledProfileFields, pickEvalProfile, callRecord, longestOutput, agreementWithBaseline, parseGates,
+  parseBidModelArgs, filledProfileFields, pickEvalProfile, callRecord, openAiArmRecord, longestOutput, agreementWithBaseline, parseGates,
   armOf, armLabel, anthropicBody, anthropicCallRecord, anthropicText, blindLabels, buildReviewPacket, parseGold,
   gateKeywords, gateMatches, scoreGates, scoreRecommendations, pctOfCeiling, isInside,
   type CallRecord, type Gold,
@@ -58,8 +58,8 @@ describe('empty company profile is refused, never sent as {}', () => {
 
 describe('callRecord reads the wire', () => {
   it('gpt-4o sends max_tokens; GPT-6 sends max_completion_tokens', () => {
-    expect(callRecord({ model: 'gpt-4o', max_tokens: 1200 }, 200, { usage: { completion_tokens: 410 }, choices: [{ finish_reason: 'stop' }] }))
-      .toEqual({ model: 'gpt-4o', ceiling: 1200, completionTokens: 410, finish: 'stop', failed: false });
+    expect(callRecord({ model: 'gpt-4o', max_tokens: 1200 }, 200, { model: 'gpt-4o-2024-11-20', usage: { completion_tokens: 410 }, choices: [{ finish_reason: 'stop' }] }))
+      .toEqual({ model: 'gpt-4o-2024-11-20', ceiling: 1200, completionTokens: 410, finish: 'stop', failed: false });
     expect(callRecord({ model: 'gpt-6.1-terra', max_completion_tokens: 2400 }, 200, { usage: { completion_tokens: 2400 }, choices: [{ finish_reason: 'length' }] }))
       .toMatchObject({ ceiling: 2400, completionTokens: 2400, finish: 'length', failed: false });
   });
@@ -68,6 +68,22 @@ describe('callRecord reads the wire', () => {
     expect(callRecord({ model: 'gpt-4o', max_tokens: 1200 }, 200, null)).toMatchObject({ completionTokens: null, failed: true });
     expect(callRecord({ model: 'gpt-4o', max_tokens: 1200 }, 200, { choices: [] })).toMatchObject({ completionTokens: null, failed: false });
     expect(callRecord(null, 0, null)).toEqual({ model: null, ceiling: null, completionTokens: null, finish: null, failed: true });
+  });
+});
+
+describe('the served model is the one the response names (Neon on #3691)', () => {
+  const req = { model: 'gpt-6.1-terra', max_completion_tokens: 2400 };
+  const res = (model?: string) => ({ ...(model ? { model } : {}), usage: { completion_tokens: 288 }, choices: [{ finish_reason: 'stop' }] });
+  it('callRecord records the response model, not the requested one', () => {
+    expect(callRecord(req, 200, res('gpt-4o-2024-11-20')).model).toBe('gpt-4o-2024-11-20');
+    expect(callRecord(req, 200, res()).model).toBeNull();
+  });
+  it('an OpenAI-arm call answered by another model, or naming none, fails; a dated snapshot of the model passes', () => {
+    expect(openAiArmRecord('gpt-6.1-terra', [callRecord(req, 200, res('gpt-4o-2024-11-20'))], true)).toMatchObject({ model: 'gpt-4o-2024-11-20', failed: true });
+    expect(openAiArmRecord('gpt-6.1-terra', [callRecord(req, 200, res())], true)).toMatchObject({ model: null, failed: true });
+    expect(openAiArmRecord('gpt-6.1-terra', [callRecord(req, 200, res('gpt-6.1-terra-2026-11-01'))], true)).toMatchObject({ completionTokens: 288, finish: 'stop', failed: false });
+    expect(openAiArmRecord('gpt-6.1-terra', [callRecord(req, 200, res('gpt-6.1-terra'))], true)).toMatchObject({ failed: false });
+    expect(openAiArmRecord('gpt-6.1-terra', [], false)).toMatchObject({ model: null, failed: true });
   });
 });
 

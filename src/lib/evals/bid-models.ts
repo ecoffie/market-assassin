@@ -14,6 +14,7 @@
 import { claudeShortCallParams } from '@/lib/llm/claude-models';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { providerServesModel } from '@/lib/llm/model-makers';
+import { sameModel } from '@/lib/llm/effective-model-report';
 
 export interface BidModelArgs { n: number; models: string[]; out: string | null; packet: string | null; gold: string | null }
 
@@ -95,14 +96,18 @@ export interface CallRecord {
   failed: boolean;
 }
 
-/** Build a CallRecord from the request body and the parsed response (null when the request failed or was not JSON). */
+/**
+ * Build a CallRecord from the request body and the parsed response (null when the request failed or was not JSON).
+ * The model is the one the RESPONSE names, never the one requested, so a provider-side alias or reroute is seen
+ * (as anthropicCallRecord does); a response that names no model records null.
+ */
 export function callRecord(reqBody: unknown, status: number, res: unknown): CallRecord {
   const b = (reqBody ?? {}) as Record<string, unknown>;
   const ceil = typeof b.max_completion_tokens === 'number' ? b.max_completion_tokens : typeof b.max_tokens === 'number' ? b.max_tokens : null;
-  const r = (res ?? {}) as { usage?: { completion_tokens?: unknown }; choices?: Array<{ finish_reason?: unknown }> };
+  const r = (res ?? {}) as { model?: unknown; usage?: { completion_tokens?: unknown }; choices?: Array<{ finish_reason?: unknown }> };
   const ok = status >= 200 && status < 300 && res !== null;
   return {
-    model: typeof b.model === 'string' ? b.model : null,
+    model: typeof r.model === 'string' ? r.model : null,
     ceiling: ceil,
     completionTokens: ok && typeof r.usage?.completion_tokens === 'number' ? r.usage.completion_tokens : null,
     finish: ok && typeof r.choices?.[0]?.finish_reason === 'string' ? r.choices[0].finish_reason : null,
@@ -361,4 +366,11 @@ export function pctOfCeiling(candidate: number | null, reference: number | null)
 export function isInside(path: string, dir: string): boolean {
   const rel = relative(resolve(dir), resolve(path));
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+/** The wire record of one OpenAI-arm call: failed unless the response names the requested model (or a dated snapshot). */
+export function openAiArmRecord(requested: string, observed: readonly CallRecord[], textOk: boolean): CallRecord {
+  const o = observed.length === 1 ? observed[0] : null;
+  if (o && o.model !== null && sameModel(o.model, requested)) return { ...o, failed: o.failed || !textOk && o.finish !== 'length' };
+  return { model: o?.model ?? null, ceiling: o?.ceiling ?? null, completionTokens: o?.completionTokens ?? null, finish: o?.finish ?? null, failed: true };
 }
