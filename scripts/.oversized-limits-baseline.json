@@ -32,12 +32,6 @@
       "limit": 5000
     },
     {
-      "fingerprint": "306a2c536a88f882",
-      "file": "src/lib/sam/recipient-certs.ts",
-      "table": "sam_api_cache",
-      "limit": 5000
-    },
-    {
       "fingerprint": "407da235867896dc",
       "file": "src/app/api/app/federal-contacts/route.ts",
       "table": "federal_contacts",
@@ -126,6 +120,12 @@
       "file": "src/app/api/admin/heal-pursuit-attachments/route.ts",
       "table": "user_pipeline",
       "limit": 2000
+    },
+    {
+      "fingerprint": "ad16101df8c28891",
+      "file": "src/lib/sam/recipient-certs-loader.ts",
+      "table": "sam_api_cache",
+      "limit": 5000
     },
     {
       "fingerprint": "b3b56046c342f498",

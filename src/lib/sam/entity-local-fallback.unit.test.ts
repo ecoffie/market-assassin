@@ -16,6 +16,9 @@ vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test');
 
 import { lookupLocalEntitiesByCode, notInSamCopy, samCopyDate } from './entity-local-fallback';
 
+// Dates here are fixed: the clock is frozen so they never age.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T12:00:00Z') });
+
 const ROW = { uei: 'FCJCDUZV7RM3', cage_code: '7JGA3', legal_business_name: 'NORTH STAR', naics_codes: ['236220'], registration_status: 'Active', synced_at: '2026-12-01T00:00:00Z' };
 beforeEach(() => { t.rows = [ROW]; t.error = null; t.calls = []; });
 

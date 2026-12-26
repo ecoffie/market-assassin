@@ -9,6 +9,9 @@ import { classifyBillingOutcome } from '@/lib/mcp/credit-integrity';
 import { awardRow, awardTable } from '@/lib/awards/__fixtures__/fake-award-table';
 import { getAwardDetail } from './award-detail';
 
+// Dates here are fixed: the clock is frozen so they never age.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T12:00:00Z') });
+
 vi.mock('@/lib/supabase/server-clients', async (orig) => ({
   ...(await orig<object>()),
   getReadClient: (await import('@/lib/awards/__fixtures__/fake-award-table')).fakeReadClient,

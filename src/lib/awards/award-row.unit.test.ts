@@ -11,6 +11,9 @@ vi.mock('@/lib/supabase/server-clients', async (orig) => ({
 import { awardRow, awardTable, fakeReadClient } from './__fixtures__/fake-award-table';
 import { awardFromRow, notInAwardCopy, readAward } from './award-row';
 
+// Dates here are fixed: the clock is frozen so they never age.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T12:00:00Z') });
+
 const ID = 'CONT_AWD_36C24823P1623_3600_-NONE-_-NONE-';
 const ORDER = 'CONT_AWD_75N91026F00001_7529_75N92020D00022_7529';
 beforeEach(() => { awardTable.reset([awardRow()]); saved.mockReset(); });

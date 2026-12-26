@@ -21,6 +21,9 @@ vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test');
 
 import { GET } from './route';
 
+// Dates here are fixed: the clock is frozen so they never age.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T12:00:00Z') });
+
 const ROW = {
   uei: 'FCJCDUZV7RM3', cage_code: '7JGA3', legal_business_name: 'NORTH STAR GOVERNMENT SERVICES', dba_name: null,
   physical_city: 'SAN DIEGO', physical_state: 'CA', primary_naics: '236220', naics_codes: ['236220', '237110'],

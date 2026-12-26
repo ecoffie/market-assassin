@@ -4,6 +4,9 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+// Dates here are fixed: the clock is frozen so they never age.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T12:00:00Z') });
+
 const h = vi.hoisted(() => ({ looked: vi.fn(), copyDate: vi.fn(), saved: vi.fn() }));
 vi.mock('./entity-local-fallback', async (orig) => ({ ...(await orig<object>()), lookupLocalEntityByUEI: h.looked, samCopyDate: h.copyDate }));
 vi.mock('@/lib/coverage/log-gap', () => ({ saveMissedKey: h.saved }));

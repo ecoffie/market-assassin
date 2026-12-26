@@ -40,7 +40,7 @@ Open `src/mcp/decision-chain/FAILURE-TAXONOMY.md`, `src/mcp/decision-chain/VERIF
 
 ```bash
 npx vitest run \
-  src/mcp/tools/sam-entity-empty-success.unit.test.ts \
+  src/mcp/tools/sam-entity-stored-row.unit.test.ts \
   src/lib/sam/entity-local-fallback-parity.unit.test.ts \
   src/lib/sam/entity-failover.unit.test.ts \
   src/lib/sam/resolve-uei.unit.test.ts \
