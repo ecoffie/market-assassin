@@ -14,11 +14,12 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { encodeWelcomeChosen, WELCOME_CHOSEN_KEY } from '@/lib/mindy/welcome-gate';
+import { stashChatDraft } from '@/lib/welcome/ask-first';
 
-export type WelcomeChoice = 'explore_map' | 'connect_mcp' | 'personalize_company';
+export type WelcomeChoice = 'ask_mindy' | 'explore_map' | 'connect_mcp' | 'personalize_company';
 
 export function ChoiceLink({
-  href, choice, className, children, email, intent, next,
+  href, choice, className, children, email, intent, next, draft,
 }: {
   href: string;
   choice: WelcomeChoice;
@@ -28,8 +29,15 @@ export function ChoiceLink({
   email?: string | null;
   intent?: string | null;
   next?: string | null;
+  /** A question to leave in Mindy chat's box (never sent for the user), for the "ask" door. */
+  draft?: string;
 }) {
   const record = () => {
+    if (draft) {
+      let store: Storage | null = null;
+      try { store = window.sessionStorage; } catch { /* unavailable */ }
+      stashChatDraft(store, draft);
+    }
     // The router has done its job once a door is chosen: remember it in THIS browser so /app never
     // sends this account back to /welcome (welcome-gate.ts). Synchronous, before navigation, and
     // never a gate — a blocked storage write just means the panel rule has to carry it.
