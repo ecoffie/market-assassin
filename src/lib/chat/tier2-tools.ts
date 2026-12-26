@@ -218,6 +218,7 @@ export function makeTier2Tools(email: string) {
     const name = typeof args?.company_name === 'string' ? args.company_name.trim() : '';
     if (!name) return { ok: false, error: 'company_name_required' };
 
+    // eslint-disable-next-line prefer-const -- the other names in this destructuring are reassigned below
     let { profile, resolvedCold, rateLimited } = await resolveProfileByName(name);
     let totalsScope: 'parent_rollup' | 'single_uei' = 'parent_rollup';
     if (!profile) {
@@ -327,6 +328,7 @@ export function makeTier2Tools(email: string) {
     const executivesCacheKey = `rollup:${profile.rollup_uei}:executives:v3-m`;
 
     // Pass 1 — warm only. Free, and the overwhelmingly common case once a company is warm.
+    // eslint-disable-next-line prefer-const -- the other names in this destructuring are reassigned below
     let [awards, agencies, yearly, setAsideHist, warehouseCoverage, executives] = await Promise.all([
       getRecentAwardsForRecipient(childUeis, profile.rollup_uei, RECENT_LIMIT, false).catch(() => []),
       getTopAgenciesForRecipient(childUeis, profile.rollup_uei, TOP_AGENCIES_LIMIT, false).catch(() => []),
