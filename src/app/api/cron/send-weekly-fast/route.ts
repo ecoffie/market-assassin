@@ -22,6 +22,7 @@ import { createEmailTrackingToken, generateTrackingPixel } from '@/lib/engagemen
 import { sanitizeBriefingCalendar } from '@/lib/briefings/calendar-sanitize';
 import { sanitizeWeeklyOpportunities } from '@/lib/briefings/opportunity-sanitize';
 import { filterByProfileAgencies } from '@/lib/alerts/agency-match';
+import { boundWeeklySections } from '@/lib/briefings/weekly-agency-sections';
 import { isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
 
 const BATCH_SIZE = 200; // Increased for better coverage
@@ -76,6 +77,10 @@ interface WeeklyOpportunity {
 
 interface WeeklyTeamingPlay {
   playNumber: number;
+  /** Optional structured ties to the customer's agencies (weekly-agency-sections.ts); the generator does not set them yet. */
+  sourceId?: string;
+  agency?: string;
+  subAgency?: string;
   strategyName: string;
   targetCompany: string;
   whyTarget: string[];
@@ -88,7 +93,7 @@ interface WeeklyBriefing {
   weekOf: string;
   opportunities: WeeklyOpportunity[];
   teamingPlays: WeeklyTeamingPlay[];
-  marketSignals: { headline: string; source: string; implication: string; actionRequired: boolean }[];
+  marketSignals: { headline: string; source: string; implication: string; actionRequired: boolean; sourceId?: string; agency?: string; subAgency?: string }[];
   calendar: { sourceId?: string; date: string; event: string; type: string; priority: string }[];
 }
 
@@ -422,6 +427,20 @@ function getSupabase() {
         if (calendar.dropped.length > 0) {
           console.log(`[SendWeeklyFast] ${user.email}: omitted ${calendar.dropped.length} ungrounded calendar dates`);
         }
+        // Teaming plays and market signals follow the same confirmed list as the opportunities: under a confirmed
+        // list, only items tied by a structured field to work the customer kept (never by their wording).
+        const bounded = boundWeeklySections({
+          teamingPlays: briefing.teamingPlays,
+          marketSignals: briefing.marketSignals,
+          agencies: user.agencies || [],
+          agenciesSource: user.agencies_source ?? null,
+          keptSourceIds: new Set(briefing.opportunities.map((opp) => opp.sourceId).filter((x): x is string => !!x)),
+        });
+        briefing.teamingPlays = bounded.teamingPlays;
+        briefing.marketSignals = bounded.marketSignals;
+        if (bounded.droppedPlays + bounded.droppedSignals > 0) {
+          console.log(`[SendWeeklyFast] ${user.email}: omitted ${bounded.droppedPlays} teaming plays and ${bounded.droppedSignals} market signals not tied to a confirmed agency`);
+        }
 
         // Generate email HTML
         // Open/click tracking — see send-briefings-fast for why this was missing.
@@ -621,6 +640,7 @@ function generateWeeklyEmailHtml(briefing: WeeklyBriefing, trackingToken?: strin
       `).join('')}
     </div>
 
+    ${briefing.teamingPlays?.length > 0 ? `
     <div class="section" style="background: #f0fdf4;">
       <div class="section-header">
         <h2>🤝 TEAMING PLAYS</h2>
@@ -637,6 +657,7 @@ function generateWeeklyEmailHtml(briefing: WeeklyBriefing, trackingToken?: strin
         </div>
       `).join('')}
     </div>
+    ` : ''}
 
     ${briefing.marketSignals?.length > 0 ? `
       <div class="section" style="background: #f8fafc;">
