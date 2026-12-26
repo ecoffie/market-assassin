@@ -46,6 +46,7 @@ import { buildUserPrompt, DAILY_BRIEFING_MAX_TOKENS, SYSTEM_PROMPT } from '../sr
 import { anthropicBriefingBody, claudeBriefingPrompt, extractAndParseJSON, openAiBriefingBody } from '../src/lib/briefings/delivery/llm-router';
 import { anthropicCallResult, anthropicHeaders, armLine, evalArm, type EvalArm } from '../src/lib/llm/eval-arms';
 import { pickBriefingLenses, seedFromString } from '../src/lib/briefings/lenses';
+import { briefingHolders } from '../src/lib/briefings/delivery/ai-briefing-generator';
 import { groundBriefing, longestOutputLine, type DailyBriefingOutput } from '../src/lib/briefings/eval/daily-grounding';
 
 type Prompt = Parameters<typeof buildUserPrompt>;
@@ -155,7 +156,7 @@ async function main() {
       let facts = '';
       try {
         const briefing = extractAndParseJSON<DailyBriefingOutput>(j.text);
-        const g = groundBriefing(briefing, user, agenciesOf(c));
+        const g = groundBriefing(briefing, user, agenciesOf(c), briefingHolders(c.data));
         invented += g.invented.length;
         facts = `${briefing.opportunities?.length ?? 0} opps, ${briefing.teamingPlays?.length ?? 0} plays · invented ${g.invented.length}`
           + (g.invented.length ? `: ${g.invented.map((f) => `${f.kind} ${JSON.stringify(f.value)}`).join('; ')}` : '')
