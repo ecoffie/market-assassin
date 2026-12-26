@@ -1,3 +1,3 @@
-sha 5fe74cd2f729cac86d23bf400f577f13f75e14a8
-url https://market-assassin-buta4cq5t-eric-coffies-projects.vercel.app/compare/govwin
-note The image is this commit's local production build with NEXT_PUBLIC_TEAM_SEAT_PRICING=on, the setting production uses. The preview has that switch off, so its Team row (and its /pricing) says 499; everything else on the preview page matches.
+sha b7fd48f164f0ebf2645e0c6f18865fecfdcc66bb
+url https://market-assassin-55o1h3yg3-eric-coffies-projects.vercel.app/compare/sam-gov
+note The image shows /compare/govwin and /compare/sam-gov from this commit's local production build with NEXT_PUBLIC_TEAM_SEAT_PRICING=on, the setting production uses. The preview has that switch off, so its Team price (and its /pricing) says 499.
