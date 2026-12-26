@@ -8,6 +8,7 @@ import { useState, useEffect } from 'react';
 import { Search, X, Building2, BarChart3, ChevronRight } from 'lucide-react';
 import AwardDetailDrawer from './awards/AwardDetailDrawer';
 import { isAwardChoice } from './awards/AwardCandidateChooser';
+import { isFoundWarehouseAward } from './awards/WarehouseAwardCard';
 import {
   looksLikeUei,
   looksLikePiid,
@@ -115,7 +116,10 @@ export default function GlobalLookup({ email }: { email: string | null }) {
         const awardData = await awardRes.json().catch(() => null);
         // #3465: a contract number shared by several awards (409 with candidates) IS an award number: open the drawer,
         // which lists the awards to choose from, instead of treating it as a miss and trying the solicitation lookup.
-        if ((awardData?.success && (awardData?.detail || awardData?.announced?.award)) || isAwardChoice(awardData)) {
+        // Live USAspending did not answer but Mindy's weekly copy has the award: open the drawer, which shows it.
+        const liveDown = awardRes.status === 503 || awardData?.unavailable === true;
+        if ((awardData?.success && (awardData?.detail || awardData?.announced?.award)) || isAwardChoice(awardData)
+          || (liveDown && isFoundWarehouseAward(awardData?.warehouse))) {
           setOpenPiid(q.toUpperCase());
           return;
         }
@@ -148,7 +152,10 @@ export default function GlobalLookup({ email }: { email: string | null }) {
           }
           return;
         }
-        setHint(`No award or stored solicitation found for "${q}".`);
+        // A 503 is "unknown", never "not found": USAspending did not answer, so an award cannot be ruled out.
+        setHint(liveDown
+          ? `USASpending didn't answer, so we couldn't check whether "${q}" is an award${awardData?.warehouse?.state === 'not_in_warehouse' ? ", and Mindy's weekly copy doesn't have it" : ''}. No stored solicitation matches it. Try again in a moment.`
+          : `No award or stored solicitation found for "${q}".`);
       } catch {
         setHint('Lookup failed — try again.');
       } finally {

@@ -49,6 +49,7 @@ import {
 } from '@/lib/dod-contracts/lookup';
 import type { AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
 import { timedAnnouncementForAward, timedResolveAnnounced, type DodSourceFor } from '@/lib/dod-contracts/timed-check';
+import { warehouseAwardFallback, type WarehouseAwardDeps, type WarehouseAwardResult } from '@/lib/usaspending/warehouse-award';
 
 export interface AwardDetailInput {
   /** Contract number (PIID), e.g. "140F0822D0024". */
@@ -130,6 +131,14 @@ export interface AwardDetailResult {
    * the record is empty. Never an amount. `matched` is the full announcement paragraph.
    */
   dod_announcement?: AwardAnnouncement;
+  /**
+   * Live USAspending did not answer (degraded): the award from Mindy's weekly copy of USAspending, when it has it.
+   * state found: holder, amount obligated and end date, with `loaded_at` (the copy's load date) and `label`. Ceiling,
+   * parent vehicle and potential end date are not in the copy (`not_in_copy`): leave them blank, never 0. When
+   * one_award_per_number is true, other awards sharing this contract number are not listed (`note`).
+   * not_in_warehouse is NOT "no such award": live USAspending was not reached. Same decision as the app's award panel.
+   */
+  warehouse_award?: WarehouseAwardResult;
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean; // an award was resolved + fetched
@@ -164,7 +173,7 @@ const dodSourceFor = (injected: DodAwardsSource | null | undefined): DodSourceFo
 
 export async function getAwardDetail(
   input: AwardDetailInput,
-  opts: { now?: Date; fetcher?: typeof fetch; announcedSource?: DodAwardsSource | null } = {},
+  opts: { now?: Date; fetcher?: typeof fetch; announcedSource?: DodAwardsSource | null; warehouseDeps?: WarehouseAwardDeps } = {},
 ): Promise<AwardDetailResult> {
   const now = opts.now ?? new Date();
   const piid = String(input.piid ?? '').trim();
@@ -260,6 +269,18 @@ export async function getAwardDetail(
     record_checks: buildRecordChecksBlock(foundAward?.recordChecks),
     _meta: { grounded, degraded, resolved_id: id, resolution, piid_matches: piidMatches },
   };
+  // Live USAspending did not answer: show the award from Mindy's weekly copy when it has it (shared with the app's award
+  // panel, rule 9). The result stays degraded (non-billable, retry), and a miss in the copy is never "no such award".
+  if (degraded && !award) {
+    const wh = await warehouseAwardFallback({ id: id ?? (rawId || null), piid: piid || null }, { deps: opts.warehouseDeps, now });
+    result.warehouse_award = wh;
+    if (wh.state === 'unavailable') console.error('[mcp:get_award_detail] warehouse backup unavailable:', wh.reason);
+    if (wh.state === 'found') {
+      result._meta.result_state = 'partial';
+      result._meta.incomplete_reason = 'live_usaspending_unavailable';
+    }
+  }
+
   // Several awards (or a capped search) and none chosen: list them, ask, charge nothing. No announced-award fallback:
   // USAspending HAS awards for this number, so an announcement lookup could only attach an unrelated record.
   const listed = candidates as AwardCandidate[] | null;
@@ -363,6 +384,8 @@ export async function getAwardDetail(
         ? result.disambiguation!
         : sharedCount
         ? `No award record for ${piid || rawId}; ${sharedCount} different DoD announcements name this contract number (announced_awards_sharing_number). Show all of them; do not pick one as the award.`
+        : degraded && result.warehouse_award?.state === 'found'
+        ? `USASpending could not be reached for ${piid || rawId}. warehouse_award has the award from Mindy's weekly copy (${result.warehouse_award.label}): ${result.warehouse_award.summary} Ceiling, parent vehicle and potential end date are not in the copy; leave them blank and never call the obligated amount a ceiling.${result.warehouse_award.note ? ` ${result.warehouse_award.note}` : ''}`
         : degraded
         ? `USASpending could not be reached for ${piid || rawId || 'this award'} (temporary error) — retry; do NOT state the award doesn't exist.`
         : grounded
