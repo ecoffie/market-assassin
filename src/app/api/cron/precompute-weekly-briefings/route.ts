@@ -21,6 +21,7 @@ import { expandNaicsForBriefing as expandNaicsCodes } from '@/lib/briefings/naic
 import { fetchSamOpportunityNoticeSummaryFromCache } from '@/lib/briefings/pipelines/sam-gov';
 import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { generateWeeklyDeepDiveFromContracts } from '@/lib/briefings/delivery/weekly-briefing-generator';
+import { wantedByConfirmedList } from '@/lib/briefings/delivery/linked-plays';
 import { fetchContractsForProfile } from '@/lib/briefings/weekly-contracts';
 import { getPSCsForNAICS } from '@/lib/utils/psc-crosswalk';
 import { hashNaicsProfile, naicsProfileKey } from '@/lib/briefings/naics-profile-hash';
@@ -224,6 +225,17 @@ function getSupabase() {
       });
     }
 
+    // A customer with a confirmed agency list is only sent plays that record an opportunity their list accepts.
+    // Read apart from the profile query above, so a failure costs those plays and never the templates.
+    const { data: confirmed, error: confirmedError } = await getReadClient()
+      .from('user_notification_settings')
+      .select('agencies') // truncation-ok: a subset of the briefings_enabled population above
+      .eq('briefings_enabled', true)
+      .eq('agencies_source', 'user_confirmed');
+    if (confirmedError) console.error('[PrecomputeWeekly] confirmed agency lists unavailable, no linked plays this run:', confirmedError.message);
+    const confirmedLists = ((confirmed || []) as Array<{ agencies: string[] | null }>).map((u) => u.agencies || []).filter((a) => a.length > 0);
+    const wantsLinkedPlay = confirmedLists.length > 0 ? wantedByConfirmedList(confirmedLists) : undefined;
+
     // Step 3: Generate template for each profile
     for (const profile of profilesToProcess) {
       if (shouldStopForTimeBudget(startTime)) {
@@ -268,6 +280,7 @@ function getSupabase() {
         const briefing = await generateWeeklyDeepDiveFromContracts(contracts, noticeSummary, {
           naicsProfileHash: profile.naics_profile_hash,
           savedNaics: profile.naics_codes,
+          wantsLinkedPlay,
         });
         briefing.processingTimeMs = Date.now() - profileStartTime;
 

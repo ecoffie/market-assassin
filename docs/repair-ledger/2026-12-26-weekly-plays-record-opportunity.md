@@ -1,0 +1,3 @@
+| Date | Area | What was wrong / fixed | Guard |
+|---|---|---|---|
+| 2026-12-26 | Weekly briefing teaming plays | Weekly templates never recorded which opportunity a teaming play was about, so after #3679 a customer with a confirmed agency list got none. `linked-plays.ts` writes a play from one opportunity record per model call and stamps that record's id on it; the model's own claim is ignored. They are stored apart (`linkedPlays`), so the shared plays and every other customer's email are unchanged. Market signals still record no opportunity and stay out. | `weekly-linked-plays.unit.test.ts` (real generator, then real send route) · `linked-plays-wiring.unit.test.ts` (real template job) |
