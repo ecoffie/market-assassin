@@ -1,0 +1,191 @@
+{
+  "notice_id": "2ded6273aa2c4a7a8fc786439169c748",
+  "solicitation_number": "140L0126R0011",
+  "label": "F--Western States ORC Services",
+  "notice_type": "Presolicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "99f381b97b045bb2dd8577cba0a1f1fd8327bfa54918fcb829152ea4157fc7f9",
+      "chars": 536
+    },
+    {
+      "document_id": "226d682b603a47ea8cfe38a585fcf6ea",
+      "filename": "140L0126R0011_Western_States_ORC_PreSolicitation_Notice_11_17_2.pdf",
+      "sha256": "e84d499d66d481bf2d6b5baac498a77d6cbe840728ac9d60f48c8b3a83fa4a26",
+      "chars": 7921
+    },
+    {
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "filename": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf",
+      "sha256": "01a7c72e2eecc6f15ea4747315268ffa4bd7c074867e335608cc4ba98711dbbd",
+      "chars": 51039
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "226d682b603a47ea8cfe38a585fcf6ea",
+      "category": "evaluation",
+      "sentence": "Offerors may propose\nmore than one physical facility, but each facility will be evaluated independently.",
+      "region": "140L0126R0011_Western_States_ORC_PreSolicitation_Notice_11_17_2.pdf @ 33%"
+    },
+    {
+      "id": "A02",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "technical",
+      "sentence": "Upon arrival at the facility, animals received from another ORC which have already been\nprepped shall be unloaded, sorted, and identified by the Contractor.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 7%"
+    },
+    {
+      "id": "A03",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "technical",
+      "sentence": "In addition to holding pens, the facility shall provide a working area with\nspace adequate for a squeeze chute.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 17%"
+    },
+    {
+      "id": "A04",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "technical",
+      "sentence": "Precipitation runoff from the pen overhead shelters must be collected and directed away\nfrom the pens to ensure the pens do not become muddy or have drainage issues.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 20%"
+    },
+    {
+      "id": "A05",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "technical",
+      "sentence": "All animals within a pen must have dry space to rest at the same time.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 23%"
+    },
+    {
+      "id": "A06",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "technical",
+      "sentence": "3.3 Loading, Unloading, & Sorting Area Requirements\nThe Contractor must supply all loading and unloading facility infrastructure which meets or\nexceeds the facility requirements specified in the CAWP Standards for Off-Range Corral\nFacilities (Attachment XX, Section 1).",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 27%"
+    },
+    {
+      "id": "A07",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "technical",
+      "sentence": "Ceilings shall be a minimum of ten (10) feet high.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 30%"
+    },
+    {
+      "id": "A10",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "technical",
+      "sentence": "The design\nof the feed bunks/troughs shall place feed not more than 2’ away from the WHB’s chest\nwhen feeding.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 41%"
+    },
+    {
+      "id": "A11",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "technical",
+      "sentence": "Animals shall have their feet trimmed at a\nminimum of every six (6) months or more frequently to maintain hooves in proper\ncondition.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 46%"
+    },
+    {
+      "id": "A14",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "technical",
+      "sentence": "The Contractor shall be responsible for the Contractor's equipment and Government-furnished\nproperty if it should be lost, stolen or damaged.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 65%"
+    },
+    {
+      "id": "A16",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "technical",
+      "sentence": "12.0 Key Personnel, Subcontractors and Outside Associates or\nConsultants\nAny personnel hired must be physically capable of working outside in varying climate conditions\nas well as with general livestock.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 77%"
+    },
+    {
+      "id": "A17",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "admin",
+      "sentence": "After the\ninitial year, the Contractor shall submit the information required by this section to the CO at least\n15 working days prior to making any permanent substitution.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 83%"
+    },
+    {
+      "id": "A19",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "admin",
+      "sentence": "The\nname of this person and an alternate(s) who act for the Contractor when the Contractor is absent\nshall be designated in writing to the Contracting Officer.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 92%"
+    },
+    {
+      "id": "A21",
+      "document_id": "226d682b603a47ea8cfe38a585fcf6ea",
+      "category": "submission",
+      "sentence": "A facility located in a Maintenance ORC state may not propose initial receiving or preparation\nservices under this acquisition, even if the facility is technically capable of performing those\nservices.",
+      "region": "140L0126R0011_Western_States_ORC_PreSolicitation_Notice_11_17_2.pdf @ 28%"
+    },
+    {
+      "id": "A22",
+      "document_id": "226d682b603a47ea8cfe38a585fcf6ea",
+      "category": "technical",
+      "sentence": "A proposed facility must demonstrate a minimum year-round operational capacity of 300\nanimals.",
+      "region": "140L0126R0011_Western_States_ORC_PreSolicitation_Notice_11_17_2.pdf @ 30%"
+    },
+    {
+      "id": "A23",
+      "document_id": "226d682b603a47ea8cfe38a585fcf6ea",
+      "category": "evaluation",
+      "sentence": "Under this approach, BLM will evaluate technical\ncapability and past performance, identify the highest technically rated proposals, and then\ndetermine whether the proposed prices are fair and reasonable.",
+      "region": "140L0126R0011_Western_States_ORC_PreSolicitation_Notice_11_17_2.pdf @ 51%"
+    },
+    {
+      "id": "A24",
+      "document_id": "226d682b603a47ea8cfe38a585fcf6ea",
+      "category": "admin",
+      "sentence": "Offerors must maintain active SAM.gov registration.",
+      "region": "140L0126R0011_Western_States_ORC_PreSolicitation_Notice_11_17_2.pdf @ 60%"
+    },
+    {
+      "id": "A25",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "submission",
+      "sentence": "The Contractor shall provide a copy of their safety plan with their proposal.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 73%"
+    },
+    {
+      "id": "A26",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "admin",
+      "sentence": "Annual CAWP training certifications shall be\nprovided to the CO and COR before execution of each ordering period, as well as any new\nemployees during the performance year.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 76%"
+    },
+    {
+      "id": "A27",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "admin",
+      "sentence": "The offeror is to certify that any personnel performing services under this contract have not been\nconvicted of, nor are currently under indictment or investigation for any charges related to\nanimal cruelty or similar offenses.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 79%"
+    },
+    {
+      "id": "A28",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "pricing",
+      "sentence": "Due to the multiple award nature of this acquisition, Contractors may deem it appropriate to offer\nprice reductions due to market conditions, magnitude of work, or other factors when competing\nfor orders under this contract; however, unit prices in the basic contract may not be exceeded at\nany time.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 89%"
+    },
+    {
+      "id": "A29",
+      "document_id": "a49e88eb1ab84ec3b3071c41c50dc266",
+      "category": "admin",
+      "sentence": "All documentation shall be submitted in the English\nlanguage.",
+      "region": "WHB_Western_States_ORC_SOW_Presolicitation_Attch_11_17_2.pdf @ 93%"
+    }
+  ]
+}

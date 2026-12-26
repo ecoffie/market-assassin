@@ -1,0 +1,169 @@
+{
+  "notice_id": "4105521726e740c4b1fc79ca68e94593",
+  "solicitation_number": "N4215826PN098",
+  "label": "Notice of Intent to Sole Source for NNSY Cutworks Software Support",
+  "notice_type": "Presolicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "172c244e75feb07e7408ff0f80d3b9e02ec34a31af399b0c7360216ee84cdd52",
+      "chars": 10347
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "58173883a7e116e36c15fdcc8fb2be34867c944ef85b7d318ad5a25891abb0dc",
+      "chars": 1434
+    },
+    {
+      "document_id": "657e29321a724809957a6dd3b162abc7",
+      "filename": "Memo+to+File+-+Other+than+Full+and+Open+%28NTE+SAT%29_Redacted.pdf",
+      "sha256": "f33d2c1316c2caff0a9234dd4211ecea791db93152edd8a9270d3ca160a9e0ae",
+      "chars": 2963
+    },
+    {
+      "document_id": "83eeb4f4c5ce48a78c7d4c5dd9d30846",
+      "filename": "Statement+of+Work+FY26.final_Redacted.pdf",
+      "sha256": "fa01751522ce440bf12e45edd5d9651ac4cd81109418f2913d1b0a822952cb98",
+      "chars": 10349
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Period of Performance: Must be delivered by 29 September 2026.",
+      "region": "Notice SOW text @ 4%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Appendix 250.B-1 through B-3 of\nOSHECM Chapter 250 for multiple employer work identifies when Contractors and NNGAs are\nrequired to assign their Lockout/Tags-Plus Coordinator (LOTC) to coordinate HEC work with the\ncognizant NNSY LOTC.",
+      "region": "Notice SOW text @ 38%"
+    },
+    {
+      "id": "A06",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The HEC locks shall have red bodies with name labels or name tags affixed,\nidentifying who installed the HEC lock(s) and a point of contact telephone number.",
+      "region": "Notice SOW text @ 41%"
+    },
+    {
+      "id": "A07",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "HEC lock\nname lables and tags must be made of materials that will hold up to the environment to which\nthey are exposed.",
+      "region": "Notice SOW text @ 43%"
+    },
+    {
+      "id": "A08",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Visit Request: Forward security request to\nThe request must be submitted at least seven business days\nprior to start date to allow time for authorization.",
+      "region": "Notice SOW text @ 56%"
+    },
+    {
+      "id": "A10",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Visiting contractor will be required to have their I-9 Employment Eligibility Verification form\nissued by their employer in order to be provided access to the shipyard.",
+      "region": "Notice SOW text @ 59%"
+    },
+    {
+      "id": "A11",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "If the contractor utilizes non-government owned computer equipment in performance of\nservice, the individual will need to submit a written request to the Information Assurance\nManager (IAM), Code 1234 at email address \t.",
+      "region": "Notice SOW text @ 61%"
+    },
+    {
+      "id": "A13",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "The request must be signed by authorized personnel and\nsubmitted at least seven business days prior to start date.",
+      "region": "Notice SOW text @ 64%"
+    },
+    {
+      "id": "A14",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Defense Biometric Identification System and NAVSEA Badging (REQUIRED FOR ALL\nCONTRACTS)\nAll contractors, with the exception of permanent party (or “seated” contractors with Common\nAccess Cards (CACs), will be required to obtain a DBIDS card to gain access to NNSY.",
+      "region": "Notice SOW text @ 75%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "· Includes all On-Site Labor during normal working hours (8am to 5pm) local time, Monday\nthrough Friday. Response time is 24-48 hours.",
+      "region": "Notice SOW text @ 8%"
+    },
+    {
+      "id": "A22",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "2. Also includes Two (2) preventive maintenance visits per year for which Norfolk Naval Shipyard\nTechnical POC would have to call in to set up at no additional cost to the government.",
+      "region": "Notice SOW text @ 19%"
+    },
+    {
+      "id": "A23",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "3. This contract covers Labor, travel, contract parts, Cutwork 7 DVD USB security Key for the new\nsoftware, free software upgrades during the life of the contract.",
+      "region": "Notice SOW text @ 21%"
+    },
+    {
+      "id": "A24",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "a. \tContractors and Non-NNSY Government Agencies (NNGAs) are hereby informed that their\nemployees or representatives present on property under Norfolk Naval Shipyard (NNSY)\ncognizance must adhere to Federal OSHA requirements for hazardous energy control IAW 29\nCFR 1915.89 and must follow Hazardous Energy Control (HEC) procedures as identified in\nNAVSEA’s Occupational Safety, Health, and Environment Corporate Manual (OSHECM)\nChapter 250 (latest revision), when performing work under NNSY contract.",
+      "region": "Notice SOW text @ 30%"
+    },
+    {
+      "id": "A25",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "All HEC work to be\nperformed by Contractors and NNGAs requires that NNSY Technical Points of Contact (TPOCs)\nand/or Contracting Officer’s Representatives (CORs) be notified of the HEC scope of work prior\nto starting work.",
+      "region": "Notice SOW text @ 35%"
+    },
+    {
+      "id": "A26",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "All field service\nrepresentatives will need to be US Citizens.",
+      "region": "Notice SOW text @ 61%"
+    },
+    {
+      "id": "A27",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "a. Contractor will complete the SECNAV 5512 form(s) and forward them to their NNSY\nSponsor/Contracting Officer’s Representative (COR).",
+      "region": "Notice SOW text @ 78%"
+    },
+    {
+      "id": "A28",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Vendor is not allowed to take photos of equipment. They will need to receive approval from\nC1120 Security if photography is needed for services. Vendor will need to provide justification\nand follow C1120 Security regulations if approved.",
+      "region": "Notice SOW text @ 72%"
+    },
+    {
+      "id": "A29",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Any responsible source believing that it can fulfill the requirements may identify their interest and capabilities in response to this sole source notice prior to the closing of this notice.",
+      "region": "Notice description @ 63%"
+    }
+  ]
+}

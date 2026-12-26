@@ -1,0 +1,175 @@
+{
+  "notice_id": "451ca663bbac4680b140b79c8ce2516c",
+  "solicitation_number": "TRANSCOM26R008",
+  "label": "Yokohama, Japan S&RTS",
+  "notice_type": "Presolicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "048d7e69b1d91d883a5619137c7838f4420642715001d48d6c04929042b777e8",
+      "chars": 3102
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "11a311fe042751f0874ea64b33786168e5a6577cd21ac2ed66d7bf3cf14e3fab",
+      "chars": 1244
+    },
+    {
+      "document_id": "4dcda7355b0d496fa4dbdfc147cb19db",
+      "filename": "RFI_Attch+2_Survey_TRANSCOM26R008.docx",
+      "sha256": "19339015d13716388b03c98b9175a4c7d15a28a3cb5ca61643de1e5144af8f4d",
+      "chars": 3107
+    },
+    {
+      "document_id": "4f9bf9468122499eb5efb1dc5b89f524",
+      "filename": "Request+for+Information+%28RFI%29+Yokohama.pdf",
+      "sha256": "b44478c380a91bd4c3dd133f15e6051b2239dadcb3b16ab221517ebf504ff324",
+      "chars": 6441
+    },
+    {
+      "document_id": "f33ae36016a84d42bf2493106f49722f",
+      "filename": "RFI_Attch+1_Information+Sheet_TRANSCOM26R008.docx",
+      "sha256": "76fc94040357501aad47b2792eb6c1090875ff261e023e30b38cc5a7e9bd0865",
+      "chars": 2240
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Offerors are required to register in the System for Award Management (SAM) (www.Sam.gov) at the time a proposal is submitted in order to comply with the most current representations and certificates.",
+      "region": "Notice SOW text @ 84%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Responses must be submitted via email to: Cassandra Range, Contracting Officer, email: cassandra.a.range.civ@mail.mil, and Connor Breyer, Contract Specialist, email: connor.n.breyer.civ@mail.mil.",
+      "region": "Notice description @ 84%"
+    },
+    {
+      "id": "A05",
+      "document_id": "4f9bf9468122499eb5efb1dc5b89f524",
+      "category": "technical",
+      "sentence": "The contractor shall complete all tasks as outlined in the\nPWS.",
+      "region": "Request+for+Information+%28RFI%29+Yokohama.pdf @ 6%"
+    },
+    {
+      "id": "A06",
+      "document_id": "4f9bf9468122499eb5efb1dc5b89f524",
+      "category": "submission",
+      "sentence": "Proprietary information submitted shall be appropriately marked.",
+      "region": "Request+for+Information+%28RFI%29+Yokohama.pdf @ 19%"
+    },
+    {
+      "id": "A07",
+      "document_id": "4f9bf9468122499eb5efb1dc5b89f524",
+      "category": "submission",
+      "sentence": "Do not submit\nconfidential information in your response.",
+      "region": "Request+for+Information+%28RFI%29+Yokohama.pdf @ 20%"
+    },
+    {
+      "id": "A10",
+      "document_id": "4f9bf9468122499eb5efb1dc5b89f524",
+      "category": "technical",
+      "sentence": "The contractor is required to\nperform all requirements for this contract for which the USG will compensate the\ncontractor at the applicable commodity rate, per the designated Schedule of Rates (SOR).",
+      "region": "Request+for+Information+%28RFI%29+Yokohama.pdf @ 44%"
+    },
+    {
+      "id": "A11",
+      "document_id": "4f9bf9468122499eb5efb1dc5b89f524",
+      "category": "submission",
+      "sentence": "Information Requested\nParties interested in assisting USTRANSCOM with this market research are requested to\nsubmit the following information in the format outlined below.",
+      "region": "Request+for+Information+%28RFI%29+Yokohama.pdf @ 51%"
+    },
+    {
+      "id": "A12",
+      "document_id": "4f9bf9468122499eb5efb1dc5b89f524",
+      "category": "submission",
+      "sentence": "Respondents are highly encouraged to submit a tailored response\nrather than a generic capability statement to ensure the requested information is\nprovided.",
+      "region": "Request+for+Information+%28RFI%29+Yokohama.pdf @ 55%"
+    },
+    {
+      "id": "A13",
+      "document_id": "f33ae36016a84d42bf2493106f49722f",
+      "category": "submission",
+      "sentence": "Please complete the following information and submit no later than 0600 (Central Time U.S.) 25 May 2026.",
+      "region": "RFI_Attch+1_Information+Sheet_TRANSCOM26R008.docx @ 19%"
+    },
+    {
+      "id": "A16",
+      "document_id": "f33ae36016a84d42bf2493106f49722f",
+      "category": "admin",
+      "sentence": "If compliance with this clause relies on the exception related to required sources, please describe the nature of these sources (if known at this time).",
+      "region": "RFI_Attch+1_Information+Sheet_TRANSCOM26R008.docx @ 87%"
+    },
+    {
+      "id": "A21",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "Complete the attached information sheet (Attachment 1) and survey (Attachment 2). Submissions must be returned no later than 6:00 A.M. (CDT) on 25 May 2026.",
+      "region": "Notice description @ 72%"
+    },
+    {
+      "id": "A22",
+      "document_id": "4f9bf9468122499eb5efb1dc5b89f524",
+      "category": "submission",
+      "sentence": "Please submit your response to this RFI via email to the RFI POC(s) identified in\nSection 1.1. and ensure it is received prior to the due date identified in Section 1.3.",
+      "region": "Request+for+Information+%28RFI%29+Yokohama.pdf @ 31%"
+    },
+    {
+      "id": "A23",
+      "document_id": "4f9bf9468122499eb5efb1dc5b89f524",
+      "category": "submission",
+      "sentence": "Physical (paper) copies of RFI responses will not be accepted.",
+      "region": "Request+for+Information+%28RFI%29+Yokohama.pdf @ 35%"
+    },
+    {
+      "id": "A24",
+      "document_id": "4f9bf9468122499eb5efb1dc5b89f524",
+      "category": "submission",
+      "sentence": "The response should be\ndetailed (but no more than five (5) pages). Title pages and cover letter will not count\nagainst the page limit.",
+      "region": "Request+for+Information+%28RFI%29+Yokohama.pdf @ 53%"
+    },
+    {
+      "id": "A25",
+      "document_id": "4f9bf9468122499eb5efb1dc5b89f524",
+      "category": "submission",
+      "sentence": "Based on this NAICS, identify\nyour business size as a LARGE or SMALL business. If a small business, identify any of\nthe following socio-economic categories that apply to your business under this NAICS:\nHistorically Under-utilized Business Zones (known as “HUBZone”), Service-Disabled\nVeteran-Owned, Veteran-Owned, Small Disadvantaged Business, 8(a), Women-Owned,\nor Economically Disadvantaged Women-Owned.",
+      "region": "Request+for+Information+%28RFI%29+Yokohama.pdf @ 64%"
+    },
+    {
+      "id": "A26",
+      "document_id": "notice_sow",
+      "category": "past_performance",
+      "sentence": "Provide the following project or contract information for recent (within the past 5 years) requirements deemed similar to this effort:\n\nA brief description of the project\n\nContract number\n\nPeriod of performance\n\nWas your company a prime contractor or subcontractor?\n\nDollar value of the project\n\nScope of the portion of the effort your company supported",
+      "region": "Notice SOW text @ 56%"
+    },
+    {
+      "id": "A27",
+      "document_id": "f33ae36016a84d42bf2493106f49722f",
+      "category": "admin",
+      "sentence": "If your company represented as a small business, please acknowledge the requirement to comply with the 50 percent limitation if the resulting acquisition is set-aside for small businesses.",
+      "region": "RFI_Attch+1_Information+Sheet_TRANSCOM26R008.docx @ 79%"
+    },
+    {
+      "id": "A28",
+      "document_id": "4f9bf9468122499eb5efb1dc5b89f524",
+      "category": "submission",
+      "sentence": "Please list existing contract vehicles available for use in procuring this effort to include\nFederal Supply Schedules, GSA Governmentwide Acquisition Contracts, DoD Indefinite\nDelivery Indefinite Quantity contracts (known as “IDIQs”), or any other Government\nAgency contract vehicles.",
+      "region": "Request+for+Information+%28RFI%29+Yokohama.pdf @ 80%"
+    }
+  ]
+}

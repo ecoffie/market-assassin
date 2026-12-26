@@ -1,0 +1,267 @@
+{
+  "notice_id": "43666410dba04074863ec2af5a64cf7a",
+  "solicitation_number": "W911QY26RA031",
+  "label": "Warehousing Support for CRSP",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "298afe1294c3e1f1e116d9210ceb45cf618708f751854fc8381e33b7eb469710",
+      "chars": 7108
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "20ebcdc74c8db1c018a0445c26998eb138c6cb04d9b78ddc61aa645f442e55de",
+      "chars": 1854
+    },
+    {
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "filename": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf",
+      "sha256": "30276bbd10ba03426e285d77bca5633725149d41f064206cf08e1245732fd83f",
+      "chars": 52456
+    },
+    {
+      "document_id": "2e4849bf02bb4b9389c0962d5cebd64c",
+      "filename": "Solicitation+Amendment+-+W911QY26RA0310001conform.pdf",
+      "sha256": "2979f6d7cb4e1b204a67ea00cd6fe3946d3e9e5a879c0c50f73fb2b8d5d8d3ed",
+      "chars": 45881
+    },
+    {
+      "document_id": "cd1f2014bc6e4adbb75a992f89492485",
+      "filename": "Solicitation+-+W911QY26RA031.pdf",
+      "sha256": "a8ed6718c768bed86545bab932264fcc732e0a3b9c69e58e610f80d8392ca00d",
+      "chars": 45563
+    },
+    {
+      "document_id": "a6a2fcb0df444fd7a7c8c92c2048460a",
+      "filename": "Solicitation+Amendment+W911QY26RA0310002+SF+30.pdf",
+      "sha256": "7c535100917afb2ef2484d45eddab535026b7a160b6bd4ca85557125376a21f0",
+      "chars": 33501
+    },
+    {
+      "document_id": "906466fe3b3d45e595a0d2df7dd035bb",
+      "filename": "Solicitation+Amendment+W911QY26RA0310001+SF+30.pdf",
+      "sha256": "27f8aaec231907331bf391a0c8908a4b76d772451914fc3753f78cbfa912cda1",
+      "chars": 28747
+    },
+    {
+      "document_id": "9736ca8761e3421f819cf366c5566a94",
+      "filename": "Attachment+0005+Wage+Determination.pdf",
+      "sha256": "fcecfe44854980d0684fc229bbf33023ffdd3e6253102986362790bf395f60d7",
+      "chars": 28603
+    },
+    {
+      "document_id": "faefbaafbb3245faa3d621cb661d15ed",
+      "filename": "09152026+Questions+and+Answers+W911QY26RA031_LRC_Natick_Response+MQ.xlsx",
+      "sha256": "00373ec62f675a7a501d385f153abfda8d7235a3a443e7c52cdcc02cd04db3f7",
+      "chars": 16651
+    },
+    {
+      "document_id": "f5a5d063a886418ab4a0ce6a9bd90d12",
+      "filename": "Attachment+0004+Technical+Data+PackageR1-CRSP-Natick.xlsx",
+      "sha256": "f17e420abae071a1bf0661bc5660e3f30b78d55c67d0c65e09ea71b81bb10ee5",
+      "chars": 14395
+    },
+    {
+      "document_id": "881529aa65fb4d189324cfbea30cdd6e",
+      "filename": "Attachment+0004+Technical+Data+Package-CRSP-Natick.xlsx",
+      "sha256": "b4abc2e9126f1a2bb7216ce2d021de5755aaef4d505715afc3b710f5ba3c6932",
+      "chars": 14367
+    },
+    {
+      "document_id": "1441085b778443938ae212c9f856ccab",
+      "filename": "Questions+and+Answers.docx",
+      "sha256": "6e00eb31b64fbe501a05548d02be2070a36df1704b5f6f49b28f9c85a7922517",
+      "chars": 7111
+    },
+    {
+      "document_id": "52bcd186238d47ed86510671b37026aa",
+      "filename": "09162026_Questions+and+Answers_W911QY26RA031-response+v1.xlsx",
+      "sha256": "78bad5ca8cf39050f8bb90f455f0456872c410316818a959d6355948625f4606",
+      "chars": 5800
+    },
+    {
+      "document_id": "5a6764ebab574d3596033824eae3eca9",
+      "filename": "09162026B_CRSP_Solicitation_Questions+and+Answers_W911QY26RA031.docx",
+      "sha256": "927add5056fc10e23bca8e6cd834c83c221769edd27fa51d0a50e9f37ddcc4bc",
+      "chars": 4143
+    },
+    {
+      "document_id": "5206d725d0e748d4ab2ef13d1f6a7962",
+      "filename": "Attachment+0003+CDRL-CRSP-Natick.xlsx",
+      "sha256": "975155a28a19650a03183ee18c0dd7acc4e1209bdb2049c164f45eafe8d965d4",
+      "chars": 3644
+    },
+    {
+      "document_id": "9829dcc8617145d5bf0945bbd5010bed",
+      "filename": "Attachment+0002+Hours+Worked+Report-CRSP.xlsx",
+      "sha256": "dc5af270718777a51500e2262ceaa918fae9a67eebd346c79edb155cb42eb7a0",
+      "chars": 1182
+    },
+    {
+      "document_id": "c4b1456a682b443084bc260e6722571c",
+      "filename": "Attachment+0001+-+Pricing+Schedule+Rev1.xlsx",
+      "sha256": "32acf0798c396a278e77fadeaaee744b715024fc6e073018f9db2c3f71e5283a",
+      "chars": 770
+    },
+    {
+      "document_id": "ba41ad4dcce2407688dd86214a1e3866",
+      "filename": "Attachment+0001+-+Pricing+Schedule.xlsx",
+      "sha256": "38202fbdf65a1705f2f75ba675aad133f79a6cb75e5e06ffe3a8cc2c2313872c",
+      "chars": 435
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A02",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "The contractor shall distribute and backhaul supplies and materials to supply activities on the installation.",
+      "region": "Notice description @ 64%"
+    },
+    {
+      "id": "A03",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "technical",
+      "sentence": "The contractor shall operate the Automated Manifest System (AMS).",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 23%"
+    },
+    {
+      "id": "A05",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "submission",
+      "sentence": "Each section shall be clearly identified and shall begin at the top of a page.",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 74%"
+    },
+    {
+      "id": "A06",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "admin",
+      "sentence": "To be timely, protests must be filed within the periods specified in FAR\n33.103.",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 87%"
+    },
+    {
+      "id": "A13",
+      "document_id": "cd1f2014bc6e4adbb75a992f89492485",
+      "category": "admin",
+      "sentence": "Small Business\nThe small business shall provide its Unique Entity Identifier (UEI) and self-certify it qualifies as a\nsmall business.",
+      "region": "Solicitation+-+W911QY26RA031.pdf @ 82%"
+    },
+    {
+      "id": "A16",
+      "document_id": "faefbaafbb3245faa3d621cb661d15ed",
+      "category": "technical",
+      "sentence": "However, contractor personnel are strictly required to perform and document Preventive Maintenance Checks and Services (PMCS) prior to the use of any vehicle or MHE, in accordance with applicable DoD regulations and OSHA safety policies.",
+      "region": "09152026+Questions+and+Answers+W911QY26RA031_LRC_Natick_Response+MQ.xlsx @ 39%"
+    },
+    {
+      "id": "A18",
+      "document_id": "881529aa65fb4d189324cfbea30cdd6e",
+      "category": "technical",
+      "sentence": "The Contractor shall reference the most current version of these publications.",
+      "region": "Attachment+0004+Technical+Data+Package-CRSP-Natick.xlsx @ 67%"
+    },
+    {
+      "id": "A21",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "submission",
+      "sentence": "a. The proposal shall be submitted electronically to michael.j.quinlan3.civ@army.mil.\nb. Each paragraph should be single spaced and shall be separated by at least one blank line. A\nstandard, 12-point minimum font size applies. Arial or New Times Roman fonts are required.",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 73%"
+    },
+    {
+      "id": "A22",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "submission",
+      "sentence": "c. The offerors' proposals shall consist of Three sections. The following table lists the title and\npage limit for each section. The use of hyperlinks in proposals is prohibited.\nd. The following sections shall be submitted:\nSection Title Digital Copy Maximum Pages\nI Technical 1 10\nII Past Performance 1 5\nIII Price 1 2",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 74%"
+    },
+    {
+      "id": "A23",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "submission",
+      "sentence": "Offerors are advised to submit any questions for clarification or explanation via the SAM.\ngov website. The cutoff date for submitting questions is three (3) business days prior to proposal\ndeadline.",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 71%"
+    },
+    {
+      "id": "A24",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "pricing",
+      "sentence": "The Offeror's proposal shall remain valid for a period of 60 days from the closing date of\nthe solicitation.",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 70%"
+    },
+    {
+      "id": "A25",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "pricing",
+      "sentence": "The Offeror shall complete Attachment 0001 - Pricing Schedule to provide firm fixed price pricing\nfor each Contract Line Item Number (CLIN). The offeror(s) pricing will be evaluated to determine if\nthe pricing is fair and reasonable.",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 84%"
+    },
+    {
+      "id": "A26",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "pricing",
+      "sentence": "The Contractor shall propose the overtime hourly\nrate for both the lead clerk/MHE operator and the administrative clerk/MHE operator.",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 77%"
+    },
+    {
+      "id": "A27",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "technical",
+      "sentence": "The offeror shall propose\nthe number of hours each employee will work each month and annually and provide the number of\nhours each employee has in paid time off due to leave or illness per month and annually. If an\nemployee's unscheduled time off exceeds 24 hours, a temporary qualified employee must be\nprovided within 48 hours. If the absence is extended, the position shall be filled by a permanent\nqualified replacement within 30 days.",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 75%"
+    },
+    {
+      "id": "A28",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "technical",
+      "sentence": "The required qualifications IAW AR 710-2, DA PAM 710-2-2, AR 735-5, and ATP 4-12\ninclude: 2-3 Years' GCSS-Army experience equivalent to WL-07 rank/grade.",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 78%"
+    },
+    {
+      "id": "A29",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "past_performance",
+      "sentence": "Offerors shall list any past performance experience in providing personnel for service contracts for\nthe government or as a subcontractor for service contracts for the government within the last three\nyears. This section shall include:\n- Contract Description\n- Contractor/Subcontractor place of performance, CAGE Code / Unique Entity Identifier (UEI).",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 82%"
+    },
+    {
+      "id": "A30",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "evaluation",
+      "sentence": "Evaluation methodology for the procurement consists of the following factors which are equal in\nimportance:\n- Factor 1: Technical\n- Factor 2: Past Performance\n- Factor 3: Price\nM.1.2. To receive consideration for award, proposals must achieve acceptable evaluations in all\nnon-cost factors, and the Price factor (Factor 3) must be determined to be fair and reasonable.",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 94%"
+    },
+    {
+      "id": "A31",
+      "document_id": "8d40f74f72da4442a4ab09524381b804",
+      "category": "admin",
+      "sentence": "In addition, offerors shall be active in SAM.gov and determined to be a small business.",
+      "region": "Solicitation+Amendment+-+W911QY26RA0310002+Conform+copy.pdf @ 99%"
+    },
+    {
+      "id": "A32",
+      "document_id": "notice_description",
+      "category": "technical",
+      "sentence": "The contractor shall submit documents per the Contract Data Requirements List (CDRL) found in Attachments 0003 and 0004. Please note the contractor's Safety and Health Plan (CDRL 002) and Emergency Response Plan (CDRL 003) is due not later than (NLT) 60 days after contract award.",
+      "region": "Notice description @ 85%"
+    },
+    {
+      "id": "A33",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Personnel must successfully complete a Tier 1 (T1) / NACI background investigation (or obtain a favorable interim determination) for CAC issuance and IT-III / Non-Sensitive system access per AR 380-67 and AR 25-2. Personnel must pass local installation vetting via the Directorate of Emergency Services (DES) / Visitor Control Center (VCC) and complete mandatory annual prerequisites (DoD Cyber Awareness Challenge, Level I Anti-Terrorism, OPSEC, and CTIP) prior to account provisioning.",
+      "region": "Notice SOW text @ 26%"
+    }
+  ]
+}

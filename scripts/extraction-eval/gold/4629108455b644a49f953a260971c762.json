@@ -1,0 +1,207 @@
+{
+  "notice_id": "4629108455b644a49f953a260971c762",
+  "solicitation_number": "FA248626RB004",
+  "label": "Powertrain Multiple Award IDIQ Recompete Solicitation Notice",
+  "notice_type": "Solicitation",
+  "built": "2026-12-14",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-14, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": "Antigravity (gemini-4-neon), delegated by Eric 2026-12-14",
+  "reviewed_at": "2026-12-14T19:20:00Z",
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "eb78b95ab5d393574d943e05d38810e1acdf5df3feabb0e2505f3542c44bb869",
+      "chars": 13372
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "5490d6ac4b8797b0234faa18586cbf5cee151885723ec21d24b7102c0fa8544c",
+      "chars": 3316
+    },
+    {
+      "document_id": "111b5da98c4a45578886f22e056bce66",
+      "filename": "RFP+Attachment+3+DO1.pdf",
+      "sha256": "81118db9dbc8c3a74efdef9b027c749f600de297069e9c5b8a562b85d43630e3",
+      "chars": 7367
+    },
+    {
+      "document_id": "153fc9d0cbf9489b93ab7e34020b7022",
+      "filename": "RFP+Attachment+1+Section+L.pdf",
+      "sha256": "8a268375f68ed79eac313e0268f34d9b1cfbaacf79778e323df97c37814156f4",
+      "chars": 12367
+    },
+    {
+      "document_id": "74bb2a4408574eeea61c1cc1e184f818",
+      "filename": "Attachment+J-1+SOW.pdf",
+      "sha256": "842aaed2bb82baae02a8675559befc9a9206b7d4dc7bb22d7237103514773f59",
+      "chars": 13374
+    },
+    {
+      "document_id": "842fa2945df9451da15327546ca09f42",
+      "filename": "Attachment+J-2+Ordering+Procedures.pdf",
+      "sha256": "fca6b6d8ca243082a1cc40d7dddd25c3e1b2a88db6b2fa9936aca94cbbcdfdd9",
+      "chars": 3457
+    },
+    {
+      "document_id": "caf479584a394b21ad4b946daa868727",
+      "filename": "RFP+Attachment+2+Section+M.pdf",
+      "sha256": "f653ba4b63a40935a74fe15723e9b123aa8e1c653ee432fc64c9d006881573ea",
+      "chars": 6630
+    },
+    {
+      "document_id": "dcf703e80cdc4fdaae0a409a470a88d2",
+      "filename": "Solicitation+-+FA248626RB004.pdf",
+      "sha256": "84e21097a5a4b7a43ef85d4f50326975d2e26abc6d3229d9263954c4bc2ba302",
+      "chars": 78202
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "1.3.4 The Contractor shall provide overhauled/rebuilt engines, transmissions, powertrain, drive\nand track components that are 100% ready to install in accordance with applicable technical\nmanuals, technical guidelines for all Domestic and Foreign assets for all radar products.",
+      "region": "Notice SOW text @ 32%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "1.5 QUALITY CONTROL OBJECTIVES\nShould any overhauled/rebuilt component fail to operate as described in Section 1.3., the\nContractor shall provide technical support to resolve such issues either online/telephone or with a\nreplacement component.",
+      "region": "Notice SOW text @ 49%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "If the components are found to be defective or not in satisfactory condition upon arrival\nand installation, the contractor shall provide replacement part(s) for the defective or inoperable\ncomponent/subassembly within Thirty (30) working days from notification.",
+      "region": "Notice SOW text @ 63%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "The CMMC level required by this solicitation is: CMMC Level 1- Self-Assessment.",
+      "region": "Notice description @ 84%"
+    },
+    {
+      "id": "A05",
+      "document_id": "111b5da98c4a45578886f22e056bce66",
+      "category": "technical",
+      "sentence": "The contractor will describe the\nprocesses for acquiring all components, parts, and technical manuals required.",
+      "region": "RFP+Attachment+3+DO1.pdf @ 26%"
+    },
+    {
+      "id": "A07",
+      "document_id": "111b5da98c4a45578886f22e056bce66",
+      "category": "technical",
+      "sentence": "3.3 Program Status\nThe contractor shall monitor performance and cost of this delivery order IAW the applicable clauses of the IDIQ\ncontract.",
+      "region": "RFP+Attachment+3+DO1.pdf @ 86%"
+    },
+    {
+      "id": "A10",
+      "document_id": "153fc9d0cbf9489b93ab7e34020b7022",
+      "category": "submission",
+      "sentence": "The offeror shall submit the\nInitial Delivery Order (DO) Requirement (RFP Attachment 3).",
+      "region": "RFP+Attachment+1+Section+L.pdf @ 56%"
+    },
+    {
+      "id": "A13",
+      "document_id": "caf479584a394b21ad4b946daa868727",
+      "category": "evaluation",
+      "sentence": "• Step 1: Contract Completion (Proposal contains all necessary elements per Volume I)\n• Step 2: Technical Evaluation\n• Element 1: Capability Statement\n• Element 2: Quality Control Plan\n• Step 3: Past Performance\nAn \"Acceptable\" rating is required for all Evaluation Criteria for an offeror to be\nconsidered technically acceptable and eligible for an IDIQ award.",
+      "region": "RFP+Attachment+2+Section+M.pdf @ 52%"
+    },
+    {
+      "id": "A14",
+      "document_id": "dcf703e80cdc4fdaae0a409a470a88d2",
+      "category": "admin",
+      "sentence": "(End of clause)\nFA2486.52.204-9Z03 PUBLICATIONS\n(a) Under no circumstances shall the Contractor, or anyone acting on behalf of the Contractor, refer to the supplies,services, or equipment furnished pursuant to the\nprovisions of this contract in any news release or commercialadvertising without first obtaining explicit written consent to do so from the CO.",
+      "region": "Solicitation+-+FA248626RB004.pdf @ 10%"
+    },
+    {
+      "id": "A21",
+      "document_id": "153fc9d0cbf9489b93ab7e34020b7022",
+      "category": "submission",
+      "sentence": "Offerors must submit all proposal volumes via electronic communication in accordance\nwith this section, no later than 14 September, 2026 at 1300 CST.",
+      "region": "RFP+Attachment+1+Section+L.pdf @ 24%"
+    },
+    {
+      "id": "A22",
+      "document_id": "153fc9d0cbf9489b93ab7e34020b7022",
+      "category": "submission",
+      "sentence": "The Volume II and III - Technical\nProposal and Past Performance shall not exceed 30 pages. (Note: Volume I - Contract Info\nis excluded from this page limit).",
+      "region": "RFP+Attachment+1+Section+L.pdf @ 28%"
+    },
+    {
+      "id": "A23",
+      "document_id": "153fc9d0cbf9489b93ab7e34020b7022",
+      "category": "submission",
+      "sentence": "If an Offeror's proposal files exceed 10MB, the Offeror must request a DoD SAFE\n(https://safe.apps.mil/) drop-off link from the CO and CS listed in Section L. A.\nCommunications. This request must be made in writing via email no later than 48 hours\nprior to the proposal due date to ensure the Government has sufficient time to generate and\nsend the drop-off link.",
+      "region": "RFP+Attachment+1+Section+L.pdf @ 31%"
+    },
+    {
+      "id": "A24",
+      "document_id": "153fc9d0cbf9489b93ab7e34020b7022",
+      "category": "submission",
+      "sentence": "The proposal shall include a completed and signed copy of the Standard Form (SF)\n33, Solicitation, Offer and Award. Offerors shall complete blocks 12 through 18 (to\ninclude CAGE Code in Block 15A). An authorized official of the firm must sign and\ndate SF 33 in Blocks 17 and 18.",
+      "region": "RFP+Attachment+1+Section+L.pdf @ 53%"
+    },
+    {
+      "id": "A25",
+      "document_id": "153fc9d0cbf9489b93ab7e34020b7022",
+      "category": "pricing",
+      "sentence": "The DO1 Logistics\nplan must include your Structure for Managerial and Oversight Costs so that they can\nbe evaluated and established as Fair and Reasonable at the Solicitation Level. There\nis no pricing to submit for the basic contract requirement.",
+      "region": "RFP+Attachment+1+Section+L.pdf @ 57%"
+    },
+    {
+      "id": "A26",
+      "document_id": "153fc9d0cbf9489b93ab7e34020b7022",
+      "category": "admin",
+      "sentence": "To be eligible for award, the Offeror must ensure their records are current in the\nfollowing Department of War (DoW) systems prior to the proposal due date:\n• SPRS Assessment: A current Supplier Performance Risk System (SPRS)\nassessment on file in accordance with DFARS 252.204-7020.\n• CMMC Compliance: Cybersecurity Maturity Model Certification (CMMC)\nLevel 1 (or current applicable DoW minimum) self-assessment requirements\nmet and recorded.\n• The Offeror’s online Representations and Certifications record must be\ncurrent within the System for Award Management (SAM).",
+      "region": "RFP+Attachment+1+Section+L.pdf @ 64%"
+    },
+    {
+      "id": "A27",
+      "document_id": "153fc9d0cbf9489b93ab7e34020b7022",
+      "category": "submission",
+      "sentence": "Offerors shall submit formal communications such as questions, requests for\nclarifications, and/or information concerning this RFP, by email no later than fourteen\n(14) calendar days prior to the proposal due date (Monday August 31, 2026).",
+      "region": "RFP+Attachment+1+Section+L.pdf @ 91%"
+    },
+    {
+      "id": "A28",
+      "document_id": "153fc9d0cbf9489b93ab7e34020b7022",
+      "category": "technical",
+      "sentence": "The technical proposal shall demonstrate the offeror's ability to provide quality control in the\ncircumstance where a component or part does not function, operate, or is found unserviceable\nupon delivery to the Government. To illustrate this objective, the offeror must provide:\n• A clear resolution flowchart mapping out the proposed quality control and\nreturn/replacement process.",
+      "region": "RFP+Attachment+1+Section+L.pdf @ 82%"
+    },
+    {
+      "id": "A29",
+      "document_id": "153fc9d0cbf9489b93ab7e34020b7022",
+      "category": "past_performance",
+      "sentence": "Submit recent (within the last five years), relevant project references, complete with\nas much detail as possible to allow for verification (contract numbers, dollar values,\nclient contact details) include a narrative explaining similarity to the current\nrequirement.",
+      "region": "RFP+Attachment+1+Section+L.pdf @ 85%"
+    },
+    {
+      "id": "A30",
+      "document_id": "caf479584a394b21ad4b946daa868727",
+      "category": "evaluation",
+      "sentence": "The Government will award multiple Indefinite Delivery, Indefinite Quantity (IDIQ)\ncontracts (not to exceed 8) from this solicitation to responsible and capable offerors\nwhose proposals are determined to be technically acceptable. The evaluation of the IDIQ\ncontract award will be based on the vendors' technical capabilities and past performance.",
+      "region": "RFP+Attachment+2+Section+M.pdf @ 8%"
+    },
+    {
+      "id": "A31",
+      "document_id": "842fa2945df9451da15327546ca09f42",
+      "category": "pricing",
+      "sentence": "The contractor shall propose a single price for the overhaul/repair to include\nreturn shipping cost. If there are multiple overhauls/repairs on a FOPR, each will be individually\npriced as documented on the FOPR.",
+      "region": "Attachment+J-2+Ordering+Procedures.pdf @ 48%"
+    }
+  ]
+}
