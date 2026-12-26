@@ -31,7 +31,7 @@ describe('toAnthropicConversation', () => {
 describe('anthropicAnswerParams', () => {
   it('adaptive thinking, effort in output_config, thinking headroom, no temperature', () => {
     const p = anthropicAnswerParams('claude-opus-5-5', [{ role: 'system', content: 's' }, { role: 'user', content: 'q' }], { maxTokens: 2048, effort: 'high' }) as unknown as Record<string, unknown>;
-    expect(p).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 2048 + CLAUDE_THINKING_HEADROOM, system: 's', thinking: { type: 'adaptive' }, output_config: { effort: 'high' }, stream: true });
+    expect(p).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 2048 + CLAUDE_THINKING_HEADROOM, system: [{ type: 'text', text: 's', cache_control: { type: 'ephemeral' } }], thinking: { type: 'adaptive' }, output_config: { effort: 'high' }, stream: true });
     expect(p).not.toHaveProperty('temperature');
   });
 });
@@ -73,5 +73,12 @@ describe('streamAnthropicAnswer', () => {
     const res = await streamAnthropicAnswer(client, anthropicAnswerParams('claude-opus-5-5', [{ role: 'user', content: 'q' }], { maxTokens: 10 }), new AbortController().signal);
     expect(res.ok).toBe(false);
     expect(res.status).toBe(529);
+  });
+
+  it('a request lost without an HTTP reply (connection drop, timeout, abort) throws, so the route logs it as possibly billed (Reviewer B on #3666 at aef8ee733)', async () => {
+    const lost = new Anthropic({ apiKey: 'test', fetch: (async () => { throw new TypeError('fetch failed'); }) as unknown as typeof globalThis.fetch, maxRetries: 0 });
+    await expect(streamAnthropicAnswer(lost, anthropicAnswerParams('claude-opus-5-5', [{ role: 'user', content: 'q' }], { maxTokens: 10 }), new AbortController().signal)).rejects.toBeInstanceOf(Anthropic.APIConnectionError);
+    const aborted = new AbortController(); aborted.abort();
+    await expect(streamAnthropicAnswer(clientReturning(200, ''), anthropicAnswerParams('claude-opus-5-5', [{ role: 'user', content: 'q' }], { maxTokens: 10 }), aborted.signal)).rejects.toThrow();
   });
 });

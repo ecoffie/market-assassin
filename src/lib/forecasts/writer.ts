@@ -18,6 +18,7 @@
  *      publication, and it must go through a backfill instead of alerting everyone.
  */
 import { createClient } from '@supabase/supabase-js';
+import { isFloorTableAbsent } from './floor-table';
 
 export const FORECAST_WRITER_HEADER = 'x-forecast-writer';
 export type ForecastWriterKind = 'daily_sync' | 'backfill';
@@ -63,8 +64,9 @@ export async function guardForecastInserts(
   if (newRows <= 0) return { allow: true, reason: 'no new rows' };
   const { data, error } = await db.from('forecast_publisher_alert_floor').select('state').eq('source_agency', source).limit(1).maybeSingle();
   if (error) {
-    const msg = `${error.code ?? ''} ${error.message ?? ''}`;
-    if (/42P01|PGRST205|forecast_publisher_alert_floor|does not exist|schema cache/i.test(msg)) return { allow: true, reason: 'floor table absent (pre-migration)' };
+    // Confirmed absence only (the same test runPublisherBackfill uses): a permission error that names the table, or an
+    // error about the _log table, is NOT absence and refuses (Reviewer B nit on #3380).
+    if (isFloorTableAbsent(error)) return { allow: true, reason: 'floor table absent (pre-migration)' };
     return { allow: false, reason: `floor read failed: ${error.message}` };
   }
   if (!data || data.state === 'suspended') return { allow: true, reason: data ? 'floor suspended' : 'no floor (not alertable)' };

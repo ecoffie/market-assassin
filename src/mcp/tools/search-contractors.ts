@@ -14,6 +14,7 @@
  * (a live BigQuery scan). `_meta` always ships; `_ai_hint` OFF by default.
  */
 import { searchRecipients, totalObligatedBasis, type RecipientSearchRow } from '@/lib/bigquery/recipients';
+import { splitMaskedRecipients, type MaskedRecipients } from '@/lib/usaspending/masked-recipients';
 import { mcpFlags } from '@/lib/mcp/flags';
 import type { PlayersStatus, PlayersCoverage } from '@/lib/players/truth';
 
@@ -34,6 +35,9 @@ export interface SearchContractorsResult {
   queried: { keyword?: string; naics?: string; state?: string; sort_by: string };
   /** Each row carries total_obligated_basis: what its total_obligated covers (window and scope). */
   contractors: Array<RecipientSearchRow & { total_obligated_basis?: string }>;
+  /** USAspending placeholders ("DOMESTIC AWARDEES (UNDISCLOSED)", …) removed from contractors: not companies (#3518).
+   *  Disclosed with their dollars, never dropped. Null when there were none. */
+  masked_recipients: MaskedRecipients | null;
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean;
@@ -48,6 +52,9 @@ export interface SearchContractorsResult {
     total_obligated_basis: string;
   };
 }
+
+/** Extra rows fetched so removing USAspending placeholders never shrinks the requested window. */
+const MASKED_HEADROOM = 10;
 
 export async function searchContractors(input: SearchContractorsInput): Promise<SearchContractorsResult> {
   const keyword = String(input.keyword ?? '').trim();
@@ -71,7 +78,9 @@ export async function searchContractors(input: SearchContractorsInput): Promise<
       naics: naics || undefined,
       state: state || undefined,
       sortBy,
-      limit,
+      // Headroom: a masked placeholder inside the window is removed below, so fetch a few extra rows and trim back to
+      // `limit` after the split. Otherwise a placeholder ranked first could empty a small window (Codex P2 on #3520).
+      limit: Math.min(limit + MASKED_HEADROOM, 500),
       // Authenticated + credit-metered call — go straight to live BigQuery.
       // Without this the cache-only default returns 0 on a cold cache.
       liveBq: true,
@@ -88,6 +97,10 @@ export async function searchContractors(input: SearchContractorsInput): Promise<
     console.error('[mcp:search_contractors] search failed:', err);
   }
 
+  // A masked recipient is a reporting placeholder, not a contractor (#3518): split out and disclosed, never ranked.
+  const split = splitMaskedRecipients(contractors);
+  contractors = split.contractors.slice(0, limit);
+  const maskedRecipients = split.masked;
   const grounded = contractors.length > 0;
   const basis = totalObligatedBasis(coverage, { naics: naics || null, state: state || null });
   contractors = contractors.map((c) => ({ ...c, total_obligated_basis: basis }));
@@ -99,6 +112,7 @@ export async function searchContractors(input: SearchContractorsInput): Promise<
       sort_by: sortBy,
     },
     contractors,
+    masked_recipients: maskedRecipients,
     _meta: { grounded, degraded, count: contractors.length, status, total, coverage, total_obligated_basis: basis },
   };
 
@@ -119,6 +133,7 @@ export async function searchContractors(input: SearchContractorsInput): Promise<
         'Dollars are cumulative historical obligations from USASpending, not current-year or a guarantee of future work.',
         'NAICS shorter than 6 digits is treated as a prefix (e.g. "236" matches all 236xxx).',
         'An empty result does not necessarily mean an empty market — the BigQuery source can rate/quota-limit and returns empty rather than an error.',
+        ...(maskedRecipients ? [`masked_recipients lists USAspending placeholders (${maskedRecipients.names.join(', ')}) removed from contractors: they are not companies, never name them as competitors. _meta.total is the source's count and may include them.`] : []),
       ],
     };
   }

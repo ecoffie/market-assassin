@@ -24,6 +24,7 @@ import { freeNotificationSettingsInsert } from '@/lib/onboarding/free-notificati
 import { buildBusinessProfileInsert, buildBusinessProfileUpdate } from '@/lib/profile/business-profile-patch';
 import { naicsSourceForUserWrite } from '@/lib/profile/naics-provenance';
 import { agenciesSourceForUserWrite } from '@/lib/profile/agencies-provenance';
+import { isConfirmedMissingOnWrite, writeAutomaticAgencies } from '@/lib/profile/agencies-write-guard';
 
 /**
  * MI Beta Profile API
@@ -247,6 +248,7 @@ export async function POST(request: NextRequest) {
       const naicsSource = naicsSourceForUserWrite(updateData.naics_codes as string[], existingSettings?.naics_codes as string[] | undefined);
       if (naicsSource !== undefined) updateData.naics_source = naicsSource;
     }
+    let automaticAgencies: { agencies: string[]; agencies_source?: 'auto_seeded' | null } | null = null;
     if (Array.isArray(targetAgencies)) {
       // Only 'auto_seeded' is accepted from the client (onboarding confirmAuto posts
       // Mindy-derived agencies with no selection controls). The server NEVER accepts
@@ -257,6 +259,16 @@ export async function POST(request: NextRequest) {
           updateData.agencies_source = 'auto_seeded';
         } else if (!existingSettingsErr && Array.isArray(existingSettings?.agencies) && existingSettings.agencies.length > 0) {
           updateData.agencies_source = null;
+        }
+        // An automatic list never replaces a confirmed one: on an existing row it is
+        // written after the save, with the guard in the write (agencies-write-guard.ts).
+        if (existingSettings) {
+          automaticAgencies = {
+            agencies: safeAgencies,
+            ...('agencies_source' in updateData ? { agencies_source: updateData.agencies_source as 'auto_seeded' | null } : {}),
+          };
+          delete updateData.agencies;
+          delete updateData.agencies_source;
         }
       } else if (!existingSettingsErr) {
         const agenciesSource = agenciesSourceForUserWrite(safeAgencies, existingSettings?.agencies as string[] | undefined);
@@ -293,7 +305,8 @@ export async function POST(request: NextRequest) {
     const hasSignal = effectiveKeywords.length > 0 || effectiveNaics.length > 0;
     const callerSetAgencies = Array.isArray(targetAgencies);
     const existingAgencies = Array.isArray(existingSettings?.agencies) ? (existingSettings!.agencies as string[]) : [];
-    if (hasSignal && !callerSetAgencies && existingAgencies.length === 0) {
+    // A failed read is UNKNOWN, not empty: never seed against it.
+    if (hasSignal && !callerSetAgencies && existingAgencies.length === 0 && !existingSettingsErr) {
       try {
         const { deriveAgenciesFromProfile } = await import('@/lib/app/derive-agencies-from-naics');
         const base = new URL(request.url).origin;
@@ -301,8 +314,12 @@ export async function POST(request: NextRequest) {
           { keywords: effectiveKeywords, naics: effectiveNaics }, base, 10,
         );
         if (seeded.length > 0) {
-          updateData.agencies = seeded;
-          updateData.agencies_source = 'auto_seeded';
+          if (existingSettings) {
+            automaticAgencies = { agencies: seeded, agencies_source: 'auto_seeded' };
+          } else {
+            updateData.agencies = seeded;
+            updateData.agencies_source = 'auto_seeded';
+          }
         }
       } catch (e) {
         console.warn('[app/profile] agency auto-seed skipped:', (e as Error).message);
@@ -373,13 +390,26 @@ export async function POST(request: NextRequest) {
     let { error: updateError } = await runWrite(writePayload);
     // Column-guard: if psc_codes or agencies_source doesn't exist yet, retry without
     // the missing column(s) so the rest of the profile still saves until migration runs.
-    for (const col of ['psc_codes', 'agencies_source'] as const) {
-      if (updateError && new RegExp(col).test(updateError.message || '')) {
-        const nextPayload = { ...writePayload };
-        delete nextPayload[col];
-        writePayload = nextPayload;
-        ({ error: updateError } = await runWrite(writePayload));
-      }
+    if (updateError && /psc_codes/.test(updateError.message || '')) {
+      const { psc_codes: _dropPsc, ...withoutPsc } = writePayload;
+      void _dropPsc;
+      writePayload = withoutPsc;
+      ({ error: updateError } = await runWrite(writePayload));
+    }
+    // agencies_source is dropped only when Postgres proves the column is absent; a stale
+    // schema cache or any other error fails the write (user_confirmed is never dropped).
+    if (updateError && 'agencies_source' in writePayload && (await isConfirmedMissingOnWrite(supabase, updateError))) {
+      const { agencies_source: _dropSource, ...withoutSource } = writePayload;
+      void _dropSource;
+      writePayload = withoutSource;
+      ({ error: updateError } = await runWrite(writePayload));
+    }
+
+    // An automatic agency list on an existing row (onboarding auto-confirm or the
+    // auto-seed): guarded in the write, never over a customer-confirmed list.
+    if (!updateError && automaticAgencies) {
+      const outcome = await writeAutomaticAgencies(supabase, rowEmail, automaticAgencies);
+      if (outcome === 'failed') console.error('[app/profile] automatic agencies write failed');
     }
 
     // Fill auto-derived keywords ONLY if the user has none (never clobber tuned).

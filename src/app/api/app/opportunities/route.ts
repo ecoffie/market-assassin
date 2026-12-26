@@ -25,7 +25,8 @@ import {
   type OpportunityCtaTagPayload,
 } from '@/lib/cta/opportunity-tags';
 import { runwayLabel, runwayTier, runwayRank, hasRunway } from '@/lib/opportunities/runway';
-import { filterByProfileAgencies, hasResolvableProfileAgencies } from '@/lib/alerts/agency-match';
+import { compileProfileAgencies } from '@/lib/alerts/agency-match';
+import { isMissingAgenciesSourceColumn } from '@/lib/profile/agencies-write-guard';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -336,6 +337,13 @@ export async function GET(request: NextRequest) {
   // When true, the keyword REPLACES the NAICS filter (browse-all-SAM mode). When
   // false (default), keyword is OR'd with NAICS so the feed widens, not narrows.
   const keywordOnly = searchParams.get('keywordOnly') === 'true';
+  // Explicit broader search scope: only `scope=all` (or `ignoreAgencies=true`) opts out of
+  // confirmed target agencies. Generic keyword searches (`q=...` / `keywordOnly=true`, which
+  // AlertsPanel sends on every search-box query to widen NAICS) must NOT silently override
+  // a customer's `user_confirmed` target-agency boundary.
+  const explicitBroaderScope =
+    (searchParams.get('scope') || '').toLowerCase() === 'all' ||
+    searchParams.get('ignoreAgencies') === 'true';
   const ctaParam = (searchParams.get('cta') || '').trim();
   const selectedCtaIds = ctaParam
     ? ctaParam.split(',').map((s) => s.trim()).filter(Boolean)
@@ -372,7 +380,7 @@ export async function GET(request: NextRequest) {
       .maybeSingle();
 
     // Column-guard: if agencies_source migration has not been applied yet, retry without it.
-    if (profileErr && /agencies_source/.test(profileErr.message || '')) {
+    if (isMissingAgenciesSourceColumn(profileErr)) {
       const retry = await supabase
         .from('user_notification_settings')
         .select('naics_codes,agencies,keywords,business_type,set_aside_preferences,location_states')
@@ -423,9 +431,18 @@ export async function GET(request: NextRequest) {
     // hundreds at most) and keeps memory + sort cost bounded. limit*3
     // gives the dedupe + scoring step room to filter without truncating
     // good results.
-    const applyAgencyFilter = !keywordOnly && hasResolvableProfileAgencies(userProfile?.agencies, {
-      agenciesSource: userProfile?.agencies_source ?? null,
-    });
+    const compiledAgencies = !explicitBroaderScope
+      ? compileProfileAgencies(userProfile?.agencies, {
+          agenciesSource: userProfile?.agencies_source ?? null,
+          logContext: 'app-opportunities',
+        })
+      : null;
+    if (!explicitBroaderScope && compiledAgencies?.reason === 'all_unresolvable') {
+      console.warn(
+        `[agency-filter] [app-opportunities] All ${compiledAgencies.unresolvedTerms.length} profile agency entries matched no known agency — falling back to unfiltered results`,
+      );
+    }
+    const applyAgencyFilter = Boolean(compiledAgencies?.applied);
     const fetchLimit = applyAgencyFilter
       ? 2000
       : Math.min(Math.max(limit * 3, limit), 2000);
@@ -440,13 +457,6 @@ export async function GET(request: NextRequest) {
     // deadline (open RFIs, no hard clock) are kept via the OR. Downstream
     // hasRunway() is the belt-and-suspenders drop.
     const nowIso = new Date().toISOString();
-    let query = supabase
-      .from('sam_opportunities')
-      .select('*')
-      .eq('active', true)
-      .or(`response_deadline.gte.${nowIso},response_deadline.is.null`)
-      .order('response_deadline', { ascending: true })
-      .limit(fetchLimit);
 
     // Build the match filter. Keyword (#60) searches title + description across
     // ALL SAM. Default: keyword OR NAICS (widens the feed — catches the 72% of a
@@ -468,11 +478,6 @@ export async function GET(request: NextRequest) {
     const keywordFilters = safeKw
       ? [`title.ilike.%${safeKw}%`, `description.ilike.%${safeKw}%`]
       : [];
-    if (safeKw && keywordOnly) {
-      query = query.or(keywordFilters.join(','));
-    } else {
-      query = query.or([...naicsFilters, ...keywordFilters].join(','));
-    }
 
     // Filter by user's location states when set. Strict mode — we
     // don't auto-expand to regions, so a user who selected FL sees
@@ -483,25 +488,82 @@ export async function GET(request: NextRequest) {
     const locationStates = (userProfile?.location_states || [])
       .map((s) => String(s || '').trim().toUpperCase())
       .filter(Boolean);
-    if (locationStates.length > 0) {
-      query = query.in('pop_state', locationStates);
+    const hasSow = searchParams.get('hasSow') === 'true';
+
+    const makeBaseQuery = () => {
+      let q = supabase
+        .from('sam_opportunities')
+        // truncation-ok: always called with .range(from, from + PAGE_SIZE - 1) in the paging loop below or .limit(fetchLimit)
+        .select('*')
+        .eq('active', true)
+        .or(`response_deadline.gte.${nowIso},response_deadline.is.null`)
+        .order('response_deadline', { ascending: true })
+        .order('notice_id', { ascending: true });
+
+      if (safeKw && keywordOnly) {
+        q = q.or(keywordFilters.join(','));
+      } else {
+        q = q.or([...naicsFilters, ...keywordFilters].join(','));
+      }
+
+      if (locationStates.length > 0) {
+        q = q.in('pop_state', locationStates);
+      }
+
+      // Optional notice type filter
+      if (noticeType) {
+        q = q.ilike('notice_type', `%${noticeType}%`);
+      }
+
+      // "Has SOW/PWS" filter (#66) — only opps with a real scope document (the
+      // serious, evaluable ones). Backfilled by /api/cron/sow-catalog.
+      if (hasSow) {
+        q = q.eq('has_sow_doc', true);
+      }
+
+      return q;
+    };
+
+    // FILTER BEFORE CAP: for confirmed target-agency users, page through the
+    // deadline-ordered NAICS market and apply the agency filter on each page
+    // before imposing the 2,000-row matched cap. Advances offset by `pageRows.length`
+    // so any lower PostgREST server row cap (e.g. 500 or 1,000) is traversed cleanly
+    // instead of truncating to an empty feed.
+    let rawOpps: SAMOpportunity[] = [];
+    let queryError: unknown = null;
+    if (applyAgencyFilter && compiledAgencies) {
+      const PAGE_SIZE = 1000;
+      const MAX_AGENCY_SCAN_ROWS = 25000;
+      const seenIds = new Set<string>();
+      let scanned = 0;
+      let from = 0;
+      while (scanned < MAX_AGENCY_SCAN_ROWS && rawOpps.length < fetchLimit) {
+        const { data: page, error: pageErr } = await makeBaseQuery().range(from, from + PAGE_SIZE - 1);
+        if (pageErr) {
+          queryError = pageErr;
+          break;
+        }
+        const pageRows = (page || []) as SAMOpportunity[];
+        if (pageRows.length === 0) break;
+        scanned += pageRows.length;
+        from += pageRows.length;
+        for (const row of pageRows) {
+          if (row.notice_id && seenIds.has(row.notice_id)) continue;
+          if (row.notice_id) seenIds.add(row.notice_id);
+          if (compiledAgencies.matches(row.department, row.sub_tier)) {
+            rawOpps.push(row);
+            if (rawOpps.length >= fetchLimit) break;
+          }
+        }
+      }
+    } else {
+      const { data: opportunities, error } = await makeBaseQuery().limit(fetchLimit);
+      queryError = error;
+      rawOpps = (opportunities || []) as SAMOpportunity[];
     }
 
-    // Optional notice type filter
-    if (noticeType) {
-      query = query.ilike('notice_type', `%${noticeType}%`);
-    }
-
-    // "Has SOW/PWS" filter (#66) — only opps with a real scope document (the
-    // serious, evaluable ones). Backfilled by /api/cron/sow-catalog.
-    if (searchParams.get('hasSow') === 'true') {
-      query = query.eq('has_sow_doc', true);
-    }
-
-    const { data: opportunities, error } = await query;
-
-    if (error) {
-      console.error('[MI Beta Opps] Query error:', error);
+    if (queryError) {
+      console.error('[MI Beta Opps] Query error:', queryError);
       return NextResponse.json({
         success: false,
         error: 'Failed to fetch opportunities',
@@ -509,14 +571,6 @@ export async function GET(request: NextRequest) {
     }
 
     const feedbackSignals = email ? await getMindyFeedbackSignals(email) : undefined;
-    const rawOpps: SAMOpportunity[] = applyAgencyFilter
-      ? filterByProfileAgencies(
-          (opportunities || []) as SAMOpportunity[],
-          userProfile?.agencies,
-          (opp) => ({ department: opp.department, subTier: opp.sub_tier }),
-          { agenciesSource: userProfile?.agencies_source ?? null, logContext: 'app-opportunities' },
-        ).rows
-      : ((opportunities || []) as SAMOpportunity[]);
 
     // CTA tags: in-memory on the user's feed slice (pilot/demo). DB backfill
     // resumes when org-level CTA reporting ships — partial DB tags must not

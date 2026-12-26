@@ -46,12 +46,11 @@ One row per industry (NAICS 2- to 6-digit, say which):
 
 `problem · who has it (new / small / mid) · how often (evidence) · how bad (time or money lost) · ease to fix (S/M/L) · what "very easy" would look like · source`
 
-## Final report shape (editor)
+## Final report (editor)
 
-1. **Bottom line** — 5 bullets, plain English.
-2. **Top 10 contractor problems** — ranked by pain × ease to fix, with the "make it easy" idea for each.
-3. **Easiest industries to enter** — top 10 table.
-4. **Most lucrative industries** — top 10 table.
-5. **Sweet spot** — industries in both top lists, and why.
-6. **What we could not establish** — gaps and missing data.
-7. **Sources** — every tool call and URL used.
+The editor chooses the structure. The analysts' row shapes above are only the hand-off the editor merges. The report must:
+
+- open with the answer: where the easy and lucrative work is, and the contractor problems worth solving, in plain English;
+- name the sweet spot (industries strong on both ease and money) and why;
+- say what we could not establish: gaps and missing data;
+- list every tool call and URL used.

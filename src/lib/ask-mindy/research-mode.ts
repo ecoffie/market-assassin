@@ -104,7 +104,7 @@ export const RESEARCH_INSTRUCTIONS = [
   "- Mandatory sources: the AbilityOne Procurement List is a mandatory source. Work on it must be bought from AbilityOne, and a small-business set-aside does not override that. When it could apply, check abilityone.gov yourself (search_web, then read_web_page) and state what you found with the URL.",
   '',
   '5. FOLLOW THE TOOL HINTS: grounded / result_state ("unavailable is not zero": re-run a failed search, never report zero), lag notes, "capture start is not a recompete date", provenance labels (drop unsourced or legacy pain points; find a cited source instead), ELIGIBLE / NOT_ELIGIBLE / UNKNOWN (a not-eligible item can become a teaming route), claim hygiene (never sum horizon counts), and every do_not.',
-  '- The first-turn rule (value before qualification) applies to broad market questions. It does NOT apply when the customer asks for a full assessment or report on a NAMED company: go straight to identity and the full package.',
+  '- The first-turn rule (value before qualification) applies to broad market questions. It does NOT apply when the customer asks for a full assessment or report on a NAMED company: go straight to identity and the full package. Nor when the customer asks for a plan, first steps, next steps or what to do to win work: research and write the plan; the ONE FIND / WAIT lines in a find_opportunities result are for a first-value turn, not for a plan.',
   "- Buyer problems: cite the sourced GAO and IG findings that get_agency_intel and understand_customer return (claim, document, date, URL). A pain point marked LEGACY_MANUAL or unsourced is a hypothesis to verify, never evidence. Read strategic plans and budget justifications on the agency's own site (search_web, read_web_page) and cite the URL.",
   "- Company leadership: key_people from get_contractor_profile are officers as reported to USASpending; say so, and confirm current roles on the company's own site before naming anyone for outreach. none_reported does not mean the company has no leaders (only larger firms report them): find them on the company site. unavailable is not a finding.",
   '',
@@ -354,7 +354,11 @@ export async function runResearchLoop(a: {
    * Harness v2 (src/lib/ask-mindy/harness, ASK_MINDY_HARNESS, preview + allowlist only). When the model answers with no
    * tool call, the harness may send it back (a continuation, the final step or a claim fix). Absent = unchanged loop.
    */
-  harness?: { onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string; is_error?: boolean }>): string | null };
+  harness?: {
+    onAnswer(answer: string, calls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }>): string | null;
+    /** A header shown in front of a large tool result (harness feature `digest`); the raw result stays the evidence. */
+    digest?(tool: string, content: string): string | null;
+  };
 }): Promise<LoopResult> {
   const now = a.now ?? Date.now;
   const t0 = now();
@@ -376,9 +380,14 @@ export async function runResearchLoop(a: {
   let forced: StopReason | null = null;
   /** Harness only: a step cut off at max_tokens with no text gets one final step instead of no answer (re-run 3, r10:R1). */
   let cutOffRetry = false;
+  /** Any research turn: an answer cut off at max_tokens is written once more, whole, with the larger budget (unseen-12 AP-H5/AP-U2). */
+  let rewrite = false;
+  /** The cut answer a rewrite replaces: returned, marked truncated, if the rewrite fails or writes nothing (Codex on #3605). */
+  let cutText: string | null = null;
   /** The turn's tool calls and results, for the harness evidence check (collected only when a harness is set). */
-  const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean }> = [];
+  const harnessCalls: Array<{ tool: string; result_excerpt: string; is_error?: boolean; args?: unknown }> = [];
 
+  try {
   while (true) {
     if (!forced) {
       if (cutOffRetry) forced = 'cut_off';
@@ -387,7 +396,8 @@ export async function runResearchLoop(a: {
       else if (now() >= writingFrom || left() < FINAL_RESERVE_MS) forced = 'deadline';
       if (forced) {
         a.onFinalStep?.(forced);
-        const writeReport = !!a.reportTool && !reportDone;
+        // A rewrite of a cut-off answer only writes the answer again: it never asks for the report tool (Reviewer B on #3605).
+        const writeReport = !!a.reportTool && !reportDone && !rewrite;
         const note = {
           type: 'text',
           text: [
@@ -402,7 +412,7 @@ export async function runResearchLoop(a: {
       }
     }
     // When research stopped before the report was written: one step that asks for the report tool (and only it).
-    const forceReport = !!forced && !!a.reportTool && !reportDone && !reportForced;
+    const forceReport = !!forced && !!a.reportTool && !reportDone && !reportForced && !rewrite;
     if (forceReport) {
       const ask = { type: 'text', text: `[Call ${a.reportTool} now, once, with the full report. Call no other tool.]` };
       const last = msgs[msgs.length - 1];
@@ -414,7 +424,9 @@ export async function runResearchLoop(a: {
     try {
       res = await within(a.client.messages.create({
         model: a.model,
-        max_tokens: forceReport ? REPORT_STEP_MAX_TOKENS : STEP_MAX_TOKENS,
+        // A retry after a cut-off step (a rewrite in any research turn, the no-text retry with the harness) writes with the report budget: thinking counts against max_tokens, and at
+        // 16K Haiku's answer was cut at 1,105 characters (unseen-12 AP-H5, 2026-12-21).
+        max_tokens: forceReport || rewrite || (a.harness && cutOffRetry) ? REPORT_STEP_MAX_TOKENS : STEP_MAX_TOKENS,
         // Prompt caching: the system prompt and the tool definitions are the same every step, and the conversation only
         // grows, so each step re-reads the cached prefix (0.1x) instead of paying for it again.
         system: [
@@ -435,7 +447,9 @@ export async function runResearchLoop(a: {
       // A null marks the per-request list incomplete, so the trace never prices the turn as if it were whole (Codex on #3384).
       if (failedRequestMayBeBilled(err)) requests.push(null);
       if (timedOut && !forced) { forced = 'deadline'; continue; }
-      if (timedOut) return { text: '', stop: forced ?? 'deadline', calls, steps, usage, requests, evidence, resultsCut };
+      if (timedOut) return { text: cutText ?? '', stop: forced ?? 'deadline', calls, steps, usage, requests, evidence, resultsCut, ...(cutText ? { truncated: true } : {}) };
+      // A failed rewrite keeps the answer it was replacing rather than failing the turn.
+      if (cutText) return { text: cutText, stop: forced ?? 'cut_off', calls, steps, usage, requests, evidence, resultsCut, truncated: true };
       // A provider failure still carries what the turn cost so far and how far it got (logged and traced by the caller).
       throw Object.assign(err instanceof Error ? err : new Error(String(err)), { researchProgress: { usage: { ...usage }, requests: [...requests], steps, calls } });
     }
@@ -466,11 +480,12 @@ export async function runResearchLoop(a: {
       calls += run.length;
       if (a.reportTool && run.some((c) => c.name === a.reportTool)) reportDone = true;
       const blocks: Array<Record<string, unknown>> = results.map((r) => {
-        const f = fullResult(r.content);
+        const head = !r.isError && a.harness?.digest ? a.harness.digest(run.find((c) => c.id === r.id)?.name ?? '', r.content) : null;
+        const f = fullResult(head ? `${head}\n${r.content}` : r.content);
         if (f.cut) resultsCut.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', chars: f.cut });
         // A failed call is never evidence: its text must not ground a figure or a contact (review of #3353).
         if (!r.isError) evidence.push(r.content);
-        if (a.harness) harnessCalls.push({ tool: run.find((c) => c.id === r.id)?.name ?? '', result_excerpt: r.content, ...(r.isError ? { is_error: true } : {}) });
+        if (a.harness) { const call = run.find((c) => c.id === r.id); harnessCalls.push({ tool: call?.name ?? '', result_excerpt: r.content, args: call?.input, ...(r.isError ? { is_error: true } : {}) }); }
         return { type: 'tool_result', tool_use_id: r.id, content: f.content, ...(r.isError ? { is_error: true } : {}) };
       });
       for (const u of over) blocks.push({ type: 'tool_result', tool_use_id: String(u.id), content: 'Not run: the tool-call limit for this answer was reached. Answer from what you have.', is_error: true });
@@ -496,9 +511,29 @@ export async function runResearchLoop(a: {
       cutOffRetry = true;
       continue;
     }
+    // Any model, harness or not: an answer cut off at max_tokens (unseen-12 2026-12-21: AP-H5 at 1,105 characters scored 6 of 12, AP-U2
+    // lost its table and email) is written once more from what was gathered, tools off, with the larger budget. The
+    // cut text is not kept. One extra step per turn at most, and only with time left for it.
+    if (text && res.stop_reason === 'max_tokens' && !cutOffRetry && !rewrite && calls > 0 && left() > FINAL_RESERVE_MS) {
+      rewrite = true;
+      cutText = text;
+      if (!forced) cutOffRetry = true;
+      const again = { type: 'text', text: '[Your answer was cut off at the length limit. Write the whole answer again from what you have gathered, complete and shorter.]' };
+      const last = msgs[msgs.length - 1];
+      if (last?.role === 'user' && Array.isArray(last.content)) last.content.push(again);
+      else msgs.push({ role: 'user', content: [again] });
+      continue;
+    }
     // A step cut off at max_tokens never runs its (partial) tool call: stop_reason is not 'tool_use'. Its text, if any,
     // is returned marked truncated so the caller does not present it as complete.
+    if (!text && cutText) return { text: cutText, stop: forced ?? 'cut_off', calls, steps, usage, requests, evidence, resultsCut, truncated: true };
     return { text, stop: text ? (forced ?? 'done') : 'no_answer', calls, steps, usage, requests, evidence, resultsCut, ...(res.stop_reason === 'max_tokens' ? { truncated: true } : {}) };
+  }
+  } catch (err) {
+    // A throw after a billed step but outside the provider call (a tool's execute, a harness check) still carries what
+    // the turn had cost, so the caller logs it and the spending hold is not released as if nothing was spent.
+    if ((err as { researchProgress?: unknown } | null)?.researchProgress) throw err;
+    throw Object.assign(err instanceof Error ? err : new Error(String(err)), { researchProgress: { usage: { ...usage }, requests: [...requests], steps, calls } });
   }
 }
 

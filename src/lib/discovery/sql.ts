@@ -11,7 +11,7 @@
  * silently mistranslated):
  *   top-level Op : or(expr) · eq · is(null) · gte · lte · ilike
  *   expr         : and(…) · or(…) · col.[not.]op.value
- *   leaf op      : eq · like · ilike · imatch · match · is.null · not.imatch · not.match
+ *   leaf op      : eq · like · ilike · imatch · match · is.null · in.(…) · not.imatch · not.match
  * Values: PostgREST quoting ("…" with \\ and \" escapes). like/ilike use * as the % wildcard, as
  * PostgREST does. Every value is a bind parameter — user text never enters the SQL string — and
  * every column must be on the caller's whitelist (which also supplies its type for the cast a
@@ -37,10 +37,10 @@ export class SqlParams {
   }
 }
 
-type Leaf = { col: string; not: boolean; op: string; val: string };
+type Leaf = { col: string; not: boolean; op: string; val: string; list?: string[] };
 type Node = { lg: 'and' | 'or'; items: Node[] } | Leaf;
 
-const LEAF_OPS = new Set(['eq', 'like', 'ilike', 'imatch', 'match', 'is']);
+const LEAF_OPS = new Set(['eq', 'like', 'ilike', 'imatch', 'match', 'is', 'in']);
 
 /** Parse a PostgREST logic-tree list (the body of `or=(…)` / `.or('…')`). */
 export function parseLogicList(s: string): Node[] {
@@ -73,6 +73,30 @@ function item(s: string, i: number): [Node, number] {
   const opm = /^[a-z]+/.exec(s.slice(j));
   if (!opm || !LEAF_OPS.has(opm[0]) || s[j + opm[0].length] !== '.') throw new Error(`discovery/sql: unsupported operator at ${j}: ${s.slice(j, j + 20)}`);
   j += opm[0].length + 1;
+  if (opm[0] === 'in') {
+    // col.in.(v1,"v 2",…): each value optionally PostgREST-quoted; every value becomes one bind parameter.
+    if (s[j] !== '(') throw new Error(`discovery/sql: in. needs a (list) at ${j}`);
+    j++;
+    const vals: string[] = [];
+    for (;;) {
+      let v = '';
+      if (s[j] === '"') {
+        j++;
+        while (j < s.length && s[j] !== '"') {
+          if (s[j] === '\\') { v += s[j + 1]; j += 2; } else v += s[j++];
+        }
+        if (s[j] !== '"') throw new Error('discovery/sql: unterminated quoted value');
+        j++;
+      } else {
+        while (j < s.length && s[j] !== ',' && s[j] !== ')') v += s[j++];
+      }
+      vals.push(v);
+      if (s[j] === ',') { j++; continue; }
+      if (s[j] === ')') { j++; break; }
+      throw new Error(`discovery/sql: unterminated in.( list at ${j}`);
+    }
+    return [{ col: col[0], not, op: 'in', val: '', list: vals }, j];
+  }
   let val = '';
   if (s[j] === '"') {
     j++;
@@ -100,6 +124,10 @@ function leafSql(n: Leaf, types: ColumnTypes, p: SqlParams): string {
   if (n.op === 'is') {
     if (n.val !== 'null') throw new Error(`discovery/sql: only is.null is supported (got is.${n.val})`);
     return n.not ? `${c} IS NOT NULL` : `${c} IS NULL`;
+  }
+  if (n.op === 'in') {
+    const expr = `${c} IN (${(n.list ?? []).map((v) => p.bind(v, t)).join(', ')})`;
+    return n.not ? `NOT (${expr})` : expr;
   }
   const v = n.op === 'like' || n.op === 'ilike' ? n.val.replace(/\*/g, '%') : n.val;
   const sqlOp = ({ eq: '=', like: 'LIKE', ilike: 'ILIKE', imatch: '~*', match: '~' } as Record<string, string>)[n.op];

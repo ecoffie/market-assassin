@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { seedMemberWorkspaceDefaults } from '@/lib/profile/workspace-member-seed';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { sendEmail } from '@/lib/send-email';
 import {
@@ -475,29 +476,9 @@ async function saveWorkspaceDefaults(
         if (!memberEmail) continue;
         // Seed only members who may share this workspace (never an email-domain auto-joined user's settings).
         if (!(await isUsableMemberOf(memberEmail, workspaceId))) continue;
-        const { data: cur, error: curErr } = await sb
-          .from('user_notification_settings')
-          .select('user_email, naics_codes')
-          .eq('user_email', memberEmail)
-          .maybeSingle();
-        if (curErr) console.error('[workspace] member naics query error:', curErr.message);
-        const hasOwn = Array.isArray(cur?.naics_codes) && cur!.naics_codes.length > 0;
-        if (hasOwn) continue; // never clobber a tuned profile
-        const patch = {
-          naics_codes: defaults.naics_codes,
-          agencies: defaults.target_agencies,
-          alerts_enabled: true,
-          updated_at: new Date().toISOString(),
-          // briefings_enabled deliberately omitted (SEC-5b): workspace membership never grants
-          // access_briefings, so a new member row takes the column default (false). An entitled
-          // member gets the flag from their own paid provisioning (ensure-notification-settings /
-          // briefings-entitlement), and an update here never turns an existing row's flag off.
-        };
-        if (cur) {
-          await sb.from('user_notification_settings').update(patch).eq('user_email', memberEmail);
-        } else {
-          await sb.from('user_notification_settings').insert({ user_email: memberEmail, ...patch });
-        }
+        // The owner's default agencies are not the member's choice (auto_seeded), and a list
+        // the member confirmed is never overwritten — enforced in the write itself.
+        await seedMemberWorkspaceDefaults(sb, memberEmail, defaults);
       }
     } catch (e) {
       console.warn('[workspace_defaults] member seed failed (non-fatal):', e instanceof Error ? e.message : e);

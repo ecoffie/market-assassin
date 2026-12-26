@@ -9,7 +9,8 @@ Eric, 2026-12-12. There are two loops:
 run the frozen suite
   → save a trace per case (tool calls, arguments, failures)
   → score against the golden set
-  → an optimizer or a second model proposes ONE patch (an instruction, the tool order, a retry rule)
+  → classify each failure first (missing or wrong data, retrieval, model reasoning limit, domain understanding, factual accuracy, strategic judgment, presentation)
+  → only for a class a harness change can fix: an optimizer or a second model proposes ONE patch (an instruction, the tool order, a retry rule)
   → rerun the same suite on the same config
   → keep the patch only if nothing regresses (a person still merges it)
 ```
@@ -68,6 +69,8 @@ It writes `failure-drafts.json` next to the traces: one inactive draft per case 
 
 Eric, 2026-12-12: the patch step is a prompt optimizer, and **DSPy with GEPA** is the one to use. A reflection model reads failed traces and scores and writes a new instruction. It keeps a pool of candidates and drops any that lose on the metric.
 
+Run it only on failures diagnosed as instruction gaps. A failure classed as missing data, a retrieval gap or a model reasoning limit is fixed where it lives (data, tools) or recorded as that model's limit, never optimised around with a longer prompt (Eric's principles, 2026-12-21: accept a limit the evidence establishes).
+
 - Wrap **one** instruction, never all of Ask Mindy. The first target is the extraction prompt (Suite B). Tool choice in Suite A comes second.
 - The metric is the deterministic check (for B: every field correct, valid JSON, no extra fields; for A: the case's assertions), never a 1–10 judge score.
 - The student is the candidate model. The reflection model is Claude, GPT or Gemini.
@@ -95,9 +98,9 @@ npx tsx --tsconfig tsconfig.json scripts/eval/patch-gate.mts --before <before>/r
 
 KEEP means "open a draft PR with both runs in its Proof section". The release path is unchanged: independent review, then Max or Eric merges by tier.
 
-## Running it continuously (poteto-mode Hillclimb)
+## Running it continuously (hillclimb)
 
-Eric, 2026-12-12: run loop 2 with the poteto-mode Hillclimb playbook, autonomously. One cycle is:
+Eric, 2026-12-12: run loop 2 autonomously. The lever is `scripts/eval/hillclimb.mts`. One cycle is:
 
 1. **Pick one failing, non-held-out case** from the suite's last run (Suite D is free and deterministic, so it goes first; Suite A needs a preview and the test account; Suite B waits on gold). Never tune on a `held_out` case: report it only.
 2. **Write one hypothesis grounded in a mechanism** ("P2 names 'where do I start' as find intent, but `FIND_PHRASE_SIGNAL` lacks it"), and make the smallest change in an allowlisted harness file. Commit it on the cycle branch.
@@ -108,7 +111,7 @@ Eric, 2026-12-12: run loop 2 with the poteto-mode Hillclimb playbook, autonomous
    ```
 
 4. **KEEP** (exit 0): leave the commit; it ships in the cycle's draft PR with the decision-log row in Proof. **DROP** (exit 1): `git revert` or drop the commit and log why. Either way, the next cycle starts from the newest kept commit.
-5. **Stop predicate:** every non-held-out case in the suite passes, or three cycles in a row drop. Never relax the predicate to stop; say which one ended the run.
+5. **Stop predicate:** every non-held-out case in the suite passes, or three cycles in a row drop. Never relax the predicate to stop; say which one ended the run. Two dropped hypotheses on the same case stop work on that case: test the premise (is the case right, or is this a model limit?) and record the answer instead of trying a third patch.
 
 The decision log is `~/.cache/mindy-hillclimb/decision.tsv`, outside the tree (columns: id, at, suite, hypothesis, change, base, candidate, before, after, delta, held_out_after, tests, verdict, note). Baselines are re-recorded on `main` after the PR merges, never on the cycle branch. Agents never merge, deploy, or edit golden cases or baselines inside a cycle.
 

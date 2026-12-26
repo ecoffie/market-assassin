@@ -11,10 +11,12 @@ const state = vi.hoisted(() => ({
   inserts: [] as unknown[],
   insertError: null as { message: string } | null,
   outcomes: [] as unknown[][],
+  purgeError: null as { message: string } | null,
 }));
 vi.mock('@/lib/cron-self-report', () => ({ reportCronOutcome: vi.fn(async (...a: unknown[]) => { state.outcomes.push(a); }) }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
+    rpc: async (fn: string) => (fn === 'purge_coverage_gaps' ? { data: 7, error: state.purgeError } : { data: null, error: { message: 'unknown rpc' } }),
     from: (table: string) => {
       if (table === 'data_coverage_census') return { insert: async (rows: unknown) => { state.inserts.push(rows); return { error: state.insertError }; } };
       let after: string | null = null;
@@ -43,7 +45,7 @@ beforeEach(() => {
     { id: 'a1', source_agency: 'HHS', bureau: 'HHS CDC' }, { id: 'a2', source_agency: 'HHS', bureau: 'HHS CDC' },
     { id: 'a3', source_agency: 'DOJ', bureau: 'FBI-1549' },
   ];
-  state.pageError = null; state.inserts = []; state.insertError = null; state.outcomes = [];
+  state.pageError = null; state.inserts = []; state.insertError = null; state.outcomes = []; state.purgeError = null;
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -62,6 +64,19 @@ describe('/api/cron/coverage-census', () => {
     expect(rows.map((r) => [r.source_agency, r.bureau, r.rows, r.domain])).toEqual([['DOJ', 'FBI-1549', 1, 'forecast'], ['HHS', 'HHS CDC', 2, 'forecast']]);
     expect(new Set(rows.map((r) => r.taken_at)).size).toBe(1);
     expect(state.outcomes).toEqual([['coverage-census', 'success']]);
+  });
+
+  it('after the snapshot it runs the 90-day purge and reports how many rows went', async () => {
+    const body = await (await call()).json();
+    expect(body.purged).toBe(7);
+  });
+
+  it('a failed purge keeps the snapshot and reports a PARTIAL run (seen, not silent)', async () => {
+    state.purgeError = { message: 'function purge_coverage_gaps does not exist' };
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(state.inserts).toHaveLength(1);
+    expect(state.outcomes[0].slice(0, 2)).toEqual(['coverage-census', 'partial']);
   });
 
   it('dry=1 measures and writes nothing', async () => {

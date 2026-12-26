@@ -40,6 +40,9 @@ import { normalizeStateCode } from '@/lib/utils/us-states';
 import { mcpFlags } from '@/lib/mcp/flags';
 import { renderMarketReportHtml } from '@/lib/market/market-report-html';
 import { saveMarketReport } from '@/lib/market/report-store';
+import { splitMaskedRecipients, mergeMaskedRecipients, type MaskedRecipients } from '@/lib/usaspending/masked-recipients';
+// Re-exported: callers (Ask Mindy's per-state merge, tests) reach them through the report tool.
+export { splitMaskedRecipients, mergeMaskedRecipients, type MaskedRecipients };
 import {
   runSection,
   isFailed,
@@ -322,7 +325,12 @@ export interface MarketReportResult {
     /** Total buying agencies with spend BEFORE the top-10 display cap — so the
      *  truncation is explicit, not a silent .slice(). Null when failed/unmeasured (never 0). */
     top_agencies_total: number | null;
-    competition: { contractors: unknown[]; count: number | null };
+    competition: {
+      contractors: unknown[]; count: number | null;
+      /** USAspending reporting placeholders (e.g. "FOREIGN AWARDEES (UNDISCLOSED)") removed from the list: not
+       *  companies, so never competitors. Disclosed with their dollars rather than dropped. Null when there were none. */
+      masked_recipients: MaskedRecipients | null;
+    };
     recompetes: {
       contracts: unknown[]; count: number | null;
       /** Distinct row source labels with counts (contracts[i].provenance); "not_stated" = no evidence on the row. */
@@ -688,7 +696,9 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   const TOP_AGENCIES_CAP = 10;
   const topAgencies = agenciesWithSpend.slice(0, TOP_AGENCIES_CAP);
 
-  const contractors = competitionR.value?.contractors ?? [];
+  // A masked recipient is a reporting placeholder, not a company: never an incumbent you would be up against (#3518).
+  // Its dollars are disclosed beside the list, never dropped silently.
+  const { contractors, masked: maskedRecipients } = splitMaskedRecipients(competitionR.value?.contractors ?? []);
   // LIST — one row per customer-visible record, labelled for what it is.
   // Each row carries its own provenance, from evidence on the row (report-presentation.recompeteProvenance).
   const contracts = dedupeRecompetes((recompetesR.value?.contracts ?? []) as Array<Record<string, unknown>>)
@@ -1046,7 +1056,7 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
     market_size: marketSize as MarketReportResult['sections']['market_size'],
     top_agencies: topAgencies,
     top_agencies_total: measuredCount(agenciesStatus, agenciesWithSpend.length),
-    competition: { contractors, count: measuredCount(competitionStatus, contractors.length) },
+    competition: { contractors, count: measuredCount(competitionStatus, contractors.length), masked_recipients: maskedRecipients },
     recompetes: { contracts, count: measuredCount(recompetesStatus, contracts.length), sources: recompeteSourceSummary(contracts.map((c) => c.provenance as RecompeteProvenance)) },
     forecasts: { forecasts, count: measuredCount(forecastsStatus, forecasts.length) },
     contacts: contactsSection,
@@ -1287,3 +1297,4 @@ export function buildHint(r: MarketReportResult): NonNullable<MarketReportResult
     key_caveats: 'Only cite sections that returned rows. NAICS totals are contract obligations (FY window), not budget authority. Place-of-performance/agency filters are as labeled.',
   };
 }
+

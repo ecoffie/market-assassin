@@ -20,7 +20,8 @@ import type { DeterministicGrade, Verdict } from './benchmark-grade';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
 export const JUDGE_MODEL_DEFAULT = 'claude-sonnet-5-5';
-const CALL_TIMEOUT_MS = 90_000;
+// A reasoning judge (Gemini 4 Neon) can spend minutes inside a 32k ceiling; matches the pooled graders' 300 s.
+const CALL_TIMEOUT_MS = 300_000;
 
 export type FactKind = 'open_notice' | 'incumbent' | 'end_date' | 'contracting_officer' | 'eligibility_gate' | 'other';
 export const DECISION_CRITICAL_KINDS: ReadonlySet<FactKind> = new Set(['open_notice', 'incumbent', 'end_date', 'contracting_officer', 'eligibility_gate']);
@@ -79,16 +80,26 @@ const CHECK_SCHEMA = {
  * fingerprint hashes this (`judgeRubricSha256`), so a run graded under another rubric never shares an id with this
  * one (evaluation principle 8). Built from the constants the calls send, never a copy.
  */
+/**
+ * Output ceiling for each judge call. A reasoning judge (Gemini 4 Neon) spends its thinking inside this ceiling, and
+ * 6,000 tokens cut long benchmark grades off mid-JSON (Dec 16 run: B2, B4, B5, B6 and every Opus answer left ungraded).
+ * A cut grade still throws (never a pass); this only stops the cut on ordinary cases. Part of the rubric hash, because
+ * a different ceiling can change which cases get a verdict.
+ */
+export const JUDGE_MAX_TOKENS = 32000;
+
 export const JUDGE_RUBRIC = {
   extract: { system: EXTRACT_RUBRIC, schema: EXTRACT_SCHEMA },
   check: { system: CHECK_RUBRIC, schema: CHECK_SCHEMA },
+  max_tokens: JUDGE_MAX_TOKENS,
 } as const;
 
 /** sha256 of the judge rubric (system prompts + output schemas). Pure; the default is the rubric the judge sends. */
-export function judgeRubricSha256(rubric: { extract: { system: string; schema: unknown }; check: { system: string; schema: unknown } } = JUDGE_RUBRIC): string {
+export function judgeRubricSha256(rubric: { extract: { system: string; schema: unknown }; check: { system: string; schema: unknown }; max_tokens?: number } = JUDGE_RUBRIC): string {
   return createHash('sha256').update(JSON.stringify([
     ['extract', rubric.extract.system, rubric.extract.schema],
     ['check', rubric.check.system, rubric.check.schema],
+    ['max_tokens', rubric.max_tokens ?? JUDGE_MAX_TOKENS],
   ])).digest('hex');
 }
 
@@ -140,9 +151,18 @@ export function openRouterJudgeClient(apiKey = process.env.OPENROUTER_API_KEY, f
   return { messages: { create } } as unknown as Client;
 }
 
+/**
+ * The direct Anthropic judge client. A client-level timeout is required: with none, the SDK estimates a non-streaming
+ * call from max_tokens and throws before sending once that passes 10 minutes (32,000 tokens -> ~15 min), whatever
+ * per-request timeout is passed (Neon on #3590; same trap as research-client.ts).
+ */
+export function judgeAnthropicClient(opts: ConstructorParameters<typeof Anthropic>[0] = {}): Client {
+  return new Anthropic({ timeout: CALL_TIMEOUT_MS, ...opts });
+}
+
 async function callJson<T>(client: Client, model: string, system: string, schema: unknown, content: string, onUsage?: JudgeUsageHook): Promise<T> {
   const msg = await client.messages.create({
-    model, max_tokens: 6000, system,
+    model, max_tokens: JUDGE_MAX_TOKENS, system,
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: schema as Record<string, unknown> } },
     messages: [{ role: 'user', content }],
   } as Anthropic.MessageCreateParamsNonStreaming, { timeout: CALL_TIMEOUT_MS, maxRetries: 1 });
@@ -167,7 +187,7 @@ export async function judgeBenchmark(
 ): Promise<JudgeResult> {
   const model = opts.model ?? process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT;
   if (opts.answeringModel && opts.answeringModel === model) throw new Error(`judge model ${model} is the answering model; use a different one (ASK_MINDY_BENCHMARK_JUDGE_MODEL)`);
-  const client = opts.client ?? (isOpenRouterJudge(model) ? openRouterJudgeClient() : new Anthropic());
+  const client = opts.client ?? (isOpenRouterJudge(model) ? openRouterJudgeClient() : judgeAnthropicClient());
   let unsupported = 0;
 
   const supported: BaselineFact[] = [];

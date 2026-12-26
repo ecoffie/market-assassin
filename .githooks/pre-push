@@ -101,6 +101,16 @@ echo -e "  ${BOLD}checkout${NC} $ROOT"
 echo -e "  ${BOLD}HEAD${NC}     $GATE_HEAD ($GATE_BRANCH)"
 echo -e "  ${BOLD}logs${NC}     $PREPUSH_LOG_DIR"
 
+# 0a2) HARD BLOCK, NEVER CACHED: the proof rule (Eric, 2026-12-22). First of the content checks, and it exits at once: a
+#      failure means no push and no long test run. --draft: missing or stale screen proof only warns here, because a
+#      preview exists only after a push. GitHub runs the same script without it (.github/workflows/pre-push-proof.yml).
+bash scripts/pre-push-proof.sh --draft
+proof_exit=$?
+if [ "$proof_exit" -ne 0 ]; then
+  echo -e "  ${RED}✗ scripts/pre-push-proof.sh exited $proof_exit — push blocked, no other check was run${NC}"
+  exit 1
+fi
+
 # 0b) HARD BLOCK: this checkout must have its OWN dependency install.
 #     A linked worktree under .claude/worktrees/ sits INSIDE the primary checkout, so with
 #     no local node_modules Node silently resolves every package — vitest, tsc, tsx — from
@@ -510,17 +520,18 @@ else
   fail=1
 fi
 
-# 7e) HARD BLOCK: four repeated agent mistakes. Each script's --self-test fails on the real
+# 7e) HARD BLOCK: five repeated-mistake guards. Each script's --self-test fails on the real
 #     past case (pre-#2903 clock, #2844 chain-tip and OR-join, a cited doc/skill path that is
-#     not in the tree, MRR-09 base IDVs with an invented endDate). The gate itself fails only
-#     when this branch adds a new one. An unreadable origin/main fails closed.
+#     not in the tree, MRR-09 base IDVs with an invented endDate, and known-traps T1-T8 + S1/S3/S4).
+#     The gate itself fails only when this branch adds a new one. An unreadable origin/main fails closed.
 echo -e "  ${BOLD}7e/13${NC} repeated-mistake guards…"
 if { node scripts/audit-test-clock.mjs --self-test && node scripts/audit-test-clock.mjs \
   && node scripts/audit-view-shape.mjs --self-test && node scripts/audit-view-shape.mjs \
   && node scripts/audit-doc-paths.mjs --self-test && node scripts/audit-doc-paths.mjs \
-  && node scripts/audit-mrr-idv-fixtures.mjs --self-test && node scripts/audit-mrr-idv-fixtures.mjs; } \
+  && node scripts/audit-mrr-idv-fixtures.mjs --self-test && node scripts/audit-mrr-idv-fixtures.mjs \
+  && node scripts/self-check.mjs --self-test && node scripts/self-check.mjs --traps-only --committed; } \
   > $PREPUSH_LOG_DIR/correct.log 2>&1; then
-  echo -e "      ${GREEN}✓ no new time-bomb dates, view-shape hits, missing doc paths, or invented IDV fields${NC}"
+  echo -e "      ${GREEN}✓ no new time-bomb dates, view-shape hits, missing doc paths, invented IDV fields, or known-trap hits${NC}"
 else
   echo -e "      ${RED}✗ repeated-mistake guard failed — push blocked${NC}"
   cat $PREPUSH_LOG_DIR/correct.log | sed 's/^/        /'

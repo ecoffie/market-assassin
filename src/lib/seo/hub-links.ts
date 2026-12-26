@@ -7,7 +7,8 @@
  * most-linked index page was spending its internal links on dead ends and redirect hops.
  *
  * For each slug:
- *   - its profile record is in KV          → link it as-is
+ *   - its profile record AND a core award section are in KV → link it as-is
+ *   - profile record but cold sections     → no link (the page would 5xx); queued for warming
  *   - else a cached alias points at a serveable canonical → link the CANONICAL (no 308 hop)
  *   - else                                 → no link (drop the entry)
  * Same KV records the page itself reads; no BigQuery.
@@ -17,7 +18,7 @@
  */
 import { kv } from '@vercel/kv';
 import { DATA_VERSION } from '@/lib/bigquery/cache';
-import { getServeableProfiles } from '@/lib/seo/served-slugs';
+import { getServeableProfiles, slugsWithCoreSections } from '@/lib/seo/served-slugs';
 
 /** Mirrors the cacheKey in resolveCanonicalSlug() (src/lib/bigquery/recipients.ts). */
 function canonicalKey(slug: string): string {
@@ -30,12 +31,14 @@ export async function resolveHubTargets(slugs: string[]): Promise<Map<string, st
   const unique = [...new Set(slugs.filter(Boolean))];
   const direct = await getServeableProfiles(unique);
   if (direct.failedBatches > 0) return null;
+  const ready = await slugsWithCoreSections(direct.profiles);
+  if (!ready) return null;
 
   const targets = new Map<string, string>();
   const unresolved: string[] = [];
   for (const s of unique) {
-    if (direct.profiles.has(s)) targets.set(s, s);
-    else unresolved.push(s);
+    if (ready.has(s)) targets.set(s, s);
+    else if (!direct.profiles.has(s)) unresolved.push(s);
   }
   if (unresolved.length === 0) return targets;
 
@@ -59,6 +62,8 @@ export async function resolveHubTargets(slugs: string[]): Promise<Map<string, st
   // Only redirect-free links: the canonical itself must serve.
   const canon = await getServeableProfiles([...new Set(aliasOf.values())]);
   if (canon.failedBatches > 0) return null;
-  for (const [s, c] of aliasOf) if (canon.profiles.has(c)) targets.set(s, c);
+  const canonReady = await slugsWithCoreSections(canon.profiles);
+  if (!canonReady) return null;
+  for (const [s, c] of aliasOf) if (canonReady.has(c)) targets.set(s, c);
   return targets;
 }

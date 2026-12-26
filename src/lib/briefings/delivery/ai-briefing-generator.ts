@@ -16,8 +16,11 @@ import { enrichContractsWithIntel, ContractIntelligence } from '../enrichment';
 import { prioritizeNaicsByIndustry } from '@/lib/industry-presets';
 import { fetchMultisiteForUser, MultisiteOpportunity, ScoredMultisiteOpportunity } from '../pipelines/multisite';
 import { extractAndParseJSON, generateBriefingJson } from './llm-router';
+import { groundBriefingIncumbents, usableHolders } from './incumbent-grounding';
 import { extractAnglesFromBriefing, persistAngles, getRecentAngles, formatAnglesForPrompt } from '../angle-history';
 import { pickBriefingLenses, formatLensesForPrompt, seedFromString } from '../lenses';
+import { profileTargetAgencies } from '@/lib/profile/agencies-provenance';
+import { readSettingsWithAgenciesSource } from '@/lib/profile/agencies-write-guard';
 
 // Types for AI-generated briefings
 export interface AIBriefingOpportunity {
@@ -81,7 +84,7 @@ OUTPUT FORMAT (JSON):
       "rank": 1,
       "contractName": "descriptive name (not just numbers)",
       "agency": "Department / Sub-agency",
-      "incumbent": "current holder(s)",
+      "incumbent": "the holder copied exactly as the data above writes it (several separated by \"; \"), or \"Not identified in the data\"",
       "value": "contract ceiling/amount with context",
       "window": "timeline, RFI status, solicitation date, industry day if known",
       "displacementAngle": "the STRATEGIC INSIGHT - why is this winnable NOW"
@@ -195,11 +198,11 @@ export async function generateAIBriefing(
   try {
     // Step 1: Get user profile from unified table
     let stepStart = Date.now();
-    const { data: profileData, error: profileErr } = await supabase
-      .from('user_notification_settings')
-      .select('aggregated_profile, naics_codes, agencies, keywords, primary_industry')
-      .eq('user_email', userEmail)
-      .maybeSingle();
+    const { data: profileData, error: profileErr } = await readSettingsWithAgenciesSource(
+      supabase,
+      userEmail,
+      'aggregated_profile, naics_codes, agencies, keywords, primary_industry',
+    );
     if (profileErr) console.error(`[AIBriefingGen] profile query error for ${userEmail}:`, profileErr.message);
     timings.profileFetch = Date.now() - stepStart;
 
@@ -408,7 +411,7 @@ export async function generateAIBriefing(
       userId: userEmail,
       generatedAt: new Date().toISOString(),
       briefingDate,
-      opportunities: (aiResponse.opportunities || []).slice(0, maxOpps),
+      opportunities: dailyBriefingOpportunities(aiResponse.opportunities, briefingHolders(organizedData, [...enrichedIntel.values()].map((i) => i.incumbent)), maxOpps),
       teamingPlays: (aiResponse.teamingPlays || []).slice(0, maxPlays),
       rawDataSummary: {
         recompetesAnalyzed: organizedData.recompetes.length,
@@ -452,6 +455,31 @@ export async function generateAIBriefing(
 /**
  * Build user prompt with profile and data
  */
+/**
+ * The opportunities a daily briefing keeps: the first `max` the model returned, each incumbent grounded in the holder
+ * list the prompt showed (incumbent-grounding.ts). A model answer with no opportunities array keeps none.
+ */
+// branch-tests-ok: both branches (array, missing array) are tested in incumbent-grounding.unit.test.ts
+export function dailyBriefingOpportunities(opps: AIBriefingOpportunity[] | undefined, holders: readonly string[], max: number): AIBriefingOpportunity[] {
+  return groundBriefingIncumbents((Array.isArray(opps) ? opps : []).slice(0, max), holders);
+}
+
+/**
+ * The holders the daily prompt shows the model (buildUserPrompt sends recompetes 50, awards 30, contractors 20, and the
+ * enriched-intel incumbents, which can come from any recompete): recompete incumbents, award recipients, contractors
+ * and intel incumbents. A holder the model never saw cannot ground its answer.
+ */
+export function briefingHolders(d: {
+  recompetes: Array<{ incumbentName?: string | null }>; awards: Array<{ recipientName?: string | null }>; contractors: Array<{ companyName?: string | null }>;
+}, intelIncumbents: ReadonlyArray<string | null | undefined> = []): string[] {
+  return usableHolders([
+    ...d.recompetes.slice(0, 50).map((r) => r.incumbentName),
+    ...d.awards.slice(0, 30).map((a) => a.recipientName),
+    ...d.contractors.slice(0, 20).map((c) => c.companyName),
+    ...intelIncumbents,
+  ]);
+}
+
 export function buildUserPrompt(
   profile: {
     naics_codes: string[];
@@ -567,7 +595,8 @@ function buildProfile(profileData: Record<string, unknown>): {
 
   return {
     naics_codes: extractArray(aggregated?.naics_codes || profileData.naics_codes),
-    agencies: extractArray(aggregated?.agencies || profileData.agencies),
+    // A confirmed list wins over search-derived agencies (#3588).
+    agencies: profileTargetAgencies(profileData),
     keywords: extractArray(aggregated?.keywords || profileData.keywords),
     business_description: typeof profileData.business_description === 'string' ? profileData.business_description : null,
     watched_companies: extractArray(aggregated?.watched_companies || profileData.watched_companies),

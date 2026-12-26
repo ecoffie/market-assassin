@@ -85,6 +85,7 @@ import { extractStatementOfWork } from '@/mcp/tools/statement-of-work';
 import { getFederalEventSeries } from '@/mcp/tools/event-series';
 import { getSbaGoalingShare } from '@/mcp/tools/sba-goaling';
 import { getBuyingOffices } from '@/mcp/tools/buying-offices';
+import { getDistrictProfileTool } from '@/mcp/tools/district-profile';
 import { getVehicleSpendMix } from '@/mcp/tools/vehicle-spend-mix';
 import { draftProposal, draftProposalSection } from '@/mcp/tools/draft-proposal';
 import { exportProposal } from '@/mcp/tools/export-proposal';
@@ -170,6 +171,7 @@ export const TOOL_CREDITS: Readonly<Record<string, number>> = {
   get_naics_spending_by_year: 5,
   // Ask Mindy only (hidden from public MCP). Same tier as the other BigQuery profile reads.
   get_buying_offices: 10,
+  get_district_contracting_profile: 10,
   get_vehicle_spend_mix: 10,
   get_award_detail: 10,
   add_contacts_to_crm: 10,
@@ -413,13 +415,28 @@ const AWARD_DETAIL_TOOL_DEF = {
       'description). Its amount is the value announced on the award date (often a maximum or ceiling), not money obligated. ' +
       'A multiple_award row\'s shared_ceiling_usd is one ceiling shared by every listed contractor, never one firm\'s amount. ' +
       'When parse_status is "partial", state which fields are not stated rather than asserting them as fact. ' +
+      'When award is present and it is a Defense award, dod_announcement shows the matching DoD contract announcement beside ' +
+      'the record: per field (description, work location, completion date, every firm on a multiple award) the record\'s ' +
+      'value first, the announcement\'s beside it with its source ("from DoD announcement, <date>"); a field the record ' +
+      'leaves empty is filled from the announcement and labelled. Never replace a record value; never take an amount from it. ' +
+      'If dod_announcement.shared or announced_awards_sharing_number lists more than one announcement, the contract number is ' +
+      'shared by different announced awards: show all, pick none. ' +
+      'An announced award may carry corrections (DoD CORRECTION notices, verbatim with their date): state them; a corrected ' +
+      'contract number is the one shown. ' +
       'related_announced_actions are orders or modifications referencing that contract: each amount is that action\'s value, ' +
-      'never the award\'s; never present them as the parent award.',
+      'never the award\'s; never present them as the parent award. ' +
+      'When one contract number names several awards (task-order PIIDs are reused under different vehicles), award is null and ' +
+      'candidates lists them (recipient, parentPiid, agency, dates, generatedId): never present one candidate as the award; ask which ' +
+      'one is meant, or call again with parent_piid, recipient, recipient_uei or agency, or the chosen generatedId as id.',
     parameters: {
       type: 'object',
       properties: {
         piid: { type: 'string', description: 'Contract number (PIID), e.g. "140F0822D0024".' },
         id: { type: 'string', description: 'USASpending generated_internal_id, if already known (skips the resolve).' },
+        parent_piid: { type: 'string', description: 'Parent vehicle PIID, to pick one award when the contract number is shared.' },
+        agency: { type: 'string', description: 'Awarding agency or sub-agency (name or acronym), to narrow a shared contract number.' },
+        recipient: { type: 'string', description: 'Recipient (vendor) name, to narrow a shared contract number.' },
+        recipient_uei: { type: 'string', description: 'Recipient UEI, to narrow a shared contract number exactly.' },
       },
     },
   },
@@ -1051,7 +1068,8 @@ const PAST_CONTRACTS_TOOL_DEF = {
       'when nothing matches — broaden the codes/date or try state_scope:"both"; do not invent awards. ' +
       'keyword finds an award by what it is (a phrase from its description, e.g. "identification card", ' +
       '"business management support"); piid_prefix finds an office\'s awards by contract-number prefix (e.g. ' +
-      '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk). Only pass the filters the user asked ' +
+      '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk); congressional_district narrows to one House ' +
+      'district ("MS-02"), on today\'s lines unless district_basis:"original". Only pass the filters the user asked ' +
       'for: do NOT add a state the user did not name. _meta.applied_filters lists every filter applied. When the ' +
       'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "recent ' +
       'awards may not be published yet" (in words, no data date), never "no award was made". In that window, ' +
@@ -1065,6 +1083,8 @@ const PAST_CONTRACTS_TOOL_DEF = {
       properties: {
         state: { type: 'string', description: 'State — full name ("Florida") or 2-letter code ("FL").' },
         state_scope: { type: 'string', enum: ['pop', 'recipient', 'both'], description: 'Which location to match (default "pop" = place of performance).' },
+        congressional_district: { type: 'string', description: 'Congressional district, e.g. "MS-02", "TX-33", "AK-AL" (at-large); or "02" with state. Matched on the same side as state_scope (default place of performance) and sets the state. Only pass when the user names a district.' },
+        district_basis: { type: 'string', enum: ['current', 'original'], description: '"current" (default) = award locations mapped onto today\'s district lines; "original" = the district reported on the award at the time.' },
         naics: { type: 'string', description: 'NAICS code — 6-digit exact or 2-5 digit prefix.' },
         psc: { type: 'string', description: 'Product/Service Code.' },
         agency: { type: 'string', description: 'Awarding agency name. Military departments ("Navy", "Army", "Air Force") are matched as USASpending sub-tier agencies.' },
@@ -1689,15 +1709,17 @@ const AGENCY_OPPS_BY_OFFICE_TOOL_DEF = {
     description:
       'Open SAM.gov solicitations anchored to a specific BUYING OFFICE — not the whole department. A DoD ' +
       'sub-agency (a USACE district, DARPA, MDA) shares one department label, so a department filter returns the ' +
-      'whole-DoD firehose; this anchors on the 6-char DoDAAC that prefixes the solicitation number (W912PL = USACE ' +
-      'LA District) for THAT office\'s real open buys. Pass a command/agency name OR a known 6-char DoDAAC, plus ' +
-      'optional NAICS/state. _meta.anchor="dodaac" = office-precise; "department" = a broad civilian preview (no ' +
-      'DoDAAC path). grounded=false with anchor="dodaac" = genuinely nothing open now, not an error.',
+      'whole-DoD firehose; this anchors on the 6-char office code that prefixes the solicitation number: a DoDAAC (W912PL = USACE ' +
+      'LA District) or a civilian office code (36C262 = VA, 1240BG = Forest Service), for THAT office\'s real open buys. ' +
+      'Pass a command/agency name OR a known 6-char office code, plus optional NAICS/state. _meta.anchor="dodaac" = ' +
+      'office-precise; "department" = a broad civilian preview (no office code used). An invalid code is not applied ' +
+      'and is reported in _meta.ignored_dodaac, so an empty result then is not "nothing open". grounded=false with ' +
+      'anchor="dodaac" = genuinely nothing open now, not an error.',
     parameters: {
       type: 'object',
       properties: {
         agency: { type: 'string', description: 'Command / agency / sub-agency name, e.g. "USACE", "Naval Sea Systems Command".' },
-        dodaac: { type: 'string', description: 'A known 6-char DoDAAC (e.g. "W912PL"); takes precedence over agency.' },
+        dodaac: { type: 'string', description: 'A known 6-char office code that starts the office\'s solicitation numbers: a DoDAAC (e.g. "W912PL") or a civilian office code (e.g. "36C262", "1240BG"); takes precedence over agency. A code that is not 6 alphanumeric characters with at least one letter and one digit is not applied and is reported in the result.' },
         naics: { type: 'string', description: 'NAICS filter; ≤4 digits = prefix, 6 = exact.' },
         state: { type: 'string', description: '2-letter place-of-performance state.' },
         limit: { type: 'number', description: 'Max results (default 25, max 100).' },
@@ -2077,6 +2099,35 @@ const BUYING_OFFICES_TOOL_DEF = {
 };
 
 // Ask Mindy only (hidden from public MCP: public-catalog-config.ts). BigQuery + USASpending IDV records.
+// Ask Mindy only (hidden from public MCP: public-catalog-config.ts). Warehouse district rollups.
+const DISTRICT_PROFILE_TOOL_DEF = {
+  type: 'function' as const,
+  function: {
+    name: 'get_district_contracting_profile',
+    description:
+      'Federal CONTRACT money in one CONGRESSIONAL DISTRICT, per fiscal year (default FY2021-FY2025): obligations, ' +
+      'award counts, and the dollars and share won by small businesses, 8(a), minority-owned, Black American-owned, ' +
+      'woman-owned, SDVOSB and HUBZone firms (each share is of the money where that fact is known, with its coverage), ' +
+      'plus top agencies, sub-agencies, recipients (parent rollup), NAICS and set-aside types, and rank within the state. ' +
+      'Two separate views, never added together: PLACE OF PERFORMANCE (where the work is done) and RECIPIENT LOCATION ' +
+      "(the contractor's address). Today's district boundaries are applied to every year by default (district_basis " +
+      '"current"); "original" uses the district reported at award. Use for district scorecards and "how much federal ' +
+      'contracting reaches MS-02". Contracts only, no grants. result_state "unavailable" is NOT $0.',
+    parameters: {
+      type: 'object',
+      properties: {
+        congressional_district: { type: 'string', description: 'State plus district, e.g. "MS-02", "CA52", "NY 13", "AK-AL" (at-large). A bare number needs `state`.' },
+        state: { type: 'string', description: 'US state (2-letter or name), only needed with a bare district number.' },
+        district_basis: { type: 'string', enum: ['current', 'original'], description: '"current" (default): today\'s boundaries for every year. "original": the district reported at award.' },
+        from_fy: { type: 'number', description: 'First fiscal year, inclusive (2015 or later). Default 2021.' },
+        to_fy: { type: 'number', description: 'Last fiscal year, inclusive. Default 2025.' },
+        top_n: { type: 'number', description: 'How many agencies / recipients / NAICS to list (1-25, default 10).' },
+      },
+      required: ['congressional_district'],
+    },
+  },
+};
+
 const VEHICLE_SPEND_MIX_TOOL_DEF = {
   type: 'function' as const,
   function: {
@@ -2274,6 +2325,7 @@ export function listMcpTools(): Array<Record<string, unknown>> {
     EVENT_SERIES_TOOL_DEF,
     SBA_GOALING_TOOL_DEF,
     BUYING_OFFICES_TOOL_DEF,
+    DISTRICT_PROFILE_TOOL_DEF,
     VEHICLE_SPEND_MIX_TOOL_DEF,
     DRAFT_PROPOSAL_TOOL_DEF,
     DRAFT_PROPOSAL_SECTION_TOOL_DEF,
@@ -2349,6 +2401,7 @@ export function isMcpTool(name: string): boolean {
     name === 'get_federal_event_series' ||
     name === 'get_sba_goaling_share' ||
     name === 'get_buying_offices' ||
+    name === 'get_district_contracting_profile' ||
     name === 'get_vehicle_spend_mix' ||
     name === 'draft_proposal' ||
     name === 'draft_proposal_section' ||
@@ -2475,9 +2528,14 @@ async function dispatchMcpTool(
   }
 
   if (name === 'get_award_detail') {
+    const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
     const result = (await getAwardDetail({
-      piid: typeof args.piid === 'string' ? args.piid : undefined,
-      id: typeof args.id === 'string' ? args.id : undefined,
+      piid: str(args.piid),
+      id: str(args.id),
+      parent_piid: str(args.parent_piid),
+      agency: str(args.agency),
+      recipient: str(args.recipient),
+      recipient_uei: str(args.recipient_uei),
     })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
@@ -2774,6 +2832,8 @@ async function dispatchMcpTool(
         args.state_scope === 'pop' || args.state_scope === 'recipient' || args.state_scope === 'both'
           ? args.state_scope
           : undefined,
+      congressional_district: typeof args.congressional_district === 'string' ? args.congressional_district : undefined,
+      district_basis: args.district_basis === 'original' || args.district_basis === 'current' ? args.district_basis : undefined,
       naics: typeof args.naics === 'string' ? args.naics : undefined,
       psc: typeof args.psc === 'string' ? args.psc : undefined,
       agency: typeof args.agency === 'string' ? args.agency : undefined,
@@ -3128,6 +3188,11 @@ async function dispatchMcpTool(
     const result = (await getBuyingOffices(args, undefined, new Date(), {
       lookup: readDirectoryOfficeNames,
     })) as unknown as Record<string, unknown>;
+    return { result, credits };
+  }
+
+  if (name === 'get_district_contracting_profile') {
+    const result = (await getDistrictProfileTool(args)) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 

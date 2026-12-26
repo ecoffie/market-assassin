@@ -27,7 +27,7 @@
  *   - { type: 'error', message }       — on failure
  */
 
-import { createHarness, harnessEnabledFor, harnessModel } from '@/lib/ask-mindy/harness';
+import { createHarness, harnessEnabledFor, harnessFeatures, harnessModel } from '@/lib/ask-mindy/harness';
 import { evidenceForTurn } from '@/lib/chat/evidence-policy';
 import { isTruncatedStop, LlmTruncatedError, reportTruncation, TRUNCATION_NOTICE } from '@/lib/llm/truncation';
 import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
@@ -56,6 +56,7 @@ import { contractIdentityNote, contractEvidence, contractEvidenceNote, priorAwar
 import { ledgerForTrace } from '@/lib/chat/ledger-persistence';
 import { askMindyStrategyPlanEnabledFor, isStrategyPlanRequest, STRATEGY_PLAN_CHAT_CONTRACT, strategyPlanCheck, strategyProfileNote, strategyCompanyContext, strategyFitNote, type StrategyProfileInput } from '@/lib/ask-mindy/strategy-plan';
 import { isUserOverBudget, recordLlmUsage } from '@/lib/llm/usage-cost';
+import { reserveSpendCeiling, pastCeiling, ceilingNotice, createTurnCosts, endTurnHold, type CeilingDecision } from '@/lib/llm/spend-ceiling';
 import { normalizeUsage, addUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
 import { researchClient } from '@/lib/ask-mindy/research-client';
 import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES, type PursuitDocsReader } from '@/lib/chat/tier0-tools';
@@ -80,7 +81,7 @@ import { resolveChatActingScope, vaultEmailFor } from '@/lib/chat/chat-acting-sc
 import type { BidderProfile } from '@/lib/proposal/types';
 import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { createContactFilter } from '@/lib/chat/contact-filter';
-import { budgetDowngradeActive, resolveChatModel, resolvePlannerChain, anthropicSystemText, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
+import { budgetDowngradeActive, spendCeilingCoversStandard, resolveChatModel, resolvePlannerChain, anthropicSystemBlocks, anthropicThinksByDefault, resolveAnswerPrimary, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, openAiCompletionBudget, resolveAnswerReasoningEffort, resolvePlannerReasoningEffort, plannerEffortFor, resolveClaudeEffort, type PlannerTarget, type AnswerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { chatModelCanary, chatModelCanaryActive } from '@/lib/chat/chat-model-canary';
 import { stagingModelConfig, STAGING_CONFIG_HEADER, plannerClaudeEffort } from '@/lib/chat/staging-model-config';
@@ -739,7 +740,30 @@ export async function POST(request: NextRequest) {
   // Preview benchmark arms (trace gate on): a standard-path staging config measures its own model, never research.
   const stagingForResearch = TRACE_EVENTS ? stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS)?.name ?? null : null;
   // Named standard-chat canary accounts skip research mode even when ASK_MINDY_RESEARCH_MODE_ALLOWLIST='*'.
-  const researchEligible = !cardCtx && researchModeEnabledFor(auth.email) && !researchSkippedForStaging(stagingForResearch) && !chatModelCanaryActive(process.env, auth.email);
+  const researchWanted = !cardCtx && researchModeEnabledFor(auth.email) && !researchSkippedForStaging(stagingForResearch) && !chatModelCanaryActive(process.env, auth.email);
+  // Monthly spending ceiling (spend-ceiling.ts), both chats: read once, only when a Claude path could serve this turn.
+  // Past it, or when the spend cannot be read, the turn skips research mode, the intelligence gate and a Claude
+  // standard turn, answers on the cheaper model, and opens with one plain line. Never a refusal.
+  // Read only when Claude could actually serve THIS turn (Gemini on #3613 at ab9c88ce3): the turn's own model settings
+  // (a preview staging arm or a canary pins its own models), the intelligence gate only off billed card turns and only
+  // for a question it takes, and never for a staging arm that sets its own budget state. So the notice below opens an
+  // answer only when the ceiling really moved that turn off Claude.
+  const staging = stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS);
+  const canary = staging ? null : chatModelCanary(process.env, auth.email);
+  const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : canary?.env ?? process.env;
+  const gateWanted = !reducedCardTurn && intelligenceGateEnabledFor(auth.email) && gateEligible(splitViewPreamble(message).rest || message).ok;
+  const standardOnCeiling = staging?.config.overBudget === undefined && spendCeilingCoversStandard(modelEnv);
+  const ceilingMatters = researchWanted || gateWanted || standardOnCeiling;
+  // The turn's cost is HELD before any model call (spend-reservation.ts), so two questions sent at once cannot both
+  // pass on the same remaining money; the hold is released in the stream's `finally`.
+  const ceilingDecision: CeilingDecision | null = ceilingMatters
+    ? await reserveSpendCeiling(auth.email, researchWanted ? 'research' : 'standard').catch((): CeilingDecision => ({ state: 'unknown', release: async () => {} }))
+    : null;
+  const spendCeiling = ceilingDecision?.state ?? null;
+  // Every cost row this turn writes goes through `turnCosts`, so the hold is released only after they are saved.
+  const turnCosts = createTurnCosts();
+  const overCeiling = pastCeiling(spendCeiling);
+  const researchEligible = researchWanted && !overCeiling;
   // Daily cap on in-depth answers (plan-based, research-caps.ts). At the cap the turn runs on the standard engine and
   // the answer opens with a plain notice. A cap that cannot be read never blocks research.
   const researchCap = researchEligible ? await researchCapDecision(auth.email!, researchCapDeps).catch(() => null) : null;
@@ -747,13 +771,15 @@ export async function POST(request: NextRequest) {
   const researchCapNotice = researchEligible && researchCap && !researchCap.allowed ? researchCap.notice : null;
   // What opens a standard (non-research) answer: the cap notice, and a plain note when its screenshots were not read.
   // A research turn must finish and save even if the browser disconnects (Eric, 2026-11-25: no background job).
-  // after() keeps the function alive until the research work settles, within maxDuration.
-  let researchSettled: () => void = () => {};
-  if (researchTurn) {
-    const settled = new Promise<void>((resolve) => { researchSettled = resolve; });
+  // A turn holding the month (ceilingDecision 'under') must also outlive the closed response: its cost saves and the
+  // hold's release run after the stream ends, and a stopped function would leave the hold counted until it expires.
+  // after() keeps the function alive until the turn settles, within maxDuration.
+  let turnLifetimeSettled: () => void = () => {};
+  if (researchTurn || ceilingDecision?.state === 'under') {
+    const settled = new Promise<void>((resolve) => { turnLifetimeSettled = resolve; });
     try { after(() => settled); } catch { /* outside a request scope (unit tests): nothing to extend */ }
   }
-  const standardLeadNotice = [researchCapNotice, !researchTurn && turnImages.length ? SCREENSHOT_NOT_READ : null].filter(Boolean).join('\n\n') || null;
+  const standardLeadNotice = [overCeiling ? ceilingNotice(spendCeiling) : null, researchCapNotice, !researchTurn && turnImages.length ? SCREENSHOT_NOT_READ : null].filter(Boolean).join('\n\n') || null;
 
   // SSE response — manually constructed ReadableStream since the
   // Vercel Edge / Node runtime doesn't expose an out-of-the-box helper.
@@ -863,6 +889,10 @@ export async function POST(request: NextRequest) {
         }
       }, researchTurn ? RESEARCH_TURN_MS : deadlines.turnMs);
 
+      // Each billed model call's usage recorder, registered once the call has been made. `finally` runs them all
+      // (each records at most once), so a turn that throws after a billed call still logs it before the spending
+      // hold is released (Reviewer B on #3666: a thrown turn released the hold with $0 logged).
+      const turnUsageRecorders: Array<() => void> = [];
       try {
         // Tell client which session this exchange belongs to right away
         send({ type: 'session', sessionId });
@@ -922,7 +952,7 @@ export async function POST(request: NextRequest) {
         // Market questions: gather evidence -> record checks -> analyst -> independent evaluator -> publish only on
         // pass, else disclose. The chat answer and the report brief come from the same decision. Any other turn, or a
         // turn where the customer's own words name no work, falls through to the existing path unchanged.
-        if (!reducedCardTurn && !researchTurn && intelligenceGateEnabledFor(auth.email)) {
+        if (!reducedCardTurn && !researchTurn && !overCeiling && intelligenceGateEnabledFor(auth.email)) {
           const ask = splitViewPreamble(message).rest || message;
           const eligible = gateEligible(ask);
           const work = eligible.ok ? await extractWorkPhrase(ask).catch(() => null) : null;
@@ -948,8 +978,23 @@ export async function POST(request: NextRequest) {
               // A gate call cut off at max_tokens: its tokens were spent, so they are logged (#2970).
               if (err instanceof LlmTruncatedError) {
                 const t = err as LlmTruncatedError & { job?: string; usage?: { prompt_tokens: number; completion_tokens: number } };
-                if (t.job && t.usage) void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: t.job, provider: 'anthropic', model: t.model, usage: t.usage });
+                if (t.job && t.usage) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: t.job, provider: 'anthropic', model: t.model, usage: t.usage }));
               }
+              // What the gate measured before the error is logged; the call that failed (and any lost one) is not in any
+              // row: an unknown (NULL) cost, never $0, keeps the turn's spending hold until it expires.
+              const gc = (err as { gateCost?: GateResult['cost'] } | null)?.gateCost;
+              if (gc && (gc.analystIn || gc.analystOut)) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_analyst', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5', usage: { prompt_tokens: gc.analystIn, completion_tokens: gc.analystOut } }));
+              if (gc && (gc.evalIn || gc.evalOut)) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_evaluator', provider: 'anthropic', model: process.env.ASK_MINDY_EVALUATOR_MODEL || 'claude-sonnet-5-5', usage: { prompt_tokens: gc.evalIn, completion_tokens: gc.evalOut } }));
+              const failedSave = recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_failed', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5' });
+              // Only publishing the report failed and no call was lost: every model call is in a row above, so the failure
+              // row (still written) does not hold the month for an unknown cost (Codex on #3613 at e742c01d5).
+              const publishOnly = (err as { gatePhase?: string } | null)?.gatePhase === 'publish' && !!gc && !gc.lostCalls;
+              // A gate call cut off at max_tokens with its usage reported is in its own row above, so with the earlier calls
+              // measured and none lost the failure row does not hold the month either (Codex on #3613 at c9ce1190d). A
+              // truncated call always produced output, so zero tokens means the provider sent no usage: unknown, kept.
+              const tu = err instanceof LlmTruncatedError ? (err as { job?: string; usage?: { completion_tokens: number } }) : null;
+              const truncatedMeasured = !!tu?.job && (tu.usage?.completion_tokens ?? 0) > 0 && !!gc && !gc.lostCalls;
+              if (!publishOnly && !truncatedMeasured) turnCosts.track(failedSave);
             }
             if (gate) {
               // A capped research user answered by the gate still gets the cap notice first.
@@ -974,8 +1019,11 @@ export async function POST(request: NextRequest) {
                 }
               }
               const { analystIn, analystOut, evalIn, evalOut } = gate.cost;
-              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_analyst', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5', usage: { prompt_tokens: analystIn, completion_tokens: analystOut } });
-              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_evaluator', provider: 'anthropic', model: process.env.ASK_MINDY_EVALUATOR_MODEL || 'claude-sonnet-5-5', usage: { prompt_tokens: evalIn, completion_tokens: evalOut } });
+              // Only a call that ran is logged: a zero-token row would log an unknown cost and keep the hold for nothing.
+              if (analystIn || analystOut) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_analyst', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5', usage: { prompt_tokens: analystIn, completion_tokens: analystOut } }));
+              if (evalIn || evalOut) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_evaluator', provider: 'anthropic', model: process.env.ASK_MINDY_EVALUATOR_MODEL || 'claude-sonnet-5-5', usage: { prompt_tokens: evalIn, completion_tokens: evalOut } }));
+              // A call the gate's deadline cut off after it was sent may still be billed: logged with an unknown cost.
+              if (gate.cost.lostCalls) turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'intelligence_gate_lost', provider: 'anthropic', model: process.env.ASK_MINDY_ANALYST_MODEL || 'claude-opus-5-5' }));
               persistExchange({
                 email: auth.email!,
                 sessionId,
@@ -1312,13 +1360,27 @@ export async function POST(request: NextRequest) {
         });
         toolRoundMessages.push({ role: 'user', content: message });
 
-        // Preview-only per-request model configuration (staging acceptance); null on production by construction.
-        const staging = stagingModelConfig(request.headers.get(STAGING_CONFIG_HEADER), TRACE_EVENTS);
-        const overBudgetEarly = staging?.config.overBudget ?? await isUserOverBudget(email).catch(() => false);
-        // Standard-chat model canary (chat-model-canary.ts): named accounts only, never with a staging arm.
-        const canary = staging ? null : chatModelCanary(process.env, auth.email);
-        const modelEnv: Record<string, string | undefined> = staging ? { ...process.env, ...staging.config.env } : canary?.env ?? process.env;
+        // `staging` (preview-only per-request model configuration, null on production by construction), `canary` and
+        // `modelEnv` were resolved before the ceiling read, above.
+        // The ceiling read above decides when it ran (unknown spend = past the ceiling). Otherwise no Claude path can serve
+        // this turn and the old check stays as it was.
+        const overBudgetEarly = staging?.config.overBudget ?? (spendCeiling !== null ? overCeiling : await isUserOverBudget(email).catch(() => false)); // trap-ok: no Claude path here; a failed read keeps the same OpenAI model
+        // A staging arm that names its models (an answer model, or CHAT_OPENAI_MODEL) owns its answer routing, Claude effort
+        // and planner reasoning effort, so a preview env setting cannot leak into it. Any other arm (current,
+        // current-fixed-tools) and every production turn uses resolveAnswerPrimary, CHAT_CLAUDE_EFFORT and
+        // CHAT_PLANNER_REASONING_EFFORT, as production does.
+        // Past the spending ceiling (or unknown), a Claude arm does not keep its Claude answer: the turn takes the same
+        // downgraded routing as production, so the limit notice is true (Codex on #3613 at 984690465).
+        const ceilingDropsClaudeArm = spendCeiling !== null && overCeiling && staging?.config.answerProvider === 'anthropic';
+        const armRoutesAnswer = !!staging && !ceilingDropsClaudeArm && (staging.config.answerPrimary !== undefined || staging.config.answerProvider !== undefined || staging.config.env.CHAT_OPENAI_MODEL !== undefined);
+        const claudeEffortSetting = armRoutesAnswer ? staging!.config.claudeEffort : resolveClaudeEffort(modelEnv);
+        // Planner effort follows the planner model's owner: an arm that pins CHAT_OPENAI_MODEL sets its own; an arm that
+        // inherits the env's planner model (current, fallback-mini) inherits the env's effort too.
+        const armOwnsPlanner = !!staging && staging.config.env.CHAT_OPENAI_MODEL !== undefined;
+        const plannerEffortSetting = armOwnsPlanner ? staging!.config.plannerReasoningEffort : staging?.config.plannerReasoningEffort ?? resolvePlannerReasoningEffort(modelEnv);
         const downgradeEarly = budgetDowngradeActive(modelEnv, overBudgetEarly);
+        // The model that effort was configured for: the primary planner, never a fallback or a budget downgrade.
+        const plannerEffortModel = downgradeEarly ? null : resolveChatModel(modelEnv, false);
         const chatModelEarly = resolveChatModel(modelEnv, downgradeEarly);
         // The notice names the model that actually serves: a budget-downgraded canary turn says so (Neon, #3507).
         if (canary?.notice) turnTrace0.push(downgradeEarly ? `${canary.notice}:downgraded:${chatModelEarly}` : canary.notice);
@@ -1398,8 +1460,9 @@ export async function POST(request: NextRequest) {
         const recordPlannerUsage = () => {
           if (plannerUsageRecorded || !toolProvider) return;
           plannerUsageRecorded = true;
-          void recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', provider: toolProvider, model: toolModel, usage: toolUsageForCost || undefined });
+          turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', provider: toolProvider, model: toolModel, usage: toolUsageForCost || undefined }));
         };
+        turnUsageRecorders.push(recordPlannerUsage);
         let plannerUnavailable = false;
         // Index of an assistant tool_calls turn whose results have not all been appended yet.
         let pendingToolTurnIdx: number | null = null;
@@ -1657,7 +1720,7 @@ export async function POST(request: NextRequest) {
             // Harness v2 (src/lib/ask-mindy/harness): off by default; allowlist, and in production also
             // ASK_MINDY_HARNESS_PRODUCTION (harnessEnabledFor). VERCEL_ENV is read from the real environment, never from a staging overlay. Off = the turn below is unchanged (flag-off-identical test).
             const harness = harnessEnabledFor(auth.email, { ...modelEnv, VERCEL_ENV: process.env.VERCEL_ENV })
-              ? createHarness(splitViewPreamble(message).rest || message, { attachments: [documentContext?.block, connectedFiles?.block].filter(Boolean).join('\n'), context: userProfileBlock })
+              ? createHarness(splitViewPreamble(message).rest || message, { attachments: [documentContext?.block, connectedFiles?.block].filter(Boolean).join('\n'), context: userProfileBlock, features: harnessFeatures(modelEnv) })
               : null;
             const model = harness ? harnessModel(modelEnv) : researchModel(modelEnv);
             // Every research-model call's usage this turn (loop, rewrites, a failed loop's partial usage), for trace_usage.
@@ -1682,7 +1745,9 @@ export async function POST(request: NextRequest) {
               send({ type: 'sources', ledger: ledgerFromSources(sources) });
               send({ type: 'citations', sources: rmCited });
               // Same verification aid as the standard path (traced turns only): which model answered and what it used.
-              if (traceTurn) send(researchTraceUsage(model, rmUsage, String(rmTrace.stop ?? 'unknown'), turnTrace.notices, rmRequests));
+              // Preview trace only: which action-plan arm features fired, so an arm run can prove its feature ran.
+              const featureNotices = harness ? harness.log.flatMap((e) => (e.step === 'feature' ? [`harness_feature:${e.feature}:${e.detail.length}`] : [])) : [];
+              if (traceTurn) send(researchTraceUsage(model, rmUsage, String(rmTrace.stop ?? 'unknown'), [...turnTrace.notices, ...featureNotices], rmRequests));
               const persistRm = async (): Promise<InsertExchangeResult> => {
                 const p = persistExchange({
                   email: auth.email!, sessionId, userMessage: message, assistantMessage: answer, citedSources: rmCited, tokensUsed: 0,
@@ -1779,7 +1844,7 @@ export async function POST(request: NextRequest) {
                 },
               });
               // Cost: cached input priced as billed (reads 0.1x, writes 1.25x); the raw counts go to the trace.
-              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage) });
+              turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage), requests: loop.requests.map((r) => (r ? researchUsage(r) : null)) }));
               rmUsage = addUsage(rmUsage, researchUsage(loop.usage));
               for (const r of loop.requests) rmRequests.push(r ? researchUsage(r) : null);
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
@@ -1804,11 +1869,15 @@ export async function POST(request: NextRequest) {
                   }, { timeout: 90_000, maxRetries: 0 }).catch((err: unknown) => {
                     // groundAnswer swallows this failure (the original answer stays); a timed-out or lost rewrite may still
                     // be billed with no usage, so it marks the per-request trace list incomplete (#3424).
-                    if (failedRequestMayBeBilled(err)) rmRequests.push(null);
+                    if (failedRequestMayBeBilled(err)) {
+                      rmRequests.push(null);
+                      // Logged with an unknown (NULL) cost, never $0: it keeps the turn's spending hold until it expires.
+                      turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite_failed', provider: 'anthropic', model }));
+                    }
                     throw err;
                   });
                   // The rewrite re-sends the whole answer to the research model: its cost counts toward the log and the budget cap.
-                  void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
+                  turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_figure_rewrite', provider: 'anthropic', model, usage: r.usage })); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
                   // A rewrite cut off at max_tokens would REPLACE the answer with a partial one: no rewrite (null keeps the
                   // original answer and its disclosure), as when the rewrite is empty (#2970).
                   if (isTruncatedStop(r.stop_reason)) {
@@ -1834,10 +1903,14 @@ export async function POST(request: NextRequest) {
                     }, { timeout: 90_000, maxRetries: 0 }).catch((err: unknown) => {
                       // A timed-out or lost rewrite may still be billed with no usage: it marks the per-request trace list
                       // incomplete (#3424). The failure itself is swallowed below.
-                      if (failedRequestMayBeBilled(err)) rmRequests.push(null);
+                      if (failedRequestMayBeBilled(err)) {
+                        rmRequests.push(null);
+                        // Logged with an unknown (NULL) cost, never $0: it keeps the turn's spending hold until it expires.
+                        turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite_failed', provider: 'anthropic', model }));
+                      }
                       throw err;
                     });
-                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage }); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
+                    turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_claim_rewrite', provider: 'anthropic', model, usage: r.usage })); rmUsage = addUsage(rmUsage, normalizeUsage(r.usage)); rmRequests.push(r.usage ? normalizeUsage(r.usage) ?? null : null);
                     const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
                     // Cut off at max_tokens: keep the grounded text (the correction lead below still applies) (#2970).
                     if (isTruncatedStop(r.stop_reason)) void reportTruncation({ site: 'ask_mindy.research.claim_rewrite', tool: 'chat', provider: 'anthropic', model, handling: 'fallback', maxTokens: 16_000 });
@@ -1868,7 +1941,11 @@ export async function POST(request: NextRequest) {
               console.error('[chat] research mode failed:', failure.class, failure.status ?? '', failure.message);
               if (failure.progress) {
                 const u = failure.progress.usage;
-                void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u) });
+                const failedSave = recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u), requests: failure.progress.requests?.map((r) => (r ? researchUsage(r) : null)) });
+                // The failure is always logged. Its row holds the turn's spending hold only if a request
+                // was billed or may have been: a refusal before anything ran (a 529 or 429 on step 1) is no spend.
+                const anySpend = u.input + u.output + u.cacheRead + u.cacheWrite > 0 || !failure.progress.requests || failure.progress.requests.some((r) => r == null);
+                if (anySpend) turnCosts.track(failedSave);
                 rmUsage = addUsage(rmUsage, researchUsage(u));
                 // Without the failed loop's per-request list the turn's list is incomplete, so none is sent.
                 if (failure.progress.requests) for (const r of failure.progress.requests) rmRequests.push(r ? researchUsage(r) : null);
@@ -1994,7 +2071,9 @@ export async function POST(request: NextRequest) {
               .map((b: any) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }));
             return {
               choices: [{ message: { content: textBlock?.text ?? null, tool_calls: calls.length ? calls : undefined } }],
-              usage: j?.usage ? { prompt_tokens: j.usage.input_tokens, completion_tokens: j.usage.output_tokens } : undefined,
+              // Normalized, so cache reads and writes (the planner caches its system prompt) stay in the prompt total and are
+              // priced as such; a bare input_tokens would drop them.
+              usage: j?.usage ? normalizeUsage(j.usage) : undefined,
             };
           };
 
@@ -2064,7 +2143,8 @@ export async function POST(request: NextRequest) {
               if (t.provider === 'anthropic') {
                 // Every system message (the base prompt and each turn note: round-1 results, alert note, ledger, card
                 // context), joined in order, so a Claude planner sees what an OpenAI planner sees (Neon review 2026-12-13).
-                const sys = anthropicSystemText(plannerMessages);
+                // As blocks with a cache breakpoint on the base prompt (tools + base prompt read from cache on later calls).
+                const sys = anthropicSystemBlocks(plannerMessages);
                 const convo = plannerMessages
                   .filter((m) => m.role === 'user' || m.role === 'assistant')
                   .map((m) => ({ role: m.role, content: m.content }));
@@ -2073,18 +2153,19 @@ export async function POST(request: NextRequest) {
                 // A planner call with a tool it MUST call (find on a CURRENT_FIND turn, an alert, a forced report) runs
                 // without the effort setting, so the forced choice holds on a Claude arm too (the answer step keeps it).
                 // OPP_INTENT 'required' is forcing too: drop effort there as well, so every arm gets the same forcing.
-                const stagingClaudeEffort = plannerClaudeEffort(staging?.config.claudeEffort, choiceName ?? (requireTools ? 'any' : null), anthropicSupportsForcedToolChoice(t.model));
-                const forced = (requireTools || !!choiceName) && anthropicSupportsForcedToolChoice(t.model) && !stagingClaudeEffort;
+                // The arm's effort on a preview, else CHAT_CLAUDE_EFFORT in production (unset = the model's default).
+                const claudeEffort = plannerClaudeEffort(claudeEffortSetting, choiceName ?? (requireTools ? 'any' : null), anthropicSupportsForcedToolChoice(t.model));
+                const forced = (requireTools || !!choiceName) && anthropicSupportsForcedToolChoice(t.model) && !claudeEffort;
                 const cbody: Record<string, unknown> = {
                   model: t.model, max_tokens: plannerMaxTokens, system: sys,
                   messages: convo, tools: anthropicTools,
                   tool_choice: forced ? (choiceName ? { type: 'tool', name: choiceName } : { type: 'any' }) : { type: 'auto' },
                 };
                 if (/haiku-4-5|sonnet-4-|opus-4-[0-5]|claude-3/i.test(t.model)) cbody.temperature = 0;
-                if (stagingClaudeEffort) {
-                  cbody.output_config = { effort: stagingClaudeEffort };
-                  cbody.max_tokens = plannerMaxTokens + CLAUDE_THINKING_HEADROOM; // thinking counts against max_tokens
-                }
+                if (claudeEffort) cbody.output_config = { effort: claudeEffort };
+                // Thinking counts against max_tokens: an explicit effort turns it on, and Claude 5 models think by default
+                // (Opus 5.5 cannot turn it off), so a production planner on one gets the same headroom.
+                if (claudeEffort || anthropicThinksByDefault(t.model)) cbody.max_tokens = plannerMaxTokens + CLAUDE_THINKING_HEADROOM;
                 const cr = await fetch('https://api.anthropic.com/v1/messages', {
                   method: 'POST', signal: AbortSignal.timeout(deadlines.plannerMs),
                   headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -2099,7 +2180,7 @@ export async function POST(request: NextRequest) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   if (isTruncatedStop(aj?.stop_reason) && Array.isArray(aj?.content) && aj.content.some((b: any) => b?.type === 'tool_use')) {
                     void reportTruncation({ site: 'ask_mindy.planner', tool: 'chat_tool_round', provider: 'anthropic', model: t.model, handling: 'next_provider', maxTokens: Number(cbody.max_tokens) });
-                    void recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', job: 'planner_truncated', provider: 'anthropic', model: t.model, usage: aj?.usage });
+                    turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', job: 'planner_truncated', provider: 'anthropic', model: t.model, usage: aj?.usage }));
                     plannerBilledFailures.push({ model: t.model, usage: normalizeUsage(aj?.usage) ?? null });
                     return { ok: false, status: null, detail: `truncated: anthropic:${t.model} stopped at max_tokens (${cbody.max_tokens}) inside a tool call; its partial input was not run` };
                   }
@@ -2107,10 +2188,15 @@ export async function POST(request: NextRequest) {
                 }
                 return { ok: false, status: cr.status, detail: (await cr.text().catch(() => '')).slice(0, 300) };
               }
+              // The ceiling actually sent (a reasoning model gets its reasoning headroom on top), so the trace records it.
+              const oParams = openAiChatParams(t.model, { temperature: 0, maxTokens: plannerMaxTokens, reasoningEffort: plannerEffortFor(t.model, plannerEffortModel, plannerEffortSetting) });
+              const oCeiling = Number(oParams.max_completion_tokens ?? oParams.max_tokens);
               const r = await fetch('https://api.openai.com/v1/chat/completions', {
                 method: 'POST', signal: AbortSignal.timeout(deadlines.plannerMs), headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                  model: t.model, messages: plannerMessages, ...openAiChatParams(t.model, { temperature: 0, maxTokens: plannerMaxTokens }),
+                  // Reasoning effort: the arm's on a preview, else CHAT_PLANNER_REASONING_EFFORT (unset = 'none', as before;
+                  // GPT-6.2 Sol rejects 'none'). Non-reasoning models (gpt-4o) ignore it.
+                  model: t.model, messages: plannerMessages, ...oParams,
                   // OPP_INTENT (Andre fix) → 'required' so an opportunity search can't decline the tool.
                   // Round 2 passes forceAutoToolChoice so OPP_INTENT cannot force a second call.
                   tools: ALL_TOOL_DEFS,
@@ -2119,7 +2205,7 @@ export async function POST(request: NextRequest) {
               });
               if (r.ok) {
                 const oj = await r.json();
-                plannerOutputCalls.push(outputCall('openai', t.model, oj, plannerMaxTokens));
+                plannerOutputCalls.push(outputCall('openai', t.model, oj, oCeiling));
                 return { ok: true, json: oj };
               }
               return { ok: false, status: r.status, detail: (await r.text().catch(() => '')).slice(0, 300) };
@@ -2127,6 +2213,8 @@ export async function POST(request: NextRequest) {
               // Timed out (AbortSignal.timeout does not stop the provider's work), lost without an HTTP response, or an
               // unreadable reply: the request may still be billed, with usage unknown.
               plannerBilledFailures.push({ model: t.model, usage: null });
+              // Logged with an unknown (NULL) cost, never $0: it keeps the turn's spending hold until it expires.
+              turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat_tool_round', job: 'planner_failed', provider: t.provider, model: t.model }));
               return { ok: false, status: null, detail: String((e as Error)?.message || e) };
             }
           };
@@ -3181,14 +3269,21 @@ export async function POST(request: NextRequest) {
           // object, so cost attribution (esp. gpt-4o Chat) would log $0. The extra
           // frame is usage-only (empty choices) and the SSE parser already tolerates it.
           // reasoningEffort: a preview staging config's (#2970), else CHAT_ANSWER_REASONING_EFFORT, else undefined ('none').
-          // Answer step only; the planner always sends 'none'.
+          // Answer step only; the planner's effort is plannerEffortSetting.
           body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, reasoningEffort: answerReasoningEffort }), stream: true, stream_options: { include_usage: true } }),
         });
 
         // B2: explicit answer chain (primary, then supported fallbacks), each provider checked
         // against the private-data approved list. Provider error text goes to recordProviderEvent
         // only; the customer sees a fixed message from customer-errors.ts.
-        const answerChain = resolveAnswerChain(modelEnv, { primaryModel: staging?.config.answerPrimary ?? chatModel, primaryProvider: staging?.config.answerProvider })
+        // Production: Claude answers only with CHAT_CLAUDE_ANSWER=true and the Claude planner on (resolveAnswerPrimary); the
+        // OpenAI chat model then answers if Claude fails. A staging arm names its own answer model, as before.
+        // An arm that names neither an answer model nor CHAT_OPENAI_MODEL (current, current-fixed-tools) runs production
+        // routing on its env, so a baseline arm measures what production would answer with (armRoutesAnswer above).
+        const prodAnswer = armRoutesAnswer ? null : resolveAnswerPrimary(modelEnv, { overBudget: overBudgetEarly, openaiModel: chatModel });
+        const answerChain = resolveAnswerChain(modelEnv, armRoutesAnswer && staging
+          ? { primaryModel: staging.config.answerPrimary ?? chatModel, primaryProvider: staging.config.answerProvider }
+          : { primaryModel: prodAnswer!.model, primaryProvider: prodAnswer!.provider, secondary: prodAnswer!.provider === 'anthropic' ? { provider: 'openai', model: chatModel } : undefined })
           .filter((t) => {
             if (providerApprovedForPrivate(t.provider)) return true;
             void recordProviderEvent({ kind: 'answer_failure', provider: t.provider, model: t.model, detail: 'answer model skipped: provider not on the approved list for private data', userEmail: auth.email! });
@@ -3197,7 +3292,8 @@ export async function POST(request: NextRequest) {
         // Same for the answer step: the arm's answer provider was dropped before the first attempt (no fallback is flagged).
         {
           const want = staging?.config.answerProvider;
-          if (want && answerChain[0]?.provider !== want) {
+          if (ceilingDropsClaudeArm) turnTrace.notices.push('staging_arm_dropped:answer:anthropic:over_spend_ceiling');
+          else if (want && answerChain[0]?.provider !== want) {
             const target: AnswerTarget = { provider: want, model: staging?.config.answerPrimary ?? chatModel };
             turnTrace.notices.push(`staging_arm_dropped:answer:${want}:${!answerKey(modelEnv, target) ? 'no_api_key' : !providerApprovedForPrivate(want) ? 'not_on_sensitive_providers' : 'unavailable'}`);
           }
@@ -3262,15 +3358,18 @@ export async function POST(request: NextRequest) {
           turnTimings.answer_request_ms = sinceStart();
           try {
             r = t.provider === 'anthropic'
-              // Preview benchmark only (a staging config is the only way into the chain with 'anthropic').
+              // A staging arm's Claude answer, or production with CHAT_CLAUDE_ANSWER=true (resolveAnswerPrimary).
               ? await streamAnthropicAnswer(
                 new Anthropic({ apiKey: answerKey(modelEnv, t) || '' }),
-                anthropicAnswerParams(t.model, fit.messages, { maxTokens: MAX_TOKENS, effort: staging?.config.claudeEffort }),
+                anthropicAnswerParams(t.model, fit.messages, { maxTokens: MAX_TOKENS, effort: claudeEffortSetting }),
                 ctrl.signal,
               )
               : await streamFrom(ANSWER_ENDPOINTS[t.provider], answerKey(modelEnv, t) || '', t.model, fit.messages, ctrl.signal);
           } catch (e) {
             detail = String((e as Error)?.message || e).slice(0, 300);
+            // Sent, then timed out or lost before a response: it may still be billed, with usage unknown. Logged with
+            // an unknown (NULL) cost, never $0, so it keeps the turn's spending hold until it expires (as planner_failed).
+            turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'answer_failed', provider: t.provider, model: t.model }));
           } finally {
             clearTimeout(connectTimer);
           }
@@ -3353,8 +3452,9 @@ export async function POST(request: NextRequest) {
         const recordAnswerUsage = () => {
           if (answerUsageRecorded) return;
           answerUsageRecorded = true;
-          void recordLlmUsage({ userEmail: auth.email, tool: 'chat', provider: usedProvider, model: usedModel, usage: usageForCost || undefined });
+          turnCosts.track(recordLlmUsage({ userEmail: auth.email, tool: 'chat', provider: usedProvider, model: usedModel, usage: usageForCost || undefined }));
         };
+        turnUsageRecorders.push(recordAnswerUsage);
         const reader = groqRes.body.getReader();
         answerReader = reader;
         const decoder = new TextDecoder();
@@ -3757,12 +3857,20 @@ export async function POST(request: NextRequest) {
       } finally {
         stopHeartbeat();
         clearTimeout(watchdog);
-        researchSettled();
-        // Any path that did not settle the turn (provider failure, early return, thrown error) leaves it
-        // free and re-askable. The update matches only this claim, so it can never undo a completed turn.
-        if (claimToken && turnId && !turnSettled) {
-          await failCardTurn({ turnId, claimToken, reason: 'turn_error' })
-            .catch((e) => console.error('[chat] card turn fail-mark failed:', (e as Error)?.message));
+        try {
+          for (const record of turnUsageRecorders) record();
+          // The month now holds what this turn's calls logged, not the estimate held before it ran: the hold is released
+          // only once those rows are saved with a known cost (a failed or unpriced save keeps it until it expires).
+          await endTurnHold(ceilingDecision, turnCosts);
+          // Any path that did not settle the turn (provider failure, early return, thrown error) leaves it
+          // free and re-askable. The update matches only this claim, so it can never undo a completed turn.
+          if (claimToken && turnId && !turnSettled) {
+            await failCardTurn({ turnId, claimToken, reason: 'turn_error' })
+              .catch((e) => console.error('[chat] card turn fail-mark failed:', (e as Error)?.message));
+          }
+        } finally {
+          // Only now may the function stop: the hold is released (or deliberately kept) and the turn is marked.
+          turnLifetimeSettled();
         }
       }
     },

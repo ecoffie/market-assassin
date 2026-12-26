@@ -1,5 +1,5 @@
 {
-  "note": "The extraction eval's candidates, all through one OpenRouter key (OPENROUTER_API_KEY). Use with --models scripts/extraction-eval/models-openrouter.json. The first three are today's production extraction chain (src/lib/llm/call-llm.ts), pinned to the upstream provider production uses (Groq, OpenAI) with fallbacks off, so their speed and output match production. The rest are challengers from the Mindy Model Benchmarks dashboard's extraction job, at the effort level the dashboard scored. Prices are USD per 1M tokens, copied from OpenRouter's model API (the pinned provider's endpoint price where pinned) on 2026-12-06; reasoning tokens bill as output. Re-check before trusting a cost column.",
+  "note": "The extraction eval's candidates, all through one OpenRouter key (OPENROUTER_API_KEY). Use with --models scripts/extraction-eval/models-openrouter.json. The first three are today's production extraction chain (src/lib/llm/call-llm.ts), pinned to the upstream provider production uses (Groq, OpenAI) with fallbacks off, so their speed and output match production. The rest are challengers from the Mindy Model Benchmarks dashboard's extraction job, at the effort level the dashboard scored. Prices are USD per 1M tokens, copied from OpenRouter's model API (the pinned provider's endpoint price where pinned) on 2026-12-06; reasoning tokens bill as output. Re-check before trusting a cost column. A spec's optional max_tokens replaces the caller's output limit for that model; reasoning tokens count against it.",
   "models": [
     {
       "id": "baseline/groq-llama-3.1-8b",
@@ -69,7 +69,8 @@
       "price_in_per_m": 0.3,
       "price_out_per_m": 1.2,
       "price_source": "OpenRouter, 2026-12-06",
-      "extra_body": { "reasoning": { "effort": "high" } }
+      "extra_body": { "reasoning": { "effort": "high" } },
+      "max_tokens": 16000
     },
     {
       "id": "xiaomi/mimo-v2.6-flash",

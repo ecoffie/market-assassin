@@ -244,7 +244,8 @@ function stateOf(text: string): Status {
 }
 
 /** One tool call of the turn. `is_error`: the executor marked it failed (timeout, refusal) — never evidence. */
-export type ToolCallEvidence = { tool: string; result_excerpt: string; is_error?: boolean };
+/** One tool call as the harness sees it. `args` (optional) is what the model asked for, used to tell which record an opener inspected. */
+export type ToolCallEvidence = { tool: string; result_excerpt: string; is_error?: boolean; args?: unknown };
 
 /** Mindy's evidence status per requirement, from the calls made so far. */
 export function statusV2(reqs: Req[], calls: ToolCallEvidence[]) {

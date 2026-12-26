@@ -35,6 +35,8 @@ vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: vi.fn(async () => 
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: vi.fn() }));
 vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => ({}), loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => '' }));
 vi.mock('@/lib/llm/usage-cost', () => ({ isUserOverBudget: vi.fn(async () => h.overBudget), recordLlmUsage: vi.fn(async () => {}) }));
+// The monthly spending ceiling (spend-ceiling.ts) reads the same month spend; mirror this file's budget state.
+vi.mock('@/lib/llm/spend-ceiling', async (orig) => ({ ...(await orig<typeof import('@/lib/llm/spend-ceiling')>()), reserveSpendCeiling: vi.fn(async () => ({ state: (h.overBudget ? 'over' as const : 'under' as const), release: async () => {} })) }));
 vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: vi.fn(async () => {}) }));
 vi.mock('@/lib/chat/mentioned-notice', () => ({ resolveMentionedNotice: vi.fn(async () => ({ status: 'none' })), answerUsesNotice: () => false }));
 vi.mock('@/lib/chat/card-chat-turns', () => ({ parseTurnId: () => null, claimCardTurn: vi.fn(), completeCardTurn: vi.fn(), failCardTurn: vi.fn() }));
@@ -214,6 +216,12 @@ describe('research trace_usage carries each request\'s usage (trace only)', () =
     expect(perRequest).toBeCloseTo(0.013, 5);
     // What the sum alone would have been charged: every token at the long-context rate.
     expect(costOf('claude-haiku-5-5', tu.answer.usage)).toBeCloseTo(0.065, 5);
+    // The billed-usage row (llm_usage_log) carries the same per-request list, so its cost is $0.013, not $0.065.
+    const { recordLlmUsage } = await import('@/lib/llm/usage-cost');
+    const row = vi.mocked(recordLlmUsage).mock.calls.map((c) => c[0]).find((p) => p.job === 'research_mode');
+    expect(row?.requests).toHaveLength(2);
+    const { usageRow } = await vi.importActual<typeof import('@/lib/llm/usage-cost')>('@/lib/llm/usage-cost');
+    expect(usageRow(row!).legacy.cost_usd).toBe(0.013);
   });
 });
 

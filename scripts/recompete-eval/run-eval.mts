@@ -75,7 +75,8 @@ async function mindyContext(c: RecompeteCase): Promise<string> {
 // ---- Challenger verification (USAspending, cached) ----
 const cachePath = join(OUT_DIR, 'challenger-cache.json');
 const cache: Record<string, boolean> = existsSync(cachePath) ? JSON.parse(readFileSync(cachePath, 'utf8')) : {};
-async function wonHere(name: string, c: RecompeteCase): Promise<boolean> {
+/** true/false only when a USAspending search succeeded; null (never cached) when the check itself failed. */
+async function wonHere(name: string, c: RecompeteCase): Promise<boolean | null> {
   const key = `${name.toLowerCase()}|${c.agency}|${c.naics}`;
   if (key in cache) return cache[key];
   const body = {
@@ -88,20 +89,27 @@ async function wonHere(name: string, c: RecompeteCase): Promise<boolean> {
     fields: ['Award ID', 'Recipient Name'], limit: 10, page: 1,
   };
   for (let i = 0; ; i++) {
-    const res = await fetch('https://api.usaspending.gov/api/v2/search/spending_by_award/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    if (res.ok) {
-      const r = await res.json() as { results?: Array<Record<string, string>> };
-      const ok = (r.results ?? []).some((x) => sameCompany(x['Recipient Name'] ?? '', name));
-      cache[key] = ok;
-      return ok;
-    }
-    if (i >= 3 || res.status === 400 || res.status === 422) { cache[key] = false; return false; }
+    let res: Response | null = null;
+    try {
+      res = await fetch('https://api.usaspending.gov/api/v2/search/spending_by_award/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      if (res.ok) {
+        const r = await res.json() as { results?: Array<Record<string, string>> };
+        const ok = (r.results ?? []).some((x) => sameCompany(x['Recipient Name'] ?? '', name));
+        cache[key] = ok;
+        return ok;
+      }
+    } catch { /* network error or unreadable body: retry below */ }
+    // A failed check is unknown, not "this firm never won here": return null and cache nothing, so a rerun retries.
+    if (i >= 3 || res?.status === 400 || res?.status === 422) return null;
     await sleep(2000 * 2 ** i);
   }
 }
 
 // ---- Run ----
-const summaries: Array<Summary & { fingerprint: string }> = [];
+// challengers_unchecked: named challengers whose USAspending check failed (verified === null). summarize() already
+// counts only true as verified and only false as unverified, so these are unknown, never "never won here".
+type Run = Summary & { fingerprint: string; challengers_unchecked?: number };
+const summaries: Run[] = [];
 for (const s of systems) {
   process.stdout.write(`\n=== ${s.id} (${cases.length} cases) `);
   const rows = await pool(cases, concurrency, async (c): Promise<CaseResult & { raw?: string; error?: string }> => {
@@ -129,14 +137,14 @@ for (const s of systems) {
     }
   });
   writeFileSync(cachePath, JSON.stringify(cache));
-  const summary = { ...summarize(s.id, rows), fingerprint };
+  const summary: Run = { ...summarize(s.id, rows), fingerprint, challengers_unchecked: rows.flatMap((r) => r.challengers).filter((c) => c.verified === null).length };
   summaries.push(summary);
   writeJson(join(OUT_DIR, 'runs', `${slug(s.id)}.json`), { system: s, prompt_version: PROMPT_VERSION, fingerprint, summary, rows, ran_at: new Date().toISOString() });
-  console.log(`\n  stated accuracy ${pct(summary.stated_accuracy)}  made up ${pct(summary.made_up_rate)}  coverage ${pct(summary.coverage_accuracy)}  challengers ${summary.challengers_verified}/${summary.challengers_named}  cost ${summary.cost_usd_total == null ? 'unknown' : '$' + summary.cost_usd_total.toFixed(3)}`);
+  console.log(`\n  stated accuracy ${pct(summary.stated_accuracy)}  made up ${pct(summary.made_up_rate)}  coverage ${pct(summary.coverage_accuracy)}  challengers ${summary.challengers_verified}/${summary.challengers_named}${summary.challengers_unchecked ? ` (${summary.challengers_unchecked} unchecked)` : ''}  cost ${summary.cost_usd_total == null ? 'unknown' : '$' + summary.cost_usd_total.toFixed(3)}`);
 }
 
 const comparePath = join(OUT_DIR, 'compare.json');
-const earlier: Array<Summary & { fingerprint: string }> = existsSync(comparePath) ? JSON.parse(readFileSync(comparePath, 'utf8')).runs : [];
+const earlier: Run[] = existsSync(comparePath) ? JSON.parse(readFileSync(comparePath, 'utf8')).runs : [];
 const runs = [...earlier.filter((e) => e.fingerprint === fingerprint && !summaries.some((x) => x.system === e.system)), ...summaries];
 writeJson(comparePath, { runs, fingerprint, updated_at: new Date().toISOString() });
 function pct(x: number | null | undefined): string { return (x == null ? 'n/a' : `${(x * 100).toFixed(1)}%`); }
@@ -144,7 +152,7 @@ const md = [
   `# Recompete facts test — ${cases.length} contracts ending in 2027 (key frozen ${meta.frozen_at.slice(0, 10)})`, '',
   '| System | Right when it answered | Made-up facts | Right out of all facts | Said "don\'t know" | Challengers verified | Cost | p50 time |',
   '|---|---|---|---|---|---|---|---|',
-  ...runs.map((r) => `| ${r.system} | ${pct(r.stated_accuracy)} | ${pct(r.made_up_rate)} | ${pct(r.coverage_accuracy)} | ${pct(r.abstain_rate)} | ${r.challengers_verified}/${r.challengers_named} | ${r.cost_usd_total == null ? 'unknown' : '$' + r.cost_usd_total.toFixed(2)} | ${(r.ms_p50 / 1000).toFixed(1)}s |`),
+  ...runs.map((r) => `| ${r.system} | ${pct(r.stated_accuracy)} | ${pct(r.made_up_rate)} | ${pct(r.coverage_accuracy)} | ${pct(r.abstain_rate)} | ${r.challengers_verified}/${r.challengers_named}${r.challengers_unchecked ? ` (${r.challengers_unchecked} unchecked)` : ''} | ${r.cost_usd_total == null ? 'unknown' : '$' + r.cost_usd_total.toFixed(2)} | ${(r.ms_p50 / 1000).toFixed(1)}s |`),
   '', '## By field (right / graded)', '',
   `| System | ${FIELDS.join(' | ')} |`, `|---|${FIELDS.map(() => '---').join('|')}|`,
   ...runs.map((r) => `| ${r.system} | ${FIELDS.map((f) => { const b = r.by_field[f]; return b ? `${b.correct}/${b.graded}` : '-'; }).join(' | ')} |`),

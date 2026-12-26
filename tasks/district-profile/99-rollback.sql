@@ -1,0 +1,10 @@
+-- ─────────────────────────────────────────────────────────────────────────────────────────────
+-- 99 — ROLLBACK (every line commented; uncomment only on Eric's word)   ⛔ NOT EXECUTED
+-- ─────────────────────────────────────────────────────────────────────────────────────────────
+-- These three tables are new and nothing else reads them except the district profile, which then
+-- reports itself unavailable (never zeros). Dropping them touches no other table. The weekly
+-- ingest's facts step skips itself when award_district_facts does not exist.
+--
+-- DROP TABLE IF EXISTS district_top;
+-- DROP TABLE IF EXISTS district_annual;
+-- DROP TABLE IF EXISTS award_district_facts;

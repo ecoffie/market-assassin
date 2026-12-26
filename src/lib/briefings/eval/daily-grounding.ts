@@ -14,6 +14,7 @@
  * Company names the model suggests as teaming primes (targetPrimes, "Acme Systems Inc" in a rationale) are reported
  * as `unsourced` but do not fail: suggesting a prime is advice, not a claim about the input.
  */
+import { incumbentNotShownAsWritten } from '../delivery/incumbent-grounding';
 import { ungroundedFiguresInText } from '@/lib/ask-mindy/figure-grounding';
 import { namesIn } from '@/lib/ask-mindy/harness/names';
 
@@ -93,9 +94,12 @@ const ORG_COMPANY = /\b(inc|llc|corp|corporation|company|co|ltd|llp|lp|pllc|tech
  * Facts the briefing states that its input does not contain.
  * @param evidence the user prompt the model was given (the rows it may cite)
  * @param agencies every agency / sub-agency / office name in that input (for initials such as "DISA")
+ * @param holders the holder names the input shows (briefingHolders); when given, incumbents are checked against them
  */
-export function groundBriefing(b: DailyBriefingOutput, evidence: string, agencies: readonly string[]): GroundingResult {
-  const text = briefingText(b);
+export function groundBriefing(b: DailyBriefingOutput, evidence: string, agencies: readonly string[], holders?: readonly string[]): GroundingResult {
+  // With a holder list the incumbent field is checked by the briefing's own rule below, so the name and agency scans
+  // skip it (a holder spelled "L3Harris Research Center" is not an agency).
+  const text = briefingText(holders ? { ...b, opportunities: b.opportunities?.map((o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'incumbent'))) } : b);
   const ev = words(evidence);
   const evCompact = evidence.toUpperCase().replace(/-/g, '');
   const initials = new Set(agencies.flatMap(agencyInitials));
@@ -122,10 +126,17 @@ export function groundBriefing(b: DailyBriefingOutput, evidence: string, agencie
     for (const field of [...str(o.agency), ...str(o.subAgency)]) {
       for (const part of field.split(/\s*(?:\/|>|›|\(|\)|,|;|\s[-–—]\s)\s*/)) if (!agencyOk(part)) add('agency', part.trim());
     }
-    for (const name of str(o.incumbent).flatMap(incumbentNames)) if (!companyIn(name, ev)) add('incumbent', name);
+    if (holders) {
+      // The briefing's own rule (incumbent-grounding.ts): flag every incumbent the briefing would not show as the model
+      // wrote it: a description, "None", a shortened name, a holder next to an unlisted company. Spelling differences
+      // the briefing treats as the same holder (case, punctuation, "&"/"and", legal words) are not flagged.
+      if (incumbentNotShownAsWritten(o.incumbent, holders)) add('incumbent', str(o.incumbent).join('; ').trim() || '(empty)');
+    } else {
+      for (const name of str(o.incumbent).flatMap(incumbentNames)) if (!companyIn(name, ev)) add('incumbent', name);
+    }
   }
   // "Department of ..." in free text.
-  for (const m of text.matchAll(/\bDepartment of (?:the )?[A-Z][a-z]+(?:\s+(?:and\s+)?[A-Z][a-z]+)*/g)) if (!agencyOk(m[0])) add('agency', m[0]);
+  for (const m of text.matchAll(/\bDepartment of (?:the )?[A-Z][a-z]+(?: +(?:and +)?[A-Z][a-z]+)*/g)) if (!agencyOk(m[0])) add('agency', m[0]);
   // Offices, commands, installations (namesIn); company-shaped names are advice, reported only.
   for (const n of namesIn(text)) {
     if (ORG_COMPANY.test(n)) { if (!companyIn(n, ev)) unsourced.add(n); continue; }

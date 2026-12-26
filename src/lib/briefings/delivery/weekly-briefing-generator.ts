@@ -26,6 +26,8 @@ import {
   sanitizeWeeklyOpportunities,
 } from '../opportunity-sanitize';
 import type { WeeklyContract } from '../weekly-contracts';
+import { profileTargetAgencies } from '@/lib/profile/agencies-provenance';
+import { readSettingsWithAgenciesSource } from '@/lib/profile/agencies-write-guard';
 
 export interface WeeklyOpportunityAnalysis {
   rank: number;
@@ -101,6 +103,7 @@ export interface PrecomputedWeeklyBriefing {
     status: string;
     marketMatchReason: string;
     agency: string;
+    subAgency?: string;
     incumbent: string;
     value: number;
     window: string;
@@ -316,11 +319,11 @@ export async function generateWeeklyBriefing(
     // Get user profile from unified table. maybeSingle + surface { error }: a
     // column drift here nulls the whole query → silent FALLBACK_NAICS generic
     // weekly for every user (swallowed-error class).
-    const { data: profileData, error: profileErr } = await supabase
-      .from('user_notification_settings')
-      .select('aggregated_profile, naics_codes, agencies, keywords, primary_industry')
-      .eq('user_email', userEmail)
-      .maybeSingle();
+    const { data: profileData, error: profileErr } = await readSettingsWithAgenciesSource(
+      supabase,
+      userEmail,
+      'aggregated_profile, naics_codes, agencies, keywords, primary_industry',
+    );
     if (profileErr) console.error(`[WeeklyBriefingGen] profile query error for ${userEmail}:`, profileErr.message);
 
     // Use fallback if no profile
@@ -622,6 +625,7 @@ Return ONLY valid JSON.`;
     status: String(row.status),
     marketMatchReason: String(row.marketMatchReason),
     agency: String(row.agency || ''),
+    ...(row.subAgency ? { subAgency: String(row.subAgency) } : {}),
     incumbent: String(row.incumbent || ''),
     value: Number(row.value) || 0,
     window: String(row.window || row.status),
@@ -669,7 +673,8 @@ function buildProfile(profileData: Record<string, unknown>) {
   const aggregated = profileData.aggregated_profile as Record<string, unknown> | null;
   return {
     naics_codes: extractArray(aggregated?.naics_codes || profileData.naics_codes),
-    agencies: extractArray(aggregated?.agencies || profileData.agencies),
+    // A confirmed list wins over search-derived agencies (#3588).
+    agencies: profileTargetAgencies(profileData),
     keywords: extractArray(aggregated?.keywords || profileData.keywords),
     business_description: typeof profileData.business_description === 'string' ? profileData.business_description : null,
     watched_companies: extractArray(aggregated?.watched_companies || profileData.watched_companies),
