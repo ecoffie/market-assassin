@@ -93,7 +93,7 @@ interface WeeklyBriefing {
   opportunities: WeeklyOpportunity[];
   teamingPlays: WeeklyTeamingPlay[];
   /** On the template only (linked-plays.ts): never emailed or logged under this name. */
-  linkedPlays?: WeeklyTeamingPlay[];
+  linkedPlays?: { plays?: WeeklyTeamingPlay[] };
   marketSignals: { headline: string; source: string; implication: string; actionRequired: boolean }[];
   calendar: { sourceId?: string; date: string; event: string; type: string; priority: string }[];
 }
@@ -431,7 +431,7 @@ function getSupabase() {
         // our own code recorded, when that opportunity passed their list. No signal has such a record.
         if (keptSourceIds) {
           const seen = new Set<string>();
-          briefing.teamingPlays = keepLinkedToOpportunities(templateBriefing.linkedPlays, keptSourceIds).kept
+          briefing.teamingPlays = keepLinkedToOpportunities(templateBriefing.linkedPlays?.plays, keptSourceIds).kept
             .filter((play) => !seen.has(play.sourceId!) && seen.add(play.sourceId!))
             .slice(0, MAX_PLAYS)
             .map((play, idx) => ({ ...play, playNumber: idx + 1 }));

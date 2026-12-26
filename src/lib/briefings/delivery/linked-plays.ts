@@ -16,6 +16,8 @@ import { fetchBriefingAudienceCandidates, type BriefingAudienceUser } from './ro
 import type { PrecomputedWeeklyBriefing, WeeklyTeamingPlay } from './weekly-briefing-generator';
 
 export type LinkedTeamingPlay = WeeklyTeamingPlay & { sourceId: string };
+/** `linkedPlays` on a stored template. `rev` goes up with every save, so two runs can never overwrite each other. */
+export interface LinkedPlays { rev: number; plays: LinkedTeamingPlay[] }
 export type PlayOpportunity = Pick<PrecomputedWeeklyBriefing['opportunities'][number],
   'sourceId' | 'title' | 'agency' | 'subAgency' | 'incumbent' | 'value' | 'status' | 'naicsCode'>;
 export type AudienceMember = Pick<BriefingAudienceUser, 'naics_codes' | 'agencies' | 'agencies_source'>
@@ -103,12 +105,12 @@ async function within<T>(ms: number, label: string, work: (signal: AbortSignal) 
 }
 
 /**
- * Add `linkedPlays` to this week's stored templates that lack them. Never throws, and never runs past `deadlineMs`:
+ * Add `linkedPlays` to this week's stored templates, and fill in any play an earlier run could not write. Never throws, and never runs past `deadlineMs`:
  * every read, model call and save is bounded by it. Whatever is left is picked up by the job's next run. `waiting` is
  * null when the templates were never read, so how many are left is unknown.
  *
  * The customers are the send's own audience, so a play is written for exactly the people who could be sent it.
- * A save only lands on the template it was written from, and only if no other run has added plays: first one wins.
+ * A save only lands on the template it was written from, and only if no other run has saved plays since: first one wins.
  */
 export async function addLinkedPlays(db: SupabaseClient, weekOf: string, deadlineMs: number): Promise<{ updated: number; waiting: number | null }> {
   let updated = 0;
@@ -127,23 +129,29 @@ export async function addLinkedPlays(db: SupabaseClient, weekOf: string, deadlin
 
     waiting = 0;
     for (const t of templates ?? []) {
-      const content = t.briefing_content as (PrecomputedWeeklyBriefing & { linkedPlays?: LinkedTeamingPlay[] }) | null;
-      if (!content || content.linkedPlays) continue;
-      const targets = playTargets(content.opportunities, wantedByConfirmed(customers, String(t.naics_profile).match(/\d+/g) ?? []));
+      const content = t.briefing_content as (PrecomputedWeeklyBriefing & { linkedPlays?: LinkedPlays }) | null;
+      if (!content) continue;
+      const have = content.linkedPlays;
+      const written = new Set(have?.plays.map((p) => p.sourceId));
+      const targets = playTargets(content.opportunities, wantedByConfirmed(customers, String(t.naics_profile).match(/\d+/g) ?? [])).filter((o) => !written.has(o.sourceId));
       if (targets.length === 0) continue;
       if (left() < MIN_BUDGET_MS) { waiting++; continue; }
-      const linkedPlays = await generateLinkedPlays(targets, {
+      const added = await generateLinkedPlays(targets, {
         timeoutMs: Math.min(LINKED_PLAY_TIMEOUT_MS, left() - SAVE_MS), systemDates: [...dateKeys(weekOf), ...dateKeys(new Date().toISOString())],
       });
-      if (linkedPlays.length === 0) { waiting++; continue; }
-      const { count, error } = await within(left(), 'save', (signal) => db.from('briefing_templates')
-        .update({ briefing_content: { ...content, linkedPlays } }, { count: 'exact' })
-        .eq('naics_profile_hash', t.naics_profile_hash).eq('template_date', weekOf).eq('briefing_type', 'weekly')
-        // The template this was written from: not rewritten since, and no plays added by another run.
-        .eq('generated_at', t.generated_at)
-        .eq('briefing_content->>processingTimeMs', String(content.processingTimeMs))
-        .is('briefing_content->linkedPlays', null)
-        .abortSignal(signal));
+      if (added.length < targets.length) waiting++;
+      if (added.length === 0) continue;
+      const linkedPlays: LinkedPlays = { rev: (have?.rev ?? 0) + 1, plays: [...(have?.plays ?? []), ...added] };
+      const { count, error } = await within(left(), 'save', (signal) => {
+        const update = db.from('briefing_templates')
+          .update({ briefing_content: { ...content, linkedPlays } }, { count: 'exact' })
+          .eq('naics_profile_hash', t.naics_profile_hash).eq('template_date', weekOf).eq('briefing_type', 'weekly')
+          // The template this was written from: not rewritten since, and no plays saved by another run.
+          .eq('generated_at', t.generated_at)
+          .eq('briefing_content->>processingTimeMs', String(content.processingTimeMs));
+        const rev = 'briefing_content->linkedPlays->>rev';
+        return (have ? update.eq(rev, String(have.rev)) : update.is(rev, null)).abortSignal(signal);
+      });
       if (error) throw new Error(`save: ${error.message}`);
       if (count) updated++;
       else console.log(`[LinkedPlays] ${t.naics_profile_hash.slice(0, 8)}: another run changed this template first, left as it is`);

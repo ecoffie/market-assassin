@@ -5,11 +5,10 @@ import { NextRequest } from 'next/server';
 const h = vi.hoisted(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://fake.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake';
-  return { events: [] as string[], templates: [] as Record<string, unknown>[], audience: (async () => []) as () => Promise<unknown[]>, readMs: 0, saveMs: 0, beforeSave: null as null | (() => void), sharedMs: 0, linked: 'ok' as 'ok' | 'hang', start: 0 };
+  return { events: [] as string[], templates: [] as Record<string, unknown>[], audience: (async () => []) as () => Promise<unknown[]>, readMs: 0, saveMs: 0, beforeSave: null as null | (() => void), sharedMs: 0, linked: 'ok' as 'ok' | 'hang', down: '', start: 0 };
 });
 const field = vi.hoisted(() => (r: Record<string, unknown>, c: string): unknown => {
-  const [col, key] = c.split(/->>?/);
-  const v = key ? (r[col] as Record<string, unknown> | null)?.[key] : r[c];
+  const v = c.split(/->>?/).reduce<unknown>((o, k) => (o as Record<string, unknown> | null | undefined)?.[k], r);
   return c.includes('->>') && v != null ? String(v) : v ?? null;
 });
 const at = (e: string) => h.events.push(`${e}@${Math.round((Date.now() - h.start) / 1000)}`);
@@ -61,7 +60,7 @@ vi.mock('@/lib/briefings/delivery/llm-router', async (orig) => ({
   generateBriefingJson: async (_t: string, _s: string, prompt: string) => {
     const shared = prompt.includes('GROUNDED OPPORTUNITIES');
     if (shared) await new Promise((r) => setTimeout(r, h.sharedMs));
-    else { at('call'); if (h.linked === 'hang') await new Promise(() => undefined); }
+    else { at('call'); if (h.linked === 'hang') await new Promise(() => undefined); if (h.down && prompt.includes(h.down)) throw new Error('down'); }
     return { text: JSON.stringify({ strategyName: 'A play', suggestedOpener: 'Hello' }), provider: 'fake', model: 'fake' };
   },
 }));
@@ -77,7 +76,7 @@ const run = async () => {
   await vi.runAllTimersAsync();
   return (await res).json();
 };
-const plays = () => (h.templates[0].briefing_content as { linkedPlays?: Array<{ sourceId: string }> }).linkedPlays?.map((p) => p.sourceId);
+const plays = () => (h.templates[0].briefing_content as { linkedPlays?: { plays: Array<{ sourceId: string }> } }).linkedPlays?.plays.map((p) => p.sourceId);
 const WEEK = '2027-01-04';
 /** A stored template with no linked plays yet. */
 const runWithoutPlays = async () => {
@@ -89,7 +88,7 @@ const runWithoutPlays = async () => {
 
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-31T20:00:00Z'));
-  h.events.length = 0; h.templates.length = 0; h.sharedMs = 0; h.readMs = 0; h.saveMs = 0; h.beforeSave = null; h.linked = 'ok'; h.audience = people(ED);
+  h.events.length = 0; h.templates.length = 0; h.sharedMs = 0; h.readMs = 0; h.saveMs = 0; h.beforeSave = null; h.linked = 'ok'; h.down = ''; h.audience = people(ED);
   for (const m of ['log', 'warn', 'error'] as const) vi.spyOn(console, m).mockImplementation(() => undefined);
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -143,6 +142,29 @@ it('two overlapping runs: the first to save wins, and the other reports no updat
   await vi.runAllTimersAsync();
   expect((await both).map((r) => r.updated).sort()).toEqual([0, 1]);
   expect(h.events.filter((e) => e.startsWith('linked'))).toHaveLength(1);
+});
+
+it('a play that failed is written by the next run, and the ones already saved are kept', async () => {
+  h.audience = people({ ...ED, agencies: ['Department of Education', 'Department of Veterans Affairs'] });
+  h.down = 'Veterans';
+  expect(await run()).toMatchObject({ linkedPlays: { updated: 1, waiting: 1 } });
+  expect(plays()).toEqual(['ED-1']);
+  h.down = '';
+  h.events.length = 0;
+  expect(await run()).toMatchObject({ linkedPlays: { updated: 1, waiting: 0 } });
+  expect(plays()).toEqual(['ED-1', 'VA-1']);
+  expect(h.events.filter((e) => e.startsWith('call'))).toHaveLength(1); // only the missing one
+});
+
+it('two overlapping runs filling in a missing play: the first wins, nothing is lost', async () => {
+  h.audience = people({ ...ED, agencies: ['Department of Education', 'Department of Veterans Affairs'] });
+  h.down = 'Veterans';
+  await run();
+  h.down = ''; h.saveMs = 10; h.events.length = 0;
+  const both = Promise.all([addLinkedPlays(db() as never, WEEK, Date.now() + 200_000), addLinkedPlays(db() as never, WEEK, Date.now() + 200_000)]);
+  await vi.runAllTimersAsync();
+  expect((await both).map((r) => r.updated).sort()).toEqual([0, 1]);
+  expect(plays()).toEqual(['ED-1', 'VA-1']);
 });
 
 it('a template rewritten after it was read is never replaced, even in the same millisecond', async () => {

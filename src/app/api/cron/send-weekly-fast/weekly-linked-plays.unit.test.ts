@@ -17,8 +17,7 @@ const h = vi.hoisted(() => {
   };
 });
 const at = vi.hoisted(() => (r: Record<string, unknown>, c: string): unknown => {
-  const [col, key] = c.split(/->>?/);
-  const v = key ? (r[col] as Record<string, unknown> | null)?.[key] : r[c];
+  const v = c.split(/->>?/).reduce<unknown>((o, k) => (o as Record<string, unknown> | null | undefined)?.[k], r);
   return c.includes('->>') && v != null ? String(v) : v ?? null;
 });
 /** A small stateful table store: filters, upserts and updates really apply. */

@@ -72,7 +72,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('weekly briefing: a confirmed agency list bounds plays and signals too', () => {
   it('teaming plays: only the one linked to a kept opportunity is emailed and logged', async () => {
-    const [c] = await send([CONFIRMED], { linkedPlays: linked(PLAYS) });
+    const [c] = await send([CONFIRMED], { linkedPlays: { rev: 1, plays: linked(PLAYS) } });
     expect(c.log.opportunities.map((o) => o.sourceId)).toEqual(['ed-1']);
     expect(c.html).toContain('Education Data Partnership');
     for (const out of ['VA Records Partnership', 'SSA Systems Partnership']) expect(c.html).not.toContain(out);
@@ -87,7 +87,7 @@ describe('weekly briefing: a confirmed agency list bounds plays and signals too'
   });
 
   it('malformed shared or linked plays never stop a confirmed customer\'s email', async () => {
-    for (const bad of [{}, 'x', null]) {
+    for (const bad of [{}, 'x', null, { plays: {} }]) {
       const [c] = await send([CONFIRMED], { teamingPlays: bad, linkedPlays: bad });
       expect(c.log.teamingPlays).toEqual([]);
       h.sent.length = 0; h.logged.length = 0;
@@ -119,7 +119,7 @@ describe('weekly briefing: a confirmed agency list bounds plays and signals too'
   });
 
   it('the text email still has no teaming plays, for anyone', async () => {
-    for (const m of await send([CONFIRMED, UNCONFIRMED], { linkedPlays: linked(PLAYS) })) expect(m.text).not.toMatch(/teaming|Partnership/i);
+    for (const m of await send([CONFIRMED, UNCONFIRMED], { linkedPlays: { rev: 1, plays: linked(PLAYS) } })) expect(m.text).not.toMatch(/teaming|Partnership/i);
   });
 
   it('without a confirmed list, an empty plays section looks as it did before', async () => {
