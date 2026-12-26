@@ -41,13 +41,12 @@ const STATE_CODE_TO_NAME: Record<string, string> = {
   'PR': 'Puerto Rico', 'VI': 'Virgin Islands', 'GU': 'Guam',
 };
 
-// Set when any count query FAILED. A failure and a genuinely empty market both produce 0,
-// and the UI renders "0 opportunities match your profile" either way — so the caller has to
-// be told which one it is.
-let statsDegraded = false;
-
 export async function GET(request: NextRequest) {
-  statsDegraded = false;   // per-request; a warm lambda serves many callers
+  // Set when any count query FAILED. A failure and a genuinely empty market both produce 0,
+  // and the UI renders "0 opportunities match your profile" either way — so the caller has to
+  // be told which one it is. Local to this request: a warm lambda serves concurrent callers
+  // from one module, so a module-level flag let one request's reset or failure clobber another's.
+  let statsDegraded = false;
   const { searchParams } = new URL(request.url);
   const email = searchParams.get('email')?.toLowerCase().trim();
 
