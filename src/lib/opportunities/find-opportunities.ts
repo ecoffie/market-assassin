@@ -348,6 +348,8 @@ export interface FindOpportunitiesResult {
     agency: string | null;
     timeframe: FindOpportunitiesInput['timeframe'];
     set_aside: string | null;
+    /** Present when the set_aside value names no set-aside Mindy recognises: the value, which filtered nothing. */
+    set_aside_not_applied?: string;
     horizons_requested: HorizonKey[];
     interpreted_as: Record<HorizonKey, string>;
     /** Present when location/states were passed. */
@@ -786,6 +788,13 @@ function consumedFor(plan: DiscoveryPlan, horizon: HorizonKey, stage: Acquisitio
   return out;
 }
 
+/** Says, in the customer's words, that a set_aside value filtered nothing (signed-in run at 8a473bdb4: a value Mindy did
+ *  not read came back looking like a filtered result). */
+export function setAsideNotAppliedNote(plan: DiscoveryPlan): string {
+  const v = plan.setAsideNotApplied;
+  return v ? `"${v}" is not a set-aside Mindy recognizes, so these results are NOT limited to any set-aside. Say so.` : '';
+}
+
 /** Resolve the customer request through CANONICAL DISCOVERY (src/lib/discovery). */
 function interpretQuery(input: FindOpportunitiesInput, company: CompanyAnchorResolution | null = null): InterpretedQuery {
   const policy = mcpDiscoveryPolicy(input);
@@ -801,7 +810,8 @@ function interpretQuery(input: FindOpportunitiesInput, company: CompanyAnchorRes
     plan,
     stateCode: plan.states.filter((s) => s !== UNRESOLVED_REGION_SENTINEL).join(',') || null,
     agency: plan.buyers.map((b) => b.requested).join(', '),
-    setAside: String(input.set_aside || '').trim() || plan.setAsides.join(','),
+    // A set_aside value that named no set-aside filtered nothing: never echo it as if it did.
+    setAside: (plan.setAsideNotApplied ? '' : String(input.set_aside || '').trim()) || plan.setAsides.join(','),
     openClosingDays: policy.open.closingDays || 0,
     recompeteMonths,
     forecastIncludePast: policy.forecast.includePastFiscalYears,
@@ -2108,6 +2118,7 @@ export async function findOpportunities(
         forecast_include_past: interpreted.forecastIncludePast,
       },
       set_aside: interpreted.setAside || null,
+      ...(interpreted.plan.setAsideNotApplied ? { set_aside_not_applied: interpreted.plan.setAsideNotApplied } : {}),
       horizons_requested: requested,
       interpreted_as: interpreted.interpreted,
       ...(interpreted.region ? { region: interpreted.region } : {}),
@@ -2117,7 +2128,7 @@ export async function findOpportunities(
     ...(company ? { company: companySummary(company, interpreted.plan) } : {}),
     presentation_note: blocked
       ? `${interpreted.plan.refinement} Ask the customer for it — do not present this as zero opportunities.`
-      : [plainEnglishInterpretation(mi), comingBackHostClaim(interpreted.searchText, coming_back.evidence_counts)]
+      : [plainEnglishInterpretation(mi), comingBackHostClaim(interpreted.searchText, coming_back.evidence_counts), setAsideNotAppliedNote(interpreted.plan)]
         .filter(Boolean)
         .join(' '),
     horizons,

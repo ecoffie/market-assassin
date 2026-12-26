@@ -39,9 +39,9 @@ export interface QueryIntent {
 // punctuation-stripped) query, so "8(a)", "8a", "8 a" all collapse to "8a".
 export const SET_ASIDE_SYNONYMS: { key: SetAsideKey; phrases: string[] }[] = [
   { key: 'edwosb', phrases: ['edwosb', 'economically disadvantaged women owned', 'economically disadvantaged woman owned', 'ed wosb'] },
-  { key: 'wosb',   phrases: ['wosb', 'women owned', 'woman owned', 'women owned small business', 'women-owned', 'wo sb'] },
+  { key: 'wosb',   phrases: ['wosb', 'women owned', 'woman owned', 'women owned small business', 'women-owned', 'wo sb', 'women contracts'] },
   { key: 'sdvosb', phrases: ['sdvosb', 'service disabled veteran owned', 'service disabled veteran', 'service-disabled', 'sdvo sb', 'disabled veteran'] },
-  { key: 'vosb',   phrases: ['vosb', 'veteran owned', 'veteran owned small business', 'veteran-owned', 'vet owned'] },
+  { key: 'vosb',   phrases: ['vosb', 'veteran owned', 'veteran owned small business', 'veteran-owned', 'vet owned', 'veteran contracts'] },
   { key: 'hubzone', phrases: ['hubzone', 'hub zone', 'historically underutilized'] },
   { key: '8a',     phrases: ['8a', '8 a', 'eight a', 'eighta', 'sba 8a', 'section 8a', '8a program'] },
   { key: 'isbee',  phrases: ['isbee', 'indian small business', 'buy indian', 'indian economic enterprise', 'native american small business'] },
@@ -111,7 +111,7 @@ export function resolveQueryIntent(raw: string): QueryIntent {
 export function pscToNaicsCodes(psc: string, limit = 6): string[] {
   try {
     // Lazy require to keep the crosswalk JSON out of the resolver's hot path unless a PSC is searched.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { getNAICSForPSC } = require('@/lib/utils/psc-crosswalk') as typeof import('@/lib/utils/psc-crosswalk');
     return getNAICSForPSC(psc, limit)
       .filter((m) => m.confidence === 'high' || m.confidence === 'medium')
@@ -181,4 +181,39 @@ export function setAsideOrExpr(key: SetAsideKey, opts: { codeCol?: string; textC
   if (opts.codeCol) for (const c of (SET_ASIDE_CODES[key] || [])) parts.push(ilikeFrag(opts.codeCol, c));
   for (const col of (opts.textCols || [])) for (const t of (SET_ASIDE_TEXT[key] || [])) parts.push(ilikeFrag(col, t));
   return parts.join(',');
+}
+
+/**
+ * Recompete set-aside VALUES: USASpending vocabulary as normalized into `recompete_opportunities.set_aside_enriched`
+ * by scripts/enrich-recompete-setaside.ts ('SB-Total', '8(a)', 'HUBZone', …). Neither SAM codes nor SAM text:
+ * "SB-Total" contains no "small business", so the SET_ASIDE_TEXT needles never match it. The raw sync column
+ * `set_aside_type` was NULL on every live row when the enrichment was added
+ * (supabase/migrations/20260729_recompete_setaside_enrichment.sql), and src/lib/recompete/query.ts filters on
+ * set_aside_enriched for the same reason. Keys match the SAM code groups above: sb = total + partial small business
+ * only (never 8(a)/WOSB/SDVOSB), wosb excludes EDWOSB. sdb has no recompete value: it matches nothing new.
+ */
+export const RECOMPETE_SET_ASIDE_VALUES: Record<SetAsideKey, string[]> = {
+  '8a': ['8(a)'],
+  wosb: ['WOSB'],
+  edwosb: ['EDWOSB'],
+  hubzone: ['HUBZone'],
+  sdvosb: ['SDVOSB'],
+  vosb: ['VOSB'],
+  sdb: [],
+  sb: ['SB-Total', 'SB-Partial'],
+  isbee: ['Indian-SB'],
+};
+
+/**
+ * PostgREST `.or()` expression for a set-aside key on Coming back (recompete_opportunities). The normalized category is
+ * authoritative: a row matches on `set_aside_enriched`, and only a row with no enriched value falls back to the SAME
+ * normalized values in the raw `set_aside_type`. No substring text match: "VOSB" is inside "SDVOSB" and "WOSB" inside
+ * "EDWOSB", so a needle would admit another category. A key with no recompete value (sdb) keeps the old text needles.
+ */
+export function recompeteSetAsideOrExpr(key: SetAsideKey): string {
+  // branch-tests-ok: every key's values run on Postgres in src/lib/discovery/explicit-set-aside.pglite.unit.test.ts
+  const vals = RECOMPETE_SET_ASIDE_VALUES[key] || [];
+  if (!vals.length) return setAsideOrExpr(key, { textCols: ['set_aside_type'] });
+  const inList = vals.map((v) => `"${v}"`).join(',');
+  return `set_aside_enriched.in.(${inList}),and(set_aside_enriched.is.null,set_aside_type.in.(${inList}))`;
 }

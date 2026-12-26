@@ -19,7 +19,7 @@
 export type ForecastSetAsideGroup = 'SDVOSB' | 'VOSB' | 'VSB' | 'SB' | '8A' | 'WOSB' | 'HZ' | 'OTHER' | 'NONE';
 
 /** Rules in the labeller's order of precedence. A value belongs to the FIRST rule it matches. */
-const RULES: Array<{ group: ForecastSetAsideGroup; pats: string[] }> = [
+const RULES: Array<{ group: ForecastSetAsideGroup; pats: string[]; notReserved?: true }> = [
   // mapSetAside: a "TBD" placeholder is the same as saying nothing (NONE, not stated).
   { group: 'NONE', pats: ['tbd', 'to be determined'] },
   // mapSetAside: exact SAM codes resolve through SET_GROUPS before the classifier.
@@ -32,7 +32,7 @@ const RULES: Array<{ group: ForecastSetAsideGroup; pats: string[] }> = [
   { group: 'HZ', pats: ['hzc', 'hzs'] },
   { group: 'OTHER', pats: ['isbee', 'bi', 'biciv', 'iee'] },
   // classifySetAside, in order.
-  { group: 'NONE', pats: ['none', 'no%set%aside%', '%unrestricted%', '%full%and%open%', '%full%open%', '%open%competition%', '%other%than%small%'] },
+  { group: 'NONE', notReserved: true, pats: ['none', 'no%set%aside%', '%unrestricted%', '%full%and%open%', '%full%open%', '%open%competition%', '%other%than%small%'] },
   { group: 'WOSB', pats: ['%wosb%', '%women%owned%'] },
   { group: 'SDVOSB', pats: ['%sdvosb%', '%service%disabled%'] },
   { group: 'HZ', pats: ['%hub%zone%', 'hz'] },
@@ -68,6 +68,18 @@ function groupExpr(g: ForecastSetAsideGroup): string | null {
     conds.push(earlier.length ? `and(${any},not.or(${earlier.join(',')}))` : any);
   });
   return conds.length ? (conds.length === 1 ? conds[0] : `or(${conds.join(',')})`) : null;
+}
+
+/**
+ * "Not reserved" ("Full and Open", "Other Than Small Business", "No set aside used"): the labeller's not-reserved rule
+ * AND NOT every rule that wins before it. Not a Map key: the Map's NONE box also holds "TBD" (not decided yet), which
+ * says nothing about who may compete.
+ */
+export function forecastNotReservedOrExpr(): string {
+  const i = RULES.findIndex((r) => r.notReserved);
+  const own = RULES[i].pats.map((p) => `${COL}.ilike.${esc(p)}`);
+  const earlier = RULES.slice(0, i).flatMap((e) => e.pats.map((p) => `${COL}.ilike.${esc(p)}`));
+  return `and(or(${own.join(',')}),not.or(${earlier.join(',')}))`;
 }
 
 /** The groups a set-aside param (one key or a comma list) selects; null when it names no supported key. */

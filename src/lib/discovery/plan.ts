@@ -16,7 +16,10 @@
  * A plan is DATA (serializable; golden fixtures lock it). apply.ts turns it into queries.
  * Phase A: NO production consumer calls this yet.
  */
-import { resolveQueryIntent, setAsideOrExpr, pscToNaicsCodes, type SetAsideKey } from '@/lib/search/query-intent';
+import { resolveQueryIntent, setAsideOrExpr, recompeteSetAsideOrExpr, detectSetAside, SET_ASIDE_CODES, SET_ASIDE_SYNONYMS, RECOMPETE_SET_ASIDE_VALUES, pscToNaicsCodes, type SetAsideKey } from '@/lib/search/query-intent';
+import { SET_GROUPS, setAsideFilterCodes } from '@/lib/opportunities/map-data';
+import { forecastSetAsideOrExpr, forecastNotReservedOrExpr } from '@/lib/opportunities/forecast-set-aside-filter';
+import { classifySetAside, type SetAsideKind } from '@/lib/beginner/labels';
 import { termOfArtNaicsCodes } from '@/lib/market/sector-expansions';
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import { naicsMatchConds } from '@/lib/opportunities/map-filters';
@@ -24,7 +27,7 @@ import { interpretMarket, retrievalNaics, retrievalPsc, type MarketInterpretatio
 import { openRetrievalNaics, openRetrievalPsc, pscMatchConds } from '@/lib/opportunities/open-relevance';
 import { resolveForecastAgencies } from '@/lib/forecasts/agency-identity';
 import { extractStructuredIntent, type StructuredIntent } from './intent';
-import { buildTextMatcher, textPredicate, exclusionPredicate, isCodeLike, type TextMatcher } from './matcher';
+import { buildTextMatcher, textPredicate, exclusionPredicate, isCodeLike, type Concept, type TextMatcher } from './matcher';
 import { resolveBuyer, buyerPredicate, type ResolvedBuyer } from './buyer';
 import type { SurfacePolicy } from './policy';
 
@@ -44,9 +47,17 @@ import type { SurfacePolicy } from './policy';
  * agency presets send ("HOMELAND SECURITY", "VETERANS AFFAIRS", "HEALTH AND HUMAN SERVICES"). The same input now
  * admits fewer rows: U.S. Transportation Command is no longer Transportation, the Office of Homeland Security and
  * Emergency Coordination (USDA) is no longer Homeland Security. "Office of <X>" is never a department wrapper.
+ * v8 (2026-12-23, #3613 preview check): a plain-English set-aside ARGUMENT ("Small Business", "HUBZone") resolves to its
+ * set-aside key (explicitSetAsideKey). Before, Open sent it to applyMapFilters as a raw SAM code
+ * (`set_aside_code.in.(Small Business)`, 0 rows) and Coming back matched SAM text on `set_aside_type`, which holds no
+ * USASpending value ("SB-Total"): every FIND with set_aside "Small Business" showed 0 open and 0 coming back. Coming back
+ * now matches the normalized recompete values (recompeteSetAsideOrExpr). The Map's group keys and SAM codes keep their
+ * Open path; on Coming back and Coming soon they name a category ("SB" -> sb, forecastSetAsideOrExpr), never the
+ * letters "%SB%", which admitted SDVOSB and WOSB. "women contracts" / "veteran contracts" name wosb / vosb, and a
+ * set_aside value that names no set-aside ("women's health services") filters nothing (Eric 2026-12-23).
  * Outputs, golden plans and replays use this stamp to tell plan semantics apart.
  */
-export const DISCOVERY_PLAN_VERSION = 7;
+export const DISCOVERY_PLAN_VERSION = 8;
 export const PIPELINE = ['structured_intent', 'concept_classification', 'eligibility', 'horizon_policy', 'ranking'] as const;
 
 export const OPEN_TEXT_COLS = ['title', 'description', 'sow_text', 'department', 'solicitation_number'] as const;
@@ -127,6 +138,11 @@ export interface DiscoveryPlan {
   buyers: ResolvedBuyer[];
   states: string[];
   setAsides: string[];
+  /** Present only when a set_aside value named no set-aside: its words, used to rank and never to filter. */
+  setAsideWords?: Concept[];
+  /** Present only when a set_aside value named no set-aside Mindy recognises: the value, so the result can say that
+   *  nothing was filtered by it instead of looking filtered. */
+  setAsideNotApplied?: string;
   naics: string[];
   psc: string[];
   /** 4 · policy */
@@ -201,6 +217,195 @@ const uniq = <T,>(xs: T[]) => [...new Set(xs)];
 const split = (s: string | null | undefined) => String(s || '').split(',').map((c) => c.trim()).filter(Boolean);
 const esc = (s: string) => s.replace(/[%,()]/g, ' ').trim();
 
+/** The Map's set-aside vocabulary: SET_GROUPS keys, their SAM codes and the frozen legacy 'SDVOSB' key. Built on first
+ * use, not at import, so a module that imports the plan never reads map-data while loading. */
+let mapSetAsideTokens: Set<string> | null = null;
+// Group keys and SAM codes. A written form such as "8(A)" is not a SAM code: it is read in plain English ("8(A)" -> 8a),
+// so it reaches every list as 8(a) instead of a code no notice carries.
+const MAP_SET_ASIDE_TOKENS = () => (mapSetAsideTokens ??= new Set<string>(['SDVOSB', ...SET_GROUPS.flatMap((g) => [g.key, ...g.codes])].filter((t) => /^[A-Z0-9_]+$/.test(t))));
+/** "Other Than Small Business", "Full and Open", "unrestricted": says the buy is NOT reserved, so it is never a key. */
+const NOT_RESERVED_RE = /\bother\s+than\s+small\b|\bfull\s*(?:and|&)\s*open\b|\bunrestricted\b|\bno\s+set[\s-]?aside\b/i;
+
+/** The set-aside keys a Map-vocabulary value names (group keys and SAM codes, e.g. "SB" -> sb), for the horizons that have
+ *  no SAM codes. A value that names none returns []. */
+function mapVocabSetAsideKeys(raw: string): SetAsideKey[] {
+  const keys: SetAsideKey[] = [];
+  for (const t of raw.split(',').map((x) => x.trim()).filter(Boolean)) {
+    // The same expansion Open's applyMapFilters uses, so the legacy "SDVOSB" key names its rows on every list.
+    const codes = setAsideFilterCodes(t) ?? [t];
+    for (const [k, cs] of Object.entries(SET_ASIDE_CODES)) if (cs.some((c) => codes.includes(c))) keys.push(k as SetAsideKey);
+  }
+  return uniq(keys) as SetAsideKey[];
+}
+
+/**
+ * The set-aside key a plain-English set-aside ARGUMENT names ("Small Business" -> sb, "HUBZone" -> hubzone), or null.
+ * null keeps the value's pre-v8 path: the Map's own vocabulary (a SET_GROUPS key or SAM code, or a comma list of them)
+ * is applyMapFilters' to expand. A value that names no set-aside at all is not a filter (setAsideArgIsFilter).
+ */
+export function explicitSetAsideKey(raw: string): SetAsideKey | null {
+  // branch-tests-ok: each branch is a case in src/lib/discovery/explicit-set-aside.pglite.unit.test.ts
+  const t = String(raw || '').trim();
+  if (!t) return null;
+  const tokens = t.split(',').map((x) => x.trim()).filter(Boolean);
+  if (tokens.length && tokens.every((x) => MAP_SET_ASIDE_TOKENS().has(x))) return null;
+  if (NOT_RESERVED_RE.test(t)) return null;
+  return detectSetAside(t);
+}
+
+const uniqConcepts = (cs: Concept[]): Concept[] => cs.filter((c, i) => cs.findIndex((d) => d.label === c.label) === i);
+
+/** A set_aside value as a stored spelling is compared: case, spaces and punctuation do not count, so "SB Total",
+ *  "sb_total" and "SB-Total" are the Coming back value "SB-Total". */
+const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** What a set_aside ARGUMENT asks for: a category, the buy NOT being reserved, the Map's own vocabulary (expanded by
+ *  applyMapFilters), or nothing Mindy recognises. */
+type SetAsideArg =
+  | { kind: 'key'; key: SetAsideKey }
+  | { kind: 'not_reserved' }
+  | { kind: 'map'; value: string }
+  | { kind: 'none' };
+
+/** A Map key outside the Map is its category (Eric 2026-12-23: the bare "VOSB" is veteran owned, VOSB + SDVOSB, and
+ *  the legacy "SDVOSB" key is service-disabled only). The Map's own boxes keep their meaning on the Map. VSB and
+ *  OTHER name no plan category and stay Map values. */
+const GROUP_KEY_CATEGORY: Record<string, SetAsideKey | 'not_reserved'> = {
+  SB: 'sb', '8A': '8a', WOSB: 'wosb', HZ: 'hubzone', SDVOSB_ONLY: 'sdvosb', SDVOSB: 'sdvosb', VOSB: 'vosb', NONE: 'not_reserved',
+};
+
+/** Recompete "no set-aside" value (scripts/enrich-recompete-setaside.ts normalizes "NO SET ASIDE USED." to it). */
+export const RECOMPETE_NOT_RESERVED_VALUES = ['Full & Open'];
+
+/** Every set-aside spelling Mindy stores on Coming back, by its normalized form (RECOMPETE_SET_ASIDE_VALUES). Built on
+ *  first use. The model copies these from results ("SB-Total", "Indian-SB"): before, they named "none" and filtered
+ *  nothing (signed-in run at 8a473bdb4). */
+let storedNames: Map<string, SetAsideKey | 'not_reserved'> | null = null;
+const STORED_NAMES = () => (storedNames ??= new Map<string, SetAsideKey | 'not_reserved'>([
+  ...Object.entries(RECOMPETE_SET_ASIDE_VALUES).flatMap(([k, vs]) => vs.map((v) => [normName(v), k as SetAsideKey] as const)),
+  ...RECOMPETE_NOT_RESERVED_VALUES.map((v) => [normName(v), 'not_reserved' as const] as const),
+]));
+
+/** Words a set-aside LABEL is made of: the words of every set-aside phrase, Coming back value and Map key, code and label
+ *  Mindy holds, plus the acquisition words publishers add ("Set-Aside - Veteran", "Veteran Sole Source"). A value with
+ *  any other word ("Veterans Affairs contracts", "women's health services", "Buy American") is not a label. */
+const LABEL_QUALIFIERS = ['total', 'partial', 'sole', 'source', 'competitive', 'competed', 'program', 'far', 'with', 'and', 'preference', 'reserves', 'set', 'aside', 'only', 'for', 'the', 'of'];
+let labelWords: Set<string> | null = null;
+const words = (s: string) => s.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+const LABEL_WORDS = () => (labelWords ??= new Set<string>([
+  ...SET_ASIDE_SYNONYMS.flatMap((x) => x.phrases.flatMap(words)),
+  ...Object.values(RECOMPETE_SET_ASIDE_VALUES).flat().flatMap(words), ...RECOMPETE_NOT_RESERVED_VALUES.flatMap(words),
+  ...SET_GROUPS.flatMap((g) => [g.key, g.label, ...g.codes].flatMap(words)),
+  ...LABEL_QUALIFIERS,
+]));
+
+/** The category of a value made only of set-aside words, read by the labeller behind every set-aside label Mindy shows
+ *  (classifySetAside). */
+const KIND_CATEGORY: Partial<Record<SetAsideKind, SetAsideKey | 'not_reserved'>> = {
+  open: 'not_reserved', sb: 'sb', '8a': '8a', wosb: 'wosb', edwosb: 'edwosb', sdvosb: 'sdvosb', vosb: 'vosb', hubzone: 'hubzone',
+};
+function labelCategory(t: string): SetAsideKey | 'not_reserved' | null {
+  const ws = words(t);
+  if (!ws.length || !ws.every((w) => /^\d+$/.test(w) || LABEL_WORDS().has(w))) return null;
+  return KIND_CATEGORY[classifySetAside(t)] ?? null;
+}
+
+const asArg = (c: SetAsideKey | 'not_reserved'): SetAsideArg => (c === 'not_reserved' ? { kind: 'not_reserved' } : { kind: 'key', key: c });
+
+/**
+ * Read a set_aside ARGUMENT. On the Map, its own vocabulary stays a Map value (unchanged). Everywhere else, in order:
+ * a Map key names its category; a SAM code (any case) stays an exact Map value; a stored spelling ("SB-Total",
+ * "Full & Open") names its category; "Other Than Small Business" / "unrestricted" say the buy is not reserved; plain
+ * words ("Small Business", "women contracts") name a key; a label made only of set-aside words ("Set-Aside - Veteran")
+ * is read by the canonical labeller. Anything else names no set-aside ({kind:'none'}): it filters nothing and the plan
+ * says so (setAsideNotApplied), so a result never looks filtered when it is not.
+ */
+function readSetAsideArg(raw: string, surface: SurfacePolicy['surface']): SetAsideArg {
+  // branch-tests-ok: each branch is a case in src/lib/discovery/stored-set-aside-names.pglite.unit.test.ts
+  const t = raw.trim();
+  if (!t) return { kind: 'none' };
+  const tokens = t.split(',').map((x) => x.trim()).filter(Boolean);
+  if (surface === 'maps') {
+    if (tokens.every((x) => MAP_SET_ASIDE_TOKENS().has(x))) return { kind: 'map', value: t };
+    if (NOT_RESERVED_RE.test(t)) return { kind: 'map', value: t };
+    const key = detectSetAside(t);
+    return key ? { kind: 'key', key } : { kind: 'none' };
+  }
+  const up = t.toUpperCase();
+  if (GROUP_KEY_CATEGORY[up]) return asArg(GROUP_KEY_CATEGORY[up]);
+  const upTokens = tokens.map((x) => x.toUpperCase());
+  if (upTokens.every((x) => MAP_SET_ASIDE_TOKENS().has(x))) return { kind: 'map', value: upTokens.join(',') };
+  const stored = STORED_NAMES().get(normName(t));
+  if (stored) return asArg(stored);
+  if (NOT_RESERVED_RE.test(t)) return { kind: 'not_reserved' };
+  const key = detectSetAside(t);
+  if (key) return { kind: 'key', key };
+  const label = labelCategory(t);
+  return label ? asArg(label) : { kind: 'none' };
+}
+
+/** Not reserved ("Full & Open", "Other Than Small Business", "No set aside used"), on each list. Never a row that says
+ *  nothing: absent is not unrestricted (map-data.ts mapSetAside). */
+// The Forecast labeller's not-reserved patterns; "no set aside" is anchored at the start ("ecoNOmically ... Set-Aside").
+const NOT_RESERVED_DESC = ['no%set%aside%', '%unrestricted%', '%full%and%open%', '%full%open%', '%open%competition%', '%other%than%small%'];
+function openNotReservedExpr(): string {
+  const codes = (SET_GROUPS.find((g) => g.key === 'NONE')?.codes ?? []).filter((c) => /^[A-Z0-9]+$/.test(c));
+  return [
+    ...(codes.length ? [`set_aside_code.in.(${codes.map((c) => `"${c}"`).join(',')})`] : []),
+    `and(set_aside_code.is.null,or(${NOT_RESERVED_DESC.map((p) => `set_aside_description.ilike.${p}`).join(',')}))`,
+  ].join(',');
+}
+function recompeteNotReservedExpr(): string {
+  const inList = RECOMPETE_NOT_RESERVED_VALUES.map((v) => `"${v}"`).join(',');
+  return `set_aside_enriched.in.(${inList}),and(set_aside_enriched.is.null,set_aside_type.in.(${inList}))`;
+}
+
+/**
+ * Plain words name a family, the same on every list (Eric 2026-12-23): women owned = WOSB + EDWOSB, veteran owned =
+ * VOSB + SDVOSB. A SAM code or Map value ("EDWOSB", "VSA", "SDVOSBC") stays exact: it never reaches this table.
+ */
+const PLAIN_FAMILY: Partial<Record<SetAsideKey, SetAsideKey[]>> = { wosb: ['wosb', 'edwosb'], vosb: ['vosb', 'sdvosb'] };
+const plainFamily = (k: SetAsideKey): SetAsideKey[] => PLAIN_FAMILY[k] ?? [k];
+
+/** Open: the SAM code decides; the description counts only on a notice with no code ("Veteran-Owned" is inside
+ *  "Service-Disabled Veteran-Owned", "Small Business Set-Aside" inside every socio-economic description). */
+/** The Map's own SAM-code spellings outside SET_ASIDE_CODES ("SB", "8(A)", "SDVOSB"), by the category the labeller
+ *  gives them, so a category on Open holds every code the Map files under it. Codes the labeller cannot place stay out. */
+let mapExtraCodes: Partial<Record<SetAsideKey, string[]>> | null = null;
+const MAP_EXTRA_CODES = () => (mapExtraCodes ??= (() => {
+  const known = new Set(Object.values(SET_ASIDE_CODES).flat());
+  const out: Partial<Record<SetAsideKey, string[]>> = {};
+  for (const c of SET_GROUPS.flatMap((g) => g.codes)) {
+    if (!/[A-Z0-9]/.test(c) || known.has(c)) continue;
+    const k = KIND_CATEGORY[classifySetAside(c)];
+    if (k && k !== 'not_reserved') (out[k] ??= []).push(c);
+  }
+  return out;
+})());
+
+function openSetAsideCategoryExpr(k: SetAsideKey): string {
+  const codes = uniq([...(SET_ASIDE_CODES[k] || []), ...(MAP_EXTRA_CODES()[k] || [])]);
+  const text = setAsideOrExpr(k, { textCols: ['set_aside_description'] });
+  const parts = [
+    ...(codes.length ? [`set_aside_code.in.(${codes.map((c) => `"${c}"`).join(',')})`] : []),
+    ...(text ? [`and(set_aside_code.is.null,or(${text}))`] : []),
+  ];
+  return parts.join(',');
+}
+
+/** Coming soon: the same category the Map's Forecast filter uses (codes AND spelled-out names, in the labeller's
+ *  order), so "SB" finds "SB", "Small Business" and "Small Business Set Aside - Total" and never "Other Than Small
+ *  Business" or a women- or veteran-owned row. A key that filter has no group for keeps its text needles. */
+const FORECAST_GROUP_KEY: Partial<Record<SetAsideKey, string>> = { sb: 'SB', wosb: 'WOSB', vosb: 'VOSB', sdvosb: 'SDVOSB_ONLY', '8a': '8A', hubzone: 'HZ' };
+function forecastSetAsideCategoryExpr(k: SetAsideKey): string {
+  const g = FORECAST_GROUP_KEY[k];
+  const expr = (g && forecastSetAsideOrExpr(g)) || setAsideOrExpr(k, { textCols: ['set_aside_type'] });
+  // The Forecast WOSB box also holds EDWOSB spellings. A SAM code such as "WOSBSS" names WOSB alone; the women-owned
+  // family (plainFamily) adds the EDWOSB rows back through its own key.
+  if (k === 'wosb' && g) return `and(${expr},not.or(${setAsideOrExpr('edwosb', { textCols: ['set_aside_type'] })}))`;
+  return expr;
+}
+
 export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy, ctx: PlanContext = contextFor()): DiscoveryPlan {
   const raw = String(input.query || '').trim();
   const notes: string[] = [];
@@ -232,7 +437,24 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
     ...(input.state ? split(input.state).map((s) => normalizeStateCode(s) || s.toUpperCase()) : []),
     ...si.states,
   ]);
-  const setAsides = uniq(si.setAsides) as SetAsideKey[];
+  // Set-asides the QUERY TEXT named ("8a janitorial") and the one an explicit set-aside argument names in plain English
+  // (MCP `set_aside: "Small Business"`). Every list reads both as the same category (plainFamily + the per-list category exprs).
+  const textSetAsides = uniq(si.setAsides) as SetAsideKey[];
+  const rawSetAside = String(input.setAside ?? '').trim();
+  // The set_aside argument: a category (explicitSetAside), the buy not being reserved, or the Map's own vocabulary
+  // (setAsideArg, expanded by applyMapFilters on Open). A value Mindy does not recognise filters nothing, and the plan
+  // says so: its words rank results (as required words, "Buy American" would empty Open) and setAsideNotApplied
+  // carries it, so a result never reads as filtered when it is not (signed-in run at 8a473bdb4: "SB-Total").
+  const arg = readSetAsideArg(rawSetAside, policy.surface);
+  const explicitSetAside: SetAsideKey | null = arg.kind === 'key' ? arg.key : null;
+  const notReserved = arg.kind === 'not_reserved';
+  const setAsideArg = arg.kind === 'map' ? arg.value : '';
+  const setAsideNotApplied = rawSetAside && arg.kind === 'none' ? rawSetAside : '';
+  const setAsideWords = setAsideNotApplied
+    ? uniqConcepts(buildTextMatcher(rawSetAside).alternatives.flatMap((a) => [...a.eligible, ...a.rankOnly]))
+    : [];
+  if (setAsideNotApplied) notes.push(`set_aside "${rawSetAside}" was not used as a set-aside (it names none): its words rank results, they filter nothing`);
+  const setAsides = uniq([...textSetAsides, ...(explicitSetAside ? [explicitSetAside] : [])]) as SetAsideKey[];
   // Explicit NAICS/PSC (surface filter or MCP advanced.*) and codes the QUERY names are two separate
   // constraints — they AND, exactly as today's applyMapFilters(search) AND naics filter do.
   const inputNaics = uniq(split(input.naics));
@@ -257,7 +479,7 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
 
   // Positive anchor: something must say WHAT market, not only what to leave out.
   const anchored = lexicalPositive || naics.length > 0 || psc.length > 0 || setAsides.length > 0 || buyers.length > 0
-    || states.length > 0 || !!input.setAside || !!input.hasSurfaceScope;
+    || states.length > 0 || !!setAsideArg || notReserved || !!input.hasSurfaceScope;
   let status: PlanStatus = 'ok';
   let refinement: string | null = null;
   if (raw && !anchored) {
@@ -282,7 +504,8 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
   if (states.length) mapFilters.state = states.join(',');
   if (inputNaics.length) mapFilters.naics = inputNaics.join(',');
   if (psc.length) mapFilters.psc = psc.join(',');
-  if (input.setAside) mapFilters.setAside = String(input.setAside);
+  // The Map's own vocabulary (group keys / SAM codes) stays a map filter; a plain-English set-aside is a key (below).
+  if (setAsideArg && !explicitSetAside) mapFilters.setAside = setAsideArg;
   if (policy.open.closingDays) mapFilters.closingDays = String(policy.open.closingDays);
   if (policy.open.postedDays) mapFilters.postedDays = String(policy.open.postedDays);
   if (policy.open.hideCommodity) mapFilters.hideCommodity = '1';
@@ -300,7 +523,8 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
   const oEx = exclusionPredicate(matcher, ctx.openTextCols ?? OPEN_TEXT_COLS);
   if (oEx) oOps.push({ op: 'or', expr: oEx });
   if (buyerOpen) oOps.push({ op: 'or', expr: buyerOpen });
-  for (const k of setAsides) oOps.push({ op: 'or', expr: setAsideOrExpr(k, { codeCol: 'set_aside_code', textCols: ['set_aside_description'] }) || 'notice_id.is.null' });
+  for (const k of setAsides) oOps.push({ op: 'or', expr: plainFamily(k).map(openSetAsideCategoryExpr).filter(Boolean).join(',') || 'notice_id.is.null' });
+  if (notReserved) oOps.push({ op: 'or', expr: openNotReservedExpr() });
   if (blocked) oOps.splice(0, oOps.length, NEVER('notice_id'));
 
   // ── RECOMPETE (MCP queryComingBack) ─────────────────────────────────────────────────────
@@ -347,8 +571,13 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
   const rEx = exclusionPredicate(matcher, RECOMPETE_TEXT_COLS);
   if (rEx) rOps.push({ op: 'or', expr: rEx });
   if (buyerRecompete) rOps.push({ op: 'or', expr: buyerRecompete });
-  for (const k of setAsides) rOps.push({ op: 'or', expr: setAsideOrExpr(k, { textCols: ['set_aside_type'] }) || 'contract_id.is.null' });
-  if (input.setAside && !setAsides.length) rOps.push({ op: 'ilike', col: 'set_aside_type', val: `%${esc(String(input.setAside))}%` });
+  for (const k of setAsides) rOps.push({ op: 'or', expr: plainFamily(k).map((f) => recompeteSetAsideOrExpr(f)).filter(Boolean).join(',') || 'contract_id.is.null' });
+  // A Map value ("SB", "VSA") is an exact category, not letters to find ("%SB%" admitted SDVOSB and WOSB rows). It ANDs
+  // with a set-aside the question names ("8a IT" + "SB"): an explicit argument is never dropped.
+  const mapKeys = setAsideArg && !explicitSetAside ? mapVocabSetAsideKeys(setAsideArg) : [];
+  if (mapKeys.length) rOps.push({ op: 'or', expr: mapKeys.map((k) => recompeteSetAsideOrExpr(k)).filter(Boolean).join(',') || 'contract_id.is.null' });
+  else if (setAsideArg && !explicitSetAside) rOps.push({ op: 'ilike', col: 'set_aside_type', val: `%${esc(setAsideArg)}%` });
+  if (notReserved) rOps.push({ op: 'or', expr: recompeteNotReservedExpr() });
   if (states.length) rOps.push({ op: 'or', expr: states.map((s) => `place_of_performance_state.eq.${s}`).join(',') });
   if (blocked) rOps.splice(0, rOps.length, NEVER('contract_id'));
 
@@ -367,8 +596,15 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
   }
   const fEx = exclusionPredicate(matcher, FORECAST_TEXT_COLS);
   if (fEx) fOps.push({ op: 'or', expr: fEx });
-  for (const k of setAsides) fOps.push({ op: 'or', expr: setAsideOrExpr(k, { textCols: ['set_aside_type'] }) || 'id.is.null' });
-  if (input.setAside && !setAsides.length) fOps.push({ op: 'ilike', col: 'set_aside_type', val: `%${esc(String(input.setAside))}%` });
+  // The same category as Open and Coming back, for the question's words and a plain-English argument alike.
+  for (const k of setAsides) fOps.push({ op: 'or', expr: plainFamily(k).map(forecastSetAsideCategoryExpr).filter(Boolean).join(',') || 'id.is.null' });
+  if (setAsideArg && !explicitSetAside) {
+    const fMapExpr = forecastSetAsideOrExpr(setAsideArg)
+      || mapKeys.map(forecastSetAsideCategoryExpr).filter(Boolean).join(',');
+    if (fMapExpr) fOps.push({ op: 'or', expr: fMapExpr });
+    else fOps.push({ op: 'ilike', col: 'set_aside_type', val: `%${esc(setAsideArg)}%` });
+  }
+  if (notReserved) fOps.push({ op: 'or', expr: forecastNotReservedOrExpr() });
   if (!policy.forecast.includePastFiscalYears) {
     const future: string[] = [];
     for (let y = ctx.fiscalYear; y <= ctx.fiscalYear + 15; y++) future.push(`fiscal_year.ilike.%${y}%`);
@@ -413,6 +649,8 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
     buyers,
     states,
     setAsides,
+    ...(setAsideWords.length ? { setAsideWords } : {}),
+    ...(setAsideNotApplied ? { setAsideNotApplied } : {}),
     naics,
     psc,
     policy,

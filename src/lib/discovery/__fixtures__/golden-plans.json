@@ -1,6 +1,6 @@
 {
   "5413": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -132,7 +132,7 @@
     "notes": []
   },
   "541320": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -264,7 +264,7 @@
     "notes": []
   },
   "pam": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -411,7 +411,7 @@
     "notes": []
   },
   "ai governance": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -572,7 +572,7 @@
     "notes": []
   },
   "artificial intelligence governance": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -733,7 +733,7 @@
     "notes": []
   },
   "cybersecurity": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -907,7 +907,7 @@
     "notes": []
   },
   "janitorial": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1067,7 +1067,7 @@
     "notes": []
   },
   "market research": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1225,7 +1225,7 @@
     "notes": []
   },
   "zzzxxyyqqq": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1373,7 +1373,7 @@
     "notes": []
   },
   "veterans affairs": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1530,7 +1530,7 @@
     "notes": []
   },
   "agency=VA janitorial": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1728,7 +1728,7 @@
     "notes": []
   },
   "management": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1875,7 +1875,7 @@
     "notes": []
   },
   "drones": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2037,7 +2037,7 @@
     "notes": []
   },
   "\"ai governance\"": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2165,7 +2165,7 @@
     "notes": []
   },
   "8a": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2242,7 +2242,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "set_aside_code.ilike.%8A%,set_aside_code.ilike.%8AN%,set_aside_description.ilike.%8_A_%,set_aside_description.ilike.%8A COMP%,set_aside_description.ilike.%8A SOLE%"
+            "expr": "set_aside_code.in.(\"8A\",\"8AN\",\"8(A)\"),and(set_aside_code.is.null,or(set_aside_description.ilike.%8_A_%,set_aside_description.ilike.%8A COMP%,set_aside_description.ilike.%8A SOLE%))"
           }
         ]
       },
@@ -2266,7 +2266,7 @@
           },
           {
             "op": "or",
-            "expr": "set_aside_type.ilike.%8_A_%,set_aside_type.ilike.%8A COMP%,set_aside_type.ilike.%8A SOLE%"
+            "expr": "set_aside_enriched.in.(\"8(a)\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"8(a)\"))"
           }
         ],
         "naics": []
@@ -2282,7 +2282,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "set_aside_type.ilike.%8_A_%,set_aside_type.ilike.%8A COMP%,set_aside_type.ilike.%8A SOLE%"
+            "expr": "or(and(set_aside_type.ilike.8an,not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs,set_aside_type.ilike.vsa,set_aside_type.ilike.vss,set_aside_type.ilike.sba,set_aside_type.ilike.sbp)),and(or(set_aside_type.ilike.%8a%,set_aside_type.ilike.%8_a_%,set_aside_type.ilike.%8 a%,set_aside_type.ilike.%8-a%),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs,set_aside_type.ilike.vsa,set_aside_type.ilike.vss,set_aside_type.ilike.sba,set_aside_type.ilike.sbp,set_aside_type.ilike.wosbss,set_aside_type.ilike.edwosbss,set_aside_type.ilike.hzc,set_aside_type.ilike.hzs,set_aside_type.ilike.isbee,set_aside_type.ilike.bi,set_aside_type.ilike.biciv,set_aside_type.ilike.iee,set_aside_type.ilike.none,set_aside_type.ilike.no%set%aside%,set_aside_type.ilike.%unrestricted%,set_aside_type.ilike.%full%and%open%,set_aside_type.ilike.%full%open%,set_aside_type.ilike.%open%competition%,set_aside_type.ilike.%other%than%small%,set_aside_type.ilike.%wosb%,set_aside_type.ilike.%women%owned%,set_aside_type.ilike.%sdvosb%,set_aside_type.ilike.%service%disabled%,set_aside_type.ilike.%hub%zone%,set_aside_type.ilike.hz)))"
           },
           {
             "op": "or",
@@ -2295,7 +2295,7 @@
     "notes": []
   },
   "follow-on support": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2442,7 +2442,7 @@
     "notes": []
   },
   "Show me USDA opportunities": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2603,7 +2603,7 @@
     ]
   },
   "SDVOSB cybersecurity opportunities in Virginia": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2733,7 +2733,7 @@
           },
           {
             "op": "or",
-            "expr": "set_aside_code.ilike.%SDVOSBC%,set_aside_code.ilike.%SDVOSBS%,set_aside_description.ilike.%SERVICE-DISABLED VETERAN%,set_aside_description.ilike.%SERVICE DISABLED VETERAN%,set_aside_description.ilike.%SDVOSB%"
+            "expr": "set_aside_code.in.(\"SDVOSBC\",\"SDVOSBS\",\"SDVOSB\"),and(set_aside_code.is.null,or(set_aside_description.ilike.%SERVICE-DISABLED VETERAN%,set_aside_description.ilike.%SERVICE DISABLED VETERAN%,set_aside_description.ilike.%SDVOSB%))"
           }
         ]
       },
@@ -2761,7 +2761,7 @@
           },
           {
             "op": "or",
-            "expr": "set_aside_type.ilike.%SERVICE-DISABLED VETERAN%,set_aside_type.ilike.%SERVICE DISABLED VETERAN%,set_aside_type.ilike.%SDVOSB%"
+            "expr": "set_aside_enriched.in.(\"SDVOSB\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"SDVOSB\"))"
           },
           {
             "op": "or",
@@ -2791,7 +2791,7 @@
           },
           {
             "op": "or",
-            "expr": "set_aside_type.ilike.%SERVICE-DISABLED VETERAN%,set_aside_type.ilike.%SERVICE DISABLED VETERAN%,set_aside_type.ilike.%SDVOSB%"
+            "expr": "or(and(or(set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb)),and(or(set_aside_type.ilike.%sdvosb%,set_aside_type.ilike.%service%disabled%),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.vsa,set_aside_type.ilike.vss,set_aside_type.ilike.sba,set_aside_type.ilike.sbp,set_aside_type.ilike.8an,set_aside_type.ilike.wosbss,set_aside_type.ilike.edwosbss,set_aside_type.ilike.hzc,set_aside_type.ilike.hzs,set_aside_type.ilike.isbee,set_aside_type.ilike.bi,set_aside_type.ilike.biciv,set_aside_type.ilike.iee,set_aside_type.ilike.none,set_aside_type.ilike.no%set%aside%,set_aside_type.ilike.%unrestricted%,set_aside_type.ilike.%full%and%open%,set_aside_type.ilike.%full%open%,set_aside_type.ilike.%open%competition%,set_aside_type.ilike.%other%than%small%,set_aside_type.ilike.%wosb%,set_aside_type.ilike.%women%owned%)))"
           },
           {
             "op": "or",
@@ -2806,7 +2806,7 @@
     ]
   },
   "cyber cloud compliance network server": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3027,7 +3027,7 @@
     ]
   },
   "cyber, cloud": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3219,7 +3219,7 @@
     "notes": []
   },
   "Pro Audio": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3378,7 +3378,7 @@
     "notes": []
   },
   "541512 -computers": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3538,7 +3538,7 @@
     "notes": []
   },
   "-computers": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3664,7 +3664,7 @@
     "notes": []
   },
   "agency=USDA": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3815,7 +3815,7 @@
     "notes": []
   },
   "agency=VA": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3967,7 +3967,7 @@
     "notes": []
   },
   "Naval facilities in Nevada": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4134,7 +4134,7 @@
     "notes": []
   },
   "software license": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4311,7 +4311,7 @@
     "notes": []
   },
   "software licenses": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4488,7 +4488,7 @@
     "notes": []
   },
   "agency=NOAA": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4642,7 +4642,7 @@
     "notes": []
   },
   "agency=FAA": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4785,7 +4785,7 @@
     "notes": []
   },
   "agency=HUD janitorial": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4983,7 +4983,7 @@
     "notes": []
   },
   "bridge and highway heavy civil construction (VA,MD,DC)": {
-    "version": 7,
+    "version": 8,
     "pipeline": [
       "structured_intent",
       "concept_classification",

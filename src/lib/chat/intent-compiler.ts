@@ -187,6 +187,26 @@ function applyFindStates(a: Record<string, unknown>, intent: CompiledIntent, app
   applied.push(requestStatesNote(intent, intent.explicitStates));
 }
 
+/** "full and open" / "full & open" / "full-and-open", not negated ("not full and open", "non full and open"). */
+const FULL_AND_OPEN_RE = /\bfull[\s-]*(?:and|&|\+)[\s-]*open\b/gi;
+function asksFullAndOpen(text: string): boolean {
+  for (const m of text.matchAll(FULL_AND_OPEN_RE)) {
+    if (!/\b(?:not|non)[\s-]*$/i.test(text.slice(0, m.index))) return true;
+  }
+  return false;
+}
+
+/**
+ * The customer asked for full and open work and the model sent no set_aside: the call is limited to work not reserved
+ * for a set-aside on every list (signed-in run 5 at 0baba1f2: "Full & Open" asked, query "IT" sent, every list came
+ * back unfiltered). A set_aside the model did send is never replaced.
+ */
+function applyFindFullAndOpen(a: Record<string, unknown>, intent: CompiledIntent, applied: string[]): void {
+  if (String(a.set_aside ?? '').trim() || !asksFullAndOpen(intent.requestText)) return;
+  a.set_aside = 'Full & Open';
+  applied.push('only work not reserved for a set-aside ("full and open" from your request)');
+}
+
 function applyStates(a: Record<string, unknown>, intent: CompiledIntent, applied: string[]): void {
   const fromRequest = intent.explicitStates.length > 0;
   const states = fromRequest ? intent.explicitStates : intent.viewStates;
@@ -273,7 +293,10 @@ export function enforceIntent(toolName: string, rawArgs: string, intent: Compile
   }
 
   if (toolName === 'search_sam_opportunities') applyStates(a, intent, applied);
-  if (toolName === 'find_opportunities') applyFindStates(a, intent, applied);
+  if (toolName === 'find_opportunities') {
+    applyFindStates(a, intent, applied);
+    applyFindFullAndOpen(a, intent, applied);
+  }
 
   // A city or metro the customer named, searched through its state on a tool with no city filter:
   // say the search covers the whole state (acc4 R5: "Millington" shown only as "place of performance TN").
