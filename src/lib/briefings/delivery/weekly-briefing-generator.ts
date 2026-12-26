@@ -649,6 +649,7 @@ Return ONLY valid JSON.`;
     weekOf: weekOfDate,
     opportunities,
     teamingPlays,
+    // branch-tests-ok: both sides are in linked-plays-wiring.unit.test.ts and weekly-linked-plays.unit.test.ts
     ...(linkedPlays.length > 0 ? { linkedPlays } : {}),
     marketSignals: [
       ...buildWeeklyNoticeSignals(noticeSummary),
