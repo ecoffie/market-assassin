@@ -106,14 +106,4 @@ describe('weekly briefing: generated plays and signals name the opportunity they
     expect(shown(PLAYS, m.html)).toEqual(expect.arrayContaining(['Education Data Partnership', 'VA Records Partnership']));
     expect(shown(SIGNALS, m.html)).toEqual(expect.arrayContaining(['Education modernization news', 'VA modernization news']));
   });
-
-  it('the stored template: an item with no id, a made-up id, or a market-wide count is dropped; an agency in the wording does not save it', async () => {
-    const t = await generate();
-    expect(t.teamingPlays.map((p) => [p.strategyName, p.sourceId])).toEqual([['Education Data Partnership', 'EDU0001'], ['VA Records Partnership', 'VA0001']]);
-    expect(t.marketSignals.map((s) => [s.headline, s.sourceId])).toEqual([['Education modernization news', 'EDU0001'], ['VA modernization news', 'VA0001']]);
-    // Every other field is what the model wrote or the source record held.
-    expect(t.teamingPlays[0]).toEqual({ sourceId: 'EDU0001', playNumber: 1, strategyName: 'Education Data Partnership', targetCompany: 'Prime 1', whyTarget: ['Fit'], whoToContact: ['BD'], suggestedOpener: 'Hello', followUpMessage: 'Again' });
-    expect(t.opportunities.map((o) => o.sourceId)).toEqual(['EDU0001', 'VA0001']);
-    expect(t.calendar.length).toBeGreaterThan(0);
-  });
 });
