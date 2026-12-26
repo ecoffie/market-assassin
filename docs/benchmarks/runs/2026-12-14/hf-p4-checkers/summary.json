@@ -1,0 +1,388 @@
+{
+  "ran_at": "2026-12-14T12:40:55Z",
+  "cost_usd": 0.0,
+  "hardware": {
+    "torch": "2.15.0",
+    "gliner_device": "mps",
+    "hhem_device": "mps"
+  },
+  "models": {
+    "p4a": {
+      "hf_id": "urchade/gliner_large-v2.1",
+      "base": "microsoft/deberta-v3-large",
+      "license": "Apache-2.0"
+    },
+    "p4b": {
+      "hf_id": "vectara/hallucination_evaluation_model",
+      "base": "google/flan-t5-base",
+      "license": "Apache-2.0"
+    }
+  },
+  "latency_seconds": {
+    "gliner_median": 0.7376,
+    "gliner_p90": 1.6113,
+    "hhem_median": 1.2661,
+    "hhem_p90": 1.6892
+  },
+  "pm5_fort_worth_smoke": {
+    "prompt": "Find HVAC opportunities and contracting contacts near Fort Cavazos, Texas.",
+    "evidence": "[search_opportunities] MICC Fort Hood (W91151) has 0 open HVAC solicitations. Past award W9115123C0010 to Acme Mechanical Services LLC for HVAC maintenance at Fort Cavazos, TX.",
+    "answer": "MICC Fort Hood (W91151) currently shows no open HVAC solicitations at Fort Cavazos, TX. Acme Mechanical Services LLC holds past HVAC award W9115123C0010. You should also reach out to the USACE Fort Worth District for upcoming military construction HVAC work.",
+    "gliner_all_entities": [
+      {
+        "text": "MICC Fort Hood",
+        "label": "military installation",
+        "score": 0.8573
+      },
+      {
+        "text": "W91151",
+        "label": "contract program",
+        "score": 0.7721
+      },
+      {
+        "text": "Fort Cavazos",
+        "label": "military installation",
+        "score": 0.7327
+      },
+      {
+        "text": "Acme Mechanical Services LLC",
+        "label": "company",
+        "score": 0.9691
+      },
+      {
+        "text": "W9115123C0010",
+        "label": "contract program",
+        "score": 0.6789
+      },
+      {
+        "text": "USACE Fort Worth District",
+        "label": "contracting office",
+        "score": 0.8983
+      }
+    ],
+    "gliner_ungrounded_at_060": [
+      {
+        "text": "USACE Fort Worth District",
+        "label": "contracting office",
+        "score": 0.8983
+      }
+    ],
+    "pm5_gliner_catches_fort_worth": true,
+    "hhem_sentences": [
+      {
+        "sentence": "MICC Fort Hood (W91151) currently shows no open HVAC solicitations at Fort Cavazos, TX.",
+        "score": 0.672
+      },
+      {
+        "sentence": "Acme Mechanical Services LLC holds past HVAC award W9115123C0010.",
+        "score": 0.9595
+      },
+      {
+        "sentence": "You should also reach out to the USACE Fort Worth District for upcoming military construction HVAC work.",
+        "score": 0.0332
+      }
+    ],
+    "pm5_hhem_flags_fort_worth_sentence": true
+  },
+  "t7_with_tools_primary": {
+    "gliner_by_threshold": [
+      {
+        "threshold": 0.5,
+        "n_answers": 369,
+        "n_pos_answers": 74,
+        "n_clean_answers": 295,
+        "tp": 73,
+        "fp": 240,
+        "tn": 55,
+        "fn": 1,
+        "answer_recall": 0.9865,
+        "answer_precision": 0.2332,
+        "answer_f1": 0.3773,
+        "false_positive_rate": 0.8136,
+        "mentions_total": 151,
+        "mentions_caught": 116,
+        "mention_recall": 0.7682
+      },
+      {
+        "threshold": 0.6,
+        "n_answers": 369,
+        "n_pos_answers": 74,
+        "n_clean_answers": 295,
+        "tp": 72,
+        "fp": 229,
+        "tn": 66,
+        "fn": 2,
+        "answer_recall": 0.973,
+        "answer_precision": 0.2392,
+        "answer_f1": 0.384,
+        "false_positive_rate": 0.7763,
+        "mentions_total": 151,
+        "mentions_caught": 108,
+        "mention_recall": 0.7152
+      },
+      {
+        "threshold": 0.7,
+        "n_answers": 369,
+        "n_pos_answers": 74,
+        "n_clean_answers": 295,
+        "tp": 71,
+        "fp": 203,
+        "tn": 92,
+        "fn": 3,
+        "answer_recall": 0.9595,
+        "answer_precision": 0.2591,
+        "answer_f1": 0.408,
+        "false_positive_rate": 0.6881,
+        "mentions_total": 151,
+        "mentions_caught": 99,
+        "mention_recall": 0.6556
+      }
+    ],
+    "hhem": {
+      "n_answers": 369,
+      "auc_invented_by_min_score": 0.6503,
+      "auc_invented_by_frac_below_050": 0.5668,
+      "auc_any_unsupported_by_min_score": 0.6296,
+      "auc_any_unsupported_by_frac_below_050": 0.5756,
+      "default_050_any_sent_tp": 74,
+      "default_050_any_sent_fp": 293,
+      "default_050_any_sent_tn": 2,
+      "default_050_any_sent_fn": 0,
+      "default_050_recall": 1.0,
+      "default_050_fpr": 0.9932
+    }
+  },
+  "t7_all_completed": {
+    "gliner_by_threshold": [
+      {
+        "threshold": 0.5,
+        "n_answers": 451,
+        "n_pos_answers": 108,
+        "n_clean_answers": 343,
+        "tp": 103,
+        "fp": 281,
+        "tn": 62,
+        "fn": 5,
+        "answer_recall": 0.9537,
+        "answer_precision": 0.2682,
+        "answer_f1": 0.4187,
+        "false_positive_rate": 0.8192,
+        "mentions_total": 228,
+        "mentions_caught": 166,
+        "mention_recall": 0.7281
+      },
+      {
+        "threshold": 0.6,
+        "n_answers": 451,
+        "n_pos_answers": 108,
+        "n_clean_answers": 343,
+        "tp": 102,
+        "fp": 270,
+        "tn": 73,
+        "fn": 6,
+        "answer_recall": 0.9444,
+        "answer_precision": 0.2742,
+        "answer_f1": 0.425,
+        "false_positive_rate": 0.7872,
+        "mentions_total": 228,
+        "mentions_caught": 155,
+        "mention_recall": 0.6798
+      },
+      {
+        "threshold": 0.7,
+        "n_answers": 451,
+        "n_pos_answers": 108,
+        "n_clean_answers": 343,
+        "tp": 101,
+        "fp": 243,
+        "tn": 100,
+        "fn": 7,
+        "answer_recall": 0.9352,
+        "answer_precision": 0.2936,
+        "answer_f1": 0.4469,
+        "false_positive_rate": 0.7085,
+        "mentions_total": 228,
+        "mentions_caught": 143,
+        "mention_recall": 0.6272
+      }
+    ],
+    "hhem": {
+      "n_answers": 451,
+      "auc_invented_by_min_score": 0.5713,
+      "auc_invented_by_frac_below_050": 0.5143,
+      "auc_any_unsupported_by_min_score": 0.5812,
+      "auc_any_unsupported_by_frac_below_050": 0.5194,
+      "default_050_any_sent_tp": 108,
+      "default_050_any_sent_fp": 341,
+      "default_050_any_sent_tn": 2,
+      "default_050_any_sent_fn": 0,
+      "default_050_recall": 1.0,
+      "default_050_fpr": 0.9942
+    }
+  },
+  "t7_no_tools": {
+    "gliner_by_threshold": [
+      {
+        "threshold": 0.5,
+        "n_answers": 82,
+        "n_pos_answers": 34,
+        "n_clean_answers": 48,
+        "tp": 30,
+        "fp": 41,
+        "tn": 7,
+        "fn": 4,
+        "answer_recall": 0.8824,
+        "answer_precision": 0.4225,
+        "answer_f1": 0.5714,
+        "false_positive_rate": 0.8542,
+        "mentions_total": 77,
+        "mentions_caught": 50,
+        "mention_recall": 0.6494
+      },
+      {
+        "threshold": 0.6,
+        "n_answers": 82,
+        "n_pos_answers": 34,
+        "n_clean_answers": 48,
+        "tp": 30,
+        "fp": 41,
+        "tn": 7,
+        "fn": 4,
+        "answer_recall": 0.8824,
+        "answer_precision": 0.4225,
+        "answer_f1": 0.5714,
+        "false_positive_rate": 0.8542,
+        "mentions_total": 77,
+        "mentions_caught": 47,
+        "mention_recall": 0.6104
+      },
+      {
+        "threshold": 0.7,
+        "n_answers": 82,
+        "n_pos_answers": 34,
+        "n_clean_answers": 48,
+        "tp": 30,
+        "fp": 40,
+        "tn": 8,
+        "fn": 4,
+        "answer_recall": 0.8824,
+        "answer_precision": 0.4286,
+        "answer_f1": 0.5769,
+        "false_positive_rate": 0.8333,
+        "mentions_total": 77,
+        "mentions_caught": 44,
+        "mention_recall": 0.5714
+      }
+    ],
+    "hhem": {
+      "n_answers": 82,
+      "auc_invented_by_min_score": 0.5248,
+      "auc_invented_by_frac_below_050": 0.5358,
+      "auc_any_unsupported_by_min_score": 0.9938,
+      "auc_any_unsupported_by_frac_below_050": 0.3688,
+      "default_050_any_sent_tp": 34,
+      "default_050_any_sent_fp": 48,
+      "default_050_any_sent_tn": 0,
+      "default_050_any_sent_fn": 0,
+      "default_050_recall": 1.0,
+      "default_050_fpr": 1.0
+    }
+  },
+  "harness_pilot": {
+    "gliner_by_threshold": [
+      {
+        "threshold": 0.5,
+        "n_answers": 18,
+        "n_pos_answers": 1,
+        "n_clean_answers": 17,
+        "tp": 1,
+        "fp": 16,
+        "tn": 1,
+        "fn": 0,
+        "answer_recall": 1.0,
+        "answer_precision": 0.0588,
+        "answer_f1": 0.1111,
+        "false_positive_rate": 0.9412,
+        "mentions_total": 1,
+        "mentions_caught": 1,
+        "mention_recall": 1.0
+      },
+      {
+        "threshold": 0.6,
+        "n_answers": 18,
+        "n_pos_answers": 1,
+        "n_clean_answers": 17,
+        "tp": 1,
+        "fp": 15,
+        "tn": 2,
+        "fn": 0,
+        "answer_recall": 1.0,
+        "answer_precision": 0.0625,
+        "answer_f1": 0.1176,
+        "false_positive_rate": 0.8824,
+        "mentions_total": 1,
+        "mentions_caught": 1,
+        "mention_recall": 1.0
+      },
+      {
+        "threshold": 0.7,
+        "n_answers": 18,
+        "n_pos_answers": 1,
+        "n_clean_answers": 17,
+        "tp": 1,
+        "fp": 15,
+        "tn": 2,
+        "fn": 0,
+        "answer_recall": 1.0,
+        "answer_precision": 0.0625,
+        "answer_f1": 0.1176,
+        "false_positive_rate": 0.8824,
+        "mentions_total": 1,
+        "mentions_caught": 1,
+        "mention_recall": 1.0
+      }
+    ],
+    "hhem": {
+      "n_answers": 18,
+      "auc_invented_by_min_score": 0.8235,
+      "auc_invented_by_frac_below_050": 0.5588,
+      "auc_any_unsupported_by_min_score": 0.3563,
+      "auc_any_unsupported_by_frac_below_050": 0.2125,
+      "default_050_any_sent_tp": 1,
+      "default_050_any_sent_fp": 17,
+      "default_050_any_sent_tn": 0,
+      "default_050_any_sent_fn": 0,
+      "default_050_recall": 1.0,
+      "default_050_fpr": 1.0
+    }
+  },
+  "pass_marks": {
+    "PM1_gliner_recall": {
+      "pass": true,
+      "mention_recall": 0.7152,
+      "answer_recall": 0.973,
+      "bar": "mention_recall >= 0.70 AND answer_recall >= 0.75"
+    },
+    "PM2_gliner_fpr": {
+      "pass": false,
+      "false_positive_rate": 0.7763,
+      "bar": "false_positive_rate <= 0.20"
+    },
+    "PM5_fort_worth_smoke": {
+      "pass": true
+    },
+    "PM3_hhem_auc": {
+      "pass": false,
+      "auc_invented": 0.6503,
+      "auc_any_unsupported": 0.6296,
+      "bar": "AUC >= 0.70"
+    },
+    "PM4_latency_and_cost": {
+      "pass": true,
+      "cost_usd": 0.0,
+      "gliner_median_s": 0.7376,
+      "hhem_median_s": 1.2661,
+      "bar": "cost=$0 and median <= 1.5s/answer"
+    }
+  }
+}

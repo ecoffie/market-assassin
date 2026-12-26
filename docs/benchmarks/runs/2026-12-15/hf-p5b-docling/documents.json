@@ -1,0 +1,1636 @@
+{
+  "total_documents": 20,
+  "total_scored_pages": 73,
+  "total_truth_fields": 79,
+  "docling_500m": {
+    "page_exact_right": 73,
+    "page_exact_accuracy": 0.9241,
+    "doc_level_right": 75,
+    "doc_level_accuracy": 0.9494
+  },
+  "pdf_parse_baseline": {
+    "usable_page_right": 0,
+    "usable_page_accuracy": 0,
+    "raw_page_right": 1,
+    "doc_level_usable_right": 0
+  },
+  "by_failure_reason": {
+    "scanned_low_text": {
+      "docs": 16,
+      "pages": 54,
+      "fields": 60,
+      "docling_right": 54,
+      "pdf_parse_right": 0
+    },
+    "unreadable_encoding": {
+      "docs": 4,
+      "pages": 19,
+      "fields": 19,
+      "docling_right": 19,
+      "pdf_parse_right": 0
+    }
+  },
+  "by_slot": {
+    "solicitation_or_notice_number": {
+      "fields": 13,
+      "docling_right": 13,
+      "pdf_parse_right": 0
+    },
+    "document_title_or_subject": {
+      "fields": 18,
+      "docling_right": 18,
+      "pdf_parse_right": 0
+    },
+    "date_primary": {
+      "fields": 18,
+      "docling_right": 13,
+      "pdf_parse_right": 0
+    },
+    "table_identifier_or_secondary": {
+      "fields": 18,
+      "docling_right": 17,
+      "pdf_parse_right": 0
+    },
+    "issuing_office_or_dodaac": {
+      "fields": 12,
+      "docling_right": 12,
+      "pdf_parse_right": 0
+    }
+  },
+  "documents": [
+    {
+      "doc_id": "doc-01",
+      "notice_id": "f152192f3f0c4f9696f5daad4d1c531d",
+      "filename": "20260022 12032026.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "total_fields": 4,
+      "docling_right": 4,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 24.34,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 1,
+          "label": "General Decision Number (Davis-Bacon Wage Determination)",
+          "expected": "CA20260022",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Construction Types subject line",
+          "expected": "Building, Heavy and Highway",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "General Decision / Modification 6 Publication Date",
+          "expected": "12/03/2026",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": null,
+          "label": "Issuing office or DoDAAC",
+          "expected": null,
+          "omitted_reason": "SAM.gov Davis-Bacon WD printout pages 1-5 contain no issuing office/agency block (DOL address appears at end of 29-page file).",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 1,
+          "label": "First wage-rate table classification code",
+          "expected": "ASBE0005-002",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-02",
+      "notice_id": "f152192f3f0c4f9696f5daad4d1c531d",
+      "filename": "CA20260001 12032026.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "total_fields": 4,
+      "docling_right": 4,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 28.8,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 1,
+          "label": "General Decision Number (Davis-Bacon Wage Determination)",
+          "expected": "CA20260001",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Construction Types subject line",
+          "expected": "Building, Heavy, Highway and Residential",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "General Decision / Modification 4 Publication Date",
+          "expected": "12/03/2026",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": null,
+          "label": "Issuing office or DoDAAC",
+          "expected": null,
+          "omitted_reason": "SAM.gov Davis-Bacon WD printout pages 1-5 contain no issuing office/agency block (DOL address appears at end of 26-page file).",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 1,
+          "label": "Wage-rate table classification code (Bricklayer; Marble Setter)",
+          "expected": "BRCA0004-008",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-03",
+      "notice_id": "2035eab48af7424295a0b3feef3469b3",
+      "filename": "2.2.1-Attachment B - 2015-5233 Rev 35.pdf",
+      "failure_reason": "unreadable_encoding",
+      "classify_extraction_doc": "unreadable_encoding",
+      "would_classify_extraction_route_doc": true,
+      "avg_chars_per_page": 6086.86,
+      "scored_pages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "total_fields": 5,
+      "docling_right": 5,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 26.53,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 1,
+          "label": "Wage Determination No.",
+          "expected": "2015-5233",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Header document title",
+          "expected": "REGISTER OF WAGE DETERMINATIONS UNDER THE SERVICE CONTRACT ACT",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "Date Of Last Revision",
+          "expected": "8/22/2026",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": 1,
+          "label": "Issuing agency header",
+          "expected": "U.S. DEPARTMENT OF LABOR",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 1,
+          "label": "First occupation code in rate table (Accounting Clerk I, 18.94)",
+          "expected": "01011",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-04",
+      "notice_id": "4374d475b1e746a6ac3e20b746e42bca",
+      "filename": "Redacted_Brand_Name_Justification_Cytiva_ImageQuant_800_Fluor.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2
+      ],
+      "total_fields": 4,
+      "docling_right": 3,
+      "docling_accuracy": 0.75,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 4.84,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 1,
+          "label": "Acquisition Plan Action ID",
+          "expected": "36C261-27-AP-0804",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Document title",
+          "expected": "BRAND NAME JUSTIFICATION",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "Effective Date (footer)",
+          "expected": "12/30/2025",
+          "scored": true,
+          "docling_page_match": false,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": 1,
+          "label": "Contracting Activity",
+          "expected": "San Francisco VA Medical Center",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": null,
+          "label": "Table identifier / second date / quantity",
+          "expected": null,
+          "omitted_reason": "2-page redacted J&A contains no table, no second date, and IGCE/2237# are redacted black bars.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-05",
+      "notice_id": "4e12538cfad14e1da8c2f39541d0d1d4",
+      "filename": "Dielectric Property Measurement Instruments.pdf.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "total_fields": 3,
+      "docling_right": 2,
+      "docling_accuracy": 0.6667,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 14.53,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": null,
+          "label": "Solicitation or notice number",
+          "expected": null,
+          "omitted_reason": "Browser-printed Google Search market research attachment; no solicitation/notice number printed on pages 1-5.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Page title / search subject",
+          "expected": "ASTM D924 instrument pricing",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "Print header date",
+          "expected": "11/10/26",
+          "scored": true,
+          "docling_page_match": false,
+          "docling_doc_match": false,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": null,
+          "label": "Issuing office or DoDAAC",
+          "expected": null,
+          "omitted_reason": "Browser-printed Google Search page; no issuing office or DoDAAC printed.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 2,
+          "label": "Instrument weight quantity printed on p.2",
+          "expected": "22 kg",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-06",
+      "notice_id": "4e12538cfad14e1da8c2f39541d0d1d4",
+      "filename": "ASTM D924 Test Equipment.pdf.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "total_fields": 3,
+      "docling_right": 2,
+      "docling_accuracy": 0.6667,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 9.62,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": null,
+          "label": "Solicitation or notice number",
+          "expected": null,
+          "omitted_reason": "Browser-printed Google Search market research attachment; no solicitation/notice number printed.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Page title / search subject",
+          "expected": "ASTM D924 test equipment",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "Print header date",
+          "expected": "11/5/26",
+          "scored": true,
+          "docling_page_match": false,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": null,
+          "label": "Issuing office or DoDAAC",
+          "expected": null,
+          "omitted_reason": "Browser-printed Google Search page; no issuing office or DoDAAC printed.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 1,
+          "label": "Electrode spacing quantity printed on p.1",
+          "expected": "2mm",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-07",
+      "notice_id": "9f6c77458582404cac5548cd1d35e007",
+      "filename": "Sign-In_Sheet_0002.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1
+      ],
+      "total_fields": 3,
+      "docling_right": 3,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 1.9,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": null,
+          "label": "Solicitation or notice number",
+          "expected": null,
+          "omitted_reason": "1-page handwritten site-visit sign-in sheet; no solicitation or notice number printed.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Printed banner title",
+          "expected": "EVENT PLANNING MEETING",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "Handwritten MEETING DATE",
+          "expected": "10/13/26",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": null,
+          "label": "Issuing office or DoDAAC",
+          "expected": null,
+          "omitted_reason": "Only facilitator names and handwritten location 'GR Maint.' appear; no issuing office or DoDAAC.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 1,
+          "label": "Handwritten phone number in sign-in table row 2 (Bronson Mott / M&M Welding)",
+          "expected": "[phone-C]",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-08",
+      "notice_id": "9f6c77458582404cac5548cd1d35e007",
+      "filename": "B08_RFQ_Attachment_3_-_Wage_Determinationn_UT20260103_dated_5-18-26_Unitah_Co__UT.pdf",
+      "failure_reason": "unreadable_encoding",
+      "classify_extraction_doc": "unreadable_encoding",
+      "would_classify_extraction_route_doc": true,
+      "avg_chars_per_page": 2926.75,
+      "scored_pages": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "total_fields": 5,
+      "docling_right": 5,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 16.03,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 1,
+          "label": "General Decision Number (Davis-Bacon Wage Determination)",
+          "expected": "UT20260103",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Construction Types subject",
+          "expected": "Construction Types: Highway",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "General Decision / Modification 1 Publication Date",
+          "expected": "05/18/2026",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": 4,
+          "label": "Issuing agency address block on p.4",
+          "expected": "U.S. Department of Labor",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 1,
+          "label": "Wage-rate table classification identifier",
+          "expected": "SUUT2019-015",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-09",
+      "notice_id": "322338355ae84c6ebabbea545495ac0d",
+      "filename": "Sol_1305M327Q0051_Amd_0001.pdf",
+      "failure_reason": "unreadable_encoding",
+      "classify_extraction_doc": "unreadable_encoding",
+      "would_classify_extraction_route_doc": true,
+      "avg_chars_per_page": 2053.95,
+      "scored_pages": [
+        4,
+        5,
+        6,
+        7,
+        16
+      ],
+      "total_fields": 4,
+      "docling_right": 4,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 1,
+      "total_inference_seconds": 17.25,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 4,
+          "label": "Previous Purchase Order / Contract Number printed in Q&A table (solicitation number is on passing pp.1-3)",
+          "expected": "1333MH24P0031",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 16,
+          "label": "Page 16 site-map heading",
+          "expected": "Aerial image of the property at 300 Startare Drive, Woodley Island, Eureka, CA",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": true
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 4,
+          "label": "Quotes due date stated in Q&A table",
+          "expected": "11/25/2026",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": null,
+          "label": "Issuing office or DoDAAC",
+          "expected": null,
+          "omitted_reason": "Issuing contracting office is on passing page 1; scored failing pages 4-7 and 16 are Q&A tables and an aerial photo.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 5,
+          "label": "Wage Determination identifier cited in Q&A table",
+          "expected": "2015-5673",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-10",
+      "notice_id": "322338355ae84c6ebabbea545495ac0d",
+      "filename": "WD_2015-5673_Rev__28_08-2026.pdf",
+      "failure_reason": "unreadable_encoding",
+      "classify_extraction_doc": "unreadable_encoding",
+      "would_classify_extraction_route_doc": true,
+      "avg_chars_per_page": 6180.29,
+      "scored_pages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "total_fields": 5,
+      "docling_right": 5,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 33.73,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 1,
+          "label": "Wage Determination No.",
+          "expected": "2015-5673",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Header document title",
+          "expected": "REGISTER OF WAGE DETERMINATIONS UNDER THE SERVICE CONTRACT ACT",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "Date Of Last Revision",
+          "expected": "8/27/2026",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": 1,
+          "label": "Issuing agency header",
+          "expected": "U.S. DEPARTMENT OF LABOR",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 1,
+          "label": "First occupation code in rate table (Accounting Clerk I, 20.97)",
+          "expected": "01011",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-11",
+      "notice_id": "cb42b8ecb5da41fd88fc862d40a7025e",
+      "filename": "Attachment 4 - Building 606 Overhead Map.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1
+      ],
+      "total_fields": 0,
+      "docling_right": 0,
+      "docling_accuracy": null,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 0.6,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": null,
+          "label": "Solicitation or notice number",
+          "expected": null,
+          "omitted_reason": "1-page aerial satellite map of Building 606 with street labels only; no solicitation metadata printed.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": null,
+          "label": "Document title or subject",
+          "expected": null,
+          "omitted_reason": "Pure aerial map with no title banner.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "date_primary",
+          "page_num": null,
+          "label": "Date",
+          "expected": null,
+          "omitted_reason": "Pure aerial map with no date printed.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": null,
+          "label": "Issuing office or DoDAAC",
+          "expected": null,
+          "omitted_reason": "Pure aerial map with no issuing office or DoDAAC.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": null,
+          "label": "Table identifier / second date / quantity",
+          "expected": null,
+          "omitted_reason": "Pure aerial map with no table, date, or quantity; retained in fixture for PM2 no-invention and PM3 speed checks.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-12",
+      "notice_id": "0e202f7b85c64a19adc072db7e87dc35",
+      "filename": "Solicitation Amendment -FA489727Q00060001- Deployment Gear.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "total_fields": 5,
+      "docling_right": 5,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 15.78,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 1,
+          "label": "SF 1449 Block 5 Solicitation Number",
+          "expected": "FA489727Q00060001",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 2,
+          "label": "Solicitation/Contract Form subject",
+          "expected": "Deployment Gear",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "SF 1449 Block 6 Solicitation Issue Date",
+          "expected": "23 Nov 2026",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": 1,
+          "label": "SF 1449 Block 9 Issued By DoDAAC code",
+          "expected": "FA4897",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 3,
+          "label": "CLIN 0002 in Supplies/Services table (FR MASSIF JACKETS NAVAIR TAN, Qty 49; chosen over 0001 to avoid substring collision with FA489727Q00060001)",
+          "expected": "0002",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-13",
+      "notice_id": "0e202f7b85c64a19adc072db7e87dc35",
+      "filename": "Deployment Gear Qty List -_Redacted.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "total_fields": 1,
+      "docling_right": 0,
+      "docling_accuracy": 0,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 22.6,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": null,
+          "label": "Solicitation or notice number",
+          "expected": null,
+          "omitted_reason": "Header block on p.1 is redacted black bar; no solicitation number visible on pages 1-4.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": null,
+          "label": "Document title or subject",
+          "expected": null,
+          "omitted_reason": "Title block on p.1 is redacted black bar.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "date_primary",
+          "page_num": null,
+          "label": "Date",
+          "expected": null,
+          "omitted_reason": "No date visible on pages 1-4 (header redacted).",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": null,
+          "label": "Issuing office or DoDAAC",
+          "expected": null,
+          "omitted_reason": "No issuing office or DoDAAC visible on pages 1-4 (header redacted).",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 3,
+          "label": "Table quantity for Rank insignia, cloth sew-on O-3 / CPT on p.3",
+          "expected": "232",
+          "scored": true,
+          "docling_page_match": false,
+          "docling_doc_match": false,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-14",
+      "notice_id": "5abb7ced352940c08e02d2853dcb9186",
+      "filename": "MIL-STD-2073.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "total_fields": 4,
+      "docling_right": 4,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 6.89,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": null,
+          "label": "Solicitation or notice number",
+          "expected": null,
+          "omitted_reason": "Reference DCMA packaging guide attachment; no solicitation/notice number on pages 1-5.",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Cover title",
+          "expected": "Packaging and Marking Guide For DoD",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "Cover publication date",
+          "expected": "March 2014",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": 1,
+          "label": "Cover issuing agency",
+          "expected": "Defense Contract Management Agency",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 5,
+          "label": "Packaging standard revision identifier printed on p.5",
+          "expected": "ASTM D3951-10",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-15",
+      "notice_id": "ac0e69d3b6394ef1bf1c9786b1a737b0",
+      "filename": "ASTM INTERNATIONAL N0042127Q1038.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "total_fields": 5,
+      "docling_right": 5,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 12.18,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 1,
+          "label": "SF 18 Block 1 Request No.",
+          "expected": "N0042127Q1038",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 2,
+          "label": "Section A subject",
+          "expected": "ASTM Compass Portal License",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "SF 18 Block 10 response due date",
+          "expected": "30 Nov 2026",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": 1,
+          "label": "SF 18 Block 5a Issued By office",
+          "expected": "NAVAL AIR WARFARE CENTER AIR DIV",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 3,
+          "label": "Section B CLIN 0001 (ASTM Compass License, Qty 1 Lot)",
+          "expected": "0001",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-16",
+      "notice_id": "8d7c8757b48b4cac9cd6fee70553c976",
+      "filename": "A-4 Wage Determination 2015-4587 Rev. 32 dtd. 8-22-26.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "total_fields": 5,
+      "docling_right": 5,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 35.22,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 1,
+          "label": "Wage Determination No.",
+          "expected": "2015-4587",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Header document title",
+          "expected": "REGISTER OF WAGE DETERMINATIONS UNDER THE SERVICE CONTRACT ACT",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "Date Of Last Revision",
+          "expected": "8/22/2026",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": 1,
+          "label": "Issuing agency header",
+          "expected": "U.S. DEPARTMENT OF LABOR",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 1,
+          "label": "First occupation code in rate table (Accounting Clerk I, 16.71)",
+          "expected": "01011",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-17",
+      "notice_id": "ca89ad2445014ba184b32b2b99698201",
+      "filename": "Attachment 2- Redacted JA.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1
+      ],
+      "total_fields": 5,
+      "docling_right": 4,
+      "docling_accuracy": 0.8,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 3.55,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 1,
+          "label": "Purchase Request or Requisition Number",
+          "expected": "6323-CB02",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Header title",
+          "expected": "U.S. COAST GUARD JUSTIFICATION FOR OTHER THAN FULL AND OPEN COMPETITION",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "Footer Last Updated date",
+          "expected": "03/03/2026",
+          "scored": true,
+          "docling_page_match": false,
+          "docling_doc_match": false,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": 1,
+          "label": "Issuing agency",
+          "expected": "U.S. COAST GUARD",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 1,
+          "label": "NSN printed in supply description",
+          "expected": "3110-01-HS2-6242",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-18",
+      "notice_id": "74ce297c959441c097bafc4b48d99b91",
+      "filename": "Redacted J and A - 70Z03827QB0000023.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2
+      ],
+      "total_fields": 4,
+      "docling_right": 3,
+      "docling_accuracy": 0.75,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 5.1,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": null,
+          "label": "Solicitation or notice number",
+          "expected": null,
+          "omitted_reason": "Purchase request / solicitation number box on p.1 is redacted black bar (solicitation number appears only in filename).",
+          "scored": false,
+          "docling_page_match": null,
+          "docling_doc_match": null,
+          "pdf_parse_page_usable_match": null,
+          "pdf_parse_page_raw_match": null
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Header title",
+          "expected": "U.S. COAST GUARD JUSTIFICATION FOR OTHER THAN FULL AND OPEN COMPETITION",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "Footer Last Updated date",
+          "expected": "03/03/2026",
+          "scored": true,
+          "docling_page_match": false,
+          "docling_doc_match": false,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": 1,
+          "label": "Issuing agency",
+          "expected": "U.S. COAST GUARD",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 1,
+          "label": "First NIIN in spare-parts table (Plate, Bronze Wear, P/N 132084, Qty 20)",
+          "expected": "01-HS3-8306",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-19",
+      "notice_id": "e49dab43b5ef487ea9cfbd46be655cca",
+      "filename": "BNM - Redacted.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2
+      ],
+      "total_fields": 5,
+      "docling_right": 5,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 4.41,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 2,
+          "label": "ESI Blanket Purchase Agreement number cited on p.2 (Ref on p.1 is redacted)",
+          "expected": "N66001-19-A-0051",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Memorandum Subject line",
+          "expected": "RECOMMENDATION FOR OTHER THAN FULL AND OPEN COMPETITION",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "Memorandum date",
+          "expected": "22 October 2026",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": 2,
+          "label": "Issuing department cited on p.2 (From/To on p.1 are redacted)",
+          "expected": "Department of Navy",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 1,
+          "label": "First Part Number in software table (Qty 3, AutoCAD)",
+          "expected": "C1RK1-WWN957-L554",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    },
+    {
+      "doc_id": "doc-20",
+      "notice_id": "081314197a654d93bfcdee612ad5d9cb",
+      "filename": "C2 WD 1977-0727 Rev 81.pdf",
+      "failure_reason": "scanned_low_text",
+      "classify_extraction_doc": "ok",
+      "would_classify_extraction_route_doc": false,
+      "avg_chars_per_page": 0,
+      "scored_pages": [
+        1,
+        2
+      ],
+      "total_fields": 5,
+      "docling_right": 5,
+      "docling_accuracy": 1,
+      "pdf_parse_usable_right": 0,
+      "pdf_parse_raw_right": 0,
+      "total_inference_seconds": 12.8,
+      "fields": [
+        {
+          "slot": "solicitation_or_notice_number",
+          "page_num": 1,
+          "label": "Wage Determination No.",
+          "expected": "1977-0727",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "document_title_or_subject",
+          "page_num": 1,
+          "label": "Header document title",
+          "expected": "REGISTER OF WAGE DETERMINATIONS UNDER THE SERVICE CONTRACT ACT",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "date_primary",
+          "page_num": 1,
+          "label": "Date Of Last Revision",
+          "expected": "8/13/2026",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "issuing_office_or_dodaac",
+          "page_num": 1,
+          "label": "Issuing agency header",
+          "expected": "U.S. DEPARTMENT OF LABOR",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        },
+        {
+          "slot": "table_identifier_or_secondary",
+          "page_num": 1,
+          "label": "First occupation code in rate table (Brush/Precommercial Thinner, 19.88)",
+          "expected": "08010",
+          "scored": true,
+          "docling_page_match": true,
+          "docling_doc_match": true,
+          "pdf_parse_page_usable_match": false,
+          "pdf_parse_page_raw_match": false
+        }
+      ]
+    }
+  ]
+}

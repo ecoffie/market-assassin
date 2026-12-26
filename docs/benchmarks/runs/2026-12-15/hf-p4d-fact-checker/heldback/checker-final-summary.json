@@ -1,0 +1,1 @@
+{"n": 139, "model_calls": 172, "model_seconds_per_answer": 0.134, "threshold": 0.3, "tp": 32, "fp": 33, "fn": 0, "tn": 74, "recall": 1.0, "fpr": 0.308}

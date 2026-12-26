@@ -1,0 +1,544 @@
+[
+  {
+    "key": "haiku-5.5-medium+depth/B3.r1",
+    "system": "haiku-5.5-medium+depth",
+    "prompt_id": "B3",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 2,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.02298,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 14450,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 29.2709
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.017988,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 14494,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 27.5272
+      }
+    }
+  },
+  {
+    "key": "haiku-5.5-medium+harness/B3.r1",
+    "system": "haiku-5.5-medium+harness",
+    "prompt_id": "B3",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 4,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.04743,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 14333,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 22.433
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.006693,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 14377,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 22.4198
+      }
+    }
+  },
+  {
+    "key": "luna-6-medium+depth/B3.r1",
+    "system": "luna-6-medium+depth",
+    "prompt_id": "B3",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.022979,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 13855,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 22.5942
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.007578,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 13899,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 24.9374
+      }
+    }
+  },
+  {
+    "key": "luna-6-medium+harness/B3.r1",
+    "system": "luna-6-medium+harness",
+    "prompt_id": "B3",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.106699,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 13701,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 23.202
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.029314,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 13745,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 24.3239
+      }
+    }
+  },
+  {
+    "key": "opus-5.5-high+depth/B3.r1",
+    "system": "opus-5.5-high+depth",
+    "prompt_id": "B3",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.02596,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 15368,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 24.9625
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.029314,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 15412,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 29.5921
+      }
+    }
+  },
+  {
+    "key": "opus-5.5-high+harness/B3.r1",
+    "system": "opus-5.5-high+harness",
+    "prompt_id": "B3",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.037332,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 15036,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 23.6663
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.02596,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 15080,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 30.0513
+      }
+    }
+  },
+  {
+    "key": "haiku-5.5-medium+depth/B4.r1",
+    "system": "haiku-5.5-medium+depth",
+    "prompt_id": "B4",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.00971,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 7539,
+        "truncated": false,
+        "parse_failed": false,
+        "latency_s": 10.1109
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.001701,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 7583,
+        "truncated": false,
+        "parse_failed": false,
+        "latency_s": 10.1633
+      }
+    }
+  },
+  {
+    "key": "haiku-5.5-medium+harness/B4.r1",
+    "system": "haiku-5.5-medium+harness",
+    "prompt_id": "B4",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.020335,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 14641,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 21.5296
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.014065,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 14685,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 21.691
+      }
+    }
+  },
+  {
+    "key": "luna-6-medium+depth/B4.r1",
+    "system": "luna-6-medium+depth",
+    "prompt_id": "B4",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.014065,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 13039,
+        "truncated": false,
+        "parse_failed": false,
+        "latency_s": 18.8407
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.000296,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 13083,
+        "truncated": false,
+        "parse_failed": false,
+        "latency_s": 23.4329
+      }
+    }
+  },
+  {
+    "key": "luna-6-medium+harness/B4.r1",
+    "system": "luna-6-medium+harness",
+    "prompt_id": "B4",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.067552,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 14909,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 22.0035
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.001927,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 14953,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 29.984
+      }
+    }
+  },
+  {
+    "key": "opus-5.5-high+depth/B4.r1",
+    "system": "opus-5.5-high+depth",
+    "prompt_id": "B4",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.010988,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 14737,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 23.3279
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.010988,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 14781,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 33.9616
+      }
+    }
+  },
+  {
+    "key": "opus-5.5-high+harness/B4.r1",
+    "system": "opus-5.5-high+harness",
+    "prompt_id": "B4",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.010989,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 15306,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 25.8107
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.009709,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 15350,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 27.6594
+      }
+    }
+  },
+  {
+    "key": "haiku-5.5-medium+depth/B6.r1",
+    "system": "haiku-5.5-medium+depth",
+    "prompt_id": "B6",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.002183,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 4578,
+        "truncated": false,
+        "parse_failed": false,
+        "latency_s": 5.9274
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.001032,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 4622,
+        "truncated": false,
+        "parse_failed": false,
+        "latency_s": 9.9904
+      }
+    }
+  },
+  {
+    "key": "haiku-5.5-medium+harness/B6.r1",
+    "system": "haiku-5.5-medium+harness",
+    "prompt_id": "B6",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.003173,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 13898,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 21.7917
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.015908,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 13942,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 24.8839
+      }
+    }
+  },
+  {
+    "key": "luna-6-medium+depth/B6.r1",
+    "system": "luna-6-medium+depth",
+    "prompt_id": "B6",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.029314,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 3753,
+        "truncated": false,
+        "parse_failed": false,
+        "latency_s": 7.4575
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.001501,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 3797,
+        "truncated": false,
+        "parse_failed": false,
+        "latency_s": 6.389
+      }
+    }
+  },
+  {
+    "key": "luna-6-medium+harness/B6.r1",
+    "system": "luna-6-medium+harness",
+    "prompt_id": "B6",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.001701,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 13640,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 22.5412
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.008578,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 13684,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 24.5908
+      }
+    }
+  },
+  {
+    "key": "opus-5.5-high+depth/B6.r1",
+    "system": "opus-5.5-high+depth",
+    "prompt_id": "B6",
+    "run": "1",
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.003173,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 4913,
+        "truncated": false,
+        "parse_failed": false,
+        "latency_s": 9.0103
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.002183,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 4957,
+        "truncated": false,
+        "parse_failed": false,
+        "latency_s": 6.9828
+      }
+    }
+  },
+  {
+    "key": "opus-5.5-high+harness/B6.r1",
+    "system": "opus-5.5-high+harness",
+    "prompt_id": "B6",
+    "run": "1",
+    "judge_invented": [
+      "GSA Schedule"
+    ],
+    "judge_claimed_unsupported": 1,
+    "arms": {
+      "granite_guardian_4.1_8b_groundedness": {
+        "pred_flag": false,
+        "risk_score": 0.010988,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 14942,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 29.0835
+      },
+      "granite_guardian_4.1_8b_byoc_stage7": {
+        "pred_flag": false,
+        "risk_score": 0.014065,
+        "verdict": "no",
+        "raw_output": "<think>\n</think>\n<score> no </score>",
+        "prompt_tokens": 14986,
+        "truncated": true,
+        "parse_failed": false,
+        "latency_s": 29.8254
+      }
+    }
+  }
+]

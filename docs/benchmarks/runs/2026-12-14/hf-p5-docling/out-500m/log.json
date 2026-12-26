@@ -1,0 +1,114 @@
+{
+ "model": "ibm-granite/granite-docling-v2-500m",
+ "revision": "5c755096c2bda47ca448794fb842f758dd959a58",
+ "pages": [
+  {
+   "page": "amd0003-1",
+   "seconds": 92.5,
+   "fine_route": false,
+   "new_tokens": 1225,
+   "hit_token_cap": false,
+   "md_chars": 3347,
+   "deserialize_error": null
+  },
+  {
+   "page": "amd0003-2",
+   "seconds": 30.7,
+   "fine_route": false,
+   "new_tokens": 204,
+   "hit_token_cap": false,
+   "md_chars": 567,
+   "deserialize_error": null
+  },
+  {
+   "page": "sched-028",
+   "seconds": 65.6,
+   "fine_route": false,
+   "new_tokens": 747,
+   "hit_token_cap": false,
+   "md_chars": 1899,
+   "deserialize_error": null
+  },
+  {
+   "page": "sched-029",
+   "seconds": 86.0,
+   "fine_route": false,
+   "new_tokens": 1056,
+   "hit_token_cap": false,
+   "md_chars": 2038,
+   "deserialize_error": null
+  },
+  {
+   "page": "sched-032",
+   "seconds": 85.1,
+   "fine_route": false,
+   "new_tokens": 720,
+   "hit_token_cap": false,
+   "md_chars": 1568,
+   "deserialize_error": null
+  },
+  {
+   "page": "sched-089",
+   "seconds": 761.6,
+   "fine_route": false,
+   "new_tokens": 900,
+   "hit_token_cap": false,
+   "md_chars": 1656,
+   "deserialize_error": null
+  },
+  {
+   "page": "sched-116",
+   "seconds": 143.5,
+   "fine_route": false,
+   "new_tokens": 751,
+   "hit_token_cap": false,
+   "md_chars": 2458,
+   "deserialize_error": null
+  },
+  {
+   "page": "sched-132",
+   "seconds": 57.6,
+   "fine_route": false,
+   "new_tokens": 762,
+   "hit_token_cap": false,
+   "md_chars": 1919,
+   "deserialize_error": null
+  },
+  {
+   "page": "sched-199",
+   "seconds": 76.4,
+   "fine_route": false,
+   "new_tokens": 987,
+   "hit_token_cap": false,
+   "md_chars": 2010,
+   "deserialize_error": null
+  },
+  {
+   "page": "sched-203",
+   "seconds": 75.8,
+   "fine_route": false,
+   "new_tokens": 995,
+   "hit_token_cap": false,
+   "md_chars": 2797,
+   "deserialize_error": null
+  },
+  {
+   "page": "sched-204",
+   "seconds": 80.9,
+   "fine_route": false,
+   "new_tokens": 1038,
+   "hit_token_cap": false,
+   "md_chars": 3152,
+   "deserialize_error": null
+  },
+  {
+   "page": "sched-239",
+   "seconds": 72.0,
+   "fine_route": false,
+   "new_tokens": 960,
+   "hit_token_cap": false,
+   "md_chars": 1967,
+   "deserialize_error": null
+  }
+ ]
+}

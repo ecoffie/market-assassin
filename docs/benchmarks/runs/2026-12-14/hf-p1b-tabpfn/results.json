@@ -1,0 +1,131 @@
+{
+ "vocab_sizes_from_109": {
+  "buyer": 49,
+  "psc1": 13,
+  "naics2": 11,
+  "state": 28,
+  "competed": 3
+ },
+ "dev_loo_check": {
+  "base5": {
+   "system": "TabPFN LOO dev109 base5",
+   "variant": "base5",
+   "cases": 109,
+   "answered": 109,
+   "keep_rate": 0.6605504587155964,
+   "auc": 0.7864114114114115,
+   "auc_lo": 0.6868725868725869,
+   "auc_hi": 0.8696202531645569,
+   "brier": 0.17326320745315785,
+   "brier_base": 0.2242235502062116,
+   "brier_skill": 0.2272747118051921,
+   "accuracy": 0.7431192660550459
+  },
+  "base5+cats": {
+   "system": "TabPFN LOO dev109 base5+cats",
+   "variant": "base5+cats",
+   "cases": 109,
+   "answered": 109,
+   "keep_rate": 0.6605504587155964,
+   "auc": 0.777027027027027,
+   "auc_lo": 0.6716294458229942,
+   "auc_hi": 0.869724025974026,
+   "brier": 0.17187694009512228,
+   "brier_base": 0.2242235502062116,
+   "brier_skill": 0.23345723525895357,
+   "accuracy": 0.7247706422018348
+  }
+ },
+ "results": {
+  "holdout47": {
+   "tabpfn_v2_cats_seed0": {
+    "system": "TabPFN-v2-clf base5+categoricals (seed 0)",
+    "variant": "base5+cats",
+    "cases": 47,
+    "answered": 47,
+    "keep_rate": 0.574468085106383,
+    "auc": 0.6722222222222223,
+    "auc_lo": 0.4924812030075188,
+    "auc_hi": 0.8313725490196079,
+    "brier": 0.23553021841351565,
+    "brier_base": 0.24445450430058852,
+    "brier_skill": 0.03650693986026654,
+    "accuracy": 0.6595744680851063
+   },
+   "tabpfn_seed_auc": [
+    0.6722222222222223,
+    0.6777777777777778,
+    0.6796296296296296,
+    0.674074074074074,
+    0.674074074074074
+   ],
+   "tabpfn_seed_brier_skill": [
+    0.03650693986026654,
+    0.0377698666299463,
+    0.04446998288427939,
+    0.035017218651669846,
+    0.032002917431428135
+   ],
+   "cases_with_unseen_category": {
+    "buyer": 2,
+    "psc1": 0,
+    "naics2": 0,
+    "state": 9,
+    "competed": 0
+   },
+   "cpu_seconds_per_seed": [
+    0.74,
+    0.84,
+    0.84,
+    0.74,
+    0.84
+   ]
+  },
+  "postcutoff58": {
+   "tabpfn_v2_cats_seed0": {
+    "system": "TabPFN-v2-clf base5+categoricals (seed 0)",
+    "variant": "base5+cats",
+    "cases": 58,
+    "answered": 58,
+    "keep_rate": 0.7586206896551724,
+    "auc": 0.7126623376623377,
+    "auc_lo": 0.5253623188405797,
+    "auc_hi": 0.8704061895551257,
+    "brier": 0.17815836526960407,
+    "brier_base": 0.18311533888228299,
+    "brier_skill": 0.02707022602768161,
+    "accuracy": 0.7586206896551724
+   },
+   "tabpfn_seed_auc": [
+    0.7126623376623377,
+    0.7061688311688312,
+    0.7077922077922078,
+    0.7094155844155844,
+    0.711038961038961
+   ],
+   "tabpfn_seed_brier_skill": [
+    0.02707022602768161,
+    0.02562074989279195,
+    0.031840478320179444,
+    0.037766772886266176,
+    0.02795594658337841
+   ],
+   "cases_with_unseen_category": {
+    "buyer": 18,
+    "psc1": 3,
+    "naics2": 10,
+    "state": 9,
+    "competed": 0
+   },
+   "cpu_seconds_per_seed": [
+    0.81,
+    0.9,
+    0.79,
+    0.89,
+    0.98
+   ]
+  }
+ },
+ "model_path": "tabpfn-v2-classifier-finetuned-zk73skhh.ckpt",
+ "run_at": "2026-12-14T12:54:06Z"
+}

@@ -1,0 +1,3950 @@
+{
+  "model": {
+    "id": "openai/gpt-oss-20b-mxfp4",
+    "base_url": "http://127.0.0.1:18080/v1",
+    "model": "p6-gpt-oss-20b-mxfp4",
+    "price_in_per_m": 0,
+    "price_out_per_m": 0,
+    "price_source": "local Apple M4 Max via Ollama ($0)",
+    "json_mode": false,
+    "timeout_ms": 240000,
+    "extra_body": {
+      "num_predict_cap": 4096,
+      "ollama_options": {
+        "num_ctx": 16384
+      }
+    }
+  },
+  "variant": "facts",
+  "prompt_version": "gao-protest-v1",
+  "fingerprint": "20aad25c7a7775ab",
+  "summary": {
+    "model": "openai/gpt-oss-20b-mxfp4",
+    "variant": "facts",
+    "cases": 300,
+    "answered": 276,
+    "coverage": 0.92,
+    "base_rate": 0.3333333333333333,
+    "brier": 0.23223599999999972,
+    "brier_base": 0.22222222222222224,
+    "brier_skill": -0.0450619999999986,
+    "auc": 0.592825,
+    "auc_ci95": [
+      0.5296827507598785,
+      0.6565113791091227
+    ],
+    "accuracy": 0.37,
+    "accuracy_ci95": [
+      0.31333333333333335,
+      0.4266666666666667
+    ],
+    "majority_accuracy": 0.3333333333333333,
+    "macro_f1": 0.2859921049576222,
+    "by_period": {
+      "2011": {
+        "cases": 2,
+        "auc": null,
+        "accuracy": 0.5
+      },
+      "2013": {
+        "cases": 3,
+        "auc": null,
+        "accuracy": 1
+      },
+      "2014": {
+        "cases": 35,
+        "auc": 0.45,
+        "accuracy": 0.5142857142857142
+      },
+      "2015": {
+        "cases": 18,
+        "auc": 0.5584415584415584,
+        "accuracy": 0.2777777777777778
+      },
+      "2016": {
+        "cases": 31,
+        "auc": 0.6752136752136753,
+        "accuracy": 0.41935483870967744
+      },
+      "2017": {
+        "cases": 30,
+        "auc": 0.624,
+        "accuracy": 0.6
+      },
+      "2018": {
+        "cases": 37,
+        "auc": 0.5060606060606061,
+        "accuracy": 0.2972972972972973
+      },
+      "2019": {
+        "cases": 23,
+        "auc": 0.5992063492063492,
+        "accuracy": 0.34782608695652173
+      },
+      "2020": {
+        "cases": 28,
+        "auc": 0.540625,
+        "accuracy": 0.39285714285714285
+      },
+      "2021": {
+        "cases": 24,
+        "auc": 0.6481481481481481,
+        "accuracy": 0.08333333333333333
+      },
+      "2022": {
+        "cases": 16,
+        "auc": 0.71875,
+        "accuracy": 0.5
+      },
+      "2023": {
+        "cases": 21,
+        "auc": 0.5777777777777777,
+        "accuracy": 0.3333333333333333
+      },
+      "2024": {
+        "cases": 17,
+        "auc": 0.4857142857142857,
+        "accuracy": 0.29411764705882354
+      },
+      "2025": {
+        "cases": 15,
+        "auc": 0.8214285714285714,
+        "accuracy": 0.06666666666666667
+      }
+    },
+    "cost_usd_total": 0,
+    "ms_p50": 9396,
+    "fingerprint": "20aad25c7a7775ab"
+  },
+  "rows": [
+    {
+      "id": "e27e6bfa7c3b9a2efc1aed44cd920dcb",
+      "truth": "sustained",
+      "period": "2011",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The evaluation and award decision were consistent with the solicitation’s emphasis on non‑price factors and the evidence presented, so GAO is likely to deny the protest."
+      },
+      "ms": 13974,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "9debda5a215fbff45b62f850f5619a05",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the agency’s SAM eligibility determination or past‑performance evaluation was unreasonable or incorrect."
+      },
+      "ms": 5583,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "5a9c5879dae4593985590790848a6bb2",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the task order exceeds the IDIQ scope or that the contracting officer acted in bad faith."
+      },
+      "ms": 13003,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "3389a18967420f5865957f0d0eba4ec8",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the award constituted a reprocurement in violation of applicable regulations."
+      },
+      "ms": 3468,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "daf4033644537079383310b6114a384c",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The award was made on a lowest‑priced, technically‑acceptable basis and all proposals were acceptable, so the protest lacks merit."
+      },
+      "ms": 13381,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "fed36a6783953f94e7db147b96ac81aa",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "denied",
+        "reason": "NASA correctly rejected the proposal because the joint venture had not been certified by the SBA for 8(a) participation as required by the solicitation."
+      },
+      "ms": 12786,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "265d05fd7fb27fb85f14a3eaef17f447",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO found no evidence that the agency’s past‑performance evaluation or exclusion decision was unreasonable."
+      },
+      "ms": 2800,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b74d2697c2f0d801b1338756fe3351c5",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Agency followed the solicitation’s price‑realism standard and excluded the quotation accordingly."
+      },
+      "ms": 48262,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f7c0151e8885850be9d906928aa7d0db",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The protester failed to demonstrate that the staffing evaluation was inconsistent with the solicitation or unreasonable."
+      },
+      "ms": 17347,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "807c5d990bc35eec007711a3ece5baa4",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.85,
+        "outcome": "sustained",
+        "reason": "iGov’s proposal failed to meet the mandatory auto‑tracking threshold requirement, so GAO would sustain the protest."
+      },
+      "ms": 5410,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b8b628a2b03793e8db0364695e2b806d",
+      "truth": "denied",
+      "period": "2020",
+      "answer": null,
+      "ms": 60570,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "a974f02050c5ff1b9a915da71e6a0eec",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The solicitation is within the scope of the IDIQ and contains sufficient detail to avoid ambiguity."
+      },
+      "ms": 4162,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "4045824f1420789ee4228194cc463036",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "dismissed",
+        "reason": "The protest is outside GAO jurisdiction because the task order is below the $10,000 threshold."
+      },
+      "ms": 20501,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "add4cea86f5e9a7278231f7118461ae5",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": null,
+      "ms": 61926,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "d23fc88bef387650c9711335c883ff57",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds no evidence that the FTA improperly evaluated technical factors or failed to conduct a best‑value tradeoff in awarding the contract to OST."
+      },
+      "ms": 6355,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "9250025ab8e7deb6f26e8b893e973bc0",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that BCS’s off‑schedule item failed to meet the solicitation’s specifications, so GAO finds no basis to sustain the protest."
+      },
+      "ms": 20140,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "757c00254f01feaa8bfe56e748cbbc61",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protester's claims do not demonstrate a clear error in the agency’s evaluation or source‑selection decision."
+      },
+      "ms": 29960,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "a8a7fd9990b9219676bc65f9a18f112d",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency’s technical evaluation was consistent with the solicitation’s requirements and no evidence of bias or procedural error was presented."
+      },
+      "ms": 7277,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "ea79d0792be90e89fd26a7cb9a307076",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.65,
+        "outcome": "sustained",
+        "reason": "The agency’s minimum fluid handling capacity requirement lacks a reasonable basis and is unduly restrictive."
+      },
+      "ms": 15738,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1c76e287af89f446d141c92d34a0e596",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The RFQ’s best‑value trade‑off language, while broad, is not so vague as to violate procurement regulations, so GAO is likely to deny the protest."
+      },
+      "ms": 4226,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "0afbec9958a068316ff780209ec14904",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest fails to show any material error in the agency’s cost realism analysis, technical evaluation, or best‑value decision."
+      },
+      "ms": 11355,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "532c5724103436738f973de00a9a5f9c",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that the agency misapplied the technical evaluation criteria or that the award was not best value."
+      },
+      "ms": 5372,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "387ee8b67506489c7c0b99664e4933fd",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": null,
+      "ms": 59696,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "31b47e7206c296a7777a2da8a9ff85ad",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation of performance after award is not a procurement action, so GAO lacks jurisdiction to sustain the protest."
+      },
+      "ms": 3938,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "6cd895693f3f3e96cb5647a844dff271",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": null,
+      "ms": 60638,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "1d522703fcf15d0336953d05382e25bc",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The procurement was for fuel delivery, not manufacturing, so the small business nonmanufacturer rule did not apply and the partial set‑aside was justified."
+      },
+      "ms": 22941,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "57c86392925cd49e110dcba817855355",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "Agency’s evaluation of experience and past performance was within its discretion and supported by evidence, so the protest is denied."
+      },
+      "ms": 12536,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f455a6f6a4c2bba6f303a8e218e47223",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest fails to provide sufficient evidence that Booz Allen has an unmitigatable conflict of interest that would render it ineligible."
+      },
+      "ms": 42635,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "71bb0768ce195b6bbf550dd016256f15",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest does not establish a FAR violation or that the pricing and payment terms are not commercially reasonable, so GAO denies the protest."
+      },
+      "ms": 25151,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "61bf9917100696b5f8eab62ff66111b9",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the agency’s evaluation was flawed or that the rejected quotation affected the award, so GAO is unlikely to sustain any ground."
+      },
+      "ms": 6609,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "86a847ab17e6eb8fa35ccac269c938ec",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency had discretion to conduct a competitive procurement and no violation of the SBIR Phase III requirement was found."
+      },
+      "ms": 13576,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "ffe242b362ef12c8db19b64fe7669041",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency’s technical experience requirement was clear and CVP failed to meet the 4,200-point threshold, so the protest is not sustained."
+      },
+      "ms": 9511,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "4ef7222baa6c0e434c27fbff6f8fccc8",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": null,
+      "ms": 61189,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "12ba58de6fb17c0f51eac37e46323f32",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The technical deficiency was properly identified and the award to the next lowest price was justified."
+      },
+      "ms": 5360,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "95e9e1479412781eaacdde604b593620",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The correction was made before bid evaluation and complied with the bid correction rules, so the protest is denied."
+      },
+      "ms": 23406,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1fe46bebf3de5a6569a15664ea7d0281",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The solicitation correctly applied the Buy American Act to small‑business tiers, and the protest fails to establish a violation of the FAR."
+      },
+      "ms": 15046,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "93b1dbc78a7c365eda19bbe3fc74dded",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protester failed to show that the contracting officer’s evaluation of warranties, delivery, past performance, and price was erroneous or that the award was not the best value."
+      },
+      "ms": 13635,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "50f218cef37b3c610edec9403bd47402",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "Guidehouse failed to provide evidence that the technical evaluation board chair had an undisclosed conflict or that the agency misapplied the evaluation criteria, so the protest was denied."
+      },
+      "ms": 9255,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "8cdfba28f5cfdd13152765dd151d11f5",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Agency’s evaluation was supported by evidence and consistent with the RFP."
+      },
+      "ms": 14408,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "c616ca3739ceac099916c49c0d35180f",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation of exceptionally low prices was consistent with the solicitation and no evidence of improper or discriminatory conduct was found."
+      },
+      "ms": 8812,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "e77e5980b048601365ca11f871e010c3",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the agency failed to establish a contract or task order before ordering services."
+      },
+      "ms": 4863,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "fb303047230537a8a84370611ebe3d5b",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protester did not provide proof of an active SAM registration, a required technical criterion, so the agency’s technical evaluation was proper."
+      },
+      "ms": 5504,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "cfef46729382e048bda64c213e2e312a",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "Insufficient evidence that the agency’s evaluation or selection violated procurement regulations."
+      },
+      "ms": 3172,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "6f3d3d9225d1ee651cd53373a6ca45ec",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protester failed to demonstrate that the agency’s lack of notice was a material factor and that they had no knowledge of the solicitation."
+      },
+      "ms": 21418,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "ea540a66e8032cfb52fcf008138b8ffe",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence of material misrepresentation or non‑compliance, and the agency’s evaluation was consistent with the solicitation’s best‑value criteria."
+      },
+      "ms": 7355,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "5f1f1b5aa925c4f7ce8536db0b59a9b8",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the OTA authority was improperly applied to procure non‑prototype COVID‑19 testing supplies and the evaluation of Spartan’s offer was not demonstrably flawed."
+      },
+      "ms": 3673,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "d79f71819ef4d0132a56d7832f86edda",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": null,
+      "ms": 51261,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "2dd9929c251d0fbe2e55eac68c93c083",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest fails to demonstrate that the agency’s evaluation of past performance and price was flawed or that it violated its own procedures, so GAO is likely to deny the protest."
+      },
+      "ms": 3525,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "5892c158713f0445dc3c0c8d702ceae8",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds no evidence that the Army’s evaluation or award violated the solicitation or procurement law."
+      },
+      "ms": 2713,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "57121c7bc1eb791f6a45d13f159a7adb",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The IDIQ contract authorizes the engineering technician assistant services sought under the TORP, so the protest lacks a valid scope ground."
+      },
+      "ms": 3481,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b68f0b1af6d3432542efb6cde6fbab9f",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the bid was improperly rejected as non‑responsive under the solicitation."
+      },
+      "ms": 2858,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "e523d7dd8851d10cdacae8c2e2622ce8",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The solicitation required joint ventures to be registered in SAM, and the joint venture was not registered, so the exclusion was proper."
+      },
+      "ms": 5192,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "60961abc644a45701c7f589e0da2aadc",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "SSA’s analysis of equal technical merits and removal of strengths/weaknesses was reasonable and supported by evidence."
+      },
+      "ms": 4557,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "9d8323eb8f59ee61b5a7e98f7ed1d852",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protester fails to demonstrate that the agency’s evaluation of the management plan factor was unreasonable or that the solicitation was misapplied."
+      },
+      "ms": 23316,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "3efc7728883f99b54b3d8cf02011dbb1",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the exclusion from the competitive range was justified because KMS failed to meet the material OpenStack requirement, a key technical factor that was significantly weighted in the evaluation."
+      },
+      "ms": 2948,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "e4a9d28b247ff08edd2ce2ad91d1a7d5",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protester failed to identify a specific, actionable error in the agency’s evaluation that would alter the award decision."
+      },
+      "ms": 32390,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "be76a3f789d204952b20cb21e5f380dd",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The solicitation was set aside for small businesses, and Latvian Connection is not a U.S. small business, so its exclusion was lawful."
+      },
+      "ms": 4403,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "100f5c6c4cff741058d1c3626e0e3b33",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence of a procurement error or unfair evaluation, so GAO finds no basis to sustain any protest ground."
+      },
+      "ms": 4095,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "cb25adbaa0b81de1e5cfef47a16a2e9e",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation record was adequate and the protester’s arguments were not supported."
+      },
+      "ms": 6625,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "3c0aeedcd7711f535b885b2432fb6990",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Maximus failed to provide evidence that C2C had an OCI or that the evaluation was incorrect."
+      },
+      "ms": 5742,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "dc3f996141a6a590d783ffe0d1156f10",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The factual error in the corporate experience rating was not material to the award and the best‑value trade‑off analysis was reasonable."
+      },
+      "ms": 4952,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "5d3d4f36c47d29666cd4e3210fe39696",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protest lacks a valid small‑business set‑aside basis and the RFP is not sufficiently ambiguous or unduly restrictive to warrant GAO action."
+      },
+      "ms": 3851,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "5a64694234a68b8701ae8f2213938969",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Yang failed to provide sufficient evidence that the agency mis‑evaluated proposals or made an unreasonable source selection decision."
+      },
+      "ms": 1782,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "0a21274c72a86a96ef571c69e2446191",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency followed the RFP and FAR procedures, and the protest lacks evidence of a procedural or substantive error."
+      },
+      "ms": 7158,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "c3674aa9c9f877a0ca78117841d8b869",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "No evidence that the agency’s cost discussions or technical evaluation contained material errors that affected the award."
+      },
+      "ms": 8430,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f11a8b132e41b61e8cba5645eb7d1060",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency had a legitimate, national‑security‑based responsibility determination that was within its discretion, and the protester was not provided with evidence that the decision was arbitrary or capricious."
+      },
+      "ms": 7749,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "6e29b5cbcc6859ae115ff454018c2eef",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds Nu‑Way had a reasonable opportunity to download the revised pricing spreadsheet and therefore the nonresponsive determination was reasonable."
+      },
+      "ms": 7731,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "938603590883bd6cde7ddc19d1f10151",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation and exclusion were consistent with the solicitation’s criteria and not unreasonable."
+      },
+      "ms": 6114,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "9c240d56e9efa4bb9b0e787e9fb3727a",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "AdvanceMed fails to show that the CO ignored a disclosed OCI or that the Section 508 compliance findings should have rendered Safeguard technically unacceptable."
+      },
+      "ms": 6873,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "0ad9b3f1458fc2d4fe12333af070006e",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that the Army improperly removed the work from the 8(a) program or failed to follow competition requirements."
+      },
+      "ms": 5924,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b46628e9a8bcdb709e61fa9c15257e24",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The SSA’s trade‑off rationale and evaluation of management and staffing capability were within the agency’s discretion and did not violate the best‑value requirements."
+      },
+      "ms": 5675,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "6845930b96c452ef2e001975e560b80c",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the awardee was not a verified SDVOSB or that the rule of two requirement was violated."
+      },
+      "ms": 3260,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "6de075b02d2e1d81aed4da0d557ebd98",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "GAO finds the agency properly applied the best‑value evaluation and the higher price was justified by the outstanding audit‑log management rating."
+      },
+      "ms": 4045,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1a6569f48448616574f7a0864b5c3d00",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": null,
+      "ms": 33618,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "6540d9fdb145a5628064336c7f3c76f0",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "dismissed",
+        "reason": "The protest challenges the continuation of performance, not the award itself, and is therefore outside GAO’s jurisdiction."
+      },
+      "ms": 1972,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f22f8f7305bab99eeae21682b72c76df",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The solicitation explicitly required fully‑burdened ceiling rates for all labor categories, and the omission of any rate was deemed a material non‑conformity, so GAO would likely find the protest lacking merit."
+      },
+      "ms": 2324,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "3704df2763e65d7e0e1742e255cf2be9",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency complied with the solicitation requirements, gave adequate opportunity for clarification, and the technical/management evaluation was properly applied."
+      },
+      "ms": 7593,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "ce0b0745b5bc92966f9353a7cc8efbe4",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": null,
+      "ms": 32213,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "49097218d6fef5a7ece289aeaca7923e",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The non‑responsibility determination was reasonable and the solicitation did not allow a best‑and‑final offer."
+      },
+      "ms": 8768,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "2caccb2ff27baa7785fa89caa6166bef",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Agency had a legitimate small‑business set‑aside for the contract."
+      },
+      "ms": 6926,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1f53d698423304584bf2186c89ba7620",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the VA’s evaluation of technical, past‑performance, or price factors was erroneous or that the award was not the best value."
+      },
+      "ms": 5733,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "89a1cacaee58c942189f6385bbe89a3f",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that the agency failed to evaluate compensation plans as required by FAR 52.222-46."
+      },
+      "ms": 8287,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "92d5281e0121488b2de2542780bad634",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "IDIS failed to demonstrate that Metris’s revised quotation was technically unacceptable, so GAO found no basis to sustain the protest."
+      },
+      "ms": 12067,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b18746dc39d3cb758342b53c72157ae5",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protester failed to provide the required technical literature and did not address the Army’s specific concerns, so the agency’s technical rejection was reasonable."
+      },
+      "ms": 8790,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "318cc961025f9a74f299a3d9a0fc3c82",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The solicitation did not mandate oral presentations, and the agency exercised its discretion in price realism and technical evaluation, so the protest grounds were not sustained."
+      },
+      "ms": 13635,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "c72d2470890761782088a908ece02f27",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency correctly applied the solicitation’s NAICS validation rules and had no unreasonable evaluation of the proposal."
+      },
+      "ms": 14704,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "4b0df5622e5e0f9dbe232975c5cf8aba",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "Agency had reasonable evidence that Engility’s facility lacked the required TS clearance and the proposal contained an incorrect CAGE code."
+      },
+      "ms": 10671,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "c4de963dbda3cf02afc19b1b06c5df0c",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "CO’s conduct did not violate procurement law or equal‑opportunity requirements."
+      },
+      "ms": 11451,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "28ff7d778109b28486a5990ac7e80376",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "denied",
+        "reason": "The Navy confirmed SFR’s SAM registration was active at award time, so the protest lacks merit."
+      },
+      "ms": 8996,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f449cbb6de2223f339bab9bfb8bc6836",
+      "truth": "sustained",
+      "period": "2011",
+      "answer": {
+        "p_sustained": 0.75,
+        "outcome": "sustained",
+        "reason": "The CO/SSA ignored the solicitation’s emphasis on technical factors and the higher subfactor ratings for Aegis, making the award decision inconsistent with the evaluation criteria."
+      },
+      "ms": 70973,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "e1a76d3379ac9f1693f7aa06b817c977",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency’s exclusion was based on clear, unambiguous administrative requirements that DSG failed to meet, so the protest is unlikely to be sustained."
+      },
+      "ms": 10584,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "67a3176b000a21e5fabf5278816bb6b5",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence of a pricing error or inadequate discussions, so GAO will likely deny the protest."
+      },
+      "ms": 4933,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "9f75d0c65bfc7e8c42900f17ad62f5e5",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The evaluation and source selection were consistent with the RFP, and no evidence of unequal discussions or improper evaluation was presented."
+      },
+      "ms": 11939,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "a8289dd67d33d8dcc4999edca37792f2",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks a valid basis because the solicitation remains valid and the agency has not demonstrated a material change in its needs."
+      },
+      "ms": 9126,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "2a18f03fba4c47083ee7b22cf03dc9de",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Addison failed to provide the required evidence to support its Buy American exception, so the agency correctly rejected the bid as nonresponsive."
+      },
+      "ms": 8014,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "45b95f0d0154af808ed18d420ce15b8f",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that the agency’s evaluation of the unsolicited proposal was flawed or that it violated procurement law, and the solicitation did not require consideration of unsolicited proposals."
+      },
+      "ms": 4838,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "84bb27e45129b0230e862a45013662b3",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation and award were consistent with the RFP’s best‑value criteria."
+      },
+      "ms": 12997,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "fac7a420ffb6552f1af9ac1bd781af81",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency complied with DFARS requirements and properly used an LPTA award method, so the protest lacks a valid basis."
+      },
+      "ms": 6903,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "6ea91de5919bb0788cfb281c437f5b8d",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "DirectViz failed to provide evidence that the SSA’s technical/management evaluation or best‑value trade‑off was unreasonable or improperly applied."
+      },
+      "ms": 16157,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "7f8c8ca9d9586615b70dac163d2b990b",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that GSA’s present‑value price evaluation was unreasonable or inadequately documented."
+      },
+      "ms": 14605,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b4f210e69eee7b26a339596b4a1a0eb4",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency conducted a proper price evaluation and found no material error or waiver, so the protest was denied."
+      },
+      "ms": 14371,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "c014f9952e7fcbd3a0f258b0a49492e7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The protest fails to show a clear, demonstrable error in the agency’s evaluation of price or technical approach."
+      },
+      "ms": 65631,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f18c5fc6c0c92f16962c85526dd177eb",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Agency’s past‑performance evaluation was reasonable and the protester failed to show that the award was unreasonable."
+      },
+      "ms": 71284,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "cdf737e75134f320a010258772575a21",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "GAO will likely find the RFQ is a blanket purchase agreement, so no presolicitation notice is required and the solicitation does not improperly restrict competition."
+      },
+      "ms": 14715,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f6eb1f871412d1dfe5fc2c3ba8bdca82",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "MetroStar’s ratings were objectively lower than the awardees’ and the agency’s evaluation criteria were applied consistently, so GAO is likely to deny the protest."
+      },
+      "ms": 65965,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "acfb46831b9691e9fbca5088d4cb999f",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation of technical capability and cost was consistent with the RFP criteria and the protester failed to demonstrate an unreasonable evaluation."
+      },
+      "ms": 68497,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "6e13802a990d76e87c6de053aa0dbb80",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "Marathon failed to meet solicitation requirements and the agency’s evaluation was within its authority."
+      },
+      "ms": 14451,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "53d998dd258d0f2136b07f77a36c36c1",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protester failed to meet the mandatory go/no‑go requirement for an adequate accounting system, so the exclusion was justified."
+      },
+      "ms": 12107,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "4e65248e265e833084091e4945128a28",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that RUSH’s bid was nonresponsive to the solicitation."
+      },
+      "ms": 6290,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "5f8ecc77d3ebcf4c18299e1aeeac98ec",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protest fails to provide evidence that the Army’s discussions were misleading or that Serco had a disqualifying conflict of interest."
+      },
+      "ms": 11371,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "486ba862ba100804b5d773dad46479af",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The set‑aside was justified by market research showing at least two women‑owned small‑business responses, satisfying FAR 8.405‑2(c)(3)(iii)(B)."
+      },
+      "ms": 49891,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "86cfaa551e04e5bd75a77788d35e8771",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Agency’s price evaluation method was within the RFP’s authorized discretion."
+      },
+      "ms": 13953,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "69d970653820a1fba622f751008c2f0b",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The solicitation did not require past‑performance questionnaires and the award price was not unreasonably low, so GAO would deny the protest."
+      },
+      "ms": 17978,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "fe4a15a9674524fbe8b1e9be907279e5",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The order is within the scope of the BOA and no conflict of interest exists."
+      },
+      "ms": 14364,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "d1e416347e2980cb6ff1d7a6830f4212",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence of evaluation error or unreasonably high price, and the agency’s debriefing and answer-page limits were within its discretion."
+      },
+      "ms": 7150,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "4093b7534bd38609d80bf208a6695974",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The solicitation unambiguously prohibited higher task‑order course prices and the agency had expressly stated it would award without discussions, so the protest lacks a valid basis."
+      },
+      "ms": 8603,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "18cf57575cd95785013c32aea8989fbc",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "The protest was filed more than 30 days after award, making it untimely under GAO rules."
+      },
+      "ms": 19396,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "611d1df3834ccb83a4ca7dbb8d6072c6",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the technical evaluation and award decision reasonable and lacks evidence for the other protest grounds."
+      },
+      "ms": 16346,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "73251632705c106c0f7a3dc3780d27bd",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Raytheon failed to provide evidence that its product met the requirements, so the agency’s sole‑source justification was reasonable."
+      },
+      "ms": 11511,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "42c790fc39b61ee4763c1e182910f567",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO will likely find the agency’s past‑performance evaluation and exclusion from the competitive range were within its discretion and not improper."
+      },
+      "ms": 9574,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "0324260a1850134406f4bd325e19599e",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The fixed tenant improvement allowance is a solicitation requirement and the protest lacks evidence of error or bias."
+      },
+      "ms": 7768,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "14099ce78937c3b0225df3cd35a24ccc",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest fails to show that the agency’s evaluation was inconsistent with the solicitation or that the source‑selection decision was unreasonable."
+      },
+      "ms": 55373,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "c03bde2a12a5cdf24dd16b76161bbe8c",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protest fails to show that the 50‑mile location requirement is arbitrary, discriminatory, or a pretext for exclusion, so GAO will likely deny the protest."
+      },
+      "ms": 6811,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "67cf029a259d60ff3e93f8656e5539b8",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The bid omitted a required Schedule D price, a material non‑informality that cannot be waived."
+      },
+      "ms": 6044,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b82045cf7e80ff96a39c98547c1b1b4d",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation of non‑price factors and trade‑off was consistent with the solicitation and no unreasonable or unequal evaluation was shown."
+      },
+      "ms": 14274,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "e8057b31a999511487bfc1c40b2bd8ba",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": null,
+      "ms": 97905,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "f190726007900b223b6cc68ef8380c99",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the Army’s conversion from sealed bid to negotiated procurement was unreasonable."
+      },
+      "ms": 9417,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "2e22e55fdd4adbab6e0d2dfb33a3f045",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest fails to show that the selection authority misapplied the RFP’s evaluation criteria or made an error in evaluating technical capability, past performance, or price."
+      },
+      "ms": 21620,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "14584ef8a7dab2ec4eaf39d2d572056e",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "GAO likely finds Logistix failed to show evidence that the technical experience rating was unreasonable, so the award to Ajanta stands."
+      },
+      "ms": 7631,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f92fe217fccff9d8bc90fad633e2d1a1",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "ManTech failed to provide evidence that the agency’s evaluation was unreasonable or that the agency made a mistake in its source‑selection decision."
+      },
+      "ms": 14189,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "a6d4dd69d4ed280a624f5d201b3352ac",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "PSI failed to provide evidence of a factual or legal error in the cost realism analysis or source selection process."
+      },
+      "ms": 4479,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "4693808b5ba45b51f80468077847c825",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "GAO finds the agency had discretion not to clarify and the technical evaluation complied with the RFP criteria."
+      },
+      "ms": 14268,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "848d33785900966f90475f1a350e978a",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "The protest was filed more than 10 days after the protester was notified of exclusion, making it untimely under GAO rules."
+      },
+      "ms": 9559,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b9258e009d80c2bb0ef3d16d861a565c",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "Bluehorse’s quotation did not comply with the solicitation’s delivery and minimum‑order requirements, so the agency’s rejection and cancellation were not unreasonable."
+      },
+      "ms": 5641,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "32a86826056daeadffb7589a9395a069",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The LHA clause is a standard, discretionary agency requirement and is not unreasonable under procurement law."
+      },
+      "ms": 4887,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "7a1c4c4c0e0568a92803967a64693a27",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "Aegis failed to provide sufficient evidence that the agency inadequately investigated PIA violations."
+      },
+      "ms": 7599,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "6b08b222c556d3b6d011aa152ad126cc",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.65,
+        "outcome": "sustained",
+        "reason": "The protest shows that APLS’s proposal was internally inconsistent with the solicitation’s small‑business participation requirements, making it ineligible, and GAO is likely to find the Army’s award decision was incorrect."
+      },
+      "ms": 85460,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "caacfe780c6ca968933c120ffb866394",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Technical and price evaluations complied with FAR and RFP; protest lacks evidence of improper evaluation."
+      },
+      "ms": 7398,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "30157d90ed7c999b62b5f243fae98797",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": null,
+      "ms": 95499,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "ebd57d46b5d253f84efb13e9eeefff67",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Insufficient evidence to demonstrate unreasonable technical or price evaluation or inadequate documentation."
+      },
+      "ms": 9390,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "5367051bd20e7b9f3783d0ce71c55248",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "Insufficient evidence that the awardee’s product was not manufactured in a qualifying country."
+      },
+      "ms": 54626,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "5558454ea5f7c1dc9e1469295d226cc4",
+      "truth": "denied",
+      "period": "2016",
+      "answer": null,
+      "ms": 94022,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "467f13cb6b0d4548485b96454245f97b",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the agency properly applied the evaluation criteria and no evidence of improper evaluation or violation of the SDVOSB set‑aside."
+      },
+      "ms": 10897,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b1b7538dcdcc5bcf883e68e4c2b59bc4",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency correctly applied the RFP’s past‑performance criteria and the trade‑off analysis was justified by the significantly greater importance of past performance over price."
+      },
+      "ms": 14963,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "24c58b6b15363795d57af988b089a428",
+      "truth": "denied",
+      "period": "2024",
+      "answer": null,
+      "ms": 102140,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "c51d7174ed9a288b62f6ca900cd3bea7",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "The protest fails to show that the agency’s evaluation of past performance, technical capability, or price was incorrect under the RFP’s criteria."
+      },
+      "ms": 25848,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "c6e370e4090188185a4de9adb4a4fae4",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Insufficient evidence that the technical and past‑performance evaluation was flawed to sustain the protest."
+      },
+      "ms": 8344,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "34556b7c1cadc9d4626a4178ad57afde",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Peraton failed to demonstrate that the SSA’s decision was unsupported by the evidence or that the agency misapplied the evaluation criteria."
+      },
+      "ms": 67206,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "e8261b50b11da9283a94ae6e334742e0",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the corrective action does not constitute a new award or a commitment to correct alleged errors, so the protest is denied."
+      },
+      "ms": 5746,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "ae48c9022ec265019a83c800fb23dfd7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The solicitation legitimately required SAP‑authorized resellers, and ACES was technically unacceptable, so the protest lacks merit."
+      },
+      "ms": 11511,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "91d26e32b163b3eec56d5336b44f9156",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the agency’s evaluation or best‑value trade‑off decision was flawed or that the award was improper."
+      },
+      "ms": 5724,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "34a8589d9542802d136d2c74b343dc6a",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "Under a BAA award, price is not a required factor and no cost/technical tradeoff analysis is mandated, so the protest lacks a valid basis."
+      },
+      "ms": 4244,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "eab9d4f2d1ec529c5999e2b5b55f0cb9",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that the IRS’s evaluation was flawed or that the unsolicited proposal was the best available, so GAO is unlikely to sustain any ground."
+      },
+      "ms": 5979,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "ff059450a3fbf6c838efb973e451b558",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the agency misapplied the evaluation criteria or made an unreasonable best‑value tradeoff."
+      },
+      "ms": 3591,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "ee912446d143215b232813efff54e4a5",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest fails to show that the agency’s OCI determination was unsupported or that relevant facts were omitted, so GAO will deny the protest."
+      },
+      "ms": 19044,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "5ea1764fdc7cd2a1bce822a2fe79d774",
+      "truth": "denied",
+      "period": "2016",
+      "answer": null,
+      "ms": 93482,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "69e7818fb06b4492535ce6b0f511bfa5",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO will find the agency’s evaluation and best‑value trade‑off complied with the RFP’s stated criteria and weightings."
+      },
+      "ms": 5632,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "abdda94c3ff05332a85f258d1dec87ce",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "No evidence of misrepresentation or scope violation was presented."
+      },
+      "ms": 8936,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "916be1ff2f86bad86d621b2868eb527a",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.75,
+        "outcome": "sustained",
+        "reason": "URS’s proposal violated solicitation requirements by assuming government‑provided facilities and equipment, and the agency failed to account for this in its cost realism analysis."
+      },
+      "ms": 9748,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b6b712863e9983e326ca8cf2daecaf7a",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "No evidence that discussions were unequal or that the evaluation violated the RFP criteria."
+      },
+      "ms": 7531,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f32978e540246367efa2ec264e5d234d",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The RFP explicitly required labor rates to meet CBA minimums, and the agency correctly excluded the proposal for non‑compliance."
+      },
+      "ms": 7817,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1f808d441de1adc12d358022c9943d20",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "denied",
+        "reason": "GAO finds the IGCE did not contain proprietary information and its posting did not violate the Procurement Integrity Act."
+      },
+      "ms": 46014,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "5dbf3f5b569e89f023f00345ca16c158",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": null,
+      "ms": 103454,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "3cea0f53bf301fc0b19064e6d91615c5",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The evaluation was performed in accordance with the solicitation and the best‑value trade‑off was reasonable."
+      },
+      "ms": 12805,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "4f619febdaad5dbaaf4bfaf0f39bd025",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protester failed to rebut the deficiencies and SBA acted within its authority to deny the COC."
+      },
+      "ms": 10246,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "62f0b0360531567c007f26d2e1274189",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The RFQ required pricing for all listed tests, and the agency’s evaluation and award complied with the solicitation."
+      },
+      "ms": 8330,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "3d4105e2d0112bdc00157e92246251bd",
+      "truth": "dismissed",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.35,
+        "outcome": "denied",
+        "reason": "The protest fails to provide sufficient evidence that the solicitation duplicates a contract currently under litigation."
+      },
+      "ms": 27004,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f40059ba8b3215152eeea70c2d78eda4",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that the RFP terms violate statutory or policy constraints, and the agency’s performance standards are within its discretion."
+      },
+      "ms": 7559,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f5f349fe1b7dfb0535e356f2f0623648",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.82,
+        "outcome": "sustained",
+        "reason": "AEEA failed to provide the required product literature, rendering its proposal non‑responsive, and the agency ignored the technical and past‑performance factors in a best‑value solicitation."
+      },
+      "ms": 14689,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "bb4c511b5b56ef4d75528324e9bd9af0",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that the agency violated procurement law or engaged in unequal discussions."
+      },
+      "ms": 14855,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b9235a7cf61c9f9caf83c2c0612d8805",
+      "truth": "sustained",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation of past performance and price was found to be consistent with the solicitation and FAR."
+      },
+      "ms": 60422,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "7a4b17644197987f0f987a1b4ab5ea63",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "No evidence that the Navy’s technical, past‑performance, or price evaluations were unreasonable or that the best‑value trade‑off was flawed."
+      },
+      "ms": 36596,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "176f2307da14ee0ee323fc26f89d8cdb",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.4,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that Intrepid’s SAM registration had lapsed at the time of award."
+      },
+      "ms": 19546,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "bba3a6b6f2810e7d949d7e8d0d79f0c0",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The award to VS2 was consistent with the evaluation criteria and the lowest evaluated price among acceptable offerors."
+      },
+      "ms": 6480,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "42e22a5f024dfd36e92707a946f61494",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": null,
+      "ms": 92746,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "b020d34538456ff5454d3cc092cf6a93",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protest fails to show that the FBO classification, the seven‑day response period, or the RFQ terms materially disadvantaged the protester."
+      },
+      "ms": 7824,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "d7ce6f1585798f3368dd675a24b20fe9",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": null,
+      "ms": 94729,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "0e01deb1112e3d28b8d99c5ffa8f3872",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "SAM registration is a mandatory eligibility requirement; lack of registration makes the offer ineligible."
+      },
+      "ms": 3640,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "100dd9181e1440689bb74ea8910b7e55",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation and source selection decision were consistent with the solicitation’s best‑value criteria and FAR requirements."
+      },
+      "ms": 30503,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "6f9ee6859bf3cc3d38414e6e053bebae",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protester failed to demonstrate that DISA’s evaluation or lack of discussions violated the solicitation or FAR, and the agency’s best‑value trade‑off and price determination were within its discretion."
+      },
+      "ms": 14118,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "128f1f03a7f43909a1633487adab1300",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that FEMA’s evaluation or award process was unreasonable or that Timberline failed to meet the set‑aside eligibility."
+      },
+      "ms": 20205,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "148d42db856ed654d4b4c0ca761fbf3e",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The contracting officer’s trade‑off between past performance and price was within the bounds of the solicitation and the agency complied with the reverse‑auction clause, so no protest ground was sustained."
+      },
+      "ms": 19377,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "72b210d88bf9abc103a17d7056a0f594",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The amendment did not eliminate the SDVOSB set‑aside, and the 48‑hour extension was not unreasonably short, so GAO would likely deny the protest."
+      },
+      "ms": 8239,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "62afb8a7144642d2bdb22d5630d9beda",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Agency complied with solicitation requirements and the evaluation of past performance was reasonable."
+      },
+      "ms": 8009,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "054edea723334bc9d1566e38bdc26a78",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "dismissed",
+        "reason": "The agency’s evaluation of vendor performance under an existing blanket purchase agreement is an administrative contract‑management decision, not a procurement process within GAO jurisdiction."
+      },
+      "ms": 4753,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "e9e894422748f69beaed32db7825cbe1",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The RFP unambiguously required letters of commitment for all proposed candidates, and Bicallis failed to provide them, so the agency’s exclusion was lawful."
+      },
+      "ms": 8390,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "01b347a8df0e68e23e6dcf6fbcff9014",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that the agency’s best‑value analysis or technical ratings were unreasonable or incorrect."
+      },
+      "ms": 27954,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "d3088a55ce5fe15d115e6ecc83216df6",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "The Army had a reasonable basis for not reserving the task order for small businesses, so the protest was denied."
+      },
+      "ms": 9396,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "429fe0333dd750a045868b494a8d3e0b",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The amendment was posted within the required time and the protester had a reasonable opportunity to respond, so GAO finds no basis to sustain the protest."
+      },
+      "ms": 21256,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "988b0e77330a82f4ce5bf75bc6a3d1d3",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency properly referred to SBA, provided notice of elimination, and gave pre‑award notice, so the protest grounds are not sustained."
+      },
+      "ms": 18632,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "31b260926c1da32d0d98fb94a7d36a60",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The solicitation explicitly required the SSR as a mandatory element, and GSA’s rejection was consistent with the pass/fail criteria."
+      },
+      "ms": 6543,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "41ed264787cd4aaf0fcc1f4706c87c36",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that the agency misapplied the RFP criteria or failed to consider a conflict of interest, and the evaluation results support the award to Deloitte."
+      },
+      "ms": 7182,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "ef252479cddbd580a2c0a24bcf3bc0ec",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": null,
+      "ms": 93994,
+      "cost_usd": 0,
+      "ok": true,
+      "raw": "We need to produce a JSON with probability of sustaining at least one protest ground, outcome, and reason. We need to decide likely GAO ruling.\n\nLet's analyze the protest grounds: HPC protests that US2's bid was nonresponsive because US2 only provided a copy of its bid guarantee. The IFB required original and copy of sealed bid, and bid guarantee. US2 omitted original guarantee. The CO rejected. US2 protested and provided original guarantee. CO accepted. So the contract was awarded to US2. HPC p"
+    },
+    {
+      "id": "c7043ae15b38389fbcd15a4bc9bbe54b",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Agency’s updated market research showing no reasonable expectation of SDVOSBs was within its discretion."
+      },
+      "ms": 12765,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "a690751c4a7a738a29020aa3276d2619",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protester fails to provide evidence that the agency improperly excluded its timely proposal."
+      },
+      "ms": 6524,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "312d62c2cb4fa1a5c0b241873b4853b1",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protester failed to show that the agency’s technical evaluation was erroneous or that the deficiency materially affected the award."
+      },
+      "ms": 6431,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "a8ba392456b39c7eccc5ad72370d2945",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency properly set aside portions for small businesses, the procurement was not improperly bundled, and the evaluation criteria were clear."
+      },
+      "ms": 9674,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "2111262dc079c597ed893bad3455657f",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.75,
+        "outcome": "sustained",
+        "reason": "The evidence shows the quotation was prepared and submitted by Knight Point, the legal bidding entity, and the agency’s conclusion that Perspecta submitted is unsupported, violating the RFQ’s requirement that the prime vendor submit the quotation."
+      },
+      "ms": 13990,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "7005cf5d6eccc41cb58632a93db04028",
+      "truth": "denied",
+      "period": "2024",
+      "answer": null,
+      "ms": 95727,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "6cd4e6356c4311fc27d9b6302ad17c89",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The Navy’s evaluation of the experience factor was reasonable under the solicitation’s approximate $10 million threshold, so the protest was denied."
+      },
+      "ms": 17535,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "988d9243e1be3f1330451767711be20e",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the solicitation’s definition of similar size, scope, and complexity sufficiently specific and within the agency’s discretion, so the protest is denied."
+      },
+      "ms": 8579,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "12c562811cc26be6180b43a47401398a",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "Suntek failed to demonstrate that SBA’s acceptance of the requirement into the 8(a) program was improper or that it adversely affected small businesses, so GAO denied the protest."
+      },
+      "ms": 24769,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "9966b624ebfd702d28550cec909b458d",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The RFP explicitly required RCM trainer experience, and the protester's resume failed to meet that requirement, so the technical evaluation was proper."
+      },
+      "ms": 4553,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "a3f8bbefe6b56e3b78eec62db73994f1",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protester failed to provide evidence that the password was received before the proposal due date, so GAO would find the protest unsubstantiated."
+      },
+      "ms": 73659,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "a238f8369ccd432589aa0212b815539b",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "SBA’s size determination was correct and no evidence of error was presented."
+      },
+      "ms": 3332,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "a1e142ed884a93e5a1ba491e7d660073",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "denied",
+        "reason": "The agency correctly rejected the incomplete SDVOSB quotation and awarded to the only eligible vendor."
+      },
+      "ms": 9862,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "d9982344206b42bd5761c9b69b7a774b",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The requirement to establish business relationships with PPVs is a permissible commercial practice requirement under FAR, and the solicitation terms are not ambiguous enough to warrant sustaining the protest."
+      },
+      "ms": 4993,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b95e2a0b959680c40c2ea96fed2451f7",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "denied",
+        "reason": "The protester failed to show that the award was not best value; the evaluation criteria were clear and the price difference was not justified by any technical or past‑performance advantage."
+      },
+      "ms": 8548,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b3f5d23c5987fd5614113de8e4c80639",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency determined both proposals were technically acceptable, and Fiore failed to demonstrate that TEAM’s senior systems engineer failed to meet the RFP’s qualification requirements."
+      },
+      "ms": 8765,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "64c93603f87b8b95d30da0b3671cc474",
+      "truth": "sustained",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "The agency failed to conduct the required best‑value trade‑off analysis despite both vendors meeting the criteria, violating the RFQ’s stated source‑selection process."
+      },
+      "ms": 5412,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "4ba87c9df0da701610b8adcccfbaf593",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "CyberData fails to demonstrate that NOAA misapplied the best‑value trade‑off when both offerors received equal overall ratings."
+      },
+      "ms": 12987,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "76b9f1bd71f34d4a2de43042b2db9d81",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s technical, price, and trade‑off evaluations were reasonable and supported by the debriefing record."
+      },
+      "ms": 6596,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "bf7f349d84862d38b4d32707a3dc4d7d",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the alleged misrepresentation or misvaluation materially affected the award."
+      },
+      "ms": 4153,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "fd44ae8de5566164c317c911e17235c5",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The solicitation did not require the experience or work‑percentage information alleged, so the protest lacks a valid basis."
+      },
+      "ms": 4927,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "dae7b980cbbbc4783a1bb44331fcc97b",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Protester failed to demonstrate that the agency’s evaluation of technical factors or award decision was unreasonable."
+      },
+      "ms": 7340,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "d1f59b89165a5938ea050821719f05b3",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the precise alignment requirement is permissible under FAR 8.4 and consistent with precedent, so the protest is denied."
+      },
+      "ms": 13425,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "476138c542018df80d7cff4e4cac65a1",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": null,
+      "ms": 31872,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "4707cd488c49ef2fe1c5975c20f0666d",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds no evidence of a mistake in the agency’s technical evaluation or best‑value decision and no proof of unequal discussions or disparate treatment."
+      },
+      "ms": 4176,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "4a9c991d8f199f0637d581c3ebf4402d",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that the services are non‑commercial, the FedBid fee structure is compliant, and the simplified procedure threshold is met; the protest was timely and the incumbent had standing."
+      },
+      "ms": 9373,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "8bbf0f3eabe34ed51ac91c729beb593e",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that the solicitation was not properly publicized, and the BIA complied with FAR requirements."
+      },
+      "ms": 6356,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "144aaaf42324a7c33244be16c9ab73bb",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency correctly applied the RFP’s past‑performance exclusions and weighting, and the target‑ceiling price was not a hard limit, so the protest lacks merit."
+      },
+      "ms": 10409,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b4f943d95509120b6f64edf053fdfd41",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The solicitation explicitly required size and complexity data, so the agency’s technical evaluation was based on stated factors, not unstated ones."
+      },
+      "ms": 8543,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "35f9b963d5b1aeb7d6a10ddecc1b2ff7",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The RFQ explicitly listed the technical criteria and the agency applied them consistently, so the protest lacks merit."
+      },
+      "ms": 6869,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "2acb425e209bbb7a9895df22c16b4e50",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "The agency failed to provide a documented tradeoff rationale explaining why the higher‑rated proposal was not worth the price premium."
+      },
+      "ms": 12248,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "26f2f419e78c20a819303398d4a0b735",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The RFQ provided a price preference only to women‑owned small businesses, and Service Connected was not awarded a BPA, so the protest lacks a valid basis."
+      },
+      "ms": 7245,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "20397c73e69d8b7c8267baff8e0413d0",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "No evidence of procurement error was presented."
+      },
+      "ms": 4665,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "abcf0540e6fe4cb89d4a74d887891506",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The RFQ incorporated the Master Solicitation, which expressly permits quoting unused former government surplus property, so the protester's claim that the solicitation prohibited surplus is unsupported."
+      },
+      "ms": 8550,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "82ec52c51404a3676fb91cd048dfd4f1",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "Agency’s rejection was consistent with the solicitation’s accreditation requirements and the proposal’s lack of a plan to meet them."
+      },
+      "ms": 7130,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "4957093da106281867be3a195a81ded1",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protester failed to demonstrate that its CTA met the solicitation’s 9.601(1) requirements and that the agency’s conclusion of non‑compliance was unreasonable."
+      },
+      "ms": 19030,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "687f8967465a6d4c6142010a3e05cb63",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Agency properly evaluated cost realism and performed a best‑value trade‑off."
+      },
+      "ms": 7193,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "e880984d9c8f9aec88e2f48e3523234e",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Protest lacks sufficient evidence of procurement errors."
+      },
+      "ms": 9450,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "e5f40620ec2757b838551a5e15f0cd0e",
+      "truth": "sustained",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the agency properly rejected the late FPR and the award was consistent with FAR evaluation criteria."
+      },
+      "ms": 7233,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "ac7c3a19c536fce0657ad021ad79021e",
+      "truth": "dismissed",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "Hyland fails to provide evidence that the Army’s responsibility determination was unreasonable or that relevant information was omitted."
+      },
+      "ms": 5916,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "e8da6c3fac92bd67eebd4e4ed3235ed3",
+      "truth": "dismissed",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "The protest was filed more than 30 days after the award notice, making it untimely under GAO rules."
+      },
+      "ms": 11671,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "8061973e4f25cb1d275a16d042b32a2e",
+      "truth": "denied",
+      "period": "2013",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s evaluation and award decision were consistent with the solicitation and no evidence of bias or unreasonable selection."
+      },
+      "ms": 9427,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "a878cf932458b51d847a2e745e860def",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protester failed to demonstrate that the RFP’s restrictive experience and past‑performance criteria were unreasonable or inconsistently applied."
+      },
+      "ms": 14714,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "3657ee8a1d1dfffe27b415dcc4f75e10",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The RFP complies with SBA mentor‑protégé regulations and is not unduly restrictive of competition."
+      },
+      "ms": 9739,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "086b78010c6a1392613e38b3a062190b",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "Insufficient evidence that the award process contained errors that would warrant sustaining the protest."
+      },
+      "ms": 5144,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "62335fd542cf41e04a06bd6dd8ea1e9c",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence that the agency improperly evaluated proposals or awarded the bridge contract, and the amendment was permissible under FAR."
+      },
+      "ms": 10390,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "c69d7eead5ed3a8cdfb64e49d85d62d7",
+      "truth": "denied",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the agency’s failure to hold meaningful discussions or perform adequate cost realism analysis materially affected the award."
+      },
+      "ms": 9482,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "18cbde7a825bbf9a2ccf83e47b8f2462",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": null,
+      "ms": 95567,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "32386fe49cd89db1e5015f4f5ae9d7b6",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "NASA’s best‑value evaluation complied with FAR 15.404‑2 and GAO found no error in the agency’s assessment of mission suitability, past performance, or cost."
+      },
+      "ms": 9792,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "9f5afe54985888fe4bb7033c6a4b6753",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.25,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the agency failed to follow the stated criteria or discriminated against the applicant."
+      },
+      "ms": 11315,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "19786a4047d40da48c7883fed9d91fb9",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.6,
+        "outcome": "sustained",
+        "reason": "The brand‑name justification lacks the objective criteria required by FAR 16.505(a)(4), so GAO is likely to sustain the protest."
+      },
+      "ms": 46126,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "9f0d04b57fb9f62a200a8231b4174f2b",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation of technical, management, and past performance factors was consistent with the RFP and supported the award to G4S."
+      },
+      "ms": 74297,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "63d004e0c6351afa280842b111bbc88b",
+      "truth": "sustained",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "No evidence that the agency’s technical evaluation was unreasonable or that it failed to follow its own criteria."
+      },
+      "ms": 8445,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "2d885bf33d67be218368ef61230dd31a",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Agency properly applied the technical‑approach evaluation criteria and provided a sufficient written explanation of the unacceptable rating."
+      },
+      "ms": 9804,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "651f3874c750acea3f73ed99fb5da57b",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency followed the solicitation’s evaluation process and GDIT’s proposal had significant technical and presentation deficiencies, so GAO is unlikely to sustain any protest ground."
+      },
+      "ms": 33030,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "a8a7d375c276d30dd90874e042a9ca7d",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency’s evaluation was reasonable, no evidence of improper solicitation amendment, and the debriefing met GAO standards."
+      },
+      "ms": 13642,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "302b5bc3dc013952b132bc533fa5ec4f",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest fails to provide sufficient evidence that the agency’s evaluation, discussions, or best‑value trade‑off were unreasonable or improperly conducted."
+      },
+      "ms": 5971,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "ad9ec4cf4ba5a364170f107a0da0e7df",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.68,
+        "outcome": "sustained",
+        "reason": "The Army improperly declared CareFusion ineligible after its FSS contract was cancelled, violating the RFQ’s eligibility requirement that offerors hold the contract at the time of solicitation."
+      },
+      "ms": 21065,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1239dce60f4507401ef4d63b1eb01a94",
+      "truth": "sustained",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO will likely find the agency’s price evaluation and best‑value trade‑off complied with FAR and the RFP, and the protest lacks sufficient evidence of a material error."
+      },
+      "ms": 7976,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "d31b5d6d96009423764625afcc8828a2",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency’s findings that the proposal was untimely and lacked a required license were supported by evidence, so GAO would likely find the protest unreasonable."
+      },
+      "ms": 20462,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "2621407b2f8de961848d2d996ecb137d",
+      "truth": "dismissed",
+      "period": "2021",
+      "answer": null,
+      "ms": 93964,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "ecd2131e4c0e6b274fc966f55016d9e7",
+      "truth": "denied",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks evidence of evaluation errors or bias, and the agency’s scoring and decision appear consistent with the solicitation."
+      },
+      "ms": 12471,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "0acf36aeeb34947e665ec969451f2812",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "Agency applied FAR technical evaluation criteria correctly and found DS’s shop drawings noncompliant, so protest lacks merit."
+      },
+      "ms": 8744,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "060081e68f7ce57cf9a2c74d3535210c",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "The agency improperly evaluated all options when it had determined only the base and option 1 were fundable, violating FAR 17.206(b) and the solicitation’s option‑evaluation clause."
+      },
+      "ms": 7295,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "c07c4f968aac99d300f8d86043553447",
+      "truth": "denied",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "SOC failed to provide evidence that the agency misapplied evaluation criteria or that the source‑selection decision was unreasonable."
+      },
+      "ms": 42160,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "319b26f35646348fff143000deb776c3",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The contracting officer had a valid basis for rejecting the proposal and complied with FAR 15.404‑2, so the protest was denied."
+      },
+      "ms": 48750,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "7283980d1ff9318a614abbb50c687ae3",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The solicitation did not contain a SDVOSB preference clause, so the protest lacks a valid basis."
+      },
+      "ms": 8395,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "663b958501a39b31e85952c209cf249e",
+      "truth": "denied",
+      "period": "2018",
+      "answer": null,
+      "ms": 95005,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "c23dc5a222799f33a29f917c87533c62",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the RFP terms exceeded the Army’s requirements or that proposals were mis‑evaluated, so GAO is likely to deny the protest."
+      },
+      "ms": 5437,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "e46b32db84ff2214529fef8331e7751e",
+      "truth": "sustained",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The exclusion was based on a technical capability requirement, not a nonresponsibility determination, so the protest ground fails."
+      },
+      "ms": 10277,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "225d9f2716f24582de3fcd4616c88010",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The certification requirement is a legitimate technical requirement and no evidence of evaluation error was presented."
+      },
+      "ms": 6319,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "3761ebbd227635ed35149e0d1ad975d4",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The RFP unambiguously required that prior‑experience projects be performed by the joint venture itself, and Consorzio’s submissions failed to meet that criterion, so GAO would find the protest lacking."
+      },
+      "ms": 11395,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "ee9a955498d434dd5b81dae53c3c0e1d",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Agency’s evaluation was consistent with the RFP criteria and no evidence of unreasonable evaluation was presented."
+      },
+      "ms": 45685,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "df48ae5c9d68d1981a970679cde6548f",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s evaluation of Mercom’s proposal as unacceptable was consistent with the RFP requirements and no evidence of unreasonable or improper evaluation."
+      },
+      "ms": 8891,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f09e42a8eb513b4e4d4168c036558d68",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.3,
+        "outcome": "denied",
+        "reason": "GAO likely finds the agency’s limited‑competition justification and technical requirements are lawful and necessary, so the protest is denied."
+      },
+      "ms": 9610,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f5448065ee7552b7393a5ac10a466677",
+      "truth": "sustained",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "Electrosoft failed to demonstrate any unreasonable evaluation or best‑value error in the award decision."
+      },
+      "ms": 11977,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b3b5773925af8dd81c4a4e194a0e6b04",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "The Army omitted the required geographic restriction, making the award to a non‑eligible firm invalid."
+      },
+      "ms": 16638,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "3c0aa6b4ca2ace5a9e1b3178556f14e7",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protester was not an 8(a) small business, so the agency correctly excluded it from the 8(a) set‑aside and awarded the contract to the next eligible offeror after SBA’s ineligibility determination."
+      },
+      "ms": 17122,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "32b781baec9d674ac66d64ffe98e3e92",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the solicitation’s inclusion of GSA audit language is authorized by the Transportation Act and that no impaired objectivity conflict of interest exists."
+      },
+      "ms": 12416,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1f2af44b6fbfce2fdcbdf4ffe74569ef",
+      "truth": "dismissed",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The protest fails to demonstrate that the award was unreasonable or that the agency violated procurement law."
+      },
+      "ms": 20839,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1026aa3cc2f954838caec0c6b53cdd16",
+      "truth": "denied",
+      "period": "2016",
+      "answer": null,
+      "ms": 103938,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "96e13ae356fb3d5bd0d9e678c65d158b",
+      "truth": "dismissed",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The SSA’s responsibility determination and past‑performance evaluation appear reasonable and supported by evidence, so GAO is likely to deny the protest."
+      },
+      "ms": 7397,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f4ce55640e542191227c950d07a2c319",
+      "truth": "denied",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "The agency’s elimination was consistent with the solicitation’s explicit requirement for signed, verifiable contractual documents, and no evidence of unreasonable or inconsistent action was presented."
+      },
+      "ms": 7477,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f48095b98198a0ec33422b1ba0c4d67e",
+      "truth": "denied",
+      "period": "2022",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "MTC failed to demonstrate that the agency misapplied the evaluation criteria or made an unreasonable source‑selection decision."
+      },
+      "ms": 9739,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "83cc85ead7d32ec1a9eac6426fd010bf",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.6,
+        "outcome": "sustained",
+        "reason": "The solicitation required quoted items to be on the GSA schedule, and Chicago American’s revised bed differed materially from the model listed on its schedule, violating that requirement."
+      },
+      "ms": 15508,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "a3c01e2819c175fb0e2a4023b645ee78",
+      "truth": "dismissed",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that NASA’s exclusion was based on disparate treatment, so GAO will likely deny the protest."
+      },
+      "ms": 4546,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "236ca919d94bf08cdebca5e6db2a5553",
+      "truth": "dismissed",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.12,
+        "outcome": "denied",
+        "reason": "No evidence of evaluation error or improper award was found."
+      },
+      "ms": 14595,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "1a0cdf779c23a7f5af74dd848fef560a",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.7,
+        "outcome": "sustained",
+        "reason": "The agency did not perform the required price‑realism assessment, violating the solicitation’s explicit requirement."
+      },
+      "ms": 7683,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "acfce9b24b85b747145881cdf9957f96",
+      "truth": "denied",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.1,
+        "outcome": "denied",
+        "reason": "GAO finds the best‑value trade‑off was correct and no evidence of unreasonable evaluation or lack of meaningful discussions."
+      },
+      "ms": 8448,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "dc6e29a47ea96de9059f716cc60df47a",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The protester failed to demonstrate that the exclusion from the competitive range was improper."
+      },
+      "ms": 8523,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "04029e99f1280feb42b487f92aa6470a",
+      "truth": "sustained",
+      "period": "2015",
+      "answer": {
+        "p_sustained": 0.05,
+        "outcome": "dismissed",
+        "reason": "The protester is a foreign company and not a U.S. small business, so it is not an interested party to the small‑business set‑aside solicitation."
+      },
+      "ms": 11381,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "efaec39fc9f1346e0ee4613449989dc9",
+      "truth": "sustained",
+      "period": "2019",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "No evidence that the Army’s technical evaluation or cost adjustment was unreasonable or improperly applied."
+      },
+      "ms": 14822,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "2272af4354942d4dbb094e3e7ccf8cb4",
+      "truth": "denied",
+      "period": "2025",
+      "answer": null,
+      "ms": 94827,
+      "cost_usd": null,
+      "ok": false,
+      "error": "openai/gpt-oss-20b-mxfp4: empty response"
+    },
+    {
+      "id": "57c26cbb075d93a5389e8c0f0ae2943b",
+      "truth": "denied",
+      "period": "2017",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s past‑performance evaluation was reasonable and within its discretionary authority."
+      },
+      "ms": 10586,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "491dd6500fa56055ab0e068bf6a31d55",
+      "truth": "sustained",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.8,
+        "outcome": "sustained",
+        "reason": "The agency added post‑submission technical criteria not contained in the solicitation, rendering its evaluation unreasonable under FAR 15.404‑2."
+      },
+      "ms": 12947,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "3015868cdc537e54d94f235c34211f1c",
+      "truth": "dismissed",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the RFQ violated the Veterans Benefits, Health Care and Information Technology Act or its implementing regulations."
+      },
+      "ms": 8451,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b4991a92ba546efc473900959dcfdbd5",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the OTA is permissible under FAR for R&D and the NFP is within the Army’s authority, so the protest is denied."
+      },
+      "ms": 7090,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "4da4abf744cf44a3690563240389a045",
+      "truth": "denied",
+      "period": "2025",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "Zero Waste failed to demonstrate that Street Legal’s bid was nonresponsive or that the awardee was ineligible or unresponsible."
+      },
+      "ms": 72662,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "8cd5ae568b8167ac6a3e4e39d8d4dfa5",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "GAO finds the agency’s evaluation and source selection decision were reasonable and consistent with the RFP."
+      },
+      "ms": 15052,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "bcd469c342692f3096c00f996d9cd668",
+      "truth": "sustained",
+      "period": "2016",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The solicitation’s brand‑name restriction is within the agency’s discretion and does not violate FAR competition rules."
+      },
+      "ms": 3753,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "b1d2f9455327d2538d2622a2aaa37565",
+      "truth": "sustained",
+      "period": "2021",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "Protest lacks sufficient evidence that the awardee failed to meet a material solicitation requirement."
+      },
+      "ms": 7495,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "f798b6f104e8d96d7407e161de54825f",
+      "truth": "dismissed",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "Agency provided a written best‑value trade‑off explanation and no evidence of price realism or conflict of interest issues was presented."
+      },
+      "ms": 10706,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "28deeeefb7e2d243a0395da2067e8ff6",
+      "truth": "denied",
+      "period": "2018",
+      "answer": {
+        "p_sustained": 0.2,
+        "outcome": "denied",
+        "reason": "The award limitation provision is permissible under FAR and does not violate full and open competition."
+      },
+      "ms": 8992,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "c03029202babf164ee089f4df9abc961",
+      "truth": "denied",
+      "period": "2020",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The agency’s market research and SME evaluation showed only one small business capable, so the Rule of Two was not satisfied."
+      },
+      "ms": 22307,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "3b783bf3d9f0ab138fd0fd2f3235032b",
+      "truth": "dismissed",
+      "period": "2014",
+      "answer": {
+        "p_sustained": 0.08,
+        "outcome": "dismissed",
+        "reason": "The protest was withdrawn before the BPA was awarded, so GAO dismissed it without deciding the merits."
+      },
+      "ms": 26382,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "443027a0b8bd0178cef5bcf4e3d5a875",
+      "truth": "dismissed",
+      "period": "2024",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest lacks sufficient evidence that the agency’s technical evaluation was unreasonable or that it failed to follow its own procedures."
+      },
+      "ms": 8578,
+      "cost_usd": 0,
+      "ok": true
+    },
+    {
+      "id": "ea1b46eaa192fe8b558b803fe052fbea",
+      "truth": "denied",
+      "period": "2023",
+      "answer": {
+        "p_sustained": 0.15,
+        "outcome": "denied",
+        "reason": "The protest fails to demonstrate that the Corps’ evaluation was unreasonable or that the award was not the best value."
+      },
+      "ms": 40525,
+      "cost_usd": 0,
+      "ok": true
+    }
+  ],
+  "ran_at": "2026-12-16T01:20:39.136Z"
+}

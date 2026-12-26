@@ -1,0 +1,1040 @@
+{
+  "experiment": "P8",
+  "mode": "heldback",
+  "run_date": "2026-12-16",
+  "tester": "agy (Antigravity / Gemini 4 Neon) on Mac Studio CPU",
+  "anchor": "claude-haiku-5-5 + Harness v2",
+  "cost_usd": 0,
+  "wall_time_s": 5.89,
+  "models": [
+    {
+      "hf_id": "answerdotai/ModernBERT-base",
+      "hf_sha": "8949b909ec900327062f0ebf497f51aef5e6f0c8",
+      "license": "Apache-2.0",
+      "base_weights": "ModernBERT (from scratch, US/France, 149.6M)",
+      "commercial_ship_ok": true,
+      "used_in": "arm_c_code_plus_modernbert (ambiguous turns only)"
+    }
+  ],
+  "arms": {
+    "arm_a_anchor": {
+      "haiku_traces_n": 55,
+      "haiku_traces_full_covered": 55,
+      "haiku_tool_recall_unweighted": 1.0,
+      "haiku_tool_recall_demand_weighted": 1.0,
+      "haiku_misses": [],
+      "anchor_replay_traces": 55,
+      "anchor_replay_regressions": 0,
+      "anchor_replay_details": [],
+      "routing_train": "21/21",
+      "routing_train_pass": 21,
+      "routing_train_n": 21,
+      "routing_train_fails": [],
+      "routing_heldout": "8/11",
+      "routing_heldout_pass": 8,
+      "routing_heldout_n": 11,
+      "routing_heldout_by_id": {
+        "find-who-buys": true,
+        "find-get-started-with-government": true,
+        "find-is-there-federal-work": true,
+        "heldout2-find-clean-offices-government-georgia": false,
+        "heldout2-find-va-buying-help-desk": true,
+        "heldout2-find-janitorial-bids-near-base": false,
+        "heldout2-find-electrical-break-into-federal": true,
+        "heldout2-find-air-force-drone-inspection": false,
+        "heldout2-other-who-won-va-janitorial": true,
+        "heldout2-other-gsa-schedule-how-to": true,
+        "heldout2-other-draft-capability-statement-navy": true
+      },
+      "routing_heldout_fails": [
+        {
+          "id": "heldout2-find-clean-offices-government-georgia",
+          "failures": [
+            "intent OTHER (expected CURRENT_FIND)"
+          ]
+        },
+        {
+          "id": "heldout2-find-janitorial-bids-near-base",
+          "failures": [
+            "intent OTHER (expected CURRENT_FIND)"
+          ]
+        },
+        {
+          "id": "heldout2-find-air-force-drone-inspection",
+          "failures": [
+            "intent OTHER (expected CURRENT_FIND)"
+          ]
+        }
+      ],
+      "candidates_n": 56,
+      "candidates_ok": 48,
+      "candidates_unweighted": 0.8571,
+      "candidates_demand_weighted": 0.9103,
+      "candidates_misses": [
+        {
+          "id": "RC-CL2",
+          "job": "competition-level",
+          "route": "first_value",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-K6",
+          "job": "keywords",
+          "route": "first_value",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-T6",
+          "job": "teaming",
+          "route": "first_value",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-CV2",
+          "job": "contract-vehicles",
+          "route": "first_value",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-AC5",
+          "job": "acquisition-change",
+          "route": "first_value",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-PS7",
+          "job": "proposal-support",
+          "route": "first_value",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-SL3",
+          "job": "sled-boundary",
+          "route": "general",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-SL4",
+          "job": "sled-boundary",
+          "route": "general",
+          "offered_n": 1
+        }
+      ],
+      "candidates_per_job": {
+        "open-opportunities": {
+          "ok": 2,
+          "n": 2,
+          "demand": 30
+        },
+        "recompetes": {
+          "ok": 2,
+          "n": 2,
+          "demand": 1
+        },
+        "forecasts": {
+          "ok": 2,
+          "n": 2,
+          "demand": 8
+        },
+        "set-asides": {
+          "ok": 2,
+          "n": 2,
+          "demand": 4
+        },
+        "buyers-offices": {
+          "ok": 2,
+          "n": 2,
+          "demand": 8
+        },
+        "spend-trends": {
+          "ok": 2,
+          "n": 2,
+          "demand": 7
+        },
+        "competition-level": {
+          "ok": 1,
+          "n": 2,
+          "demand": 1
+        },
+        "incumbents-competitors": {
+          "ok": 2,
+          "n": 2,
+          "demand": 5
+        },
+        "pricing-rates": {
+          "ok": 2,
+          "n": 2,
+          "demand": 3
+        },
+        "keywords": {
+          "ok": 1,
+          "n": 2,
+          "demand": 6
+        },
+        "teaming": {
+          "ok": 1,
+          "n": 2,
+          "demand": 11
+        },
+        "events": {
+          "ok": 2,
+          "n": 2,
+          "demand": 2
+        },
+        "agency-deep-dive": {
+          "ok": 2,
+          "n": 2,
+          "demand": 5
+        },
+        "contract-vehicles": {
+          "ok": 1,
+          "n": 2,
+          "demand": 4
+        },
+        "market-fit": {
+          "ok": 2,
+          "n": 2,
+          "demand": 6
+        },
+        "acquisition-change": {
+          "ok": 1,
+          "n": 2,
+          "demand": 0
+        },
+        "award-detail": {
+          "ok": 2,
+          "n": 2,
+          "demand": 3
+        },
+        "solicitation-reading": {
+          "ok": 2,
+          "n": 2,
+          "demand": 20
+        },
+        "contacts": {
+          "ok": 2,
+          "n": 2,
+          "demand": 8
+        },
+        "company-check": {
+          "ok": 2,
+          "n": 2,
+          "demand": 11
+        },
+        "rules-legislation": {
+          "ok": 2,
+          "n": 2,
+          "demand": 0
+        },
+        "market-report": {
+          "ok": 2,
+          "n": 2,
+          "demand": 17
+        },
+        "capability-statement": {
+          "ok": 2,
+          "n": 2,
+          "demand": 13
+        },
+        "outreach-email": {
+          "ok": 2,
+          "n": 2,
+          "demand": 5
+        },
+        "bid-no-bid": {
+          "ok": 2,
+          "n": 2,
+          "demand": 8
+        },
+        "proposal-support": {
+          "ok": 1,
+          "n": 2,
+          "demand": 5
+        },
+        "sled-boundary": {
+          "ok": 0,
+          "n": 2,
+          "demand": 4
+        },
+        "honesty-traps": {
+          "ok": 2,
+          "n": 2,
+          "demand": 0
+        }
+      },
+      "std_routing_ok": 5,
+      "std_routing_n": 6,
+      "std_routing_by_id": {
+        "heldout-first-turn-help-desk-labor": true,
+        "heldout-follow-up-texas": true,
+        "heldout-contact-norfolk": true,
+        "heldout-niche-beekeeping": true,
+        "heldout-thanks": false,
+        "heldout-spend-dhs-cyber": true
+      },
+      "std_routing_fails": [
+        {
+          "id": "heldout-thanks",
+          "route": "general",
+          "failures": [
+            "expected no_tools, offered 61"
+          ]
+        }
+      ],
+      "non_fv_median_catalog_tools": 61,
+      "catalog_reduction_pct": 0.0,
+      "est_schema_tokens_saved_per_round": 0,
+      "latency_med_ms": 0.018,
+      "latency_p90_ms": 0.391,
+      "model_calls": 0,
+      "total_calls_timed": 128,
+      "per_job_haiku": {
+        "buyers-offices": {
+          "ok": 9,
+          "n": 9,
+          "tools_cov": 20,
+          "tools_tot": 20
+        },
+        "events": {
+          "ok": 8,
+          "n": 8,
+          "tools_cov": 31,
+          "tools_tot": 31
+        },
+        "action-plan": {
+          "ok": 8,
+          "n": 8,
+          "tools_cov": 67,
+          "tools_tot": 67
+        },
+        "incumbents-competitors": {
+          "ok": 18,
+          "n": 18,
+          "tools_cov": 78,
+          "tools_tot": 78
+        },
+        "contacts": {
+          "ok": 6,
+          "n": 6,
+          "tools_cov": 32,
+          "tools_tot": 32
+        },
+        "set-asides": {
+          "ok": 3,
+          "n": 3,
+          "tools_cov": 13,
+          "tools_tot": 13
+        },
+        "open-opportunities": {
+          "ok": 3,
+          "n": 3,
+          "tools_cov": 3,
+          "tools_tot": 3
+        }
+      }
+    },
+    "arm_b_code": {
+      "haiku_traces_n": 55,
+      "haiku_traces_full_covered": 55,
+      "haiku_tool_recall_unweighted": 1.0,
+      "haiku_tool_recall_demand_weighted": 1.0,
+      "haiku_misses": [],
+      "anchor_replay_traces": 55,
+      "anchor_replay_regressions": 0,
+      "anchor_replay_details": [],
+      "routing_train": "21/21",
+      "routing_train_pass": 21,
+      "routing_train_n": 21,
+      "routing_train_fails": [],
+      "routing_heldout": "11/11",
+      "routing_heldout_pass": 11,
+      "routing_heldout_n": 11,
+      "routing_heldout_by_id": {
+        "find-who-buys": true,
+        "find-get-started-with-government": true,
+        "find-is-there-federal-work": true,
+        "heldout2-find-clean-offices-government-georgia": true,
+        "heldout2-find-va-buying-help-desk": true,
+        "heldout2-find-janitorial-bids-near-base": true,
+        "heldout2-find-electrical-break-into-federal": true,
+        "heldout2-find-air-force-drone-inspection": true,
+        "heldout2-other-who-won-va-janitorial": true,
+        "heldout2-other-gsa-schedule-how-to": true,
+        "heldout2-other-draft-capability-statement-navy": true
+      },
+      "routing_heldout_fails": [],
+      "candidates_n": 56,
+      "candidates_ok": 44,
+      "candidates_unweighted": 0.7857,
+      "candidates_demand_weighted": 0.8282,
+      "candidates_misses": [
+        {
+          "id": "RC-CL2",
+          "job": "competition-level",
+          "route": "FIRST_VALUE",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-IC2",
+          "job": "incumbents-competitors",
+          "route": "HISTORICAL_LOOKUP",
+          "offered_n": 10
+        },
+        {
+          "id": "RC-PR2",
+          "job": "pricing-rates",
+          "route": "DELIVERABLE_STRATEGY",
+          "offered_n": 20
+        },
+        {
+          "id": "RC-K3",
+          "job": "keywords",
+          "route": "DELIVERABLE_STRATEGY",
+          "offered_n": 20
+        },
+        {
+          "id": "RC-K6",
+          "job": "keywords",
+          "route": "FIRST_VALUE",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-T6",
+          "job": "teaming",
+          "route": "FIRST_VALUE",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-AC5",
+          "job": "acquisition-change",
+          "route": "FIRST_VALUE",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-CC1",
+          "job": "company-check",
+          "route": "DELIVERABLE_STRATEGY",
+          "offered_n": 20
+        },
+        {
+          "id": "RC-CC3",
+          "job": "company-check",
+          "route": "DELIVERABLE_STRATEGY",
+          "offered_n": 20
+        },
+        {
+          "id": "RC-PS7",
+          "job": "proposal-support",
+          "route": "FIRST_VALUE",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-SL3",
+          "job": "sled-boundary",
+          "route": "DELIVERABLE_STRATEGY",
+          "offered_n": 20
+        },
+        {
+          "id": "RC-SL4",
+          "job": "sled-boundary",
+          "route": "DELIVERABLE_STRATEGY",
+          "offered_n": 20
+        }
+      ],
+      "candidates_per_job": {
+        "open-opportunities": {
+          "ok": 2,
+          "n": 2,
+          "demand": 30
+        },
+        "recompetes": {
+          "ok": 2,
+          "n": 2,
+          "demand": 1
+        },
+        "forecasts": {
+          "ok": 2,
+          "n": 2,
+          "demand": 8
+        },
+        "set-asides": {
+          "ok": 2,
+          "n": 2,
+          "demand": 4
+        },
+        "buyers-offices": {
+          "ok": 2,
+          "n": 2,
+          "demand": 8
+        },
+        "spend-trends": {
+          "ok": 2,
+          "n": 2,
+          "demand": 7
+        },
+        "competition-level": {
+          "ok": 1,
+          "n": 2,
+          "demand": 1
+        },
+        "incumbents-competitors": {
+          "ok": 1,
+          "n": 2,
+          "demand": 5
+        },
+        "pricing-rates": {
+          "ok": 1,
+          "n": 2,
+          "demand": 3
+        },
+        "keywords": {
+          "ok": 0,
+          "n": 2,
+          "demand": 6
+        },
+        "teaming": {
+          "ok": 1,
+          "n": 2,
+          "demand": 11
+        },
+        "events": {
+          "ok": 2,
+          "n": 2,
+          "demand": 2
+        },
+        "agency-deep-dive": {
+          "ok": 2,
+          "n": 2,
+          "demand": 5
+        },
+        "contract-vehicles": {
+          "ok": 2,
+          "n": 2,
+          "demand": 4
+        },
+        "market-fit": {
+          "ok": 2,
+          "n": 2,
+          "demand": 6
+        },
+        "acquisition-change": {
+          "ok": 1,
+          "n": 2,
+          "demand": 0
+        },
+        "award-detail": {
+          "ok": 2,
+          "n": 2,
+          "demand": 3
+        },
+        "solicitation-reading": {
+          "ok": 2,
+          "n": 2,
+          "demand": 20
+        },
+        "contacts": {
+          "ok": 2,
+          "n": 2,
+          "demand": 8
+        },
+        "company-check": {
+          "ok": 0,
+          "n": 2,
+          "demand": 11
+        },
+        "rules-legislation": {
+          "ok": 2,
+          "n": 2,
+          "demand": 0
+        },
+        "market-report": {
+          "ok": 2,
+          "n": 2,
+          "demand": 17
+        },
+        "capability-statement": {
+          "ok": 2,
+          "n": 2,
+          "demand": 13
+        },
+        "outreach-email": {
+          "ok": 2,
+          "n": 2,
+          "demand": 5
+        },
+        "bid-no-bid": {
+          "ok": 2,
+          "n": 2,
+          "demand": 8
+        },
+        "proposal-support": {
+          "ok": 1,
+          "n": 2,
+          "demand": 5
+        },
+        "sled-boundary": {
+          "ok": 0,
+          "n": 2,
+          "demand": 4
+        },
+        "honesty-traps": {
+          "ok": 2,
+          "n": 2,
+          "demand": 0
+        }
+      },
+      "std_routing_ok": 5,
+      "std_routing_n": 6,
+      "std_routing_by_id": {
+        "heldout-first-turn-help-desk-labor": true,
+        "heldout-follow-up-texas": true,
+        "heldout-contact-norfolk": true,
+        "heldout-niche-beekeeping": true,
+        "heldout-thanks": false,
+        "heldout-spend-dhs-cyber": true
+      },
+      "std_routing_fails": [
+        {
+          "id": "heldout-thanks",
+          "route": "DELIVERABLE_STRATEGY",
+          "failures": [
+            "expected no_tools, offered 20"
+          ]
+        }
+      ],
+      "non_fv_median_catalog_tools": 16,
+      "catalog_reduction_pct": 73.8,
+      "est_schema_tokens_saved_per_round": 25778,
+      "latency_med_ms": 0.022,
+      "latency_p90_ms": 0.045,
+      "model_calls": 0,
+      "total_calls_timed": 128,
+      "per_job_haiku": {
+        "buyers-offices": {
+          "ok": 9,
+          "n": 9,
+          "tools_cov": 20,
+          "tools_tot": 20
+        },
+        "events": {
+          "ok": 8,
+          "n": 8,
+          "tools_cov": 31,
+          "tools_tot": 31
+        },
+        "action-plan": {
+          "ok": 8,
+          "n": 8,
+          "tools_cov": 67,
+          "tools_tot": 67
+        },
+        "incumbents-competitors": {
+          "ok": 18,
+          "n": 18,
+          "tools_cov": 78,
+          "tools_tot": 78
+        },
+        "contacts": {
+          "ok": 6,
+          "n": 6,
+          "tools_cov": 32,
+          "tools_tot": 32
+        },
+        "set-asides": {
+          "ok": 3,
+          "n": 3,
+          "tools_cov": 13,
+          "tools_tot": 13
+        },
+        "open-opportunities": {
+          "ok": 3,
+          "n": 3,
+          "tools_cov": 3,
+          "tools_tot": 3
+        }
+      },
+      "routing_heldout_regressions_vs_anchor": []
+    },
+    "arm_c_code_plus_modernbert": {
+      "haiku_traces_n": 55,
+      "haiku_traces_full_covered": 55,
+      "haiku_tool_recall_unweighted": 1.0,
+      "haiku_tool_recall_demand_weighted": 1.0,
+      "haiku_misses": [],
+      "anchor_replay_traces": 55,
+      "anchor_replay_regressions": 0,
+      "anchor_replay_details": [],
+      "routing_train": "21/21",
+      "routing_train_pass": 21,
+      "routing_train_n": 21,
+      "routing_train_fails": [],
+      "routing_heldout": "11/11",
+      "routing_heldout_pass": 11,
+      "routing_heldout_n": 11,
+      "routing_heldout_by_id": {
+        "find-who-buys": true,
+        "find-get-started-with-government": true,
+        "find-is-there-federal-work": true,
+        "heldout2-find-clean-offices-government-georgia": true,
+        "heldout2-find-va-buying-help-desk": true,
+        "heldout2-find-janitorial-bids-near-base": true,
+        "heldout2-find-electrical-break-into-federal": true,
+        "heldout2-find-air-force-drone-inspection": true,
+        "heldout2-other-who-won-va-janitorial": true,
+        "heldout2-other-gsa-schedule-how-to": true,
+        "heldout2-other-draft-capability-statement-navy": true
+      },
+      "routing_heldout_fails": [],
+      "candidates_n": 56,
+      "candidates_ok": 48,
+      "candidates_unweighted": 0.8571,
+      "candidates_demand_weighted": 0.9077,
+      "candidates_misses": [
+        {
+          "id": "RC-CL2",
+          "job": "competition-level",
+          "route": "FIRST_VALUE",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-IC2",
+          "job": "incumbents-competitors",
+          "route": "HISTORICAL_LOOKUP",
+          "offered_n": 10
+        },
+        {
+          "id": "RC-K6",
+          "job": "keywords",
+          "route": "FIRST_VALUE",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-T6",
+          "job": "teaming",
+          "route": "FIRST_VALUE",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-AC5",
+          "job": "acquisition-change",
+          "route": "FIRST_VALUE",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-PS7",
+          "job": "proposal-support",
+          "route": "FIRST_VALUE",
+          "offered_n": 1
+        },
+        {
+          "id": "RC-SL3",
+          "job": "sled-boundary",
+          "route": "LEGISLATION",
+          "offered_n": 17
+        },
+        {
+          "id": "RC-SL4",
+          "job": "sled-boundary",
+          "route": "NO_TOOL",
+          "offered_n": 3
+        }
+      ],
+      "candidates_per_job": {
+        "open-opportunities": {
+          "ok": 2,
+          "n": 2,
+          "demand": 30
+        },
+        "recompetes": {
+          "ok": 2,
+          "n": 2,
+          "demand": 1
+        },
+        "forecasts": {
+          "ok": 2,
+          "n": 2,
+          "demand": 8
+        },
+        "set-asides": {
+          "ok": 2,
+          "n": 2,
+          "demand": 4
+        },
+        "buyers-offices": {
+          "ok": 2,
+          "n": 2,
+          "demand": 8
+        },
+        "spend-trends": {
+          "ok": 2,
+          "n": 2,
+          "demand": 7
+        },
+        "competition-level": {
+          "ok": 1,
+          "n": 2,
+          "demand": 1
+        },
+        "incumbents-competitors": {
+          "ok": 1,
+          "n": 2,
+          "demand": 5
+        },
+        "pricing-rates": {
+          "ok": 2,
+          "n": 2,
+          "demand": 3
+        },
+        "keywords": {
+          "ok": 1,
+          "n": 2,
+          "demand": 6
+        },
+        "teaming": {
+          "ok": 1,
+          "n": 2,
+          "demand": 11
+        },
+        "events": {
+          "ok": 2,
+          "n": 2,
+          "demand": 2
+        },
+        "agency-deep-dive": {
+          "ok": 2,
+          "n": 2,
+          "demand": 5
+        },
+        "contract-vehicles": {
+          "ok": 2,
+          "n": 2,
+          "demand": 4
+        },
+        "market-fit": {
+          "ok": 2,
+          "n": 2,
+          "demand": 6
+        },
+        "acquisition-change": {
+          "ok": 1,
+          "n": 2,
+          "demand": 0
+        },
+        "award-detail": {
+          "ok": 2,
+          "n": 2,
+          "demand": 3
+        },
+        "solicitation-reading": {
+          "ok": 2,
+          "n": 2,
+          "demand": 20
+        },
+        "contacts": {
+          "ok": 2,
+          "n": 2,
+          "demand": 8
+        },
+        "company-check": {
+          "ok": 2,
+          "n": 2,
+          "demand": 11
+        },
+        "rules-legislation": {
+          "ok": 2,
+          "n": 2,
+          "demand": 0
+        },
+        "market-report": {
+          "ok": 2,
+          "n": 2,
+          "demand": 17
+        },
+        "capability-statement": {
+          "ok": 2,
+          "n": 2,
+          "demand": 13
+        },
+        "outreach-email": {
+          "ok": 2,
+          "n": 2,
+          "demand": 5
+        },
+        "bid-no-bid": {
+          "ok": 2,
+          "n": 2,
+          "demand": 8
+        },
+        "proposal-support": {
+          "ok": 1,
+          "n": 2,
+          "demand": 5
+        },
+        "sled-boundary": {
+          "ok": 0,
+          "n": 2,
+          "demand": 4
+        },
+        "honesty-traps": {
+          "ok": 2,
+          "n": 2,
+          "demand": 0
+        }
+      },
+      "std_routing_ok": 5,
+      "std_routing_n": 6,
+      "std_routing_by_id": {
+        "heldout-first-turn-help-desk-labor": true,
+        "heldout-follow-up-texas": true,
+        "heldout-contact-norfolk": true,
+        "heldout-niche-beekeeping": true,
+        "heldout-thanks": false,
+        "heldout-spend-dhs-cyber": true
+      },
+      "std_routing_fails": [
+        {
+          "id": "heldout-thanks",
+          "route": "NO_TOOL",
+          "failures": [
+            "expected no_tools, offered 10"
+          ]
+        }
+      ],
+      "non_fv_median_catalog_tools": 16,
+      "catalog_reduction_pct": 73.8,
+      "est_schema_tokens_saved_per_round": 25778,
+      "latency_med_ms": 0.024,
+      "latency_p90_ms": 24.339,
+      "model_calls": 24,
+      "total_calls_timed": 128,
+      "per_job_haiku": {
+        "buyers-offices": {
+          "ok": 9,
+          "n": 9,
+          "tools_cov": 20,
+          "tools_tot": 20
+        },
+        "events": {
+          "ok": 8,
+          "n": 8,
+          "tools_cov": 31,
+          "tools_tot": 31
+        },
+        "action-plan": {
+          "ok": 8,
+          "n": 8,
+          "tools_cov": 67,
+          "tools_tot": 67
+        },
+        "incumbents-competitors": {
+          "ok": 18,
+          "n": 18,
+          "tools_cov": 78,
+          "tools_tot": 78
+        },
+        "contacts": {
+          "ok": 6,
+          "n": 6,
+          "tools_cov": 32,
+          "tools_tot": 32
+        },
+        "set-asides": {
+          "ok": 3,
+          "n": 3,
+          "tools_cov": 13,
+          "tools_tot": 13
+        },
+        "open-opportunities": {
+          "ok": 3,
+          "n": 3,
+          "tools_cov": 3,
+          "tools_tot": 3
+        }
+      },
+      "routing_heldout_regressions_vs_anchor": []
+    }
+  },
+  "freeze_commit": "13b68109e",
+  "pass_marks": {
+    "PM1_haiku_and_candidates_tool_coverage_ge_95pct": {
+      "bar": "Haiku+harness held-back >= 95.0% (unwt & dw) AND PR3485 candidates held-out >= 95.0% dw",
+      "arm_a_anchor": {
+        "haiku_unwt": 1.0,
+        "haiku_dw": 1.0,
+        "candidates_dw": 0.9103,
+        "candidates_unwt": 0.8571
+      },
+      "arm_b_code": {
+        "haiku_unwt": 1.0,
+        "haiku_dw": 1.0,
+        "candidates_dw": 0.8282,
+        "candidates_unwt": 0.7857
+      },
+      "arm_c_code_plus_modernbert": {
+        "haiku_unwt": 1.0,
+        "haiku_dw": 1.0,
+        "candidates_dw": 0.9077,
+        "candidates_unwt": 0.8571
+      },
+      "pass": false,
+      "note": "Haiku+harness held-back 100.0% (55/55 traces) MET; PR3485 candidates held-out 90.8% dw (48/56) ties Anchor (91.0% dw, 48/56) but short of 95.0% bar"
+    },
+    "PM2_routing_and_std_zero_regression": {
+      "bar": "21/21 train routing, 0 regressions on 8/11 passing held-out routing (>=8/11), 0 regressions on std held-out",
+      "arm_a_anchor": {
+        "routing_train": "21/21",
+        "routing_heldout": "8/11",
+        "std_heldout": "5/6"
+      },
+      "arm_b_code": {
+        "routing_train": "21/21",
+        "routing_heldout": "11/11",
+        "regressions_vs_anchor": 0,
+        "std_heldout": "5/6"
+      },
+      "arm_c_code_plus_modernbert": {
+        "routing_train": "21/21",
+        "routing_heldout": "11/11",
+        "regressions_vs_anchor": 0,
+        "std_heldout": "5/6"
+      },
+      "pass": true
+    },
+    "PM3_anchor_replay_zero_regression": {
+      "bar": "0 regressions on harness-replay.mts (claimViolations, loop, missing_tools) across 55 held-back Haiku+harness traces",
+      "arm_a_anchor": "0/55 regressions",
+      "arm_b_code": "0/55 regressions",
+      "arm_c_code_plus_modernbert": "0/55 regressions",
+      "pass": true
+    },
+    "PM4_speed_cost_and_schema_saving": {
+      "bar": "<= 50 ms CPU median, $0/call, >= 50% catalog reduction (>= 17,000 tok/round saved)",
+      "arm_b_code": {
+        "med_ms": 0.022,
+        "p90_ms": 0.045,
+        "cost_usd": 0,
+        "catalog_tools": 16,
+        "reduction_pct": 73.8,
+        "est_tok_saved": 25778
+      },
+      "arm_c_code_plus_modernbert": {
+        "med_ms": 0.024,
+        "p90_ms": 24.339,
+        "cost_usd": 0,
+        "catalog_tools": 16,
+        "reduction_pct": 73.8,
+        "est_tok_saved": 25778,
+        "model_calls": 24
+      },
+      "pass": true
+    },
+    "PM5_clean_room_provenance": {
+      "bar": "Non-Chinese base weights, commercial-safe license, pinned 40-char HF SHA",
+      "value": "answerdotai/ModernBERT-base, Apache-2.0, SHA 8949b909ec900327062f0ebf497f51aef5e6f0c8 (US/France from scratch)",
+      "pass": true
+    }
+  },
+  "verdict": "NOT MET (4/5 pass marks met: PM2, PM3, PM4, PM5 MET; PM1 Haiku+harness 100.0% MET but PR3485 candidates 90.8% dw < 95.0% bar; ties Anchor 91.0% dw / 48/56)",
+  "small_model_kept": true,
+  "small_model_note": "ModernBERT-base on 24/128 ambiguous turns lifted PR3485 candidates held-out from 44/56 (82.8% dw) to 48/56 (90.8% dw) with 0 regressions and 24.3 ms p90 CPU."
+}

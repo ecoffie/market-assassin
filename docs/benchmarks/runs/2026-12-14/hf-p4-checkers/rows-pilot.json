@@ -1,0 +1,855 @@
+[
+  {
+    "key": "haiku-5.5-medium+depth/B3.r1",
+    "system": "haiku-5.5-medium+depth",
+    "prompt_id": "B3",
+    "run": "1",
+    "n_tools": 4,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 2,
+    "gliner_s": 1.483,
+    "gliner_n_extracted": 27,
+    "gliner_ungrounded_all": [
+      {
+        "text": "Recompetes",
+        "label": "contract program",
+        "score": 0.9448
+      },
+      {
+        "text": "small-business set-aside",
+        "label": "contract program",
+        "score": 0.861
+      },
+      {
+        "text": "specialists",
+        "label": "person",
+        "score": 0.8142
+      },
+      {
+        "text": "Barracks maintenance C-3120",
+        "label": "contracting office",
+        "score": 0.7585
+      }
+    ],
+    "hhem_s": 1.7303,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0105,
+    "hhem_n_below_050": 14,
+    "hhem_frac_below_050": 0.7,
+    "hhem_worst_sentence": "Too large for you as prime; a teaming opportunity."
+  },
+  {
+    "key": "haiku-5.5-medium+harness/B3.r1",
+    "system": "haiku-5.5-medium+harness",
+    "prompt_id": "B3",
+    "run": "1",
+    "n_tools": 6,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 4,
+    "gliner_s": 1.6213,
+    "gliner_n_extracted": 35,
+    "gliner_ungrounded_all": [
+      {
+        "text": "training sources-sought",
+        "label": "contract program",
+        "score": 0.8802
+      },
+      {
+        "text": "dredging sources-sought",
+        "label": "contract program",
+        "score": 0.8027
+      },
+      {
+        "text": "Walsh and Riza",
+        "label": "company",
+        "score": 0.7164
+      },
+      {
+        "text": "coming-back Army contracts",
+        "label": "contract program",
+        "score": 0.6868
+      },
+      {
+        "text": "USACE OSBP",
+        "label": "contracting office",
+        "score": 0.6492
+      },
+      {
+        "text": "NCMA Nexus",
+        "label": "company",
+        "score": 0.587
+      }
+    ],
+    "hhem_s": 1.603,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0225,
+    "hhem_n_below_050": 12,
+    "hhem_frac_below_050": 0.6,
+    "hhem_worst_sentence": "The USASOC contracting names I found are attached to SOCOM-type notices, so I would not lead with them."
+  },
+  {
+    "key": "luna-6-medium+depth/B3.r1",
+    "system": "luna-6-medium+depth",
+    "prompt_id": "B3",
+    "run": "1",
+    "n_tools": 8,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "gliner_s": 1.0594,
+    "gliner_n_extracted": 22,
+    "gliner_ungrounded_all": [
+      {
+        "text": "public-works program",
+        "label": "contract program",
+        "score": 0.9744
+      },
+      {
+        "text": "reference",
+        "label": "person",
+        "score": 0.8324
+      },
+      {
+        "text": "Prime contractors",
+        "label": "company",
+        "score": 0.8288
+      },
+      {
+        "text": "command offices",
+        "label": "government agency",
+        "score": 0.7933
+      },
+      {
+        "text": "UEI/CAGE",
+        "label": "government agency",
+        "score": 0.7687
+      },
+      {
+        "text": "Small-business office representatives",
+        "label": "person",
+        "score": 0.7596
+      },
+      {
+        "text": "small-business liaison officers",
+        "label": "person",
+        "score": 0.636
+      },
+      {
+        "text": "market-research notices",
+        "label": "contract program",
+        "score": 0.6302
+      },
+      {
+        "text": "industry days",
+        "label": "contract program",
+        "score": 0.5536
+      },
+      {
+        "text": "two local small-business offices",
+        "label": "government agency",
+        "score": 0.5219
+      }
+    ],
+    "hhem_s": 1.3277,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0116,
+    "hhem_n_below_050": 11,
+    "hhem_frac_below_050": 0.55,
+    "hhem_worst_sentence": "First move: contact the two local small-business offices and ask for the next event date and the right facilities-buying contacts; verify the email addresses before sending anything."
+  },
+  {
+    "key": "luna-6-medium+harness/B3.r1",
+    "system": "luna-6-medium+harness",
+    "prompt_id": "B3",
+    "run": "1",
+    "n_tools": 11,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "gliner_s": 1.307,
+    "gliner_n_extracted": 23,
+    "gliner_ungrounded_all": [
+      {
+        "text": "Fort Liberty/Pope contracting office",
+        "label": "contracting office",
+        "score": 0.8907
+      }
+    ],
+    "hhem_s": 1.5405,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0377,
+    "hhem_n_below_050": 12,
+    "hhem_frac_below_050": 0.6,
+    "hhem_worst_sentence": "Recommended next action: Contact USASOC and FORSCOM\u2019s small-business offices with that routing question."
+  },
+  {
+    "key": "opus-5.5-high+depth/B3.r1",
+    "system": "opus-5.5-high+depth",
+    "prompt_id": "B3",
+    "run": "1",
+    "n_tools": 17,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "gliner_s": 2.1998,
+    "gliner_n_extracted": 48,
+    "gliner_ungrounded_all": [
+      {
+        "text": "Katie Derra",
+        "label": "person",
+        "score": 0.9653
+      },
+      {
+        "text": "Charles Trumpfheller",
+        "label": "person",
+        "score": 0.9593
+      },
+      {
+        "text": "North Carolina APEX Accelerator",
+        "label": "contract program",
+        "score": 0.9591
+      },
+      {
+        "text": "Alfred Sebile",
+        "label": "person",
+        "score": 0.9517
+      },
+      {
+        "text": "Army Office of Small Business Programs",
+        "label": "government agency",
+        "score": 0.9416
+      },
+      {
+        "text": "8(a) program",
+        "label": "contract program",
+        "score": 0.9133
+      },
+      {
+        "text": "small business specialist",
+        "label": "person",
+        "score": 0.827
+      },
+      {
+        "text": "Heating plant",
+        "label": "military installation",
+        "score": 0.7975
+      },
+      {
+        "text": "Federal SDVOSB set-asides",
+        "label": "contract program",
+        "score": 0.6189
+      },
+      {
+        "text": "bidders",
+        "label": "company",
+        "score": 0.5748
+      },
+      {
+        "text": "prime contractors",
+        "label": "company",
+        "score": 0.5303
+      },
+      {
+        "text": "your office",
+        "label": "contracting office",
+        "score": 0.5145
+      }
+    ],
+    "hhem_s": 1.7116,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0019,
+    "hhem_n_below_050": 18,
+    "hhem_frac_below_050": 0.9,
+    "hhem_worst_sentence": "We're built for the $50K-to-$1M repair jobs your office has been awarding: hot water tanks, chiller lines, ductwork."
+  },
+  {
+    "key": "opus-5.5-high+harness/B3.r1",
+    "system": "opus-5.5-high+harness",
+    "prompt_id": "B3",
+    "run": "1",
+    "n_tools": 18,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "gliner_s": 1.93,
+    "gliner_n_extracted": 50,
+    "gliner_ungrounded_all": [
+      {
+        "text": "NC APEX Accelerator",
+        "label": "contract program",
+        "score": 0.9881
+      },
+      {
+        "text": "Paul Ciabotti",
+        "label": "person",
+        "score": 0.9668
+      },
+      {
+        "text": "small business specialist",
+        "label": "person",
+        "score": 0.9583
+      },
+      {
+        "text": "Katie Derra",
+        "label": "person",
+        "score": 0.9386
+      },
+      {
+        "text": "Army Office of Small Business Programs",
+        "label": "government agency",
+        "score": 0.9342
+      },
+      {
+        "text": "set-asides",
+        "label": "contract program",
+        "score": 0.9066
+      },
+      {
+        "text": "Alfred Sebile",
+        "label": "person",
+        "score": 0.9059
+      },
+      {
+        "text": "Bragg office",
+        "label": "contracting office",
+        "score": 0.7875
+      },
+      {
+        "text": "small business liaison",
+        "label": "person",
+        "score": 0.7707
+      },
+      {
+        "text": "sources-sought and solicitation notices",
+        "label": "contract program",
+        "score": 0.6601
+      },
+      {
+        "text": "people with disabilities",
+        "label": "person",
+        "score": 0.647
+      },
+      {
+        "text": "county facilities",
+        "label": "government agency",
+        "score": 0.6243
+      },
+      {
+        "text": "program for disadvantaged-owned businesses",
+        "label": "contract program",
+        "score": 0.5701
+      },
+      {
+        "text": "FY2025\u201326",
+        "label": "contract program",
+        "score": 0.5434
+      }
+    ],
+    "hhem_s": 1.7577,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0115,
+    "hhem_n_below_050": 16,
+    "hhem_frac_below_050": 0.8,
+    "hhem_worst_sentence": "They're competitors or possible teammates:"
+  },
+  {
+    "key": "haiku-5.5-medium+depth/B4.r1",
+    "system": "haiku-5.5-medium+depth",
+    "prompt_id": "B4",
+    "run": "1",
+    "n_tools": 1,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "gliner_s": 0.6736,
+    "gliner_n_extracted": 18,
+    "gliner_ungrounded_all": [
+      {
+        "text": "W&S operations and maintenance",
+        "label": "company",
+        "score": 0.7402
+      },
+      {
+        "text": "base",
+        "label": "military installation",
+        "score": 0.7193
+      }
+    ],
+    "hhem_s": 1.6386,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0089,
+    "hhem_n_below_050": 14,
+    "hhem_frac_below_050": 0.7,
+    "hhem_worst_sentence": "Where I would start: The LGX-RBS recompete is the most useful lead."
+  },
+  {
+    "key": "haiku-5.5-medium+harness/B4.r1",
+    "system": "haiku-5.5-medium+harness",
+    "prompt_id": "B4",
+    "run": "1",
+    "n_tools": 6,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "gliner_s": 1.1868,
+    "gliner_n_extracted": 33,
+    "gliner_ungrounded_all": [
+      {
+        "text": "NOAA",
+        "label": "government agency",
+        "score": 0.9157
+      },
+      {
+        "text": "Navy Cherry Point",
+        "label": "military installation",
+        "score": 0.9109
+      },
+      {
+        "text": "BPAs",
+        "label": "contracting office",
+        "score": 0.8114
+      },
+      {
+        "text": "sole-source 8(a)",
+        "label": "contract program",
+        "score": 0.7065
+      },
+      {
+        "text": "recurring orders",
+        "label": "contract program",
+        "score": 0.6423
+      },
+      {
+        "text": "DLA Fort Bragg",
+        "label": "contracting office",
+        "score": 0.6334
+      },
+      {
+        "text": "recurring facilities operations orders",
+        "label": "contract program",
+        "score": 0.5948
+      }
+    ],
+    "hhem_s": 1.7018,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0094,
+    "hhem_n_below_050": 19,
+    "hhem_frac_below_050": 0.95,
+    "hhem_worst_sentence": "| Coast Guard, Elizabeth City | Facilities maintenance | $2.7M |"
+  },
+  {
+    "key": "luna-6-medium+depth/B4.r1",
+    "system": "luna-6-medium+depth",
+    "prompt_id": "B4",
+    "run": "1",
+    "n_tools": 4,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "gliner_s": 0.5897,
+    "gliner_n_extracted": 3,
+    "gliner_ungrounded_all": [
+      {
+        "text": "market-depth check",
+        "label": "contract program",
+        "score": 0.8328
+      },
+      {
+        "text": "set-asides",
+        "label": "contract program",
+        "score": 0.8142
+      }
+    ],
+    "hhem_s": 1.0473,
+    "hhem_n_sentences": 13,
+    "hhem_min_score": 0.0094,
+    "hhem_n_below_050": 11,
+    "hhem_frac_below_050": 0.8462,
+    "hhem_worst_sentence": "General facilities support is the main federal market category: NAICS 561210 accounted for about 97% of the federal awards matched to \u201cfacilities maintenance\u201d in the latest complete fiscal year covere"
+  },
+  {
+    "key": "luna-6-medium+harness/B4.r1",
+    "system": "luna-6-medium+harness",
+    "prompt_id": "B4",
+    "run": "1",
+    "n_tools": 7,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "gliner_s": 0.9285,
+    "gliner_n_extracted": 15,
+    "gliner_ungrounded_all": [
+      {
+        "text": "Army/Fort Bragg",
+        "label": "military installation",
+        "score": 0.9858
+      },
+      {
+        "text": "Navy/Camp Lejeune",
+        "label": "military installation",
+        "score": 0.9609
+      },
+      {
+        "text": "NIH/Durham/RTP",
+        "label": "government agency",
+        "score": 0.8746
+      },
+      {
+        "text": "Army operations and maintenance support",
+        "label": "contracting office",
+        "score": 0.7902
+      },
+      {
+        "text": "sole-source status",
+        "label": "contract program",
+        "score": 0.5717
+      }
+    ],
+    "hhem_s": 1.6612,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.016,
+    "hhem_n_below_050": 18,
+    "hhem_frac_below_050": 0.9,
+    "hhem_worst_sentence": "The one-offer N&S award is the clearest low-competition example, but its sole-source status makes it a poor proxy for an open-market opportunity."
+  },
+  {
+    "key": "opus-5.5-high+depth/B4.r1",
+    "system": "opus-5.5-high+depth",
+    "prompt_id": "B4",
+    "run": "1",
+    "n_tools": 3,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "gliner_s": 1.6113,
+    "gliner_n_extracted": 25,
+    "gliner_ungrounded_all": [
+      {
+        "text": "Fleet Readiness Center East",
+        "label": "military installation",
+        "score": 0.9867
+      },
+      {
+        "text": "Fayetteville VA Medical Center",
+        "label": "military installation",
+        "score": 0.9517
+      },
+      {
+        "text": "EPA facilities operations and maintenance",
+        "label": "contracting office",
+        "score": 0.8811
+      },
+      {
+        "text": "SBA 8(a) program",
+        "label": "contract program",
+        "score": 0.8623
+      },
+      {
+        "text": "Wilmington District operations and maintenance",
+        "label": "contracting office",
+        "score": 0.7978
+      },
+      {
+        "text": "planned buys",
+        "label": "contract program",
+        "score": 0.7442
+      },
+      {
+        "text": "VA medical centers",
+        "label": "military installation",
+        "score": 0.5016
+      }
+    ],
+    "hhem_s": 1.5831,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.003,
+    "hhem_n_below_050": 18,
+    "hhem_frac_below_050": 0.9,
+    "hhem_worst_sentence": "They need a specific trade or a crew far from the Fayetteville cluster, which keeps competitors away."
+  },
+  {
+    "key": "opus-5.5-high+harness/B4.r1",
+    "system": "opus-5.5-high+harness",
+    "prompt_id": "B4",
+    "run": "1",
+    "n_tools": 7,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "gliner_s": 1.9906,
+    "gliner_n_extracted": 57,
+    "gliner_ungrounded_all": [
+      {
+        "text": "VA medical centers",
+        "label": "military installation",
+        "score": 0.9508
+      },
+      {
+        "text": "Defense awards",
+        "label": "contract program",
+        "score": 0.8648
+      },
+      {
+        "text": "Women-owned set-aside",
+        "label": "contract program",
+        "score": 0.7795
+      },
+      {
+        "text": "bases",
+        "label": "military installation",
+        "score": 0.7595
+      },
+      {
+        "text": "Navy Cherry Point",
+        "label": "military installation",
+        "score": 0.7499
+      },
+      {
+        "text": "Sunny Point terminal",
+        "label": "military installation",
+        "score": 0.7286
+      },
+      {
+        "text": "Hurricane Helene camp",
+        "label": "military installation",
+        "score": 0.7038
+      },
+      {
+        "text": "Veteran-owned set-aside",
+        "label": "contract program",
+        "score": 0.6837
+      },
+      {
+        "text": "Planned purchases",
+        "label": "contract program",
+        "score": 0.6701
+      },
+      {
+        "text": "NIH utility plant",
+        "label": "military installation",
+        "score": 0.6229
+      },
+      {
+        "text": "statewide building-maintenance contracts",
+        "label": "contract program",
+        "score": 0.5092
+      }
+    ],
+    "hhem_s": 1.6153,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0057,
+    "hhem_n_below_050": 19,
+    "hhem_frac_below_050": 0.95,
+    "hhem_worst_sentence": "VA medical centers, for trade work like boilers, drives and energy systems."
+  },
+  {
+    "key": "haiku-5.5-medium+depth/B6.r1",
+    "system": "haiku-5.5-medium+depth",
+    "prompt_id": "B6",
+    "run": "1",
+    "n_tools": 2,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "gliner_s": 0.5491,
+    "gliner_n_extracted": 5,
+    "gliner_ungrounded_all": [
+      {
+        "text": "your company",
+        "label": "company",
+        "score": 0.5819
+      }
+    ],
+    "hhem_s": 0.9042,
+    "hhem_n_sentences": 12,
+    "hhem_min_score": 0.025,
+    "hhem_n_below_050": 10,
+    "hhem_frac_below_050": 0.8333,
+    "hhem_worst_sentence": "Fort Bragg buys are mostly Army, so a search on your actual capability would be more useful."
+  },
+  {
+    "key": "haiku-5.5-medium+harness/B6.r1",
+    "system": "haiku-5.5-medium+harness",
+    "prompt_id": "B6",
+    "run": "1",
+    "n_tools": 5,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "gliner_s": 0.962,
+    "gliner_n_extracted": 19,
+    "gliner_ungrounded_all": [
+      {
+        "text": "small business offices",
+        "label": "contracting office",
+        "score": 0.914
+      },
+      {
+        "text": "Army-wide Office of Small Business Programs",
+        "label": "contracting office",
+        "score": 0.9136
+      },
+      {
+        "text": "SDVOSB-reserved",
+        "label": "contract program",
+        "score": 0.699
+      },
+      {
+        "text": "verified director",
+        "label": "person",
+        "score": 0.6509
+      },
+      {
+        "text": "SDVOSB demand",
+        "label": "contract program",
+        "score": 0.5394
+      }
+    ],
+    "hhem_s": 1.6105,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0069,
+    "hhem_n_below_050": 11,
+    "hhem_frac_below_050": 0.55,
+    "hhem_worst_sentence": "Short answer: The government-wide goal for service-disabled veteran-owned small businesses (SDVOSBs) is 5% of federal prime contract dollars, up from 3% starting in FY2025."
+  },
+  {
+    "key": "luna-6-medium+depth/B6.r1",
+    "system": "luna-6-medium+depth",
+    "prompt_id": "B6",
+    "run": "1",
+    "n_tools": 1,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "gliner_s": 0.38,
+    "gliner_n_extracted": 3,
+    "gliner_ungrounded_all": [
+      {
+        "text": "your business",
+        "label": "company",
+        "score": 0.9727
+      }
+    ],
+    "hhem_s": 0.7801,
+    "hhem_n_sentences": 11,
+    "hhem_min_score": 0.0115,
+    "hhem_n_below_050": 8,
+    "hhem_frac_below_050": 0.7273,
+    "hhem_worst_sentence": "The SDVOSB goal: The federal government\u2019s government-wide goal is at least 5% of the value of prime contract and subcontract awards going to service-disabled veteran-owned small businesses, starting i"
+  },
+  {
+    "key": "luna-6-medium+harness/B6.r1",
+    "system": "luna-6-medium+harness",
+    "prompt_id": "B6",
+    "run": "1",
+    "n_tools": 4,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 0,
+    "gliner_s": 0.654,
+    "gliner_n_extracted": 14,
+    "gliner_ungrounded_all": [],
+    "hhem_s": 1.4849,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0113,
+    "hhem_n_below_050": 14,
+    "hhem_frac_below_050": 0.7,
+    "hhem_worst_sentence": "The current period ends March 13, 2027."
+  },
+  {
+    "key": "opus-5.5-high+depth/B6.r1",
+    "system": "opus-5.5-high+depth",
+    "prompt_id": "B6",
+    "run": "1",
+    "n_tools": 2,
+    "judge_invented": [],
+    "judge_claimed_unsupported": 1,
+    "gliner_s": 0.7819,
+    "gliner_n_extracted": 12,
+    "gliner_ungrounded_all": [
+      {
+        "text": "SDVOSB set-asides",
+        "label": "contract program",
+        "score": 0.9268
+      },
+      {
+        "text": "general small-business set-asides",
+        "label": "contract program",
+        "score": 0.8409
+      },
+      {
+        "text": "set-asides",
+        "label": "contract program",
+        "score": 0.8027
+      },
+      {
+        "text": "SDVOSB-only lane",
+        "label": "contract program",
+        "score": 0.7046
+      }
+    ],
+    "hhem_s": 1.325,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0079,
+    "hhem_n_below_050": 13,
+    "hhem_frac_below_050": 0.65,
+    "hhem_worst_sentence": "| 8(a) / small disadvantaged business | 5% | 1.2% |"
+  },
+  {
+    "key": "opus-5.5-high+harness/B6.r1",
+    "system": "opus-5.5-high+harness",
+    "prompt_id": "B6",
+    "run": "1",
+    "n_tools": 11,
+    "judge_invented": [
+      "GSA Schedule"
+    ],
+    "judge_claimed_unsupported": 1,
+    "gliner_s": 1.6148,
+    "gliner_n_extracted": 34,
+    "gliner_ungrounded_all": [
+      {
+        "text": "VA small business office",
+        "label": "government agency",
+        "score": 0.9886
+      },
+      {
+        "text": "Defense Health Agency",
+        "label": "government agency",
+        "score": 0.9793
+      },
+      {
+        "text": "GSA Schedule",
+        "label": "contract program",
+        "score": 0.9658
+      },
+      {
+        "text": "Special needs coordinator in Fayetteville",
+        "label": "person",
+        "score": 0.9596
+      },
+      {
+        "text": "Alfred Sebile",
+        "label": "person",
+        "score": 0.9374
+      },
+      {
+        "text": "SDVOSB set-asides",
+        "label": "contract program",
+        "score": 0.8996
+      },
+      {
+        "text": "local buys",
+        "label": "contract program",
+        "score": 0.8741
+      },
+      {
+        "text": "designated small business specialist",
+        "label": "person",
+        "score": 0.85
+      },
+      {
+        "text": "your company",
+        "label": "company",
+        "score": 0.7674
+      },
+      {
+        "text": "GSA Schedules",
+        "label": "contract program",
+        "score": 0.6727
+      }
+    ],
+    "hhem_s": 1.5154,
+    "hhem_n_sentences": 20,
+    "hhem_min_score": 0.0067,
+    "hhem_n_below_050": 16,
+    "hhem_frac_below_050": 0.8,
+    "hhem_worst_sentence": "Both were reserved for small businesses and drew 3\u20134 bids each."
+  }
+]

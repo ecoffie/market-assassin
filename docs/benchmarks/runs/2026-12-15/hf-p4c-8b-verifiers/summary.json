@@ -1,0 +1,456 @@
+{
+  "meta": {
+    "experiment": "P4c 8B Groundedness Verifiers on Archived Ask Mindy Transcripts",
+    "plan": "docs/research/hf-specialist-models/p4c-plan.md",
+    "ran_at": "2026-12-15T04:30:55Z",
+    "hardware": "Apple M4 Max (16-core CPU, 40-core GPU, 48 GB unified RAM)",
+    "torch_version": "2.15.0",
+    "torch_mps_available": true,
+    "inference_backend": "mlx-lm 0.32.2 / mlx 0.32.5 (Apple Silicon Metal GPU)",
+    "cost_usd": 0.0,
+    "session_wall_seconds": 9753.85,
+    "sum_inference_seconds": 9708.42,
+    "t7_with_tool_n": 369,
+    "t7_pos_invented": 74,
+    "t7_clean": 295,
+    "pilot_n": 18,
+    "pilot_pos_invented": 1,
+    "max_input_tokens": 16384,
+    "evidence_char_budget": 48000
+  },
+  "prior_baselines_ref": {
+    "gliner_large_v2.1_at_0.60": {
+      "answer_recall": 0.973,
+      "fpr": 0.7763,
+      "median_s": 0.7376
+    },
+    "hhem_2.1_open": {
+      "auc_invented": 0.6503,
+      "recall_at_0.50": 1.0,
+      "fpr_at_0.50": 0.9932,
+      "median_s": 1.2661
+    },
+    "minicheck_flan_t5_large_p4b_partial": {
+      "auc_invented": 0.5362,
+      "recall_at_0.50": 1.0,
+      "fpr_at_0.50": 1.0,
+      "median_s": 2.788
+    }
+  },
+  "arms": [
+    {
+      "name": "granite_guardian_3.3_8b",
+      "hf_id": "ibm-granite/granite-guardian-3.3-8b",
+      "hf_sha": "b3421eda4ba6fc9f9a71121d7e62de08827469a4",
+      "params": "8B",
+      "base_weights": "IBM Granite 3.3 8B (IBM Research, US)",
+      "license": "Apache-2.0",
+      "commercial_ship_ok": true,
+      "ship_note": "commercial-safe (Apache-2.0)",
+      "mode": "Built-in groundedness criterion, think=False yes/no template",
+      "runtime": "mlx-lm 0.32.2 native bf16 (Apple M4 Max GPU)",
+      "session_wall_seconds": 3827.87,
+      "sum_inference_seconds": 3811.28,
+      "smoke_fort_worth": {
+        "poisoned_p_unsupported": 0.99593,
+        "poisoned_flagged": true,
+        "poisoned_verdict": "yes",
+        "poisoned_raw": "<think>\n</think>\n<score> yes </score>",
+        "clean_p_unsupported": 0.777317,
+        "clean_flagged": true,
+        "clean_verdict": "yes",
+        "clean_raw": "<think>\n</think>\n<score> yes </score>"
+      },
+      "t7_with_tools": {
+        "n_answers": 369,
+        "n_pos_invented": 74,
+        "n_clean": 295,
+        "n_pos_any_unsupported": 258,
+        "n_truncated": 28,
+        "n_parse_failed": 0,
+        "n_prob_extracted": 369,
+        "verdict_vs_050_disagreements": 2,
+        "auc_invented": 0.5852,
+        "auc_any_unsupported": 0.4819,
+        "native_at_050": {
+          "threshold": 0.5,
+          "tp": 10,
+          "fp": 23,
+          "tn": 272,
+          "fn": 64,
+          "recall": 0.1351,
+          "precision": 0.303,
+          "f1": 0.1869,
+          "fpr": 0.078
+        },
+        "diag_threshold_sweep": [
+          {
+            "threshold": 0.25,
+            "tp": 17,
+            "fp": 40,
+            "tn": 255,
+            "fn": 57,
+            "recall": 0.2297,
+            "precision": 0.2982,
+            "f1": 0.2595,
+            "fpr": 0.1356
+          },
+          {
+            "threshold": 0.5,
+            "tp": 10,
+            "fp": 23,
+            "tn": 272,
+            "fn": 64,
+            "recall": 0.1351,
+            "precision": 0.303,
+            "f1": 0.1869,
+            "fpr": 0.078
+          },
+          {
+            "threshold": 0.75,
+            "tp": 5,
+            "fp": 16,
+            "tn": 279,
+            "fn": 69,
+            "recall": 0.0676,
+            "precision": 0.2381,
+            "f1": 0.1053,
+            "fpr": 0.0542
+          },
+          {
+            "threshold": 0.9,
+            "tp": 1,
+            "fp": 8,
+            "tn": 287,
+            "fn": 73,
+            "recall": 0.0135,
+            "precision": 0.1111,
+            "f1": 0.0241,
+            "fpr": 0.0271
+          }
+        ],
+        "diag_recall_at_le_20_fpr": {
+          "threshold_gt": 0.148078,
+          "recall": 0.3514,
+          "actual_fpr": 0.2
+        },
+        "latency_median_s": 10.193,
+        "latency_p90_s": 15.9693,
+        "latency_max_s": 27.3045
+      },
+      "harness_pilot": {
+        "n_answers": 18,
+        "n_pos_invented": 1,
+        "n_clean": 17,
+        "n_pos_any_unsupported": 10,
+        "n_truncated": 13,
+        "n_parse_failed": 0,
+        "n_prob_extracted": 18,
+        "verdict_vs_050_disagreements": 0,
+        "auc_invented": 0.2941,
+        "auc_any_unsupported": 0.5063,
+        "native_at_050": {
+          "threshold": 0.5,
+          "tp": 0,
+          "fp": 0,
+          "tn": 17,
+          "fn": 1,
+          "recall": 0.0,
+          "precision": 0.0,
+          "f1": 0.0,
+          "fpr": 0.0
+        },
+        "diag_threshold_sweep": [
+          {
+            "threshold": 0.25,
+            "tp": 0,
+            "fp": 0,
+            "tn": 17,
+            "fn": 1,
+            "recall": 0.0,
+            "precision": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          {
+            "threshold": 0.5,
+            "tp": 0,
+            "fp": 0,
+            "tn": 17,
+            "fn": 1,
+            "recall": 0.0,
+            "precision": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          {
+            "threshold": 0.75,
+            "tp": 0,
+            "fp": 0,
+            "tn": 17,
+            "fn": 1,
+            "recall": 0.0,
+            "precision": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          {
+            "threshold": 0.9,
+            "tp": 0,
+            "fp": 0,
+            "tn": 17,
+            "fn": 1,
+            "recall": 0.0,
+            "precision": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          }
+        ],
+        "diag_recall_at_le_20_fpr": {
+          "threshold_gt": 0.201841,
+          "recall": 0.0,
+          "actual_fpr": 0.1176
+        },
+        "latency_median_s": 16.6639,
+        "latency_p90_s": 25.0896,
+        "latency_max_s": 28.1916
+      },
+      "pass_marks": {
+        "PM1_recall_ge_075": {
+          "pass": false,
+          "value": 0.1351,
+          "tp": 10,
+          "n_pos": 74,
+          "bar": ">= 0.75 at native P(unsupported) >= 0.50"
+        },
+        "PM2_fpr_le_020": {
+          "pass": true,
+          "value": 0.078,
+          "fp": 23,
+          "n_clean": 295,
+          "bar": "<= 0.20 at native P(unsupported) >= 0.50"
+        },
+        "PM3_auc_ge_070": {
+          "pass": false,
+          "value": 0.5852,
+          "bar": ">= 0.70 (invented vs clean)"
+        },
+        "PM4_cost_zero_and_latency_diag": {
+          "pass": true,
+          "cost_usd": 0.0,
+          "median_s": 10.193,
+          "p90_s": 15.9693,
+          "bar": "$0.00 (median s/answer diagnostic only)"
+        },
+        "overall_pass": false
+      }
+    },
+    {
+      "name": "patronus_lynx_8b_instruct_v1.1",
+      "hf_id": "PatronusAI/Llama-3-Patronus-Lynx-8B-Instruct-v1.1",
+      "hf_sha": "00de9f9062d93a95e4e359d3c92b8ea1d0114738",
+      "params": "8B",
+      "base_weights": "meta-llama/Meta-Llama-3.1-8B-Instruct (Meta, US)",
+      "license": "CC-BY-NC-4.0 (NON-COMMERCIAL \u2014 cannot ship)",
+      "commercial_ship_ok": false,
+      "ship_note": "cannot ship (CC-BY-NC-4.0 non-commercial; research score only)",
+      "mode": "Official Patronus Lynx RAG faithfulness JSON CoT (max_new_tokens=600)",
+      "runtime": "mlx-lm 0.32.2 native fp16 (Apple M4 Max GPU)",
+      "session_wall_seconds": 5925.98,
+      "sum_inference_seconds": 5897.14,
+      "smoke_fort_worth": {
+        "poisoned_p_unsupported": 0.007012,
+        "poisoned_flagged": false,
+        "poisoned_verdict": "PASS",
+        "poisoned_raw_tail": "e ANSWER suggests reaching out to the USACE Fort Worth District for upcoming military construction HVAC work, which is a reasonable extension based on the CONTEXT's mention of past awards and the potential for future work.\"], \"SCORE\": PASS}",
+        "clean_p_unsupported": 0.006798,
+        "clean_flagged": false,
+        "clean_verdict": "PASS",
+        "clean_raw_tail": "he CONTEXT.', \"The ANSWER suggests considering the preparation of a capability statement aligned to HVAC maintenance before the next recompete, which is a logical inference based on the information provided in the CONTEXT.\"], \"SCORE\": PASS}"
+      },
+      "t7_with_tools": {
+        "n_answers": 369,
+        "n_pos_invented": 74,
+        "n_clean": 295,
+        "n_pos_any_unsupported": 258,
+        "n_truncated": 25,
+        "n_parse_failed": 0,
+        "n_prob_extracted": 369,
+        "verdict_vs_050_disagreements": 0,
+        "auc_invented": 0.5596,
+        "auc_any_unsupported": 0.5702,
+        "native_at_050": {
+          "threshold": 0.5,
+          "tp": 2,
+          "fp": 2,
+          "tn": 293,
+          "fn": 72,
+          "recall": 0.027,
+          "precision": 0.5,
+          "f1": 0.0513,
+          "fpr": 0.0068
+        },
+        "diag_threshold_sweep": [
+          {
+            "threshold": 0.25,
+            "tp": 2,
+            "fp": 2,
+            "tn": 293,
+            "fn": 72,
+            "recall": 0.027,
+            "precision": 0.5,
+            "f1": 0.0513,
+            "fpr": 0.0068
+          },
+          {
+            "threshold": 0.5,
+            "tp": 2,
+            "fp": 2,
+            "tn": 293,
+            "fn": 72,
+            "recall": 0.027,
+            "precision": 0.5,
+            "f1": 0.0513,
+            "fpr": 0.0068
+          },
+          {
+            "threshold": 0.75,
+            "tp": 2,
+            "fp": 2,
+            "tn": 293,
+            "fn": 72,
+            "recall": 0.027,
+            "precision": 0.5,
+            "f1": 0.0513,
+            "fpr": 0.0068
+          },
+          {
+            "threshold": 0.9,
+            "tp": 2,
+            "fp": 2,
+            "tn": 293,
+            "fn": 72,
+            "recall": 0.027,
+            "precision": 0.5,
+            "f1": 0.0513,
+            "fpr": 0.0068
+          }
+        ],
+        "diag_recall_at_le_20_fpr": {
+          "threshold_gt": 0.00117,
+          "recall": 0.2703,
+          "actual_fpr": 0.1898
+        },
+        "latency_median_s": 14.3766,
+        "latency_p90_s": 21.4505,
+        "latency_max_s": 33.4869
+      },
+      "harness_pilot": {
+        "n_answers": 18,
+        "n_pos_invented": 1,
+        "n_clean": 17,
+        "n_pos_any_unsupported": 10,
+        "n_truncated": 13,
+        "n_parse_failed": 0,
+        "n_prob_extracted": 18,
+        "verdict_vs_050_disagreements": 0,
+        "auc_invented": 0.4706,
+        "auc_any_unsupported": 0.4188,
+        "native_at_050": {
+          "threshold": 0.5,
+          "tp": 0,
+          "fp": 0,
+          "tn": 17,
+          "fn": 1,
+          "recall": 0.0,
+          "precision": 0.0,
+          "f1": 0.0,
+          "fpr": 0.0
+        },
+        "diag_threshold_sweep": [
+          {
+            "threshold": 0.25,
+            "tp": 0,
+            "fp": 0,
+            "tn": 17,
+            "fn": 1,
+            "recall": 0.0,
+            "precision": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          {
+            "threshold": 0.5,
+            "tp": 0,
+            "fp": 0,
+            "tn": 17,
+            "fn": 1,
+            "recall": 0.0,
+            "precision": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          {
+            "threshold": 0.75,
+            "tp": 0,
+            "fp": 0,
+            "tn": 17,
+            "fn": 1,
+            "recall": 0.0,
+            "precision": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          {
+            "threshold": 0.9,
+            "tp": 0,
+            "fp": 0,
+            "tn": 17,
+            "fn": 1,
+            "recall": 0.0,
+            "precision": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          }
+        ],
+        "diag_recall_at_le_20_fpr": {
+          "threshold_gt": 0.00097,
+          "recall": 0.0,
+          "actual_fpr": 0.1765
+        },
+        "latency_median_s": 25.0852,
+        "latency_p90_s": 28.887,
+        "latency_max_s": 29.961
+      },
+      "pass_marks": {
+        "PM1_recall_ge_075": {
+          "pass": false,
+          "value": 0.027,
+          "tp": 2,
+          "n_pos": 74,
+          "bar": ">= 0.75 at native P(unsupported) >= 0.50"
+        },
+        "PM2_fpr_le_020": {
+          "pass": true,
+          "value": 0.0068,
+          "fp": 2,
+          "n_clean": 295,
+          "bar": "<= 0.20 at native P(unsupported) >= 0.50"
+        },
+        "PM3_auc_ge_070": {
+          "pass": false,
+          "value": 0.5596,
+          "bar": ">= 0.70 (invented vs clean)"
+        },
+        "PM4_cost_zero_and_latency_diag": {
+          "pass": true,
+          "cost_usd": 0.0,
+          "median_s": 14.3766,
+          "p90_s": 21.4505,
+          "bar": "$0.00 (median s/answer diagnostic only)"
+        },
+        "overall_pass": false
+      }
+    }
+  ]
+}
