@@ -28,7 +28,8 @@ const db = vi.hoisted(() => () => ({
     let patch: Record<string, unknown> | null = null;
     const q: Record<string, unknown> = {};
     for (const m of ['select', 'in', 'order', 'limit', 'range', 'abortSignal']) q[m] = () => q;
-    q.eq = q.is = (c: string, v: unknown) => { where.push([c, v]); return q; };
+    q.eq = (c: string, v: unknown) => { where.push([c, v]); return q; };
+    q.filter = (c: string, op: string, v: string) => { where.push([c, op === 'is' ? null : v]); return q; };
     q.update = (p: Record<string, unknown>) => { patch = p; return q; };
     q.upsert = async (row: Record<string, unknown>) => { (table === 'briefing_log' ? h.logged : h.templates).push(structuredClone(row)); return { error: null }; };
     q.then = (ok: (v: unknown) => unknown) => {
@@ -110,7 +111,8 @@ it('a confirmed customer gets the plays linked to opportunities on their list, i
   expect(c.html).not.toMatch(/Veterans|Shared|Made Up Prime/);
   // The model said every play was about ED-1. The id and company come from the record each was written from.
   expect(c.log.teamingPlays.map((p) => [p.playNumber, p.sourceId, p.targetCompany])).toEqual([[1, 'ED-1', 'Example Learning LLC'], [2, 'SSA-1', 'Example Benefits LLC']]);
-  expect(c.log).not.toHaveProperty('linkedPlays');
+  expect(h.templates[0].briefing_content).toHaveProperty('templateId');
+  for (const k of ['linkedPlays', 'templateId']) expect(c.log).not.toHaveProperty(k);
 });
 
 it('each linked play is written from one record, and only for opportunities a confirmed list accepts', async () => {
@@ -126,6 +128,7 @@ it('an unconfirmed customer gets the same email and log whether or not the templ
   const { mail: [, together] } = await week([CONFIRMED, UNCONFIRMED]);
   expect(h.templates[0].briefing_content).toHaveProperty('linkedPlays');
   expect(together).toEqual(alone);
+  for (const k of ['linkedPlays', 'templateId']) expect(together.log).not.toHaveProperty(k);
   expect(together.html).toContain('Shared play, Department of Veterans Affairs');
 });
 

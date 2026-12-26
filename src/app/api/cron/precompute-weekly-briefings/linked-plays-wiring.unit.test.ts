@@ -21,9 +21,16 @@ const db = vi.hoisted(() => () => ({
     let linkedRead = false;
     const pause = (ms: number) => (ms ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
     q.select = (cols: string) => { linkedRead = cols.includes('generated_at'); return q; };
-    q.eq = q.is = (c: string, v: unknown) => { where[c] = v ?? null; return q; };
+    q.eq = (c: string, v: unknown) => { where[c] = v; return q; };
+    q.filter = (c: string, op: string, v: string) => { where[c] = op === 'is' ? null : v; return q; };
     q.update = (p: Record<string, unknown>) => { patch = p; return q; };
-    q.upsert = async (row: Record<string, unknown>) => { h.templates.push(structuredClone(row)); at('stored'); return { error: null }; };
+    q.upsert = async (row: Record<string, unknown>, opts?: { ignoreDuplicates?: boolean }) => {
+      const i = h.templates.findIndex((r) => r.naics_profile_hash === row.naics_profile_hash && r.template_date === row.template_date);
+      if (i >= 0 && opts?.ignoreDuplicates) { at('kept'); return { error: null }; }
+      if (i >= 0) h.templates[i] = structuredClone(row); else h.templates.push(structuredClone(row));
+      at('stored');
+      return { error: null };
+    };
     q.then = (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) => {
       const run = async () => {
         if (table === 'user_notification_settings') return { data: [{ user_email: 'a@example.com', naics_codes: ['541512'], keywords: [], agencies: [] }], error: null };
@@ -67,7 +74,7 @@ vi.mock('@/lib/briefings/delivery/llm-router', async (orig) => ({
 const { GET, maxDuration } = await import('./route');
 const { addLinkedPlays } = await import('@/lib/briefings/delivery/linked-plays');
 
-const ED = { naics_codes: ['541512'], agencies: ['Department of Education'], agencies_source: 'user_confirmed' };
+const ED = { naics_codes: ['541512'], agencies: ['Department of Education'], agencies_source: 'user_confirmed', email: 'a@example.com' };
 const people = (...rows: object[]) => async () => rows;
 let ended = 0;
 const run = async () => {
@@ -91,7 +98,7 @@ beforeEach(() => {
   h.events.length = 0; h.templates.length = 0; h.sharedMs = 0; h.readMs = 0; h.saveMs = 0; h.beforeSave = null; h.linked = 'ok'; h.down = ''; h.audience = people(ED);
   for (const m of ['log', 'warn', 'error'] as const) vi.spyOn(console, m).mockImplementation(() => undefined);
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 it('stores the template and reports the run before the first linked call', async () => {
   expect(await run()).toMatchObject({ templatesGenerated: 1, linkedPlays: { updated: 1, waiting: 0 } });
@@ -167,16 +174,37 @@ it('two overlapping runs filling in a missing play: the first wins, nothing is l
   expect(plays()).toEqual(['ED-1', 'VA-1']);
 });
 
-it('a template rewritten after it was read is never replaced, even in the same millisecond', async () => {
+it('a template rewritten after it was read is never replaced, even with the same time and duration', async () => {
   for (const change of [{ generated_at: 'later' }, {}]) {
     await runWithoutPlays();
-    h.beforeSave = () => Object.assign(h.templates[0], change, { briefing_content: { ...(h.templates[0].briefing_content as object), processingTimeMs: 77, rewritten: true } });
+    h.beforeSave = () => Object.assign(h.templates[0], change, { briefing_content: { ...(h.templates[0].briefing_content as object), templateId: 'another', rewritten: true } });
     const done = addLinkedPlays(db() as never, WEEK, Date.now() + 200_000);
     await vi.runAllTimersAsync();
     expect(await done).toMatchObject({ updated: 0 });
     expect(h.templates[0].briefing_content).toMatchObject({ rewritten: true });
     expect(plays()).toBeUndefined();
   }
+});
+
+it('two overlapping jobs: the late one keeps the stored template and its linked plays', async () => {
+  h.start = Date.now(); h.sharedMs = 1_000;
+  const first = GET(new NextRequest('https://x/api/cron/precompute-weekly-briefings'));
+  await vi.advanceTimersByTimeAsync(10);
+  h.sharedMs = 265_000; // the second has read "no template yet" and is still writing its own
+  const second = GET(new NextRequest('https://x/api/cron/precompute-weekly-briefings'));
+  await vi.runAllTimersAsync();
+  await Promise.all([first, second]);
+  expect(h.events.map((e) => e.split('@')[0])).toContain('kept');
+  expect(h.templates).toHaveLength(1);
+  expect(plays()).toEqual(['ED-1']);
+});
+
+it('an internal test account causes no calls', async () => {
+  vi.stubEnv('INTERNAL_TEST_EMAILS', 'qa@example.com');
+  h.audience = people({ ...ED, email: 'qa@example.com' });
+  await run();
+  expect(plays()).toBeUndefined();
+  expect(h.events.some((e) => e.startsWith('call'))).toBe(false);
 });
 
 it('a failed, hanging or empty audience read never touches the template or the result', async () => {

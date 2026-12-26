@@ -94,6 +94,7 @@ interface WeeklyBriefing {
   teamingPlays: WeeklyTeamingPlay[];
   /** On the template only (linked-plays.ts): never emailed or logged under this name. */
   linkedPlays?: { plays?: WeeklyTeamingPlay[] };
+  templateId?: string;
   marketSignals: { headline: string; source: string; implication: string; actionRequired: boolean }[];
   calendar: { sourceId?: string; date: string; event: string; type: string; priority: string }[];
 }
@@ -397,6 +398,7 @@ function getSupabase() {
           calendar: [...(templateBriefing.calendar || [])],
         };
         delete briefing.linkedPlays;
+        delete briefing.templateId;
         const opportunities = sanitizeWeeklyOpportunities(briefing.opportunities || []);
         const agencyFilteredOpps = filterByProfileAgencies(
           opportunities.kept as WeeklyOpportunity[],

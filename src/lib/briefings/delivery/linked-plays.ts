@@ -9,6 +9,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { compileProfileAgencies } from '@/lib/alerts/agency-match';
+import { isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
 import { extractAndParseJSON, generateBriefingJson } from './llm-router';
 import { dateKeys, groundBriefingDates } from './date-grounding';
 import { usableHolders } from './incumbent-grounding';
@@ -94,6 +95,22 @@ export async function generateLinkedPlays(targets: PlayOpportunity[], { timeoutM
   return plays.filter((p): p is LinkedTeamingPlay => p !== null);
 }
 
+/**
+ * fetch for the database client this step uses. At the deadline every request in flight is cancelled and no new one is
+ * sent, however deep in the audience lookup it starts. A save the database had already accepted can still land late;
+ * that is safe, because it only lands on the exact template and revision it was written from.
+ */
+export function fetchUntil(deadlineMs: number, send: typeof fetch = fetch): typeof fetch {
+  return (input, init) => {
+    const left = deadlineMs - Date.now();
+    if (left <= 0) return Promise.reject(new Error('linked plays: past the deadline, request not sent'));
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), left);
+    const signal = init?.signal ? AbortSignal.any([init.signal, abort.signal]) : abort.signal;
+    return send(input, { ...init, signal }).finally(() => clearTimeout(timer));
+  };
+}
+
 /** `work`, cancelled and abandoned after `ms`. The caller never waits longer, even if the work ignores the signal. */
 async function within<T>(ms: number, label: string, work: (signal: AbortSignal) => PromiseLike<T>): Promise<T> {
   const abort = new AbortController();
@@ -107,7 +124,7 @@ async function within<T>(ms: number, label: string, work: (signal: AbortSignal) 
 /**
  * Add `linkedPlays` to this week's stored templates, and fill in any play an earlier run could not write. Never throws, and never runs past `deadlineMs`:
  * every read, model call and save is bounded by it. Whatever is left is picked up by the job's next run. `waiting` is
- * null when the templates were never read, so how many are left is unknown.
+ * null when it stopped early, so how many are left is unknown. `db` should use fetchUntil(deadlineMs).
  *
  * The customers are the send's own audience, so a play is written for exactly the people who could be sent it.
  * A save only lands on the template it was written from, and only if no other run has saved plays since: first one wins.
@@ -119,7 +136,7 @@ export async function addLinkedPlays(db: SupabaseClient, weekOf: string, deadlin
   try {
     if (left() < MIN_BUDGET_MS) return { updated, waiting };
     const audience = await within(Math.min(READ_MS, left()), 'audience', () => fetchBriefingAudienceCandidates(db));
-    const customers = audience.filter((u) => u.agencies_source === 'user_confirmed');
+    const customers = audience.filter((u) => u.agencies_source === 'user_confirmed' && !isInternalTestAccount(u.email));
     if (customers.length === 0) return { updated, waiting: 0 };
 
     const { data: templates, error: templatesError } = await within(Math.min(READ_MS, left()), 'templates', (signal) => db.from('briefing_templates')
@@ -129,7 +146,7 @@ export async function addLinkedPlays(db: SupabaseClient, weekOf: string, deadlin
 
     waiting = 0;
     for (const t of templates ?? []) {
-      const content = t.briefing_content as (PrecomputedWeeklyBriefing & { linkedPlays?: LinkedPlays }) | null;
+      const content = t.briefing_content as (PrecomputedWeeklyBriefing & { linkedPlays?: LinkedPlays; templateId?: string }) | null;
       if (!content) continue;
       const have = content.linkedPlays;
       const written = new Set(have?.plays.map((p) => p.sourceId));
@@ -142,21 +159,21 @@ export async function addLinkedPlays(db: SupabaseClient, weekOf: string, deadlin
       if (added.length < targets.length) waiting++;
       if (added.length === 0) continue;
       const linkedPlays: LinkedPlays = { rev: (have?.rev ?? 0) + 1, plays: [...(have?.plays ?? []), ...added] };
-      const { count, error } = await within(left(), 'save', (signal) => {
-        const update = db.from('briefing_templates')
-          .update({ briefing_content: { ...content, linkedPlays } }, { count: 'exact' })
-          .eq('naics_profile_hash', t.naics_profile_hash).eq('template_date', weekOf).eq('briefing_type', 'weekly')
-          // The template this was written from: not rewritten since, and no plays saved by another run.
-          .eq('generated_at', t.generated_at)
-          .eq('briefing_content->>processingTimeMs', String(content.processingTimeMs));
-        const rev = 'briefing_content->linkedPlays->>rev';
-        return (have ? update.eq(rev, String(have.rev)) : update.is(rev, null)).abortSignal(signal);
-      });
+      const is = (v: string | number | undefined): [string, string] => (v === undefined ? ['is', 'null'] : ['eq', String(v)]);
+      const { count, error } = await within(left(), 'save', (signal) => db.from('briefing_templates')
+        .update({ briefing_content: { ...content, linkedPlays } }, { count: 'exact' })
+        .eq('naics_profile_hash', t.naics_profile_hash).eq('template_date', weekOf).eq('briefing_type', 'weekly')
+        // The very template this was written from, and no plays saved by another run since.
+        .eq('generated_at', t.generated_at)
+        .filter('briefing_content->>templateId', ...is(content.templateId))
+        .filter('briefing_content->linkedPlays->>rev', ...is(have?.rev))
+        .abortSignal(signal));
       if (error) throw new Error(`save: ${error.message}`);
       if (count) updated++;
       else console.log(`[LinkedPlays] ${t.naics_profile_hash.slice(0, 8)}: another run changed this template first, left as it is`);
     }
   } catch (err) {
+    waiting = null;
     console.error('[LinkedPlays] stopped, confirmed customers may get no teaming plays:', err instanceof Error ? err.message : err);
   }
   return { updated, waiting };
