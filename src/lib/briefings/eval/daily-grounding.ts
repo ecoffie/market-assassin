@@ -97,7 +97,9 @@ const ORG_COMPANY = /\b(inc|llc|corp|corporation|company|co|ltd|llp|lp|pllc|tech
  * @param holders the holder names the input shows (briefingHolders); when given, incumbents are checked against them
  */
 export function groundBriefing(b: DailyBriefingOutput, evidence: string, agencies: readonly string[], holders?: readonly string[]): GroundingResult {
-  const text = briefingText(b);
+  // With a holder list the incumbent field is checked by the briefing's own rule below, so the name and agency scans
+  // skip it (a holder spelled "L3Harris Research Center" is not an agency).
+  const text = briefingText(holders ? { ...b, opportunities: b.opportunities?.map(({ incumbent: _incumbent, ...rest }) => rest) } : b);
   const ev = words(evidence);
   const evCompact = evidence.toUpperCase().replace(/-/g, '');
   const initials = new Set(agencies.flatMap(agencyInitials));
@@ -134,7 +136,7 @@ export function groundBriefing(b: DailyBriefingOutput, evidence: string, agencie
     }
   }
   // "Department of ..." in free text.
-  for (const m of text.matchAll(/\bDepartment of (?:the )?[A-Z][a-z]+(?:\s+(?:and\s+)?[A-Z][a-z]+)*/g)) if (!agencyOk(m[0])) add('agency', m[0]);
+  for (const m of text.matchAll(/\bDepartment of (?:the )?[A-Z][a-z]+(?: +(?:and +)?[A-Z][a-z]+)*/g)) if (!agencyOk(m[0])) add('agency', m[0]);
   // Offices, commands, installations (namesIn); company-shaped names are advice, reported only.
   for (const n of namesIn(text)) {
     if (ORG_COMPANY.test(n)) { if (!companyIn(n, ev)) unsourced.add(n); continue; }

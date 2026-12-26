@@ -84,7 +84,7 @@ OUTPUT FORMAT (JSON):
       "rank": 1,
       "contractName": "descriptive name (not just numbers)",
       "agency": "Department / Sub-agency",
-      "incumbent": "the holder(s) copied exactly as the data above writes them, or \"Not identified in the data\"",
+      "incumbent": "the holder copied exactly as the data above writes it (several separated by \"; \"), or \"Not identified in the data\"",
       "value": "contract ceiling/amount with context",
       "window": "timeline, RFI status, solicitation date, industry day if known",
       "displacementAngle": "the STRATEGIC INSIGHT - why is this winnable NOW"
@@ -411,7 +411,7 @@ export async function generateAIBriefing(
       userId: userEmail,
       generatedAt: new Date().toISOString(),
       briefingDate,
-      opportunities: dailyBriefingOpportunities(aiResponse.opportunities, briefingHolders(organizedData), maxOpps),
+      opportunities: dailyBriefingOpportunities(aiResponse.opportunities, briefingHolders(organizedData, [...enrichedIntel.values()].map((i) => i.incumbent)), maxOpps),
       teamingPlays: (aiResponse.teamingPlays || []).slice(0, maxPlays),
       rawDataSummary: {
         recompetesAnalyzed: organizedData.recompetes.length,
@@ -465,16 +465,18 @@ export function dailyBriefingOpportunities(opps: AIBriefingOpportunity[] | undef
 }
 
 /**
- * The holders the daily prompt shows the model (buildUserPrompt sends recompetes 50, awards 30, contractors 20):
- * recompete incumbents, award recipients and contractors. A holder the model never saw cannot ground its answer.
+ * The holders the daily prompt shows the model (buildUserPrompt sends recompetes 50, awards 30, contractors 20, and the
+ * enriched-intel incumbents, which can come from any recompete): recompete incumbents, award recipients, contractors
+ * and intel incumbents. A holder the model never saw cannot ground its answer.
  */
 export function briefingHolders(d: {
   recompetes: Array<{ incumbentName?: string | null }>; awards: Array<{ recipientName?: string | null }>; contractors: Array<{ companyName?: string | null }>;
-}): string[] {
+}, intelIncumbents: ReadonlyArray<string | null | undefined> = []): string[] {
   return usableHolders([
     ...d.recompetes.slice(0, 50).map((r) => r.incumbentName),
     ...d.awards.slice(0, 30).map((a) => a.recipientName),
     ...d.contractors.slice(0, 20).map((c) => c.companyName),
+    ...intelIncumbents,
   ]);
 }
 

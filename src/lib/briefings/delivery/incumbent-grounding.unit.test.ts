@@ -106,8 +106,6 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     ['ACME (US) FEDERAL LLC', 'ACME (US) FEDERAL LLC'],
     ['L-3 COMMUNICATIONS CORPORATION', 'L3 Communications'],
     ['L3 HARRIS TECHNOLOGIES, INC.', 'L3Harris Technologies'],
-    ['CACI, INC. - FEDERAL', 'CACI Federal'],
-    ['CACI, INC. - FEDERAL', 'CACI - Federal'],
     ['CACI, INC. - FEDERAL', 'CACI, INC. - FEDERAL'],
     ['BLUE CORD DESIGN AND CONSTRUCTION, LLC', 'BLUE CORD DESIGN AND CONSTRUCTION, LLC; research grant opportunity'],
     ['BLUE CORD DESIGN AND CONSTRUCTION, LLC', 'Blue Cord Design & Construction'],
@@ -127,20 +125,112 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
 
   it('several holders in one field are each shown as the data writes it', () => {
     const ATT = 'AT&T ENTERPRISES, LLC';
-    expect(groundIncumbent('Quillon Federal Systems and AT & T Enterprises', [QUILLON, ATT])).toBe(`${QUILLON}; ${ATT}`);
+    expect(groundIncumbent('Quillon Federal Systems; AT & T Enterprises', [QUILLON, ATT])).toBe(`${QUILLON}; ${ATT}`);
     expect(groundIncumbent(`${QUILLON}; THE BUILDING PEOPLE LLC`, [QUILLON, 'THE BUILDING PEOPLE LLC'])).toBe(`${QUILLON}; THE BUILDING PEOPLE LLC`);
     const GDIT = 'GENERAL DYNAMICS INFORMATION TECHNOLOGY, INC.';
     const GD = 'GENERAL DYNAMICS CORP';
     expect(groundIncumbent('General Dynamics Information Technology; General Dynamics Corp', [GDIT, GD])).toBe(`${GDIT}; ${GD}`);
     expect(groundIncumbent(GDIT, [GDIT, GD, 'GENERAL DYNAMICS MISSION SYSTEMS, INC.'])).toBe(GDIT);
     expect(groundIncumbent([QUILLON, ATT], [QUILLON, ATT])).toBe(`${QUILLON}; ${ATT}`); // a list from the model
-    // Codex review at 6344097: a holder ending in "& Company" followed by "and" and a second holder.
     const KC = 'KEARNEY & COMPANY, P.C.';
-    expect(groundIncumbent(`Kearney & Company, P.C., and ${QUILLON}`, [KC, QUILLON])).toBe(`${KC}; ${QUILLON}`);
-    expect(incumbentNotShownAsWritten(`Kearney & Company, P.C., and ${QUILLON}`, [KC, QUILLON])).toBe(false);
+    expect(groundIncumbent(`Kearney & Company, P.C.; ${QUILLON}`, [KC, QUILLON])).toBe(`${KC}; ${QUILLON}`);
+    // Neon at 0c14a12: names are never split on "and" or ",", so two names joined that way name nobody ...
+    expect(groundIncumbent('Quillon Federal Systems and AT & T Enterprises', [QUILLON, ATT])).toBe(NI);
+    expect(groundIncumbent(`Kearney & Company, P.C., and ${QUILLON}`, [KC, QUILLON])).toBe(NI);
+    expect(incumbentNotShownAsWritten(`Kearney & Company, P.C., and ${QUILLON}`, [KC, QUILLON])).toBe(true);
+    // ... and one holder's name is never split into two others, or two names glued into one.
+    const split: Array<[string, string[]]> = [
+      ['GENERAL DYNAMICS INFORMATION TECHNOLOGY INC', ['GENERAL DYNAMICS CORPORATION', 'INFORMATION TECHNOLOGY INC']],
+      ['SUMMIT CONSULTING LLC', ['SUMMIT INC', 'CONSULTING LLC']],
+      ['CHENEGA RELIABLE SERVICES LLC', ['CHENEGA LLC', 'RELIABLE SERVICES LLC']],
+      ['NORTHROP GRUMMAN SYSTEMS CORPORATION', ['NORTHROP GRUMMAN CORPORATION', 'SYSTEMS CORPORATION']],
+      ['DELOITTE CONSULTING LLP', ['DELOITTE LLP', 'CONSULTING LLP']],
+      ['KEARNEY & SONS INC', ['KEARNEY INC', 'SONS INC']],
+    ];
+    for (const [written, others] of split) {
+      expect(groundIncumbent(written, others)).toBe(NI);
+      expect(groundIncumbent(written, [...others, written])).toBe(written);
+    }
+    expect(groundIncumbent('Alpha Inc, Beta Inc', ['ALPHA BETA INC', 'ALPHA INC', 'BETA INC'])).toBe(NI);
+    expect(groundIncumbent('Alpha Inc; Beta Inc', ['ALPHA BETA INC', 'ALPHA INC', 'BETA INC'])).toBe('ALPHA INC; BETA INC');
   });
 
   // Gemini 4 Neon at 553d1f9 (per-user-snapshot): one company in ALL CAPS and Title Case is one holder.
+  // Neon at 0c14a12: legal words count unless they END the name; text in parentheses counts.
+  it.each([
+    ['PA & ASSOCIATES LLC', 'Associates LLC'],
+    ['PA CONSULTING GROUP', 'Consulting Group LLC'],
+    ['CO-OP SOLUTIONS', 'Op Solutions'],
+    ['PC CONNECTION INC', 'Connection Inc'],
+    ['LP SERVICES INC', 'Services Inc'],
+    ['COMPANY X INC', 'X Inc'],
+    ['LIMITED BRANDS INC', 'Brands Inc'],
+    ['CACI, INC. - FEDERAL', 'CACI Federal'],
+    ['QUILLON FEDERAL SYSTEMS LLC', 'Quillon Federal Systems (the company)'],
+    ['QUILLON FEDERAL SYSTEMS LLC', 'Company: Quillon Federal Systems'],
+    ['QUILLON FEDERAL SYSTEMS LLC', 'Quillon Federal Systems (PA)'],
+    ['QUILLON FEDERAL SYSTEMS LLC', 'Quillon Federal Systems (CO)'],
+  ])('holder "%s" is not named by "%s"', (holder, field) => {
+    expect(groundIncumbent(field, [holder])).toBe(NI);
+    expect(incumbentNotShownAsWritten(field, [holder])).toBe(true);
+  });
+
+  it.each([
+    ['PA & ASSOCIATES LLC', 'PA & Associates'],
+    ['PA CONSULTING GROUP', 'PA Consulting Group'],
+    ['CO-OP SOLUTIONS', 'Co-op Solutions'],
+    ['CO-OP SOLUTIONS', 'Coop Solutions'],
+    ['DELOITTE & TOUCHE LLP', 'Deloitte & Touche Limited Liability Partnership'],
+    ['SMITH & JONES PLLC', 'Smith & Jones Professional Limited Liability Company'],
+    ['KEARNEY & COMPANY, P.C.', 'Kearney & Company Professional Corporation'],
+    ['ALPHA BETA JV LLC', 'Alpha Beta Joint Venture'],
+    ['ALPHA BETA JOINT VENTURE', 'Alpha Beta JV'],
+    ['JOSÉ GARCÍA CONSTRUCTION LLC', 'Jose Garcia Construction'],
+    ['JOSE GARCIA CONSTRUCTION LLC', 'José García Construction'],
+    ['ACME; WIDGETS LLC', 'ACME; Widgets'],
+    ['B & P RESEARCH INSTITUTE', 'B & P Research Institute'],
+  ])('holder "%s" is named exactly by "%s"', (holder, field) => {
+    expect(groundIncumbent(field, [holder, QUILLON])).toBe(holder);
+    expect(incumbentNotShownAsWritten(field, [holder, QUILLON])).toBe(false);
+  });
+
+  it('placeholder recipients in the data are not holders', () => {
+    const placeholders = ['MULTIPLE RECIPIENTS', 'MISCELLANEOUS FOREIGN AWARDEES', 'FOREIGN AWARDEES (UNDISCLOSED)', 'NOT APPLICABLE',
+      'MULTIPLE AWARD', 'MULTIPLE INCUMBENTS', 'TO BE DETERMINED', 'UNIDENTIFIED', 'REDACTED DUE TO PII', 'Various Vendors'];
+    expect(usableHolders([...placeholders, QUILLON])).toEqual([QUILLON]);
+    for (const p of placeholders) expect(groundIncumbent(p, [p])).toBe(NI);
+  });
+
+  it('the checker flags a field the briefing changes: a trailing "and", a holder written twice, a non-text list entry', () => {
+    for (const f of [`${QUILLON} and`, `${QUILLON} &`, `${QUILLON}; ${QUILLON}`, `${QUILLON}; Quillon Federal Systems`, `${QUILLON};`]) {
+      expect(incumbentNotShownAsWritten(f, [QUILLON]), f).toBe(true);
+    }
+    expect(incumbentNotShownAsWritten([QUILLON, 42], [QUILLON])).toBe(true);
+    expect(incumbentNotShownAsWritten([QUILLON, QUILLON], [QUILLON])).toBe(true);
+    expect(incumbentNotShownAsWritten([QUILLON], [QUILLON])).toBe(false);
+    expect(incumbentNotShownAsWritten(42, [QUILLON])).toBe(true);
+  });
+
+  it('a holder whose name contains ";" names itself', () => {
+    expect(groundIncumbent('ACME; WIDGETS LLC', ['ACME; WIDGETS LLC'])).toBe('ACME; WIDGETS LLC');
+  });
+
+  it('enriched-intel incumbents count as holders the model saw, beyond the first 50 recompetes', () => {
+    const d = { recompetes: Array.from({ length: 60 }, (_, i) => ({ incumbentName: `HOLDER ${i} LLC` })), awards: [], contractors: [] };
+    expect(briefingHolders(d)).not.toContain('HOLDER 55 LLC');
+    expect(briefingHolders(d, ['HOLDER 55 LLC', null])).toContain('HOLDER 55 LLC');
+  });
+
+  it('the eval checker does not read a holder name in the incumbent field as an agency or an invented company', () => {
+    for (const holder of ['L3HARRIS RESEARCH CENTER', 'B & P RESEARCH INSTITUTE']) {
+      const r = groundBriefing({ opportunities: [{ incumbent: holder }] }, holder, [], [holder]);
+      expect(r.invented, holder).toEqual([]);
+    }
+    const r = groundBriefing({ opportunities: [{ agency: 'Department of Defense', incumbent: 'NATIONAL OPINION RESEARCH CENTER' }] },
+      'Department of Defense NATIONAL OPINION RESEARCH CENTER', ['Department of Defense'], ['NATIONAL OPINION RESEARCH CENTER']);
+    expect(r.invented).toEqual([]);
+  });
+
   it('one company spelled two ways in the data is one holder, shown in its first spelling', () => {
     const holders = usableHolders([QUILLON, 'Quillon Federal Systems LLC', 'BOOZ ALLEN HAMILTON INC', 'BOOZ ALLEN HAMILTON INC.']);
     expect(holders).toEqual([QUILLON, 'BOOZ ALLEN HAMILTON INC']);
