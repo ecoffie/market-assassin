@@ -11,6 +11,7 @@
  */
 
 import { reportedOffers } from '@/lib/opportunities/offers';
+import { expandUsaSpendingNaics } from '@/lib/usaspending/naics-filter';
 import type { ContractAward, ContractAwardSearchParams, ContractAwardSearchResult } from './contract-awards';
 
 const USASPENDING_BASE_URL = 'https://api.usaspending.gov/api/v2';
@@ -201,10 +202,14 @@ export async function searchUSASpendingAwards(
     award_type_codes: ['A', 'B', 'C', 'D'], // All contract types
   };
 
-  // NAICS filter
-  if (params.naicsCode) {
+  // NAICS filter (expand 3-/5-digit prefixes; USASpending rejects lengths 3 and 5 with HTTP 400)
+  if (params.naicsCode && params.naicsCode.trim()) {
+    const naicsExp = expandUsaSpendingNaics(params.naicsCode);
+    if (naicsExp.codes.length === 0) {
+      return { contracts: [], totalCount: 0, page, pageSize: size, hasMore: false, fromCache: false };
+    }
     filters.naics_codes = {
-      require: [params.naicsCode]
+      require: naicsExp.codes
     };
   }
 
@@ -395,11 +400,14 @@ export async function getExpiringContractsUSASpending(
   const today = new Date();
   const futureDate = new Date(today.getTime() + expiringMonths * 30 * 24 * 60 * 60 * 1000);
 
+  const naicsExp = expandUsaSpendingNaics(naicsCode);
+  if (naicsExp.codes.length === 0) return [];
+
   // Build advanced search request
   const filters = {
     award_type_codes: ['A', 'B', 'C', 'D'],
     naics_codes: {
-      require: [naicsCode]
+      require: naicsExp.codes
     },
     // Get contracts that were active recently (proxy for expiring soon)
     time_period: [{

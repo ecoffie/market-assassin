@@ -43,6 +43,7 @@
  */
 import { CONTRACT_AWARD_TYPE_CODES } from '@/lib/market/spend-query';
 import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
+import { expandUsaSpendingNaics, unrecognizedCatalogNaics } from '@/lib/usaspending/naics-filter';
 import { fiscalYearTimePeriod, latestCompleteFiscalYear } from '@/lib/utils/fiscal-year';
 import { bqQuery, BQ_TABLES } from '@/lib/bigquery/client';
 import { assessPublicationLag, warehouseDefenseLag } from '@/lib/usaspending/freshness';
@@ -125,6 +126,18 @@ export interface AnnualObligationsResult {
    * newest FYs can be short. Present only when Defense dollars are in scope; null otherwise.
    */
   lag_note: string | null;
+  /** Present when the caller supplied a NAICS filter that could not be resolved; no money query ran. */
+  invalid_naics?: string;
+  /** Present when a queried 2-/4-/6-digit NAICS code is not in the NAICS catalog and returned $0. */
+  unrecognized_naics?: string[];
+  /** Applied vs dropped NAICS codes when a NAICS filter was supplied. */
+  naicsFilter?: {
+    requested: string;
+    applied: string[];
+    unresolved: string[];
+    notQueried?: boolean;
+    unrecognizedCatalog?: string[];
+  };
 }
 
 export type ObligationAmountStatus = 'unavailable' | 'zero' | 'positive' | 'unresolved';
@@ -215,7 +228,10 @@ export async function familyUeis(rec: ResolvedRecipient, deps: AnnualObligations
 }
 
 /** Warehouse: net obligations per FY over the family's UEIs, prime contracts only (no IDV vehicles), txn-deduplicated. */
-export function warehouseAnnualSql(): string {
+export function warehouseAnnualSql(hasNaicsFilter = false): string {
+  const naicsClause = hasNaicsFilter
+    ? '\n        AND EXISTS (SELECT 1 FROM UNNEST(@naics_prefixes) AS p WHERE STARTS_WITH(naics_code, p))'
+    : '';
   return `
     SELECT fiscal_year,
            ROUND(SUM(obligation_amount), 2) AS obligated,
@@ -226,8 +242,7 @@ export function warehouseAnnualSql(): string {
       WHERE recipient_uei IN UNNEST(@ueis)
         AND fiscal_year BETWEEN @from_fy AND @to_fy
         AND (award_or_idv_flag IS NULL OR award_or_idv_flag != 'IDV')
-        AND NOT STARTS_WITH(award_id, 'CONT_IDV_')
-        AND (@naics = '' OR STARTS_WITH(naics_code, @naics))
+        AND NOT STARTS_WITH(award_id, 'CONT_IDV_')${naicsClause}
       QUALIFY ROW_NUMBER() OVER (PARTITION BY txn_id) = 1
     )
     GROUP BY fiscal_year
@@ -255,6 +270,41 @@ export async function getRecipientAnnualObligations(
   }
   const fromFy = toFy - requestedFrom + 1 > MAX_SERIES_YEARS ? toFy - (MAX_SERIES_YEARS - 1) : requestedFrom;
 
+  const rawNaics = (opts.naics ?? '').trim();
+  const naicsExp = rawNaics ? expandUsaSpendingNaics(rawNaics) : null;
+  const naicsCodes = naicsExp?.codes ?? [];
+  const droppedNaics = naicsExp
+    ? (naicsCodes.length === 0 && naicsExp.unresolved.length === 0 ? [rawNaics] : naicsExp.unresolved)
+    : [];
+  const invalidNaicsFilter = rawNaics.length > 0 && naicsCodes.length === 0;
+  // If every supplied NAICS code is malformed or unresolvable (e.g. "R425", "31-33", "999", ","),
+  // refuse before touching USASpending or the warehouse — never silently drop it into unfiltered
+  // all-NAICS obligations AND never report a fabricated $0.
+  if (invalidNaicsFilter) {
+    return {
+      query,
+      resolved: null,
+      years: [],
+      amount_status: 'unresolved',
+      total: null,
+      degraded: false,
+      source: null,
+      ueis_counted: [],
+      source_note: `NAICS filter "${rawNaics}" could not be resolved to valid USASpending codes — obligations were not queried.`,
+      lag_note: null,
+      invalid_naics: rawNaics,
+      naicsFilter: {
+        requested: rawNaics,
+        applied: [],
+        unresolved: droppedNaics,
+        notQueried: true,
+      },
+    };
+  }
+  const baseNaicsFilter = naicsExp
+    ? { requested: rawNaics, applied: naicsCodes, unresolved: droppedNaics }
+    : undefined;
+
   const { rec, degraded: resolveDegraded } = await resolveParent(query, deps);
   if (!rec?.id) {
     const classified = classifyObligationAmount({ degraded: resolveDegraded, resolved: false, total: 0 });
@@ -266,7 +316,6 @@ export async function getRecipientAnnualObligations(
     const classified = classifyObligationAmount({ degraded: true, resolved: true, total: 0 });
     return { query, resolved: rec, years: [], ...classified, degraded: true, source: null, ueis_counted: [], source_note: 'the resolved recipient has no UEI to sum by', lag_note: null };
   }
-  const naics = (opts.naics ?? '').replace(/\D/g, '');
   const toYears = (rows: Array<{ fiscal_year: number | string; obligated: number | string; dod_obligated?: number | string | null }>): FiscalYearObligation[] =>
     rows.map((r) => {
       const fy = Number(r.fiscal_year);
@@ -286,9 +335,12 @@ export async function getRecipientAnnualObligations(
   let note: string | null = opts.agency ? 'an agency filter was requested (USASpending agency names), so the live path was used' : null;
   if (!opts.agency) {
     try {
+      const hasNaics = naicsCodes.length > 0;
       const rows = await deps.bq<{ fiscal_year: number; obligated: number }>({
-        query: warehouseAnnualSql(),
-        params: { ueis, from_fy: fromFy, to_fy: toFy, naics: naics.length >= 2 ? naics : '' },
+        query: warehouseAnnualSql(hasNaics),
+        params: hasNaics
+          ? { ueis, from_fy: fromFy, to_fy: toFy, naics_prefixes: naicsCodes }
+          : { ueis, from_fy: fromFy, to_fy: toFy },
         maximumBytesBilled: String(20 * 1024 ** 3),
       });
       const years = toYears(rows);
@@ -299,8 +351,36 @@ export async function getRecipientAnnualObligations(
       });
       if (lag) applyDefenseLag(years, lag.dod_complete_through);
       const summed = years.reduce((s2, y) => s2 + y.obligated, 0);
+      const unrecognized = hasNaics && summed === 0 ? unrecognizedCatalogNaics(naicsCodes) : [];
+      if (unrecognized.length > 0) {
+        return {
+          query,
+          resolved: rec,
+          years: [],
+          amount_status: 'unresolved',
+          total: null,
+          degraded: false,
+          source: 'warehouse',
+          ueis_counted: ueis,
+          source_note: `NAICS code ${unrecognized.join(', ')} is not recognized in the NAICS catalog and returned no obligations — do not report $0.`,
+          lag_note: null,
+          unrecognized_naics: unrecognized,
+          naicsFilter: { ...baseNaicsFilter!, unrecognizedCatalog: unrecognized },
+        };
+      }
       const classified = classifyObligationAmount({ degraded: false, resolved: true, total: summed });
-      return { query, resolved: rec, years, ...classified, degraded: false, source: 'warehouse', ueis_counted: ueis, source_note: null, lag_note: lag?.note ?? null };
+      return {
+        query,
+        resolved: rec,
+        years,
+        ...classified,
+        degraded: false,
+        source: 'warehouse',
+        ueis_counted: ueis,
+        source_note: null,
+        lag_note: lag?.note ?? null,
+        ...(baseNaicsFilter ? { naicsFilter: baseNaicsFilter } : {}),
+      };
     } catch (e) {
       note = `the award warehouse was unavailable (${e instanceof Error ? e.message.slice(0, 120) : 'error'}), so the live path was used`;
     }
@@ -309,17 +389,19 @@ export async function getRecipientAnnualObligations(
   // 2. Live fallback — by UEI (recipient_search_text), NEVER by the parent-level recipient id.
   if (ueis.length > MAX_LIVE_UEIS) {
     const classified = classifyObligationAmount({ degraded: true, resolved: true, total: 0 });
-    return { query, resolved: rec, years: [], ...classified, degraded: true, source: null, ueis_counted: ueis, source_note: `${note ?? 'live path'}; but the family has ${ueis.length} UEIs, too many to sum live`, lag_note: null };
+    return { query, resolved: rec, years: [], ...classified, degraded: true, source: null, ueis_counted: ueis, source_note: `${note ?? 'live path'}; but the family has ${ueis.length} UEIs, too many to sum live`, lag_note: null, ...(baseNaicsFilter ? { naicsFilter: baseNaicsFilter } : {}) };
   }
   const byFy = new Map<number, number>();
   let degraded = resolveDegraded;
+  // USASpending rejects 3- and 5-digit NAICS with HTTP 400; expand to official 4-/6-digit children.
+  const liveNaicsCodes = naicsCodes;
   for (let i = 0; i < ueis.length; i += LIVE_UEI_BATCH) {
     const filters: Record<string, unknown> = {
       award_type_codes: CONTRACT_AWARD_TYPE_CODES,
       recipient_search_text: ueis.slice(i, i + LIVE_UEI_BATCH),
       time_period: [{ start_date: fiscalYearTimePeriod(fromFy).start_date, end_date: fiscalYearTimePeriod(toFy).end_date }],
     };
-    if (naics.length >= 2) filters.naics_codes = { require: [naics] };
+    if (liveNaicsCodes.length) filters.naics_codes = { require: liveNaicsCodes };
     // Sub-tier for military departments (Navy/Army/Air Force are not USASpending toptiers).
     if (opts.agency) filters.agencies = [usaSpendingAwardingAgencyFilter(opts.agency)];
     try {
@@ -346,6 +428,34 @@ export async function getRecipientAnnualObligations(
   const liveLag = assessPublicationLag({ dateFrom: fiscalYearTimePeriod(fromFy).start_date, dateTo: fiscalYearTimePeriod(toFy).end_date, agency: opts.agency, now });
   if (!degraded && liveLag.applies) applyDefenseLag(years, liveLag.dod_complete_through);
   const summed = years.reduce((s2, y) => s2 + y.obligated, 0);
+  const unrecognized = !degraded && liveNaicsCodes.length > 0 && summed === 0 ? unrecognizedCatalogNaics(liveNaicsCodes) : [];
+  if (unrecognized.length > 0) {
+    return {
+      query,
+      resolved: rec,
+      years: [],
+      amount_status: 'unresolved',
+      total: null,
+      degraded: false,
+      source: 'usaspending_live',
+      ueis_counted: ueis,
+      source_note: `NAICS code ${unrecognized.join(', ')} is not recognized in the NAICS catalog and returned no obligations — do not report $0.`,
+      lag_note: null,
+      unrecognized_naics: unrecognized,
+      naicsFilter: { ...baseNaicsFilter!, unrecognizedCatalog: unrecognized },
+    };
+  }
   const classified = classifyObligationAmount({ degraded, resolved: true, total: summed });
-  return { query, resolved: rec, years, ...classified, degraded, source: degraded ? null : 'usaspending_live', ueis_counted: ueis, source_note: note, lag_note: !degraded && liveLag.applies ? liveLag.note ?? null : null };
+  return {
+    query,
+    resolved: rec,
+    years,
+    ...classified,
+    degraded,
+    source: degraded ? null : 'usaspending_live',
+    ueis_counted: ueis,
+    source_note: note,
+    lag_note: !degraded && liveLag.applies ? liveLag.note ?? null : null,
+    ...(baseNaicsFilter ? { naicsFilter: baseNaicsFilter } : {}),
+  };
 }

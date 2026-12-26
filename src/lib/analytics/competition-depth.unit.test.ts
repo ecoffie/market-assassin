@@ -303,4 +303,21 @@ describe('OBS-009 v1.2: stand-alone awards only (2026-11-30)', () => {
       vi.resetModules();
     }
   });
+
+  it('expands 3-digit NAICS to 4-digit children and refuses unresolvable NAICS without fetching', async () => {
+    const posted: Array<Record<string, unknown>> = [];
+    const fetchSpy = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.body) posted.push(JSON.parse(String(init.body)).filters);
+      return { ok: true, status: 200, json: async () => ({ results: [] }) } as Response;
+    });
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    await computeCompetitionDepth('VETERANS AFFAIRS, DEPARTMENT OF', 20, { naics: '238' });
+    expect(posted[0].naics_codes).toEqual({ require: ['2381', '2382', '2383', '2389'] });
+
+    posted.length = 0;
+    const bad = await computeCompetitionDepth('VETERANS AFFAIRS, DEPARTMENT OF', 20, { naics: '999' });
+    expect(bad.grounded).toBe(false);
+    expect(posted).toHaveLength(0);
+  });
 });

@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import { rankWeeklyContracts, type WeeklyContract } from './weekly-contracts';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { fetchContractsForProfile, rankWeeklyContracts, type WeeklyContract } from './weekly-contracts';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 // Fixture expirations are judged against this instant: 2026-12-01 is still
 // current and 2015-12-31 is already past. rankWeeklyContracts defaults `now`
@@ -61,5 +65,26 @@ describe('rankWeeklyContracts — filter to saved market before the limit', () =
     expect(ranked.map((row) => row.contractNumber)).toEqual(['IN-MARKET']);
     expect(ranked[0].matchFactors).toContain('NAICS');
     expect(ranked[0].matchFactors).toContain('Keyword:Identity');
+  });
+});
+
+describe('fetchContractsForProfile — USASpending NAICS expansion', () => {
+  it('expands 3-digit NAICS and skips USASpending requests for unresolvable NAICS prefixes', async () => {
+    const posted: Array<Record<string, unknown>> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      posted.push(body.filters);
+      return new Response(JSON.stringify({ results: [] }), { status: 200 });
+    });
+
+    await fetchContractsForProfile({
+      savedNaics: ['238'],
+      expandedNaics: ['238', '999'],
+      pscCodes: [],
+      keywords: [],
+      agencies: [],
+    });
+    expect(posted).toHaveLength(1);
+    expect(posted[0].naics_codes).toEqual({ require: ['2381', '2382', '2383', '2389'] });
   });
 });

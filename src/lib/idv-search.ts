@@ -5,6 +5,7 @@
 
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
 import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
+import { expandUsaSpendingNaics, unrecognizedCatalogNaics } from '@/lib/usaspending/naics-filter';
 
 const API_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 
@@ -58,6 +59,16 @@ export interface IDVSearchResult {
   page: number;
   hasNextPage: boolean | null;
   searchType: 'idv_contracts' | 'task_orders';
+  /** Present when `naicsCode` was provided: which codes ran vs which could not be resolved. */
+  naicsFilter?: {
+    requested: string;
+    applied: string[];
+    unresolved: string[];
+    expandedFrom?: Array<{ requested: string; expandedTo: string[] }>;
+    notQueried?: boolean;
+    /** Present when USASpending returned 0 contracts and applied code(s) are not in the NAICS catalog. */
+    unrecognizedCatalog?: string[];
+  };
 }
 
 /**
@@ -93,6 +104,17 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
       if (!prev || c.awardAmount > prev.awardAmount) byId.set(key, c);
     }
     const merged = [...byId.values()].sort((a, b) => b.awardAmount - a.awardAmount).slice(0, limit);
+    const mergedNaicsFilter = recip.naicsFilter
+      ? merged.length > 0
+        ? {
+            requested: recip.naicsFilter.requested,
+            applied: recip.naicsFilter.applied,
+            unresolved: recip.naicsFilter.unresolved,
+            ...(recip.naicsFilter.expandedFrom ? { expandedFrom: recip.naicsFilter.expandedFrom } : {}),
+            ...(recip.naicsFilter.notQueried ? { notQueried: recip.naicsFilter.notQueried } : {}),
+          }
+        : recip.naicsFilter
+      : undefined;
     return {
       contracts: merged,
       totalCount: merged.length,
@@ -104,6 +126,7 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
           ? false
           : null,
       searchType: recip.searchType,
+      ...(mergedNaicsFilter ? { naicsFilter: mergedNaicsFilter } : {}),
     };
   }
 
@@ -161,18 +184,28 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
   }
 
   // Add NAICS filter - handle comma-separated codes.
-  // USASpending accepts full 6-digit codes in naics_codes.require. The old code
-  // did `substring(0,2)`, collapsing 541512 (IT systems design) → 54 (ALL
-  // professional services) — a 7x over-match (same class as the Market Research
-  // over-expansion). Keep the user's code AS ENTERED: a 6-digit code stays exact;
-  // a typed prefix (2-5 digit) stays a prefix. USASpending prefix-matches require.
-  if (naicsCode) {
-    const codes = naicsCode.split(/[,\s]+/).map(c => c.trim()).filter(Boolean);
-    const cleanedCodes = codes
-      .map(code => code.replace(/\D/g, ''))   // digits only
-      .filter(code => code.length >= 2 && code.length <= 6);
-    const uniqueCodes = [...new Set(cleanedCodes)];
-    if (uniqueCodes.length) filters.naics_codes = { require: uniqueCodes };
+  // Keep 6-digit codes exact (never collapse to 2-digit). Expand 3- and 5-digit prefixes to
+  // official 4-/6-digit children: USASpending rejects lengths 3 and 5 with HTTP 400.
+  const rawNaics = naicsCode?.trim() || '';
+  const naicsExp = rawNaics ? expandUsaSpendingNaics(rawNaics) : null;
+  if (naicsExp) {
+    if (naicsExp.codes.length === 0) {
+      const unresolved = naicsExp.unresolved.length > 0 ? naicsExp.unresolved : [rawNaics];
+      return {
+        contracts: [],
+        totalCount: 0,
+        page,
+        hasNextPage: null,
+        searchType: isTaskOrderSearch ? 'task_orders' : 'idv_contracts',
+        naicsFilter: {
+          requested: rawNaics,
+          applied: [],
+          unresolved,
+          notQueried: true,
+        },
+      };
+    }
+    filters.naics_codes = { require: naicsExp.codes };
   }
 
   // Add PSC code filter
@@ -248,6 +281,10 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
       : `https://www.usaspending.gov/keyword_search/${encodeURIComponent(c['Award ID'] as string || '')}`
   }));
 
+  const unrecognizedCatalog = contracts.length === 0 && naicsExp && naicsExp.codes.length > 0
+    ? unrecognizedCatalogNaics(naicsExp.codes)
+    : [];
+
   return {
     contracts,
     // Page length only. spending_by_award has no total; callers must use hasNextPage, not this number.
@@ -255,7 +292,18 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
     page,
     // Missing page_metadata.hasNext is unknown. false is only the API's own false.
     hasNextPage: typeof data.page_metadata?.hasNext === 'boolean' ? data.page_metadata.hasNext : null,
-    searchType: isTaskOrderSearch ? 'task_orders' : 'idv_contracts'
+    searchType: isTaskOrderSearch ? 'task_orders' : 'idv_contracts',
+    ...(naicsExp
+      ? {
+          naicsFilter: {
+            requested: rawNaics,
+            applied: naicsExp.codes,
+            unresolved: naicsExp.unresolved,
+            ...(naicsExp.expandedFrom.length ? { expandedFrom: naicsExp.expandedFrom } : {}),
+            ...(unrecognizedCatalog.length ? { unrecognizedCatalog } : {}),
+          },
+        }
+      : {}),
   };
 }
 

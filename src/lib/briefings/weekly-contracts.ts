@@ -11,6 +11,7 @@
 import { reportedOffers, offersCompetitionLevel } from '@/lib/opportunities/offers';
 import { filterMarketToSavedIndustry, naicsInSavedMarket } from '@/lib/alerts/open-contract-d';
 import { matchProfileAgencies } from '@/lib/alerts/agency-match';
+import { expandUsaSpendingNaics } from '@/lib/usaspending/naics-filter';
 import { parseVerifiedDateIso } from './calendar-sanitize';
 
 export type WeeklyContract = {
@@ -196,7 +197,9 @@ async function fetchUSASpendingContracts(params: {
   };
 
   if (params.naics_code) {
-    filters.naics_codes = { require: [params.naics_code] };
+    const naicsExp = expandUsaSpendingNaics(params.naics_code);
+    if (naicsExp.codes.length === 0) return [];
+    filters.naics_codes = { require: naicsExp.codes };
   }
   if (params.psc_code) {
     // FLAT array — { require: [...] } 422s on spending_by_award (FM-05 bug class, 2026-07-28); this

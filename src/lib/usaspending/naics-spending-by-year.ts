@@ -15,7 +15,8 @@
  *   3. through SB set-aside codes   — + set_aside_type_codes (SB, 8(a), SDVOSB, WOSB, HUBZone)
  *
  * NAICS is EXACT for a 6-digit code (never swept to the subsector — CLAUDE.md market rule);
- * a 2–5 digit code is passed as a prefix, which USASpending treats as the hierarchy.
+ * 2- and 4-digit codes are passed as USASpending prefixes; 3- and 5-digit codes are expanded to
+ * their official 4- and 6-digit children (USASpending rejects lengths 3 and 5 with HTTP 400).
  *
  * Honesty rules:
  *   - A call that FAILED makes its column null for every year (never 0) and sets degraded.
@@ -26,6 +27,7 @@
  */
 import { latestCompleteFiscalYear } from '@/lib/utils/fiscal-year';
 import { normalizeStateCode } from '@/lib/utils/us-states';
+import { expandUsaSpendingNaics, unrecognizedCatalogNaics } from '@/lib/usaspending/naics-filter';
 
 const OVER_TIME_URL = 'https://api.usaspending.gov/api/v2/search/spending_over_time/';
 const CONTRACT_AWARD_TYPES = ['A', 'B', 'C', 'D'];
@@ -58,6 +60,8 @@ export interface NaicsFiscalYearRow {
 export interface NaicsSpendingResult {
   naics: string[];
   invalid_naics: string[];
+  /** Present when queried 2-/4-/6-digit NAICS code(s) are not in the NAICS catalog and returned $0. */
+  unrecognized_naics?: string[];
   state: string | null;
   from_fy: number;
   to_fy: number;
@@ -88,8 +92,14 @@ export function normalizeNaicsList(input: string | string[]): { valid: string[];
   const invalid: string[] = [];
   for (const c of raw) {
     if (/^\d{2,6}$/.test(c)) {
-      if (!valid.includes(c)) valid.push(c);
-    } else {
+      // USASpending rejects 3- and 5-digit codes with HTTP 400; accept them only when they expand
+      // to official 4-/6-digit children in the authoritative catalog.
+      if ((c.length === 3 || c.length === 5) && expandUsaSpendingNaics([c]).codes.length === 0) {
+        if (!invalid.includes(c)) invalid.push(c);
+      } else if (!valid.includes(c)) {
+        valid.push(c);
+      }
+    } else if (!invalid.includes(c)) {
       invalid.push(c);
     }
   }
@@ -164,10 +174,11 @@ export async function getNaicsSpendingByYear(
   if (range.error) return empty(range.error);
   if (input.state && !state) return empty(`Unrecognized state "${input.state}". Use a 2-letter code or full state name.`);
 
+  const expandedNaics = expandUsaSpendingNaics(valid).codes;
   const base: Record<string, unknown> = {
     time_period: [{ start_date: `${range.from - 1}-10-01`, end_date: `${range.to}-09-30` }],
     award_type_codes: CONTRACT_AWARD_TYPES,
-    naics_codes: { require: valid },
+    naics_codes: { require: expandedNaics },
   };
   if (state) base.place_of_performance_locations = [{ country: 'USA', state }];
 
@@ -217,6 +228,17 @@ export async function getNaicsSpendingByYear(
   const tTot = sum('total_obligated');
   const sTot = sum('small_business_won');
   const aTot = sum('sb_set_aside_obligated');
+
+  // Post-query catalog check: never refuse 2/4/6-digit codes up front (the catalog may miss a real
+  // retired code), but when USASpending returns $0 and applied code(s) are not in the NAICS catalog,
+  // disclose them as unrecognized and return null totals rather than a settled $0.
+  const unrecognized = failed.length === 0 && tTot === 0 ? unrecognizedCatalogNaics(expandedNaics) : [];
+  if (unrecognized.length > 0) {
+    return {
+      ...empty(`NAICS code ${unrecognized.join(', ')} is not recognized in the NAICS catalog and returned no obligations.`),
+      unrecognized_naics: unrecognized,
+    };
+  }
 
   return {
     naics: valid,

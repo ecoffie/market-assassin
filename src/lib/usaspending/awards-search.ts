@@ -21,6 +21,7 @@ import { districtFilterKey, type DistrictBasis } from '@/lib/usaspending/congres
 import { isoDay } from '@/lib/usaspending/freshness';
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
 import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
+import { expandUsaSpendingNaics, unrecognizedCatalogNaics } from '@/lib/usaspending/naics-filter';
 
 const API_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const COUNT_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award_count/';
@@ -144,6 +145,17 @@ export interface AwardsByLocationResult {
     scanned_rows?: number;
     /** True when the server-side scan stopped at the page cap with more rows remaining. */
     scan_truncated?: boolean;
+  };
+  /** Present when `opts.naics` was provided: which codes ran vs which could not be resolved. */
+  naicsFilter?: {
+    requested: string;
+    applied: string[];
+    unresolved: string[];
+    expandedFrom?: Array<{ requested: string; expandedTo: string[] }>;
+    /** True when every supplied NAICS token was unusable so USASpending was NOT queried. */
+    notQueried?: boolean;
+    /** Present when USASpending returned 0 awards and applied code(s) are not in the NAICS catalog. */
+    unrecognizedCatalog?: string[];
   };
 }
 
@@ -302,10 +314,9 @@ async function fireOne(
   }
 
   if (opts.naics) {
-    const codes = [...new Set(
-      opts.naics.split(/[,\s]+/).map((c) => c.replace(/\D/g, '')).filter((c) => c.length >= 2 && c.length <= 6),
-    )];
-    if (codes.length) filters.naics_codes = { require: codes };
+    // USASpending rejects 3- and 5-digit NAICS with HTTP 400; expand to official 4-/6-digit children.
+    const expanded = expandUsaSpendingNaics(opts.naics);
+    if (expanded.codes.length) filters.naics_codes = { require: expanded.codes };
   }
   // PSC on spending_by_award is a FLAT array of codes — NOT the { require: [...] } tiered form that
   // naics_codes takes. Passing { require: ['1385'] } 422s: "'1385' is not a valid type (array)"
@@ -347,7 +358,10 @@ async function fireOne(
         return { rows: [], total: null, hasNext: false, ok: false };
       }
       const data = await resp.json();
-      const rows: AwardRow[] = (data.results || []).map((c: Record<string, unknown>) => mapAwardRow(c, opts));
+      const mapFilter = opts.naics
+        ? { ...opts, naics: expandUsaSpendingNaics(opts.naics).codes.join(', ') || opts.naics }
+        : opts;
+      const rows: AwardRow[] = (data.results || []).map((c: Record<string, unknown>) => mapAwardRow(c, mapFilter));
       return { rows, total: data.page_metadata?.total ?? null, hasNext: !!data.page_metadata?.hasNext, ok: true };
     } catch (err) {
       console.error('[usaspending:awards-search] fetch failed:', err);
@@ -419,6 +433,30 @@ export async function searchAwardsByLocation(opts: AwardsByLocationOptions = {})
   const state = opts.state?.trim().toUpperCase() || undefined;
   const limit = Math.min(Math.max(opts.limit ?? 25, 1), 100);
 
+  // If the caller supplied a NAICS filter that resolves to zero USASpending-valid codes (e.g. an
+  // unknown 3-/5-digit prefix like "999"), never silently drop the filter into an unfiltered search
+  // and never send a 400-ing 3-/5-digit code. Mark `naicsFilter.notQueried` so callers never report
+  // this empty result as a settled zero.
+  const rawNaics = opts.naics?.trim() || '';
+  const naicsExp = rawNaics ? expandUsaSpendingNaics(rawNaics) : null;
+  if (naicsExp && naicsExp.codes.length === 0) {
+    const unresolved = naicsExp.unresolved.length > 0 ? naicsExp.unresolved : [rawNaics];
+    return {
+      awards: [],
+      count: 0,
+      totalEstimate: null,
+      totalIsCount: false,
+      requestsFired: 0,
+      degraded: false,
+      naicsFilter: {
+        requested: rawNaics,
+        applied: [],
+        unresolved,
+        notQueried: true,
+      },
+    };
+  }
+
   const groups: string[][] = opts.includeIdv
     ? [[...CONTRACT_CODES], [...IDV_CODES]]
     : [[...CONTRACT_CODES]];
@@ -469,6 +507,10 @@ export async function searchAwardsByLocation(opts: AwardsByLocationOptions = {})
     textFilters.scan_truncated = scanTruncated;
   }
 
+  const unrecognizedCatalog = anyOk && merged.length === 0 && naicsExp && naicsExp.codes.length > 0
+    ? unrecognizedCatalogNaics(naicsExp.codes)
+    : [];
+
   return {
     awards: merged,
     count: merged.length,
@@ -477,5 +519,16 @@ export async function searchAwardsByLocation(opts: AwardsByLocationOptions = {})
     requestsFired: jobs.length,
     degraded: !anyOk,
     ...(prefix || keyword ? { textFilters } : {}),
+    ...(naicsExp
+      ? {
+          naicsFilter: {
+            requested: rawNaics,
+            applied: naicsExp.codes,
+            unresolved: naicsExp.unresolved,
+            ...(naicsExp.expandedFrom.length ? { expandedFrom: naicsExp.expandedFrom } : {}),
+            ...(unrecognizedCatalog.length ? { unrecognizedCatalog } : {}),
+          },
+        }
+      : {}),
   };
 }

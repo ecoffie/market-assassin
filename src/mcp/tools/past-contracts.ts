@@ -9,6 +9,7 @@
  * (live USASpending search). `_meta` always ships; `_ai_hint` OFF by default.
  */
 import { searchAwardsByLocation, normalizePiidPrefix, type AwardRow, type StateScope } from '@/lib/usaspending/awards-search';
+import { expandUsaSpendingNaics, unrecognizedCatalogNaics } from '@/lib/usaspending/naics-filter';
 import { assessPublicationLag, fetchUsaSpendingLastUpdated } from '@/lib/usaspending/freshness';
 import { isoDay } from '@/lib/usaspending/freshness';
 import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
@@ -127,7 +128,10 @@ export interface PastContractsToolResult {
       modifications_excluded?: number;
     };
     incomplete_reason?: string;
-    result_state?: 'partial';
+    result_state?: 'partial' | 'filter_not_applied';
+    validation_error?: string;
+    /** Requested NAICS tokens that could not be resolved to valid USASpending codes and were not searched. */
+    unresolved_naics?: string[];
     /**
      * Field honesty for USASpending gaps. naicsCode/pscCode are SOURCE only;
      * queried_* carry the filter. recipientState is HQ — popState is place of
@@ -246,6 +250,82 @@ export async function searchPastContracts(
   const piidPrefix = input.piid_prefix ? normalizePiidPrefix(input.piid_prefix) ?? undefined : undefined;
   if (input.piid_prefix && !piidPrefix) {
     ignored.push({ arg: 'piid_prefix', value: String(input.piid_prefix), reason: 'invalid_value', detail: 'expected 2-17 letters/digits (e.g. "W912EQ"); no prefix filter was applied' });
+  }
+
+  const rawNaics = typeof input.naics === 'string' ? input.naics.trim() : '';
+  const naicsExp = rawNaics ? expandUsaSpendingNaics(rawNaics) : null;
+  if (naicsExp && naicsExp.codes.length === 0) {
+    const unresolved = naicsExp.unresolved.length > 0 ? naicsExp.unresolved : [rawNaics];
+    ignored.push({
+      arg: 'naics',
+      value: unresolved.join(', '),
+      reason: 'invalid_value',
+      detail: `unrecognized or unresolvable NAICS (${unresolved.join(', ')}); expected 2-, 4-, or 6-digit codes or a recognized 3-/5-digit prefix — search was not run`,
+    });
+    const queriedRefused: Record<string, string | number | boolean> = { state_scope: requestedScope, naics: rawNaics };
+    if (state) queriedRefused.state = state;
+    if (district) {
+      queriedRefused.congressional_district = district.label;
+      queriedRefused.district_basis = districtBasis;
+    }
+    if (input.psc) queriedRefused.psc = input.psc;
+    if (input.agency) queriedRefused.agency = input.agency;
+    if (input.recipient) queriedRefused.recipient = input.recipient;
+    if (input.include_idv) queriedRefused.include_idv = true;
+    if (keyword) queriedRefused.keyword = keyword;
+    if (piidPrefix) queriedRefused.piid_prefix = piidPrefix;
+    const incompleteReason = `Search was not run: NAICS ${unresolved.join(', ')} could not be resolved to valid USASpending codes — do not conclude no awards exist.`;
+    const refusedResult: PastContractsToolResult = {
+      queried: queriedRefused,
+      awards: [],
+      basis: {
+        award_amount:
+          "The award's LIFETIME total to date — a stock, not an annual figure. NOT scoped to date_from/date_to.",
+        date_filter:
+          'date_from/date_to select WHICH awards return (by transaction activity); they do NOT scope awardAmount. An award can be returned for a year it was not performing.',
+        do_not:
+          'Do NOT sum awardAmount to derive annual revenue or a fiscal-year share — the same lifetime total comes back in every window, so it double-counts. Use get_recipient_annual_obligations for per-year flows.',
+      },
+      _meta: {
+        grounded: false,
+        degraded: false,
+        count: 0,
+        total: null,
+        total_is_count: false,
+        state_scope: requestedScope,
+        requests_fired: 0,
+        applied_filters: {},
+        ignored_args: ignored,
+        unresolved_naics: unresolved,
+        validation_error: 'invalid_naics',
+        incomplete_reason: incompleteReason,
+        result_state: 'filter_not_applied',
+        field_status: {
+          naics: 'source_or_empty',
+          psc: 'source_or_empty',
+          recipient_state: 'source_or_empty',
+          pop_state: 'place_of_performance_not_recipient_hq',
+          note:
+            'naicsCode/pscCode/recipientState are USASpending source fields (empty when the API returns null). queriedNaics/queriedPsc are the filter you sent — not award evidence. popState / popCity are place of performance only; they do not establish recipient HQ. Empty popCity = not reported. popCongressionalDistrictOriginal / recipientCongressionalDistrictOriginal are the districts reported on the award at the time (original lines), not today\'s; with a district filter, districtMatch.filter is the district searched.',
+        },
+      },
+    };
+    if (mcpFlags.aiHint) {
+      refusedResult._ai_hint = {
+        summary: incompleteReason,
+        how_to_use: 'Correct the NAICS code to a valid 2-, 4-, or 6-digit code (or recognized 3-/5-digit prefix) and re-run; do not report zero awards.',
+        key_caveats: ['The search was not run because no supplied NAICS code could be resolved; empty awards here is NOT a verified zero.'],
+      };
+    }
+    return refusedResult;
+  }
+  if (naicsExp && naicsExp.unresolved.length > 0) {
+    ignored.push({
+      arg: 'naics',
+      value: naicsExp.unresolved.join(', '),
+      reason: 'invalid_value',
+      detail: `unrecognized NAICS (${naicsExp.unresolved.join(', ')}) was not searched; only ${naicsExp.codes.join(', ')} was applied`,
+    });
   }
 
   const hasWindow = !!(input.date_from || input.date_to);
@@ -383,7 +463,11 @@ export async function searchPastContracts(
         : {}),
     };
   }
-  if (input.naics) applied.naics = input.naics;
+  if (naicsExp) {
+    applied.naics = naicsExp.unresolved.length > 0 || naicsExp.expandedFrom.length > 0
+      ? naicsExp.codes.join(', ')
+      : input.naics;
+  }
   if (input.psc) applied.psc = String(input.psc).trim().toUpperCase();
   if (input.agency) applied.agency = usaSpendingAwardingAgencyFilter(input.agency);
   if (input.recipient) applied.recipient = input.recipient;
@@ -404,6 +488,11 @@ export async function searchPastContracts(
   const asOf = await asOfPromise;
   const lag = assessPublicationLag({ dateFrom: input.date_from, dateTo: input.date_to, agency: input.agency, asOf });
   const incompleteReasons: string[] = [];
+  if (naicsExp && naicsExp.unresolved.length > 0 && !res.degraded) {
+    incompleteReasons.push(
+      `NAICS ${naicsExp.unresolved.join(', ')} could not be resolved and was not searched; results cover ${naicsExp.codes.join(', ')} only.`,
+    );
+  }
   if (lag.applies && lag.note) incompleteReasons.push(lag.note);
   if (res.textFilters?.scan_truncated) {
     incompleteReasons.push(
@@ -427,6 +516,29 @@ export async function searchPastContracts(
     }
   }
   if (announced?.meta.state === 'unavailable') console.error('[mcp:search_past_contracts] announced awards unavailable:', announced.meta.reason);
+
+  // Post-query catalog check: never refuse 2/4/6-digit codes up front (the catalog may miss a real
+  // retired code), but when the search succeeds with 0 awards and applied code(s) are not in the
+  // NAICS catalog (e.g. "9999", "999999", "541510"), disclose that the code is unrecognized and
+  // do not treat it as a settled zero or charge credits.
+  const unrecognizedCatalog = !res.degraded && !grounded && !(announced?.awards.length) && naicsExp && naicsExp.codes.length > 0
+    ? unrecognizedCatalogNaics(naicsExp.codes)
+    : [];
+  if (unrecognizedCatalog.length > 0) {
+    ignored.push({
+      arg: 'naics',
+      value: unrecognizedCatalog.join(', '),
+      reason: 'invalid_value',
+      detail: `NAICS code ${unrecognizedCatalog.join(', ')} is not recognized in the NAICS catalog and returned no awards — do not conclude no awards exist`,
+    });
+    incompleteReasons.push(
+      `NAICS code ${unrecognizedCatalog.join(', ')} is not recognized in the NAICS catalog and returned no awards — do not conclude no awards exist.`,
+    );
+  }
+  const allUnresolvedNaics = [...new Set([
+    ...(naicsExp?.unresolved ?? []),
+    ...unrecognizedCatalog,
+  ])];
 
   const result: PastContractsToolResult = {
     queried,
@@ -452,12 +564,20 @@ export async function searchPastContracts(
       requests_fired: res.requestsFired,
       applied_filters: applied,
       ...(ignored.length ? { ignored_args: ignored } : {}),
+      ...(allUnresolvedNaics.length > 0 ? { unresolved_naics: allUnresolvedNaics } : {}),
+      ...(unrecognizedCatalog.length > 0 ? { validation_error: 'unrecognized_naics' } : {}),
       ...(hasWindow ? { as_of: asOf } : {}),
       ...(lag.applies && lag.note ? { lag_note: lag.note } : {}),
       ...(announced ? { announced_awards: announced.meta } : {}),
       ...(incompleteReasons.length ? { incomplete_reason: incompleteReasons.join(' ') } : {}),
-      // A window inside the publication lag is never a verified zero, even with 0 rows.
-      ...(incompleteReasons.length ? { result_state: 'partial' as const } : {}),
+      // Degraded always stays unavailable (never masked as filter_not_applied/partial).
+      // Otherwise an unapplied or unrecognized NAICS code with 0 rows is never a verified zero
+      // ('filter_not_applied'), and rows with dropped codes or a lagged window are 'partial'.
+      ...(!res.degraded && (unrecognizedCatalog.length > 0 || (naicsExp && naicsExp.unresolved.length > 0 && !grounded))
+        ? { result_state: 'filter_not_applied' as const }
+        : !res.degraded && incompleteReasons.length
+          ? { result_state: 'partial' as const }
+          : {}),
       field_status: {
         naics: 'source_or_empty',
         psc: 'source_or_empty',
@@ -478,15 +598,22 @@ export async function searchPastContracts(
     const modsNote = modsLeftOut
       ? ` ${modsLeftOut} announced modification${modsLeftOut === 1 ? '' : 's'} to existing contracts ${modsLeftOut === 1 ? 'is' : 'are'} not listed (not new awards).`
       : '';
+    const unresolvedNaicsNote = naicsExp && naicsExp.unresolved.length > 0
+      ? ` Unresolved NAICS (${naicsExp.unresolved.join(', ')}) was not searched; results cover ${naicsExp.codes.join(', ')} only.`
+      : '';
     result._ai_hint = {
       summary: res.degraded
         ? 'USASpending award search errored — retry; do not state there are no awards.'
         : grounded
-        ? `${districtTally?.differs ? `(${districtTally.differs} of ${res.awards.length} rows report a different district than ${district?.label} — redistricted; matched on today's lines) ` : ''}${autoWidened ? '(auto-widened to state_scope:"both" — the default place-of-performance scope returned 0) ' : ''}${res.totalIsCount && res.totalEstimate != null ? `${res.count} returned, of ${res.totalEstimate} matching` : `${res.count} awards returned; the matching total was not reported`} ${where} ${district ? `congressional district ${district.label}` : state ?? 'the filtered scope'}. Top: ${top.recipientName} — $${Math.round(top.awardAmount).toLocaleString()} (${top.agency}).`
+        ? `${districtTally?.differs ? `(${districtTally.differs} of ${res.awards.length} rows report a different district than ${district?.label} — redistricted; matched on today's lines) ` : ''}${autoWidened ? '(auto-widened to state_scope:"both" — the default place-of-performance scope returned 0) ' : ''}${res.totalIsCount && res.totalEstimate != null ? `${res.count} returned, of ${res.totalEstimate} matching` : `${res.count} awards returned; the matching total was not reported`} ${where} ${district ? `congressional district ${district.label}` : state ?? 'the filtered scope'}. Top: ${top.recipientName} — $${Math.round(top.awardAmount).toLocaleString()} (${top.agency}).${unresolvedNaicsNote}`
         : announced?.awards.length
         ? `${announced.awards.length} recent award${announced.awards.length === 1 ? '' : 's'} in announced_awards (announced by DoD; not yet in the federal award record); present them as awards, with each amount as the announced value (often a ceiling), not money obligated.${hasPartialAnnounced ? ' Partial rows have unstated fields.' : ''}${modsNote}`
+        : unrecognizedCatalog.length > 0
+        ? `NAICS code ${unrecognizedCatalog.join(', ')} is not recognized in the NAICS catalog and returned no awards — verify the NAICS code before concluding no awards exist.${unresolvedNaicsNote}`
         : lag.applies
-        ? `No published awards matched yet. ${lag.note}${modsNote}`
+        ? `No published awards matched yet. ${lag.note}${modsNote}${unresolvedNaicsNote}`
+        : naicsExp && naicsExp.unresolved.length > 0
+        ? `No awards matched for the applied NAICS (${naicsExp.codes.join(', ')}).${unresolvedNaicsNote}`
         : `No awards matched${autoWidened ? ' even after auto-widening to state_scope:"both"' : ''}. Broaden the NAICS/PSC or widen the date range.`,
       how_to_use: grounded
         ? 'Historical prime awards (already awarded, not open bids). recipientName = who won; popState / popCity = where the work is done; use get_award_detail on generatedId for the full record, or get_contractor_award_history on a recipient to size them up.'
