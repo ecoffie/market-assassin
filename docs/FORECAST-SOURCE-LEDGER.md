@@ -61,7 +61,7 @@ normally in a browser. **A 403 here means "download it yourself", not "dead".**
 | Source | Rows | Where | Steps | Cadence |
 |---|---|---|---|---|
 | **Navy LRAE** (all commands) | 8,821 | `secnav.navy.mil/smallbusiness/Pages/lrae.aspx` | Download `Combined LRAE_<MM.YYYY>.xlsx`. Run `ingest-navy-lrae`. Covers NAVFAC (2,344 / $58B), NAVSUP WSS, NAVSEA, NAVAIR, NAVWAR, USMC. | Monthly — filename carries the edition date |
-| **GSA Acquisition Gateway** | 6,687 | `acquisitiongateway.gov/forecast` | Public, **no login**. Click **Export CSV**. ⚠️ Hard cap of **3,000 rows per export** against ~7,650 total — filter by Agency and export in slices. Cross-file dedupe is automatic. | Monthly |
+| **GSA Acquisition Gateway** | 6,687 | `acquisitiongateway.gov/forecast` | ⚠️ **Re-checked 2026-12-12: no longer anonymous to scripts.** The page loads, but its data call `ag-dashboard.acquisitiongateway.gov/api/v3.0/token` returns 403 "restful get ag_token permission is required". Treat it as **human export only**; a browser export was not re-tested that day. Click **Export CSV**. ⚠️ Hard cap of **3,000 rows per export** against ~7,650 total — filter by Agency and export in slices. Cross-file dedupe is automatic. | Monthly |
 | **USACE ENTERPRISE (DA Format)** ⭐ | 2,124 | The file Eric downloads as `USACE Forecast - DA Format - External - <DD Mon>.xlsx` | **Start here — this ONE file covers ALL of USACE.** 2,124 rows · 43 buying activities · every district plus Huntsville ESC (327 rows), HECSA (103), ERDC, Army Geospatial. Run `ingest-usace-forecast.ts --file <x>` then `--write`. The script detects DA format by its HEADERS, not the filename (which carries a new date each edition). Office comes from the file's own "Buying / Requiring Activity" column via `ACTIVITY_TO_OFFICE` — 43/43 join the DoDAAC directory. ⚠️ `FYXXXX, Q4` is a PLACEHOLDER: quarter real, year unknown (34% of rows). ⚠️ No place-of-performance column, so these rows never geocode. | Monthly |
 | **USACE districts** (fallback) ⚠️ | 784 across 12 districts (660 workbook + 124 PDF, post-dedupe) | **DISTRICT** sites — `www.<district>.usace.army.mil`, e.g. `www.mvn.usace.army.mil/Business-With-Us/Small-Business/Acquisition-Forecast/` (New Orleans), `www.nwp.usace.army.mil` (Portland), `www.nad.usace.army.mil` (North Atlantic), `www.spa.usace.army.mil` (Albuquerque), `www.sam.usace.army.mil` (Mobile) | **Eric must download these in a browser — every automated path is blocked.** Most districts publish a PDF (`usace-district-parse.ts` handles it); Great Lakes & Ohio River publishes one XLSX workbook covering 7 districts (`usace-workbook-parse.ts`). Run `ingest-usace-forecast.ts --file <x>` then `--write`. **HAVE (817):** Louisville 150 · Huntington 130 · Sacramento 99 · Walla Walla 82 · Omaha 72 · Detroit 52 · Nashville 51 · Chicago 49 · Seattle 45 · New Orleans 26 · Portland 25 · Pittsburgh 18 · Buffalo 18. ⚠️ **Some districts publish the DA table as a PDF** (New Orleans, Sacramento) — those wrap headers across ~15 lines and spill each record over 2-5 lines, so they go to `usace-da-pdf.ts` (record JOINER), NOT the line-scanner; the script picks it automatically. A district XLSX with ONE sheet (Walla Walla) needs `--district` to NAME the office, since the sheet name is a title. ⚠️ **Some districts publish an HTML TABLE, not a file** (Omaha, Seattle, Portland) — copy the table, save as tab-delimited `.txt`, and pass it to the SAME script: it routes `.txt` to the column mapper. Do NOT paste it as prose; the tabs are what make the columns parse. | Quarterly |
 | **ONR + NRL** | 67 | `onr.navy.mil/media/document/onr-and-nrl-long-range-acquisition-estimate` | One of the few navy.mil hosts NOT WAF'd — actually fetchable. Same LRAE layout, existing parser handles it. | Quarterly |
@@ -127,6 +127,55 @@ Each was verified on **2026-08-01**. Re-check only if you have new information.
 | **Air Force / AFMC / AFLCMC** | Email-request only. AFMC states it outright: *"To receive a list of contracts expiring in FY27-29, email afmc.sb.workflow@us.af.mil."* AFLCMC has an expiring-contracts XLSX but it 403s even with the exact URL. |
 | **DOI/USDA/DOJ/DOL/NASA** (own scrapers) | Puppeteer scrapers **rotted** — they load the page and extract 0 rows. Deliberately unscheduled: a job that "succeeds" while importing nothing is the failure shape that hid this for 36 days. Get these from the Gateway export instead. |
 
+### Probed 2026-12-12 (coverage loop, cycle 2 and DoD probe)
+
+These were read-only checks: one page load per site, an honest User-Agent, no login and no WAF evasion. FY25 $ is
+contract spend from the coverage census. **Blocked-to-scripts is an access gap, not "no source"**: record the human
+download path. **Check SAM.gov first.** Several agencies post their forecast as a *special notice*
+with the file attached (USTRANSCOM, DCSA, MCC). We already sync those notices, and the attachment download is
+public, so an agency whose own site blocks scripts can still be automatable.
+
+| Source | FY25 $ | Result (2026-12-12) | Class | Next step |
+|---|---|---|---|---|
+| **Defense Health Agency (DHA)** | $18.4B | Public one-page Long Range Acquisition Forecast PDF on `dha.mil`. Its URL carries the fiscal year (`…FY2027…`), so expect it to move each edition. | **source, automatable** | Dark adapter in review (#3333). Rediscover the URL from the DHA small-business page before each new fiscal year. |
+| **Missile Defense Agency** | $9.5B | Only 2015–16 conference slides exist; no current public forecast. | no publisher | Disposition (#3339). |
+| **DISA** | $7.2B | The forecast spreadsheet is published only through Forecast to Industry and GovWin (login required). | access: login | Disposition (#3339). |
+| **USTRANSCOM** | $4.9B | The procurement forecast is a structured 18-column XLSX (sheets Transportation and Information Technology Services; columns include contract number, NAICS, incumbent, projected value range, set-aside, release quarter). It is attached to a quarterly SAM.gov **special notice** that we already hold: "USTRANSCOM Procurement Forecast FY27-FY28 Quarter 3 Rev1", workbook dated 18 Nov 2026. | **source, automatable** | Adapter next: find the newest "USTRANSCOM Procurement Forecast" special notice in our SAM data and parse its workbook. |
+| **Department of Commerce** | $4.2B | `commerce.gov/osdbu` returns 403 with a Cloudflare challenge, to both curl and headless Chrome. | access: WAF | Human download. |
+| **USAID** | $4.1B | Not probed. Agency functions moved to State in 2025. | unproven | Check State before any build. |
+| **Department of Education** | $2.5B | The OSDBU page returns 403 "Service unavailable", to both curl and headless Chrome. The data.gov / data.ed.gov copy ("Forecast of ED Contract Opportunities") is reachable but holds only the June 2020 workbooks (checked 2026-12-13), so it is not a current source. | access: WAF | Human download. |
+| **DTRA** | $1.1B | Public forecast PDFs exist; `dtra.mil` returns 403 to scripts. | access: WAF | Human download, then disposition (#3339). |
+| **DCSA** | $1.0B | `dcsa.mil` returns 403 to scripts, **but the same forecast is on SAM.gov**: special notice "DCSA FY27 Procurement Forecast" (`56f85e5d73274b75a10c63c0fceb770d`), with a public one-page PDF attachment. | **source, automatable** (small) | Not built: the FY27 PDF holds 9 planned buys, and its cells wrap across lines, so a parser would be fragile per edition. Revisit if DCSA demand shows up in the gap log. |
+| **SBA** | $0.1B | A guessed path returned 404. Not yet found by following links. | unproven | Follow links from the SBA home page (lesson 2). |
+| **Millennium Challenge Corporation** | — | Posts its "FY 2027 Business Forecast" on SAM.gov as an XLSX special-notice attachment (`4839a16a58804daf9bfad23ad5ef89b6`, sheet "Export", one row per plan with value band, award quarter, NAICS, set-aside and incumbent). | **source, automatable** | Small agency; adapter only if demand shows up. |
+
+### Probed 2026-12-13 (coverage loop)
+
+Same rules: read-only, one honest request per site. "Search only" means a web-search snippet, not a page we read.
+
+| Source | FY25 $ | Result (2026-12-13) | Class | Next step |
+|---|---|---|---|---|
+| **DoDEA** | $0.3B | `dodea.edu` returns 403 to scripts and to the web fetcher. A search snippet of its procurement page says the annual forecast is "available upon request" by email (search only, unverified). | access: WAF / on request | A human confirms the page, then a disposition. |
+| **DLA Distribution** | (in DLA) | A "Business Opportunities Forecast V4" PDF exists on `dla.mil`, which returns 403 to scripts. Our DLA identity says there is no DLA forecast feed; this PDF is a partial DLA source. | access: WAF | A human downloads it to judge whether an adapter is worth building. |
+| **Smithsonian Institution** | $0.4B | `si.edu/sites/default/files/unit/oeema/fy2024_forecast.pdf` is reachable, but FY2025–FY2027 at the same path return 404. The only file is stale. | stale publisher | Recheck yearly. |
+| **DeCA** | $0.5B | No standalone forecast found. The FY2026 OCONUS Europe acquisition-strategy notice on SAM.gov (`DECAWTO2026`) says it "incorporates an in-depth annual forecast" (search only). | unproven | Read the notice's attachment on SAM.gov. |
+| **PBGC, NARA, OPM, DFAS** | ≤ $0.4B each | No public forecast found by search. | unproven | Low priority (small dollars). |
+| **HUD** | — | `hud.gov/stat/sdb/forecast` links `HUD-Forecast-FY27-28.xlsx`: 167 planned buys keyed by Plan Number, script-readable. | AUTO | Adapter built (dark), #3410. |
+| **HUD OIG** | — | Separate `HUD-OIG-Forecast.xlsx` on the same page (about 48 rows), with a different layout: title, NAICS, office, annual cost, COR. | AUTO | Adapter built (dark) in #3410 (`hud-oig-forecast.ts`, 48 rows live). Annual cost is kept as labelled text, never a value. |
+| **SEC** | — | `sec.gov/files/fy2027-sec-procurement-forecast.pdf`: "SEC FY2027 and Q1 FY2028 Procurement Forecast", 4 pages, about 110 expiring contracts. Script-readable. pdf-parse text: 103 records anchor on the contract ID and the fixed tail (dollar key, dates, type, PSC, NAICS, size); 81 split cleanly, but on 22 wrapped rows the description and incumbent run together with no separator. The registry note claimed no SEC feed (corrected in #3413). | AUTO (PDF) | Adapter needs column-position parsing (x-coordinates), not text. Do not guess the split. |
+| **WHS, DARPA, DMEA** | $2.7B / $1.8B / $1.3B | No public forecast found by search (search only). DARPA publishes BAAs; DMEA posts individual notices on SAM.gov. | unproven | Check for SAM.gov special notices (scout #3349). |
+
+### Probed 2026-12-19 (coverage loop)
+
+Same rules: read-only, one honest request per site. No contact details were sent to any site.
+
+| Source | Result (2026-12-19) | Class | Next step |
+|---|---|---|---|
+| **SEC** | `sec.gov` now answers the PDF with 403 "Request Rate Threshold Exceeded", both with a browser User-Agent and with a generic declared one. SEC's fair-access policy asks automated clients to declare a company name and a contact email in the User-Agent. | AUTO, blocked on a decision | Choose which contact Mindy declares to sec.gov (an owner decision; never a personal address by default). `pdfjs-dist` 5.4.296 is already installed (via `pdf-parse`), so column-position parsing needs no new download, only a direct dependency entry. |
+| **Federal Reserve Board** | `federalreserve.gov/aboutthefed/procurement/procuring-the-future-acquisition-forecast.htm` returns 200: one HTML table, about 24 rows (expiration date, acquisition title, purpose, contact). | AUTO (HTML) | Small, and the Board buys outside the FAR. Build only if customers ask for the Fed. |
+| **FCC** | `fcc.gov/about-fcc/contracting` returns 403 to scripts. A search snippet says the page links a "Forecast to Industry". | MANUAL (WAF) | A browser download would show whether the forecast has rows worth holding. |
+| **FDIC, Library of Congress, GPO** | No public forecast found by search (search only). | unproven | Low priority. |
+
 ### The Army/Air Force gap has a better answer than waiting
 
 We already hold **24,115 Army + Air Force contracts expiring within 3 years**
@@ -160,7 +209,8 @@ from a working fetch sends the next person down a dead end and looks like the
 site went away.
 
 **2. Never guess URLs — find the page, then watch what it calls.** GSA Gateway
-was written off twice as login-gated. That conclusion came from probing
+was written off twice as login-gated (and in December 2026 its data call did become
+token-gated; see the Gateway row above). That conclusion came from probing
 `ag-dashboard.acquisitiongateway.gov`, a *different* app that bounces to
 Login.gov (and to an `identitysandbox.gov` TEST IdP at that). The public tool
 needs no auth and has an Export CSV button. Same mistake with Treasury: guessed
