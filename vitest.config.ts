@@ -22,6 +22,8 @@ export default defineConfig({
     // The unit suite can never reach BigQuery (bq CLI or REST), unconditionally. Live BigQuery
     // integration tests are *.bq-integration.test.ts, run only by vitest.bq-integration.config.ts.
     setupFiles: [
+      // Under a git hook, a test's git commands would write to the real repository: refuse to start.
+      './src/test/no-inherited-git.setup.ts',
       './src/test/no-live-bigquery.setup.ts',
       // Any non-loopback network connection in a unit test fails immediately.
       './tests/setup/no-network.ts',
