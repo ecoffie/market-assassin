@@ -83,7 +83,7 @@
       "model": "gpt-6-luna",
       "longest_output_tokens": 3293,
       "ceiling_tokens": 8000,
-      "evidence": "length-only run 2026-12-25 on 8811977 (branch defaults, overrides blanked, research off), scripts/eval-briefing-daily.ts --model gpt-6-luna --runs 1: 10 synthetic cases, longest 3293 tokens, all finish stop"
+      "evidence": "length-only run 2026-12-25 on 8811977 (branch defaults, overrides blanked, research off), scripts/eval-briefing-daily.ts --model gpt-6-luna --runs 1: 10 synthetic cases, longest 3293 tokens, all finish stop. Per-call output: docs/benchmarks/gpt4o-exit/lengths-8811977.json"
     },
     "briefing.daily:groq": {
       "model": "openai/gpt-oss-120b",
@@ -137,25 +137,25 @@
       "model": "gpt-6-luna",
       "longest_output_tokens": 65,
       "ceiling_tokens": 1024,
-      "evidence": "length-only run 2026-12-25 on 8811977 (branch defaults, overrides blanked, research off), Ask Mindy 18 std: train cases x 1, config current: longest planner output 65 tokens, 0 at the ceiling"
+      "evidence": "length-only run 2026-12-25 on 8811977 (branch defaults, overrides blanked, research off), Ask Mindy 18 std: train cases x 1, config current: longest planner output 65 tokens, 0 at the ceiling. Per-call output: docs/benchmarks/gpt4o-exit/lengths-8811977.json"
     },
     "ask-mindy.answer:chat": {
       "model": "gpt-6-luna",
       "longest_output_tokens": 589,
       "ceiling_tokens": 2048,
-      "evidence": "length-only run 2026-12-25 on 8811977 (branch defaults, overrides blanked, research off), Ask Mindy 18 std: train cases x 1, config current: longest answer 589 tokens, 0 at the ceiling"
+      "evidence": "length-only run 2026-12-25 on 8811977 (branch defaults, overrides blanked, research off), Ask Mindy 18 std: train cases x 1, config current: longest answer 589 tokens, 0 at the ceiling. Per-call output: docs/benchmarks/gpt4o-exit/lengths-8811977.json"
     },
     "ask-mindy.answer:answerFallback": {
       "model": "gpt-6-luna",
       "longest_output_tokens": 759,
       "ceiling_tokens": 2048,
-      "evidence": "length-only run 2026-12-25 on 8811977 (branch defaults, overrides blanked, research off), Ask Mindy 18 std: train cases x 1, config fallback-luna (primary forced to fail, 18/18 answered by the fallback): longest answer 759 tokens, 0 at the ceiling"
+      "evidence": "length-only run 2026-12-25 on 8811977 (branch defaults, overrides blanked, research off), Ask Mindy 18 std: train cases x 1, config fallback-luna (primary forced to fail, 18/18 answered by the fallback): longest answer 759 tokens, 0 at the ceiling. Per-call output: docs/benchmarks/gpt4o-exit/lengths-8811977.json"
     },
     "llm.reasoning.vault-doc-parse:vaultDocParse": {
       "model": "gpt-6.1-terra",
       "longest_output_tokens": 3054,
       "ceiling_tokens": 16000,
-      "evidence": "length-only run 2026-12-25 on 8811977 (branch defaults, overrides blanked, research off), scripts/eval-cap-parse.ts: 2 fixtures, longest 3054 tokens, 0 at the ceiling"
+      "evidence": "length-only run 2026-12-25 on 8811977 (branch defaults, overrides blanked, research off), scripts/eval-cap-parse.ts: 2 fixtures, longest 3054 tokens, 0 at the ceiling. Per-call output: docs/benchmarks/gpt4o-exit/lengths-8811977.json"
     },
     "llm.reasoning.vault-doc-parse:claude": {
       "model": "claude-haiku-4-5-20251001",
@@ -233,7 +233,7 @@
       "model": "gpt-6-luna",
       "longest_output_tokens": 1825,
       "ceiling_tokens": 2048,
-      "evidence": "length-only run 2026-12-25 on 8811977 (branch defaults, overrides blanked, research off), Ask Mindy 18 std: train cases x 1, config over-budget-terra (planner and answer on the downgrade default): planner 65, answer 1825 tokens (std:expiring-va-janitorial), 0 at the ceiling"
+      "evidence": "length-only run 2026-12-25 on 8811977 (branch defaults, overrides blanked, research off), Ask Mindy 18 std: train cases x 1, config over-budget-terra (planner and answer on the downgrade default): planner 65, answer 1825 tokens (std:expiring-va-janitorial), 0 at the ceiling. Per-call output: docs/benchmarks/gpt4o-exit/lengths-8811977.json"
     },
     "ASK_MINDY_SLOTS.claudePlanner": {
       "model": "claude-sonnet-5",
