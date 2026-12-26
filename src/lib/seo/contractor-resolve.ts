@@ -14,6 +14,8 @@
  *      BigQuery (bounded: rollup ~53 MB + recipient ~62 MB, then the alias resolver):
  *        found → found (liveBq, so its sections may read live too)
  *        BQ answered empty on every arm → not_found
+ *        alias known, its target not cached or cached as "no such company" → re-read the target once
+ *          (~53 MB, same budget unit) and redirect. Waiting for the warm left these on 5xx for days (2026-12-23).
  *        BQ failed / budget spent        → unavailable (5xx + warm queued)
  *
  * CONFIRMED ALIAS of a single registration (Eric, 2026-11-25). Steps 1/3 used to answer `found` for a slug that
@@ -47,8 +49,11 @@ export interface ContractorResolveDeps {
   canonicalOf(slug: string, liveBq: boolean): Promise<string | null>;
   /** serveableCanonical(): only redirect to a target that itself serves. */
   serveable(canonical: string | null): Promise<string | null>;
-  /** getRollupBySlug(canonical) cache-only: the target family, for the confirmed-alias membership check. */
-  family(canonical: string): Promise<RollupProfile | null>;
+  /**
+   * getRollupBySlug(canonical): the target family. Cache-only for the confirmed-alias membership check;
+   * `refresh` re-reads it live past any cached answer, and is passed only after takeBudget() said yes.
+   */
+  family(canonical: string, refresh?: boolean): Promise<RollupProfile | null>;
   /** bqResultState for the named key of THIS slug, read right after the call that used it. */
   state(key: 'rollup' | 'recipient' | 'canonical', slug: string): BqResultState;
   takeBudget(): Promise<boolean>;
@@ -143,6 +148,11 @@ export async function resolveContractor(
   }
   const target = await deps.serveable(canonical);
   if (target) return { kind: 'redirect', slug: target };
+  if (canonical && (await deps.family(canonical, true))) {
+    // Ask again: the page redirected to reads the cache, so the re-read must have been stored.
+    const cachedTarget = await deps.serveable(canonical);
+    if (cachedTarget) return { kind: 'redirect', slug: cachedTarget };
+  }
 
   if (
     answered(liveRollup) && answered(liveRecipient) && answered(liveCanonicalState) &&
@@ -150,8 +160,8 @@ export async function resolveContractor(
   ) {
     return { kind: 'not_found' };
   }
-  // Alias known but its target is cold: warm the TARGET, which is what will serve.
-  await deps.recordWarmMiss(canonical ?? slug);
+  // Queue the slug itself, also for an alias: the warm resolves it to the target and re-reads the target.
+  await deps.recordWarmMiss(slug);
   const failed = [liveRollup, liveRecipient, liveCanonicalState].some((s) => s === 'failed');
   return {
     kind: 'unavailable',

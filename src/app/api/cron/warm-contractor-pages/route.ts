@@ -111,7 +111,20 @@ type WarmResult = 'warmed' | 'skipped' | 'thin' | 'failed';
 async function warmSlug(slug: string, opts: { skipThin?: boolean } = {}): Promise<WarmResult> {
   // Warm the slug-resolution key first (the page's 404 gate). liveBq=true
   // is what turns a cache miss into a BQ scan + KV write.
-  const rollup = await getRollupOrSingleBySlug(slug, true);
+  let rollup = await getRollupOrSingleBySlug(slug, true);
+  let pageSlug = slug;
+  if (!rollup) {
+    // An alias has no profile of its own: warm the page it redirects to. The alias proves that page exists, so a
+    // cached "no such company" for it is out of date and is re-read (2026-12-23: government-acquisitions-inc 500s).
+    const canonical = await resolveCanonicalSlug(slug, true);
+    if (canonical) {
+      rollup = (await getRollupBySlug(canonical)) ?? (await getRollupBySlug(canonical, true, true));
+      pageSlug = canonical;
+    }
+    // BigQuery failed (quota, most likely), so we do not know: keep the slug queued and stop the drain.
+    const failedKey = canonical ? seoCacheKeys.rollupBySlug(canonical) : seoCacheKeys.canonicalOf(slug);
+    if (!rollup && bqResultState(failedKey, 0) === 'failed') return 'failed';
+  }
   if (!rollup) return 'skipped'; // slug genuinely doesn't resolve
 
   // A single subsidiary registration with its own SAM parent: warm the alias key and the parent family, so the page
@@ -155,8 +168,10 @@ async function warmSlug(slug: string, opts: { skipThin?: boolean } = {}): Promis
 
   // A previous cold crawl may have cached a 404 via ISR — force
   // regeneration now that the data keys are warm.
-  revalidatePath(`/contractors/${slug}`);
-  revalidatePath(`/contractors/${slug}/contracts`);
+  for (const s of new Set([slug, pageSlug])) {
+    revalidatePath(`/contractors/${s}`);
+    revalidatePath(`/contractors/${s}/contracts`);
+  }
   return 'warmed';
 }
 
