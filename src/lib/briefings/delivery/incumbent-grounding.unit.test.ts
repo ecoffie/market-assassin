@@ -224,6 +224,12 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     const fromList = groundIncumbent([AW, QUILLON], [AW, QUILLON]);
     expect(fromList).toBe(`${AW}; ${QUILLON}`);
     expect(incumbentNotShownAsWritten(fromList, [AW, QUILLON])).toBe(false);
+    // Codex at bbc3a13: parts are never joined into another holder whose name has no ";" there.
+    const SC = ['SUMMIT INC', 'CONSULTING LLC', 'SUMMIT CONSULTING LLC'];
+    expect(groundIncumbent('Summit; Consulting LLC', SC)).toBe('SUMMIT INC; CONSULTING LLC');
+    expect(incumbentNotShownAsWritten('Summit; Consulting LLC', SC)).toBe(false);
+    expect(groundIncumbent('Summit; Consulting LLC', ['SUMMIT CONSULTING LLC'])).toBe(NI);
+    expect(groundIncumbent('Acme; Widgets', ['ACME WIDGETS LLC', AW])).toBe(AW);
     expect(groundIncumbent(`${AW}; Fake Corp`, [AW, QUILLON])).toBe(AW);
     expect(incumbentNotShownAsWritten(`${AW}; Fake Corp`, [AW, QUILLON])).toBe(true);
   });

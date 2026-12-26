@@ -73,15 +73,22 @@ interface Reading { holders: string[]; changed: boolean }
  */
 function read(field: unknown, holders: readonly string[]): Reading {
   const byKey = new Map<string, string>();
-  for (const h of holders) { const k = holderKey(h); if (k && !byKey.has(k)) byKey.set(k, h); }
+  const bySemiKey = new Map<string, string>(); // holders whose own name has ";", keyed part by part
+  const semiKey = (parts: readonly string[]) => parts.map(holderKey).join(';');
+  for (const h of holders) {
+    const k = holderKey(h);
+    if (k && !byKey.has(k)) byKey.set(k, h);
+    const sk = semiKey(h.split(';'));
+    if (h.includes(';') && !bySemiKey.has(sk)) bySemiKey.set(sk, h);
+  }
   const entries = rawEntries(field);
   const out: string[] = [];
   let changed = entries.length === 0;
   for (const entry of entries) {
     const text = entry?.trim() ?? '';
     if (!text || NOT_A_HOLDER.test(text)) { changed = true; continue; }
-    // Split on ";", but a run of ";"-parts that is exactly one holder's own name (a holder whose name has ";") is that
-    // holder; the longest such run wins. A run never joins words across parts in any other way.
+    // Split on ";", but a run of ";"-parts that spells, part by part, a holder whose own name has ";" is that holder;
+    // the longest such run wins. Parts are never joined into any other holder's name.
     const segs = text.split(';');
     const parts: Array<string | undefined> = [];
     for (let i = 0; i < segs.length;) {
@@ -89,7 +96,9 @@ function read(field: unknown, holders: readonly string[]): Reading {
       let h: string | undefined;
       for (; j > i; j--) {
         const run = segs.slice(i, j);
-        if (run.every((x) => x.trim()) && (h = byKey.get(holderKey(run.join(';'))))) break; // an empty part is never a name
+        if (!run.every((x) => x.trim())) continue; // an empty part is never a name
+        // Several parts are one holder only where that holder's own name has ";" at the same places.
+        if ((h = run.length === 1 ? byKey.get(holderKey(run[0])) : bySemiKey.get(semiKey(run)))) break;
       }
       parts.push(h);
       i = h ? j : i + 1;
