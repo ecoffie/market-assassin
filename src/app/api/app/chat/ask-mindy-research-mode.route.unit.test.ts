@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { plannerResponse, answerStream, isPlannerCall, readSse, chatRequest, withinMs, type SseEvent } from './__fixtures__/route-harness';
-import { RESEARCH_UNAVAILABLE_MESSAGE } from '@/lib/ask-mindy/research-mode';
+import { RESEARCH_UNAVAILABLE_MESSAGE, RESEARCH_NO_ANSWER } from '@/lib/ask-mindy/research-mode';
 
 const h = vi.hoisted(() => ({
   runMcpTool: vi.fn(),
@@ -503,5 +503,42 @@ describe('research mode in the chat route', () => {
     } finally {
       delete process.env.CHAT_SSE_HEARTBEAT_MS;
     }
+  });
+
+  it('RC-MR3 / RC-MR6 through the real route: a rejected final create_document or a timed-out report step returns the report from gathered evidence, never the apology', async () => {
+    flagOn();
+    process.env.VAULT_GENERATED_FILES = 'true';
+    const isReportStep = (b: { tool_choice?: { type?: string; disable_parallel_tool_use?: boolean } }) =>
+      b.tool_choice?.type === 'auto' && b.tool_choice?.disable_parallel_tool_use === true;
+    const batch = (n: number, pfx: string) => Array.from({ length: n }, (_, i) => ({ type: 'tool_use', id: `${pfx}${i}`, name: 'find_opportunities', input: { query: 'army' } }));
+
+    // Case 1 (RC-MR3): 24 calls → forced create_document rejected by real validator (invalid_document) → first none step empty → recovery returns report.
+    let step = 0;
+    let noneStep = 0;
+    h.create.mockImplementation(async (body: { tool_choice?: { type?: string; disable_parallel_tool_use?: boolean } }) => {
+      if (isReportStep(body)) return reply([{ type: 'tool_use', id: 'doc1', name: 'create_document', input: { doc_model: {} } }], 'tool_use');
+      if (body.tool_choice?.type === 'none') {
+        noneStep++;
+        return noneStep === 1
+          ? reply([{ type: 'thinking', thinking: 'hmm' }], 'end_turn')
+          : reply([{ type: 'text', text: 'Fort Bragg facilities report from gathered evidence ($1.2M obligated).' }], 'end_turn');
+      }
+      return reply(batch(6, `mr3-${++step}-`), 'tool_use');
+    });
+    const ev3 = await ask('Make a market report on Army facilities at Fort Bragg.');
+    expect(text(ev3)).toContain('Fort Bragg facilities report');
+    expect(text(ev3)).not.toBe(RESEARCH_NO_ANSWER);
+
+    // Case 2 (RC-MR6): 24 calls → forced report step times out → text-only fallback returns report from gathered evidence.
+    h.create.mockClear();
+    step = 0;
+    h.create.mockImplementation(async (body: { tool_choice?: { type?: string; disable_parallel_tool_use?: boolean } }) => {
+      if (isReportStep(body)) throw new Error('Request timed out');
+      if (body.tool_choice?.type === 'none') return reply([{ type: 'text', text: 'Federal PPE market report from gathered evidence ($1.2M obligated).' }], 'end_turn');
+      return reply(batch(6, `mr6-${++step}-`), 'tool_use');
+    });
+    const ev6 = await ask('Build a market report on federal PPE purchases under $350,000.');
+    expect(text(ev6)).toContain('Federal PPE market report');
+    expect(text(ev6)).not.toBe(RESEARCH_NO_ANSWER);
   });
 });
