@@ -5,7 +5,12 @@ import { NextRequest } from 'next/server';
 const h = vi.hoisted(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://fake.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake';
-  return { events: [] as string[], templates: [] as Record<string, unknown>[], confirmed: (async () => ({ data: [], error: null })) as () => Promise<unknown>, sharedMs: 0, linked: 'ok' as 'ok' | 'hang', start: 0 };
+  return { events: [] as string[], templates: [] as Record<string, unknown>[], audience: (async () => []) as () => Promise<unknown[]>, readMs: 0, saveMs: 0, beforeSave: null as null | (() => void), sharedMs: 0, linked: 'ok' as 'ok' | 'hang', start: 0 };
+});
+const field = vi.hoisted(() => (r: Record<string, unknown>, c: string): unknown => {
+  const [col, key] = c.split(/->>?/);
+  const v = key ? (r[col] as Record<string, unknown> | null)?.[key] : r[c];
+  return c.includes('->>') && v != null ? String(v) : v ?? null;
 });
 const at = (e: string) => h.events.push(`${e}@${Math.round((Date.now() - h.start) / 1000)}`);
 const db = vi.hoisted(() => () => ({
@@ -14,22 +19,33 @@ const db = vi.hoisted(() => () => ({
     let patch: Record<string, unknown> | null = null;
     const q: Record<string, unknown> = {};
     for (const m of ['select', 'in', 'order', 'limit', 'abortSignal']) q[m] = () => q;
-    q.eq = (c: string, v: unknown) => { where[c] = v; return q; };
+    let linkedRead = false;
+    const pause = (ms: number) => (ms ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
+    q.select = (cols: string) => { linkedRead = cols.includes('generated_at'); return q; };
+    q.eq = q.is = (c: string, v: unknown) => { where[c] = v ?? null; return q; };
     q.update = (p: Record<string, unknown>) => { patch = p; return q; };
     q.upsert = async (row: Record<string, unknown>) => { h.templates.push(structuredClone(row)); at('stored'); return { error: null }; };
     q.then = (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) => {
-      if (table === 'user_notification_settings') {
-        return (where.agencies_source ? h.confirmed() : Promise.resolve({ data: [{ user_email: 'a@example.com', naics_codes: ['541512'], keywords: [], agencies: [] }], error: null })).then(ok, no);
-      }
-      const rows = table === 'briefing_templates' ? h.templates.filter((r) => Object.entries(where).every(([c, v]) => r[c] === v)) : [];
-      if (patch) { rows.forEach((r) => Object.assign(r, patch)); at('linked'); }
-      return Promise.resolve({ data: structuredClone(rows), error: null }).then(ok, no);
+      const run = async () => {
+        if (table === 'user_notification_settings') return { data: [{ user_email: 'a@example.com', naics_codes: ['541512'], keywords: [], agencies: [] }], error: null };
+        if (table !== 'briefing_templates') return { data: [], error: null };
+        const match = () => h.templates.filter((r) => Object.entries(where).every(([c, v]) => field(r, c) === v));
+        if (!patch) { await pause(linkedRead ? h.readMs : 0); return { data: structuredClone(match()), error: null }; }
+        h.beforeSave?.();
+        await pause(h.saveMs);
+        const rows = match();
+        rows.forEach((r) => Object.assign(r, structuredClone(patch)));
+        if (rows.length) at('linked');
+        return { data: rows.map((r) => ({ naics_profile_hash: r.naics_profile_hash })), error: null };
+      };
+      return run().then(ok, no);
     };
     return q;
   },
 }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: db }));
 vi.mock('@/lib/supabase/server-clients', () => ({ getReadClient: db }));
+vi.mock('@/lib/briefings/delivery/rollout', () => ({ fetchBriefingAudienceCandidates: () => h.audience() }));
 vi.mock('@/lib/cron/cron-request-auth', () => ({ authorizeCronRequest: async () => ({ ok: true }) }));
 vi.mock('@/lib/cron-self-report', () => ({ reportCronOutcome: async (_j: string, o: string) => { at(`reported ${o}`); } }));
 vi.mock('@/lib/briefings/pipelines/sam-gov', () => ({ fetchSamOpportunityNoticeSummaryFromCache: async () => ({ complete: true, totalMatched: 0 }) }));
@@ -50,20 +66,30 @@ vi.mock('@/lib/briefings/delivery/llm-router', async (orig) => ({
   },
 }));
 const { GET, maxDuration } = await import('./route');
+const { addLinkedPlays } = await import('@/lib/briefings/delivery/linked-plays');
 
-const ED = { naics_codes: ['541512'], agencies: ['Department of Education'] };
-const confirmed = (...rows: object[]) => async () => ({ data: rows, error: null });
+const ED = { naics_codes: ['541512'], agencies: ['Department of Education'], agencies_source: 'user_confirmed' };
+const people = (...rows: object[]) => async () => rows;
+let ended = 0;
 const run = async () => {
   h.start = Date.now();
-  const res = GET(new NextRequest('https://x/api/cron/precompute-weekly-briefings'));
+  const res = GET(new NextRequest('https://x/api/cron/precompute-weekly-briefings')).then((r) => { ended = (Date.now() - h.start) / 1000; return r; });
   await vi.runAllTimersAsync();
   return (await res).json();
 };
 const plays = () => (h.templates[0].briefing_content as { linkedPlays?: Array<{ sourceId: string }> }).linkedPlays?.map((p) => p.sourceId);
+const WEEK = '2027-01-04';
+/** A stored template with no linked plays yet. */
+const runWithoutPlays = async () => {
+  h.templates.length = 0; h.beforeSave = null; h.audience = people();
+  await run();
+  expect(h.templates[0].template_date).toBe(WEEK);
+  h.events.length = 0; h.audience = people(ED);
+};
 
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-31T20:00:00Z'));
-  h.events.length = 0; h.templates.length = 0; h.sharedMs = 0; h.linked = 'ok'; h.confirmed = confirmed(ED);
+  h.events.length = 0; h.templates.length = 0; h.sharedMs = 0; h.readMs = 0; h.saveMs = 0; h.beforeSave = null; h.linked = 'ok'; h.audience = people(ED);
   for (const m of ['log', 'warn', 'error'] as const) vi.spyOn(console, m).mockImplementation(() => undefined);
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -78,13 +104,13 @@ it('late and hanging: the template is stored on time and the run ends inside the
   h.sharedMs = 245_000; h.linked = 'hang';
   expect(await run()).toMatchObject({ templatesGenerated: 1, linkedPlays: { updated: 0, waiting: 1 } });
   expect(h.events[0]).toBe('stored@245');
-  expect((Date.now() - h.start) / 1000).toBeLessThanOrEqual(270);
+  expect(ended).toBeLessThanOrEqual(270);
   expect(maxDuration).toBe(300);
 });
 
 it('with too little time left it makes no linked call, and the next run finishes the job', async () => {
   h.sharedMs = 266_000;
-  expect(await run()).toMatchObject({ templatesGenerated: 1, linkedPlays: { updated: 0, waiting: 1 } });
+  expect(await run()).toMatchObject({ templatesGenerated: 1, linkedPlays: { updated: 0, waiting: null } });
   expect(h.events.some((e) => e.startsWith('call'))).toBe(false);
   expect(await run()).toMatchObject({ message: 'All weekly templates already generated', linkedPlays: { updated: 1, waiting: 0 } });
   expect(plays()).toEqual(['ED-1']);
@@ -93,11 +119,49 @@ it('with too little time left it makes no linked call, and the next run finishes
   expect(h.events).toEqual(['reported success@0']);
 });
 
-it('a failed, thrown or empty read of the confirmed customers never touches the template or the result', async () => {
-  const reads = [async () => ({ data: null, error: { message: 'column missing' } }), async () => { throw new Error('network'); }, confirmed()];
+it('slow database work is bounded too: the run never passes 270 seconds because of linked plays', async () => {
+  h.sharedMs = 250_000; h.readMs = 9_000; h.audience = async () => { await new Promise((r) => setTimeout(r, 9_000)); return [ED]; };
+  await run();
+  expect(ended).toBeLessThanOrEqual(270);
+  // A save that hangs is abandoned at the deadline.
+  h.templates.length = 0; h.sharedMs = 200_000; h.readMs = 0; h.audience = people(ED); h.saveMs = 100_000;
+  expect(await run()).toMatchObject({ templatesGenerated: 1, linkedPlays: { updated: 0 } });
+  expect(ended).toBeLessThanOrEqual(270);
+});
+
+it('past the deadline it does not even read', async () => {
+  h.sharedMs = 289_000; h.audience = vi.fn(people(ED));
+  await run();
+  expect(h.audience).not.toHaveBeenCalled();
+  expect(ended).toBeLessThan(291); // the template itself took 289, and the job pauses 1 second after it
+});
+
+it('two overlapping runs: the first to save wins, and the other reports no update', async () => {
+  await runWithoutPlays();
+  h.saveMs = 10;
+  const both = Promise.all([addLinkedPlays(db() as never, WEEK, Date.now() + 200_000), addLinkedPlays(db() as never, WEEK, Date.now() + 200_000)]);
+  await vi.runAllTimersAsync();
+  expect((await both).map((r) => r.updated).sort()).toEqual([0, 1]);
+  expect(h.events.filter((e) => e.startsWith('linked'))).toHaveLength(1);
+});
+
+it('a template rewritten after it was read is never replaced, even in the same millisecond', async () => {
+  for (const change of [{ generated_at: 'later' }, {}]) {
+    await runWithoutPlays();
+    h.beforeSave = () => Object.assign(h.templates[0], change, { briefing_content: { ...(h.templates[0].briefing_content as object), processingTimeMs: 77, rewritten: true } });
+    const done = addLinkedPlays(db() as never, WEEK, Date.now() + 200_000);
+    await vi.runAllTimersAsync();
+    expect(await done).toMatchObject({ updated: 0 });
+    expect(h.templates[0].briefing_content).toMatchObject({ rewritten: true });
+    expect(plays()).toBeUndefined();
+  }
+});
+
+it('a failed, hanging or empty audience read never touches the template or the result', async () => {
+  const reads = [async () => { throw new Error('network'); }, () => new Promise<never>(() => undefined), people(), people({ ...ED, agencies_source: null })];
   for (const read of reads) {
     h.templates.length = 0; h.events.length = 0;
-    const spy = vi.fn(read); h.confirmed = spy;
+    const spy = vi.fn(read); h.audience = spy;
     expect(await run()).toMatchObject({ success: true, templatesGenerated: 1, templatesFailed: 0 });
     expect(spy).toHaveBeenCalledTimes(1);
     expect(plays()).toBeUndefined();
@@ -106,7 +170,7 @@ it('a failed, thrown or empty read of the confirmed customers never touches the 
 });
 
 it('a confirmed customer in an unrelated industry causes no calls', async () => {
-  h.confirmed = confirmed({ ...ED, naics_codes: ['236220'] });
+  h.audience = people({ ...ED, naics_codes: ['236220'] });
   await run();
   expect(plays()).toBeUndefined();
   expect(h.events.some((e) => e.startsWith('call'))).toBe(false);

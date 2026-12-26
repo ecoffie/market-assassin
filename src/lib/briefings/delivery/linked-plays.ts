@@ -12,17 +12,21 @@ import { compileProfileAgencies } from '@/lib/alerts/agency-match';
 import { extractAndParseJSON, generateBriefingJson } from './llm-router';
 import { dateKeys, groundBriefingDates } from './date-grounding';
 import { usableHolders } from './incumbent-grounding';
+import { fetchBriefingAudienceCandidates, type BriefingAudienceUser } from './rollout';
 import type { PrecomputedWeeklyBriefing, WeeklyTeamingPlay } from './weekly-briefing-generator';
 
 export type LinkedTeamingPlay = WeeklyTeamingPlay & { sourceId: string };
 export type PlayOpportunity = Pick<PrecomputedWeeklyBriefing['opportunities'][number],
   'sourceId' | 'title' | 'agency' | 'subAgency' | 'incumbent' | 'value' | 'status' | 'naicsCode'>;
-export interface ConfirmedCustomer { naics_codes: string[] | null; agencies: string[] | null }
+export type AudienceMember = Pick<BriefingAudienceUser, 'naics_codes' | 'agencies' | 'agencies_source'>
 
 /** One slow answer costs its own play. The request itself is cancelled, and no fallback model is tried. */
 export const LINKED_PLAY_TIMEOUT_MS = 25_000;
+/** Kept free to save a template's plays once they are written. */
+const SAVE_MS = 5_000;
 /** With less than this left, a template waits for the next run of the job. */
-export const MIN_BUDGET_MS = 5_000;
+export const MIN_BUDGET_MS = SAVE_MS + 5_000;
+const READ_MS = 10_000;
 
 const SYSTEM = 'You are a senior GovCon capture strategist.';
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
@@ -33,11 +37,11 @@ const sector = (code: string) => String(code ?? '').replace(/\D/g, '').slice(0, 
  * The opportunities worth a play in a template with these NAICS codes: those the CONFIRMED list of a customer who can
  * be matched to that template accepts (the send falls back to a shared 3-digit NAICS prefix), by the send's own rule.
  */
-export function wantedByConfirmed(customers: ConfirmedCustomer[], templateNaics: string[]): (opp: Pick<PlayOpportunity, 'agency' | 'subAgency'>) => boolean {
+export function wantedByConfirmed(customers: AudienceMember[], templateNaics: string[]): (opp: Pick<PlayOpportunity, 'agency' | 'subAgency'>) => boolean {
   const sectors = new Set(templateNaics.map(sector).filter(Boolean));
   const lists = customers
     .filter((c) => (c.naics_codes || []).some((n) => sectors.has(sector(n))))
-    .map((c) => compileProfileAgencies(c.agencies, { agenciesSource: 'user_confirmed', matchSubAgencyToParentWhenSubTierMissing: true }))
+    .map((c) => compileProfileAgencies(c.agencies, { agenciesSource: c.agencies_source, matchSubAgencyToParentWhenSubTierMissing: true }))
     .filter((c) => c.applied);
   return (opp) => lists.some((c) => c.matches(opp.agency, opp.subAgency));
 }
@@ -49,13 +53,8 @@ RECORD (REAL USASPENDING RECORD):
 ${JSON.stringify({ title: opp.title, agency: opp.agency, subAgency: opp.subAgency, holder: opp.incumbent, value: opp.value, status: opp.status, naicsCode: opp.naicsCode }, null, 2)}
 
 Return ONLY valid JSON: { "strategyName", "whyTarget" (array), "whoToContact" (array of roles, not names), "suggestedOpener", "followUpMessage" }`;
-  const abort = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => { abort.abort(); reject(new Error('timed out')); }, timeoutMs);
-  });
   try {
-    const { text: answer } = await Promise.race([generateBriefingJson('weekly', SYSTEM, prompt, 1500, abort.signal), timeout]);
+    const { text: answer } = await within(timeoutMs, 'model', (signal) => generateBriefingJson('weekly', SYSTEM, prompt, 1500, signal));
     const { briefing: p } = groundBriefingDates(extractAndParseJSON<Record<string, unknown>>(answer), prompt, systemDates);
     if (!text(p.strategyName) || !text(p.suggestedOpener)) return null;
     return {
@@ -71,8 +70,6 @@ Return ONLY valid JSON: { "strategyName", "whyTarget" (array), "whoToContact" (a
   } catch (err) {
     console.warn(`[LinkedPlays] no play for ${opp.sourceId}:`, err instanceof Error ? err.message : err);
     return null;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -95,42 +92,61 @@ export async function generateLinkedPlays(targets: PlayOpportunity[], { timeoutM
   return plays.filter((p): p is LinkedTeamingPlay => p !== null);
 }
 
-/**
- * Add `linkedPlays` to this week's stored templates that lack them. Never throws and stops by `deadlineMs`: whatever is
- * left is picked up by the job's next run. A template is only updated if it has not been rewritten since it was read.
- */
-export async function addLinkedPlays(db: SupabaseClient, weekOf: string, deadlineMs: number): Promise<{ updated: number; waiting: number }> {
-  let updated = 0;
-  let waiting = 0;
-  try {
-    const { data: customers, error: customersError } = await db.from('user_notification_settings')
-      .select('naics_codes, agencies') // truncation-ok: a subset of the ~200 briefings_enabled customers
-      .eq('is_active', true).eq('briefings_enabled', true).eq('agencies_source', 'user_confirmed')
-      .abortSignal(AbortSignal.timeout(10_000));
-    if (customersError) throw new Error(`confirmed customers: ${customersError.message}`);
-    if (!customers?.length) return { updated, waiting };
+/** `work`, cancelled and abandoned after `ms`. The caller never waits longer, even if the work ignores the signal. */
+async function within<T>(ms: number, label: string, work: (signal: AbortSignal) => PromiseLike<T>): Promise<T> {
+  const abort = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { abort.abort(); reject(new Error(`${label}: timed out`)); }, Math.max(0, ms));
+  });
+  try { return await Promise.race([work(abort.signal), timeout]); } finally { clearTimeout(timer); }
+}
 
-    const { data: templates, error: templatesError } = await db.from('briefing_templates')
+/**
+ * Add `linkedPlays` to this week's stored templates that lack them. Never throws, and never runs past `deadlineMs`:
+ * every read, model call and save is bounded by it. Whatever is left is picked up by the job's next run. `waiting` is
+ * null when the templates were never read, so how many are left is unknown.
+ *
+ * The customers are the send's own audience, so a play is written for exactly the people who could be sent it.
+ * A save only lands on the template it was written from, and only if no other run has added plays: first one wins.
+ */
+export async function addLinkedPlays(db: SupabaseClient, weekOf: string, deadlineMs: number): Promise<{ updated: number; waiting: number | null }> {
+  let updated = 0;
+  let waiting: number | null = null;
+  const left = () => deadlineMs - Date.now();
+  try {
+    if (left() < MIN_BUDGET_MS) return { updated, waiting };
+    const audience = await within(Math.min(READ_MS, left()), 'audience', () => fetchBriefingAudienceCandidates(db));
+    const customers = audience.filter((u) => u.agencies_source === 'user_confirmed');
+    if (customers.length === 0) return { updated, waiting: 0 };
+
+    const { data: templates, error: templatesError } = await within(Math.min(READ_MS, left()), 'templates', (signal) => db.from('briefing_templates')
       .select('naics_profile, naics_profile_hash, generated_at, briefing_content') // truncation-ok: one week, one row per NAICS profile
-      .eq('template_date', weekOf).eq('briefing_type', 'weekly')
-      .abortSignal(AbortSignal.timeout(10_000));
+      .eq('template_date', weekOf).eq('briefing_type', 'weekly').abortSignal(signal));
     if (templatesError) throw new Error(`templates: ${templatesError.message}`);
 
+    waiting = 0;
     for (const t of templates ?? []) {
       const content = t.briefing_content as (PrecomputedWeeklyBriefing & { linkedPlays?: LinkedTeamingPlay[] }) | null;
       if (!content || content.linkedPlays) continue;
-      const targets = playTargets(content.opportunities, wantedByConfirmed(customers as ConfirmedCustomer[], String(t.naics_profile).match(/\d+/g) ?? []));
+      const targets = playTargets(content.opportunities, wantedByConfirmed(customers, String(t.naics_profile).match(/\d+/g) ?? []));
       if (targets.length === 0) continue;
-      const left = deadlineMs - Date.now();
-      if (left < MIN_BUDGET_MS) { waiting++; continue; }
+      if (left() < MIN_BUDGET_MS) { waiting++; continue; }
       const linkedPlays = await generateLinkedPlays(targets, {
-        timeoutMs: Math.min(LINKED_PLAY_TIMEOUT_MS, left), systemDates: [...dateKeys(weekOf), ...dateKeys(new Date().toISOString())],
+        timeoutMs: Math.min(LINKED_PLAY_TIMEOUT_MS, left() - SAVE_MS), systemDates: [...dateKeys(weekOf), ...dateKeys(new Date().toISOString())],
       });
       if (linkedPlays.length === 0) { waiting++; continue; }
-      const { error } = await db.from('briefing_templates').update({ briefing_content: { ...content, linkedPlays } })
-        .eq('naics_profile_hash', t.naics_profile_hash).eq('template_date', weekOf).eq('briefing_type', 'weekly').eq('generated_at', t.generated_at);
+      const { data: saved, error } = await within(left(), 'save', (signal) => db.from('briefing_templates')
+        .update({ briefing_content: { ...content, linkedPlays } })
+        .eq('naics_profile_hash', t.naics_profile_hash).eq('template_date', weekOf).eq('briefing_type', 'weekly')
+        // The template this was written from: not rewritten since, and no plays added by another run.
+        .eq('generated_at', t.generated_at)
+        .eq('briefing_content->>processingTimeMs', String(content.processingTimeMs))
+        .is('briefing_content->linkedPlays', null)
+        .select('naics_profile_hash').abortSignal(signal));
       if (error) throw new Error(`save: ${error.message}`);
-      updated++;
+      if (saved?.length) updated++;
+      else console.log(`[LinkedPlays] ${t.naics_profile_hash.slice(0, 8)}: another run changed this template first, left as it is`);
     }
   } catch (err) {
     console.error('[LinkedPlays] stopped, confirmed customers may get no teaming plays:', err instanceof Error ? err.message : err);

@@ -66,10 +66,11 @@ it('playTargets: trims ids, takes each once, and needs a real holder that someon
 
 it('wantedByConfirmed: a known agency on the list of a customer the template can reach', () => {
   const ed = opp('A-1');
-  const c = (agencies: string[] | null, naics: string[] | null = ['541511']) => [{ naics_codes: naics, agencies }];
+  const c = (agencies: string[], naics = ['541511'], agencies_source = 'user_confirmed') => [{ naics_codes: naics, agencies, agencies_source }];
   expect(wantedByConfirmed(c(['Department of Education']), ['541512'])(ed)).toBe(true);
   expect(wantedByConfirmed(c(['Department of Veterans Affairs']), ['541512'])(ed)).toBe(false);
   expect(wantedByConfirmed(c(['not an agency']), ['541512'])(ed)).toBe(false);
   expect(wantedByConfirmed(c(['Department of Education'], ['236220']), ['541512'])(ed)).toBe(false);
-  expect(wantedByConfirmed(c(null, null), ['541512'])(ed)).toBe(false);
+  expect(wantedByConfirmed(c([], []), ['541512'])(ed)).toBe(false);
+  expect(wantedByConfirmed(c(['Department of Education'], ['541512'], 'auto_seeded'), ['541512'])(ed)).toBe(false);
 });

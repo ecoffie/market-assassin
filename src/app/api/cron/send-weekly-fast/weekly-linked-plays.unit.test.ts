@@ -16,6 +16,11 @@ const h = vi.hoisted(() => {
     contracts: [] as object[], prompts: [] as string[], failFor: '',
   };
 });
+const at = vi.hoisted(() => (r: Record<string, unknown>, c: string): unknown => {
+  const [col, key] = c.split(/->>?/);
+  const v = key ? (r[col] as Record<string, unknown> | null)?.[key] : r[c];
+  return c.includes('->>') && v != null ? String(v) : v ?? null;
+});
 /** A small stateful table store: filters, upserts and updates really apply. */
 const db = vi.hoisted(() => () => ({
   rpc: async () => ({ error: null }),
@@ -24,11 +29,11 @@ const db = vi.hoisted(() => () => ({
     let patch: Record<string, unknown> | null = null;
     const q: Record<string, unknown> = {};
     for (const m of ['select', 'in', 'order', 'limit', 'range', 'abortSignal']) q[m] = () => q;
-    q.eq = (c: string, v: unknown) => { where.push([c, v]); return q; };
+    q.eq = q.is = (c: string, v: unknown) => { where.push([c, v]); return q; };
     q.update = (p: Record<string, unknown>) => { patch = p; return q; };
     q.upsert = async (row: Record<string, unknown>) => { (table === 'briefing_log' ? h.logged : h.templates).push(structuredClone(row)); return { error: null }; };
     q.then = (ok: (v: unknown) => unknown) => {
-      const rows = (table === 'briefing_templates' ? h.templates : table === 'user_notification_settings' ? h.users : []).filter((r) => where.every(([c, v]) => r[c] === v));
+      const rows = (table === 'briefing_templates' ? h.templates : table === 'user_notification_settings' ? h.users : []).filter((r) => where.every(([c, v]) => at(r, c) === (v ?? null)));
       if (patch) rows.forEach((r) => Object.assign(r, patch));
       return Promise.resolve({ data: structuredClone(rows), error: null }).then(ok);
     };
@@ -42,8 +47,11 @@ vi.mock('@/lib/cron-self-report', () => ({ reportCronOutcome: async () => undefi
 vi.mock('@/lib/briefings/pipelines/sam-gov', () => ({ fetchSamOpportunityNoticeSummaryFromCache: async () => ({ complete: true, totalMatched: 0 }) }));
 vi.mock('@/lib/briefings/weekly-contracts', () => ({ fetchContractsForProfile: async () => h.contracts }));
 vi.mock('@/lib/briefings/angle-history', async (orig) => ({ ...(await orig<object>()), getRecentAngles: async () => [], persistAngles: async () => undefined }));
+/** The job and the send read the same audience. `extra_naics` stands for codes that exist only in it, not in saved settings. */
+const audience = vi.hoisted(() => () => h.users.map((u) => ({ ...u, email: u.user_email, naics_codes: [...(u.naics_codes as string[]), ...((u.extra_naics as string[]) ?? [])] })));
 vi.mock('@/lib/briefings/delivery/rollout', () => ({
-  resolveBriefingAudience: async () => ({ users: h.users.map((u) => ({ ...u, email: u.user_email })), activeCohort: null }), recordBriefingProgramDelivery: async () => undefined,
+  fetchBriefingAudienceCandidates: async () => audience(),
+  resolveBriefingAudience: async () => ({ users: audience(), activeCohort: null }), recordBriefingProgramDelivery: async () => undefined,
 }));
 vi.mock('@/lib/send-email', () => ({ sendEmail: async (m: Sent) => { h.sent.push(m); } }));
 vi.mock('@/lib/engagement', () => ({ createEmailTrackingToken: async () => null, generateTrackingPixel: () => '' }));
@@ -135,4 +143,11 @@ it('a failed model call, or a contract with no real holder, leaves out that play
 it('shows at most three plays', async () => {
   h.contracts = [1, 2, 3, 4].map((n) => contract(`ED-${n}`, 0));
   expect((await week([CONFIRMED])).mail[0].log.teamingPlays.map((p) => p.playNumber)).toEqual([1, 2, 3]);
+});
+
+it('a customer matched through codes only the send\'s audience knows still gets their plays', async () => {
+  // Nothing in their saved codes; the audience adds 541511, which reaches the 541512 template by prefix.
+  const c = user('confirmed@example.com', { naics_codes: [], extra_naics: ['541511'] });
+  const { mail } = await week([UNCONFIRMED, c]);
+  expect(mail[1].log.teamingPlays.map((p) => p.sourceId)).toEqual(['ED-1', 'SSA-1']);
 });
