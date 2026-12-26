@@ -222,9 +222,9 @@ export async function GET(request: NextRequest) {
 
     for (const { table, description } of tablesToCount) {
       try {
-        const { count, error: countError } = await supabase
-          .from(table)
-          .select('*', { count: 'exact', head: true });
+        const rows = supabase.from(table).select('*', { count: 'exact', head: true });
+        // "Briefings Sent" counts sends. briefing_log also holds skipped and failed rows.
+        const { count, error: countError } = await (table === 'briefing_log' ? rows.eq('delivery_status', 'sent') : rows);
 
         databaseStats[table] = {
           count: countError ? 0 : (count || 0),

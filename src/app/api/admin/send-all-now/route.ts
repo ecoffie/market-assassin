@@ -127,6 +127,8 @@ function getSupabase() {
       .select('delivery_status')
       .eq('user_email', email)
       .eq('briefing_date', today)
+      // A skipped weekly row filed under this Monday is not a daily briefing.
+      .or('delivery_status.eq.sent,briefing_type.eq.daily')
       .single();
 
     if (existingLog?.delivery_status === 'sent') {
@@ -179,7 +181,7 @@ function getSupabase() {
       await getSupabase().from('briefing_log').update({
         delivery_status: 'sent',
         email_sent_at: new Date().toISOString(),
-      }).eq('user_email', email).eq('briefing_date', today);
+      }).eq('user_email', email).eq('briefing_date', today).eq('briefing_type', 'daily');
 
       results.sent++;
       results.sent_emails.push(email);

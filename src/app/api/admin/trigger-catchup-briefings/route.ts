@@ -61,6 +61,8 @@ export async function GET(request: NextRequest) {
     // 2026-08-23; briefing_log is 56,685 rows, but the PREDICATE is the population).
     .select('user_email, delivery_status')
     .eq('briefing_date', today)
+    // A skipped weekly row filed under this Monday is not a daily briefing.
+    .or('delivery_status.eq.sent,briefing_type.eq.daily')
     .in('delivery_status', ['sent', 'skipped']);
   if (processedError) {
     console.error('[CatchupBriefings] Could not read today’s delivery log:', processedError.message);
@@ -108,6 +110,8 @@ export async function GET(request: NextRequest) {
       // 2026-08-23); briefing_log is 56,685 rows but the PREDICATE is the population.
       .select('user_email')
       .eq('briefing_date', today)
+      // A skipped weekly row filed under this Monday is not a daily briefing.
+      .or('delivery_status.eq.sent,briefing_type.eq.daily')
       .in('delivery_status', ['sent', 'skipped']);
     if (freshProcessedError) {
       console.error('[CatchupBriefings] Could not refresh the delivery log:', freshProcessedError.message);
@@ -185,7 +189,7 @@ export async function GET(request: NextRequest) {
         await supabase.from('briefing_log').update({
           delivery_status: 'sent',
           email_sent_at: new Date().toISOString(),
-        }).eq('user_email', user.email).eq('briefing_date', today);
+        }).eq('user_email', user.email).eq('briefing_date', today).eq('briefing_type', 'daily');
 
         totalSent++;
         console.log(`[CatchupBriefings] ✅ Sent to ${user.email}`);

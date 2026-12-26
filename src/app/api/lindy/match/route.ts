@@ -123,6 +123,7 @@ function getSupabase() {
       .from('briefing_log')
       .select('briefing_data')
       .eq('user_email', email)
+      .or('briefing_type.neq.weekly,delivery_status.is.null,delivery_status.neq.skipped') // not a briefing they got
       .order('briefing_date', { ascending: false })
       .limit(1)
       .single();

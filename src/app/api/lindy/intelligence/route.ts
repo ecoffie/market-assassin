@@ -190,6 +190,7 @@ function getSupabase() {
         .from('briefing_log')
         .select('briefing_date, tools_included, briefing_data, generated_at')
         .eq('user_email', email)
+        .or('briefing_type.neq.weekly,delivery_status.is.null,delivery_status.neq.skipped') // not a briefing they got
         .order('briefing_date', { ascending: false })
         .limit(days * 2); // Get more in case of mixed types
       if (briefingsErr) console.error('[lindy/intelligence] briefing_log query error:', briefingsErr.message);

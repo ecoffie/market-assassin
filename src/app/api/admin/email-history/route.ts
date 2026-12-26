@@ -121,13 +121,15 @@ export async function GET(request: NextRequest) {
     // Get total briefings count
     const { count: briefingCount } = await supabase
       .from('briefing_log')
-      .select('*', { count: 'exact', head: true });
+      .select('*', { count: 'exact', head: true })
+      .neq('delivery_status', 'skipped'); // a skipped row is not an email
     totalBriefings = briefingCount || 0;
 
     // Get 7-day stats for briefings
     const { data: recentBriefings } = await supabase
       .from('briefing_log')
       .select('delivery_status')
+      .neq('delivery_status', 'skipped')
       .gte('briefing_date', sevenDaysAgo);
 
     if (recentBriefings) {

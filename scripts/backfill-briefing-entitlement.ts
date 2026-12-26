@@ -89,7 +89,9 @@ async function main() {
   // RECENCY, not lifetime count: 1,455 addresses appear in briefing_log but
   // only 135 received one in the last 30 days. Grandfathering on "ever
   // received" would revive 1,320 dormant accounts.
-  const log = await all<{ user_email: string; briefing_date: string | null }>('briefing_log', 'user_email, briefing_date');
+  // Only a sent row is a delivery: a skipped or failed row means nothing was received.
+  const log = (await all<{ user_email: string; briefing_date: string | null; delivery_status: string | null }>('briefing_log', 'user_email, briefing_date, delivery_status'))
+    .filter((r) => r.delivery_status === 'sent');
   const lastBriefing = new Map<string, string>();
   for (const r of log) {
     const e = String(r.user_email || '').toLowerCase().trim();

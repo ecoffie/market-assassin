@@ -149,6 +149,7 @@ export async function GET(request: NextRequest) {
       supabase
         .from('briefing_log')
         .select('user_email, briefing_date, briefing_type')
+        .eq('delivery_status', 'sent')
         .gte('briefing_date', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0])
         .limit(10000),
 

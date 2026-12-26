@@ -114,6 +114,8 @@ async function fetchUserContext(email: string): Promise<ChatContext> {
       .from('briefing_log')
       .select('briefing_date, briefing_content, items_count')
       .eq('user_email', email)
+      // A skipped weekly row is not a briefing the customer got (same rule as /api/briefings/latest).
+      .or('briefing_type.neq.weekly,delivery_status.is.null,delivery_status.neq.skipped')
       .order('briefing_date', { ascending: false })
       .limit(MAX_CONTEXT_DAYS),
   ]);
