@@ -16,14 +16,17 @@ export interface BoundaryProfile { user_email: string; agencies: string[] | null
  * `at` = when it was actually sent (a retry keeps its original alert_date). `count` = items the row says it had.
  * `extraItems` = delivered items the row's `count` does not cover (a briefing's deadlines-this-week). They are
  * judged like `items`, de-duplicated against them, and never change the recorded-vs-counted check.
+ * `plays` / `signals` = a briefing's teaming plays and market signals. Each is judged by the opportunity its
+ * `sourceId` names. One that names none is `unjudged`: its wording is never used to decide.
  */
-export interface DeliveryRow { user_email: string; at: string; surface: string; items: unknown; count?: number | null; extraItems?: unknown }
+export interface DeliveryRow { user_email: string; at: string; surface: string; items: unknown; count?: number | null; extraItems?: unknown; plays?: unknown; signals?: unknown }
 export type BuyerById = Map<string, { department: string | null; sub_tier: string | null }>;
 
 /** `<type> alert` from alert_log, `<type> briefing` from briefing_log. */
 export const BOUNDARY_SURFACES = ['daily alert', 'daily briefing', 'weekly alert', 'weekly briefing'];
 
-export interface BoundaryCount { customers: number; deliveries: number; judged: number; outside: number; unjudged: number; customersOutside: number }
+/** `plays` and `signals` are how many were delivered. They are also in `judged`, `outside` and `unjudged`. */
+export interface BoundaryCount { customers: number; deliveries: number; judged: number; outside: number; unjudged: number; customersOutside: number; plays: number; signals: number }
 
 /**
  * The profile seeder writes at most 10 agencies. A longer list of unknown origin is NOT proof the customer
@@ -60,6 +63,8 @@ export function deliveredItems(items: unknown): unknown[] {
     : [];
 }
 
+const objects = (v: unknown): object[] => (Array.isArray(v) ? v.filter((i) => !!i && typeof i === 'object') : []);
+
 const key = (e: string) => String(e ?? '').trim().toLowerCase();
 
 const itemKey = (item: unknown): string => {
@@ -76,7 +81,7 @@ export function auditAgencyBoundary(
   const compiled = new Map(profiles
     .map((p) => [key(p.user_email), compileProfileAgencies(p.agencies, { agenciesSource: p.agencies_source })] as const)
     .filter(([, c]) => c.applied));
-  const empty = () => ({ customers: new Set<string>(), outsideBy: new Set<string>(), deliveries: 0, judged: 0, outside: 0, unjudged: 0 });
+  const empty = () => ({ customers: new Set<string>(), outsideBy: new Set<string>(), deliveries: 0, judged: 0, outside: 0, unjudged: 0, plays: 0, signals: 0 });
   const acc: Record<string, { before: ReturnType<typeof empty>; after: ReturnType<typeof empty> }> = {};
   // Every surface reports, so one with no deliveries reads as unmeasured instead of vanishing from the result.
   for (const s of BOUNDARY_SURFACES) acc[s] = { before: empty(), after: empty() };
@@ -102,7 +107,8 @@ export function auditAgencyBoundary(
       seen.add(k);
       return true;
     });
-    for (const item of [...items, ...extra]) {
+    /** true = inside, false = outside, null = cannot tell. */
+    const judge = (item: unknown): boolean | null => {
       const buyer = buyers.get(deliveredNoticeId(item) ?? '');
       let inside: boolean;
       if (buyer && (buyer.department || buyer.sub_tier)) inside = boundary.matches(buyer.department, buyer.sub_tier);
@@ -118,16 +124,28 @@ export function auditAgencyBoundary(
         const id = agency ? profileAgencyIdentity(agency) : null;
         const isBareDept = Boolean(id?.toptier) && !sub;
         if (!inside && (!id?.parentToptier || (isBareDept && boundary.resolved.some((r) => r.parentToptier === id.toptier)))) {
-          c.unjudged++;
-          continue;
+          return null;
         }
       }
+      return inside;
+    };
+    const tally = (inside: boolean | null) => {
+      if (inside === null) { c.unjudged++; return; }
       c.judged++;
       if (!inside) { c.outside++; c.outsideBy.add(customer); }
+    };
+    const delivered = [...items, ...extra];
+    delivered.forEach((item) => tally(judge(item)));
+    const plays = objects(d.plays), signals = objects(d.signals);
+    c.plays += plays.length;
+    c.signals += signals.length;
+    for (const p of [...plays, ...signals]) {
+      const id = deliveredNoticeId(p);
+      tally(id ? judge(delivered.find((i) => deliveredNoticeId(i) === id) ?? { sourceId: id }) : null);
     }
   }
   const out = (c: ReturnType<typeof empty>): BoundaryCount => ({
-    customers: c.customers.size, deliveries: c.deliveries, judged: c.judged, outside: c.outside, unjudged: c.unjudged, customersOutside: c.outsideBy.size,
+    customers: c.customers.size, deliveries: c.deliveries, judged: c.judged, outside: c.outside, unjudged: c.unjudged, customersOutside: c.outsideBy.size, plays: c.plays, signals: c.signals,
   });
   return Object.fromEntries(Object.entries(acc).map(([k, v]) => [k, { before: out(v.before), after: out(v.after) }]));
 }
