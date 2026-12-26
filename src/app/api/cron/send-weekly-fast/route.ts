@@ -22,6 +22,7 @@ import { createEmailTrackingToken, generateTrackingPixel } from '@/lib/engagemen
 import { sanitizeBriefingCalendar } from '@/lib/briefings/calendar-sanitize';
 import { sanitizeWeeklyOpportunities } from '@/lib/briefings/opportunity-sanitize';
 import { filterByProfileAgencies } from '@/lib/alerts/agency-match';
+import { keepLinkedToOpportunities } from '@/lib/briefings/linked-items';
 import { isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
 
 const BATCH_SIZE = 200; // Increased for better coverage
@@ -75,6 +76,8 @@ interface WeeklyOpportunity {
 }
 
 interface WeeklyTeamingPlay {
+  /** The opportunity this play is about. Today's templates do not record one. */
+  sourceId?: string;
   playNumber: number;
   strategyName: string;
   targetCompany: string;
@@ -88,7 +91,8 @@ interface WeeklyBriefing {
   weekOf: string;
   opportunities: WeeklyOpportunity[];
   teamingPlays: WeeklyTeamingPlay[];
-  marketSignals: { headline: string; source: string; implication: string; actionRequired: boolean }[];
+  /** `sourceId`: as on a play. */
+  marketSignals: { sourceId?: string; headline: string; source: string; implication: string; actionRequired: boolean }[];
   calendar: { sourceId?: string; date: string; event: string; type: string; priority: string }[];
 }
 
@@ -419,6 +423,17 @@ function getSupabase() {
         briefing.calendar = keptSourceIds
           ? calendar.kept.filter((item) => !item.sourceId || keptSourceIds.has(item.sourceId))
           : calendar.kept;
+        // Plays and signals are written for the whole template, not for this customer. When the customer's agency
+        // list is enforced, only one linked to an opportunity that passed it is shown, emailed and logged.
+        if (keptSourceIds) {
+          const plays = keepLinkedToOpportunities(briefing.teamingPlays, keptSourceIds);
+          const signals = keepLinkedToOpportunities(briefing.marketSignals, keptSourceIds);
+          briefing.teamingPlays = plays.kept;
+          briefing.marketSignals = signals.kept;
+          if (plays.dropped + signals.dropped > 0) {
+            console.log(`[SendWeeklyFast] ${user.email}: omitted ${plays.dropped} teaming plays and ${signals.dropped} market signals not linked to a kept opportunity`);
+          }
+        }
         if (calendar.dropped.length > 0) {
           console.log(`[SendWeeklyFast] ${user.email}: omitted ${calendar.dropped.length} ungrounded calendar dates`);
         }
@@ -426,7 +441,7 @@ function getSupabase() {
         // Generate email HTML
         // Open/click tracking — see send-briefings-fast for why this was missing.
         const tokenResult = await createEmailTrackingToken(user.email, 'weekly_deep_dive', today.toISOString().split('T')[0]);
-        const emailHtml = generateWeeklyEmailHtml(briefing, tokenResult?.token);
+        const emailHtml = generateWeeklyEmailHtml(briefing, tokenResult?.token, { hideEmptyPlays: agencyFilteredOpps.applied });
         const emailText = generateWeeklyEmailText(briefing);
 
         await sendEmail({
@@ -528,7 +543,7 @@ function getSupabase() {
   }
 }
 
-function generateWeeklyEmailHtml(briefing: WeeklyBriefing, trackingToken?: string): string {
+function generateWeeklyEmailHtml(briefing: WeeklyBriefing, trackingToken?: string, { hideEmptyPlays = false } = {}): string {
   const preferencesUrl = MINDY_APP_URL;
 
   return `
@@ -621,7 +636,7 @@ function generateWeeklyEmailHtml(briefing: WeeklyBriefing, trackingToken?: strin
       `).join('')}
     </div>
 
-    <div class="section" style="background: #f0fdf4;">
+    ${hideEmptyPlays && briefing.teamingPlays.length === 0 ? '' : `<div class="section" style="background: #f0fdf4;">
       <div class="section-header">
         <h2>🤝 TEAMING PLAYS</h2>
       </div>
@@ -636,7 +651,7 @@ function generateWeeklyEmailHtml(briefing: WeeklyBriefing, trackingToken?: strin
           </div>
         </div>
       `).join('')}
-    </div>
+    </div>`}
 
     ${briefing.marketSignals?.length > 0 ? `
       <div class="section" style="background: #f8fafc;">
