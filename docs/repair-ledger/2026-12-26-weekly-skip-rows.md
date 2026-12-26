@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-12-26 | Weekly briefing send: silent misses | A customer with no NAICS, no template, or no opportunities left got no weekly email and no `briefing_log` row, so the miss could not be seen. Each now leaves one row with `delivery_status` skipped and one reason in `error_message`. The dedup read counts only `sent`, so the retry queue can still send that week. | `recordWeeklySkip(getSupabase(), user.email, weekOf, 'no NAICS')` → `src/app/api/cron/send-weekly-fast/route.ts` | Real send route against an in-memory log. No live row checked. | PR |

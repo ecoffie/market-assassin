@@ -66,6 +66,7 @@ export async function findExpiringEntitlements(
     const { data, error } = await supabase
       .from('briefing_log')
       .select('user_email, briefing_date')
+      .eq('delivery_status', 'sent')
       .gte('briefing_date', cutoff)
       .range(from, from + 999);
     if (error) return { findings: [], checked: rows.length, error: error.message };

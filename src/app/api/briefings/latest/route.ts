@@ -60,6 +60,8 @@ function getSupabase() {
     .select('id, briefing_date, briefing_type, briefing_content, items_count, created_at')
     .eq('user_email', auth.email!)
     .lte('briefing_date', today)
+    // A skipped weekly row records that nothing was sent. It is for us, not a briefing to open.
+    .or('briefing_type.neq.weekly,delivery_status.is.null,delivery_status.neq.skipped')
     .order('briefing_date', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(days);

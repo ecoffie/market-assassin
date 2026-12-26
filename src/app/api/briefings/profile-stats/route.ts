@@ -306,6 +306,7 @@ export async function GET(request: NextRequest) {
       .from('briefing_log')
       .select('id', { count: 'exact', head: true })
       .eq('user_email', email)
+      .eq('delivery_status', 'sent')
       .gte('briefing_date', weekAgoStr);
 
     return NextResponse.json({

@@ -15,6 +15,7 @@ const OTHER = 'other-pro@example.com';
 const GOOGLE_JWT = 'google-oauth-session-jwt';
 const LEVEL: Record<string, string> = { [PRO]: 'pro', [TEAM]: 'pro', [OTHER]: 'pro', [FREE]: 'free' };
 const reads: string[] = [];
+const orFilters: string[] = [];
 const kvStore = new Map<string, unknown>();
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -27,7 +28,7 @@ vi.mock('@supabase/supabase-js', () => ({
     from: () => {
       const st: { email?: string } = {};
       const b: Record<string, unknown> = {
-        select: () => b, lte: () => b, order: () => b,
+        select: () => b, lte: () => b, or: (f: string) => { orFilters.push(f); return b; }, order: () => b,
         eq: (c: string, v: string) => { if (c === 'user_email') st.email = v; return b; },
         limit: async () => {
           reads.push(st.email!);
@@ -61,7 +62,7 @@ beforeAll(async () => {
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'x';
   tokenFor = (await import('@/lib/two-factor-session')).createMIAuthSessionToken;
 });
-beforeEach(() => { reads.length = 0; kvStore.clear(); });
+beforeEach(() => { reads.length = 0; orFilters.length = 0; kvStore.clear(); });
 afterEach(() => { vi.useRealTimers(); });
 
 async function latest(email: string, headers: Record<string, string> = {}) {
@@ -105,6 +106,10 @@ describe('verified sessions keep exactly their entitlement', () => {
     const r = await latest(PRO, { 'x-mi-auth-token': tokenFor(PRO) });
     expect(r.status).toBe(200);
     expect(reads).toEqual([PRO]);
+  });
+  it('a skipped weekly row is not offered as a briefing to open', async () => {
+    await latest(PRO, { 'x-mi-auth-token': tokenFor(PRO) });
+    expect(orFilters).toEqual(['briefing_type.neq.weekly,delivery_status.is.null,delivery_status.neq.skipped']);
   });
   it('Team (Supabase/Google session) → 200', async () => {
     const r = await latest(TEAM, { authorization: `Bearer ${GOOGLE_JWT}` });

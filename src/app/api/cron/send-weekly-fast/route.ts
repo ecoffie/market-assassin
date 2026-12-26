@@ -268,6 +268,7 @@ function getSupabase() {
   let briefingsSkipped = 0;
   let briefingsFailed = 0;
   let noTemplateCount = 0;
+  let noNaicsCount = 0;
   const errors: string[] = [];
   let activeCohortId: string | null = null;
 
@@ -314,7 +315,7 @@ function getSupabase() {
 
     // Step 2: Get users to process
     const audienceResolution = await resolveBriefingAudience(getSupabase());
-    let usersToProcess = audienceResolution.users.filter(u => u.naics_codes.length > 0);
+    let usersToProcess = audienceResolution.users;
     activeCohortId = audienceResolution.activeCohort?.id || null;
 
     // Internal test accounts never receive a scheduled briefing; an explicit
@@ -342,7 +343,8 @@ function getSupabase() {
       .select('user_email')
       .eq('briefing_date', weekOf)
       .eq('briefing_type', 'weekly')
-      .in('delivery_status', ['sent', 'skipped']);
+      // Only a send closes the week. A 'skipped' row records a miss; the retry queue and catch-up must still try it.
+      .eq('delivery_status', 'sent');
 
     // FAIL CLOSED on a dedup-query error (silent-failure follow-up, 2026-07-28): if this fails and we
     // swallow it, sentEmails is empty → every already-sent user re-sent a DUPLICATE weekly briefing.
@@ -356,9 +358,14 @@ function getSupabase() {
     }
 
     const sentEmails = new Set((sentThisWeek || []).map((s: { user_email: string }) => s.user_email));
-    usersToProcess = usersToProcess
-      .filter(u => !sentEmails.has(u.email))
-      .slice(0, BATCH_SIZE);
+    const unsent = usersToProcess.filter(u => !sentEmails.has(u.email));
+
+    // Templates are matched by NAICS, so a customer with none can never get one. Recorded outside the send batch.
+    for (const user of unsent.filter(u => u.naics_codes.length === 0)) {
+      noNaicsCount++;
+      await recordWeeklySkip(getSupabase(), user.email, weekOf, 'no NAICS');
+    }
+    usersToProcess = unsent.filter(u => u.naics_codes.length > 0).slice(0, BATCH_SIZE);
 
     console.log(`[SendWeeklyFast] Processing ${usersToProcess.length} users`);
 
@@ -379,6 +386,7 @@ function getSupabase() {
 
         if (!template) {
           noTemplateCount++;
+          await recordWeeklySkip(getSupabase(), user.email, weekOf, 'no template');
           await queueForRetry(getSupabase(), user.email, userNaics, 'No matching template (exact or prefix)', weekOf);
           continue;
         }
@@ -386,6 +394,7 @@ function getSupabase() {
         const templateBriefing = template.briefing_content as WeeklyBriefing;
         if (!templateBriefing) {
           briefingsSkipped++;
+          await recordWeeklySkip(getSupabase(), user.email, weekOf, 'no template');
           continue;
         }
         // Clone per user so agency/sanitization filtering never mutates the shared template map.
@@ -414,6 +423,7 @@ function getSupabase() {
         }
         if (briefing.opportunities.length === 0) {
           briefingsSkipped++;
+          await recordWeeklySkip(getSupabase(), user.email, weekOf, 'no opportunities');
           continue;
         }
         const calendar = sanitizeBriefingCalendar(briefing.calendar || []);
@@ -463,6 +473,7 @@ function getSupabase() {
           items_count: briefing.opportunities.length,
           tools_included: ['weekly_deep_dive', matchType === 'exact' ? 'pre_computed_template' : 'prefix_fallback_template'],
           delivery_status: 'sent',
+          error_message: null, // clears an earlier skip reason for the same week
           email_sent_at: new Date().toISOString(),
         }, { onConflict: 'user_email,briefing_date,briefing_type' });
 
@@ -500,7 +511,7 @@ function getSupabase() {
     }
 
     const elapsed = Date.now() - startTime;
-    console.log(`[SendWeeklyFast] Complete: ${briefingsSent} sent (${prefixMatchCount} prefix), ${noTemplateCount} no template`);
+    console.log(`[SendWeeklyFast] Complete: ${briefingsSent} sent (${prefixMatchCount} prefix), ${noTemplateCount} no template, ${noNaicsCount} no NAICS`);
 
     return NextResponse.json({
       success: true,
@@ -508,6 +519,7 @@ function getSupabase() {
       briefingsSkipped,
       briefingsFailed,
       noTemplateCount,
+      noNaicsCount,
       prefixMatchCount,
       templatesAvailable: templates.length,
       prefixMappings: prefixMap.size,
@@ -727,4 +739,46 @@ function generateWeeklyEmailText(briefing: WeeklyBriefing): string {
   }
 
   return text;
+}
+
+/** Why a customer got no weekly briefing. Written to briefing_log.error_message, one reason per row. */
+type WeeklySkipReason = 'no NAICS' | 'no template' | 'no opportunities';
+
+/**
+ * Record a miss so it can be seen. Never a send: no email_sent_at, no items, and the dedup read looks for
+ * 'sent' only, so a later run or retry in the same week still reaches this customer and replaces the row.
+ */
+async function recordWeeklySkip(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  userEmail: string,
+  weekOf: string,
+  reason: WeeklySkipReason
+): Promise<void> {
+  // Never throws: a failed record must not stop the customers after this one.
+  let error: { message: string } | null;
+  try {
+    ({ error } = await supabase.from('briefing_log').upsert({
+      user_email: userEmail,
+      briefing_date: weekOf,
+      briefing_type: 'weekly',
+      briefing_content: null,
+      items_count: 0,
+      tools_included: [],
+      delivery_status: 'skipped',
+      error_message: reason,
+      email_sent_at: null,
+    }, { onConflict: 'user_email,briefing_date,briefing_type' }));
+  } catch (err) {
+    error = { message: err instanceof Error ? err.message : String(err) };
+  }
+  if (!error) return;
+  console.error(`[SendWeeklyFast] Could not record the skip (${reason}) for ${userEmail}:`, error.message);
+  await logToolError({
+    tool: ToolNames.BRIEFINGS,
+    errorType: ErrorTypes.INTERNAL,
+    errorMessage: `Weekly skip row not written (${reason}): ${error.message}`,
+    userEmail,
+    requestPath: '/api/cron/send-weekly-fast',
+  }).catch(() => {});
 }
