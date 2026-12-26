@@ -1891,6 +1891,8 @@ function mindyDayBannerHtml(): string {
     siteUrl: MINDY_SITE_URL,
     naicsCodes: user.naics_codes,
     moreCount,
+    // The first notice already in this email: the link opens it (its own "View opportunity" address), not the Map.
+    firstNoticeId: shownOpps.find((o) => o.noticeId)?.noticeId ?? null,
   });
 
   // REMOVED (Eric 2026-08-06): the green market-breadth banner + its upsell CTA. It pushed
