@@ -1,0 +1,195 @@
+{
+  "notice_id": "44206576bc1346b9bd9f981174430b7f",
+  "solicitation_number": "FA521527Q0002",
+  "label": "BAFS Construction Material and Delivery",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-13",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-13, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "97f92b4d9e1312dd1931dd6b9dacff6287d7f9cf1b64d9ed9c88b0fadb4cee8e",
+      "chars": 5611
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "c36675f83828b0a2b4fb5252447289bce5a5c0b7bb754b22f6f4a08990829860",
+      "chars": 2140
+    },
+    {
+      "document_id": "452cedd24c9d4abdad04f8a64fbc6c36",
+      "filename": "Attach+1+-+Performance+Work+Statement.pdf",
+      "sha256": "070c7ebedf3a5dea3582e3f7e4390c7652fe4565fb4342d0f0120aa4338f0902",
+      "chars": 5613
+    },
+    {
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "filename": "Attach+4+-+SF1449.pdf",
+      "sha256": "2fd3a6d6653c4e0ff9d33ff65d86535f27afb0198b31fea277d411717e0dfa00",
+      "chars": 46770
+    },
+    {
+      "document_id": "9bdf43aed88044b2ae9294126d4a2346",
+      "filename": "Attach+2+-+SCA+Wage+Determination.pdf",
+      "sha256": "7d06a7f0476b23193cba211c8c9106fca783efe71b8cc34f2b152e5d80af656c",
+      "chars": 29965
+    },
+    {
+      "document_id": "a060efdc7b5942f4ad0618ce03838ba6",
+      "filename": "Attach+3+-+Price+Proposal+Spreadsheet.xlsx",
+      "sha256": "d17d893ae9980b1789494ae41960647acc28ee2918c64b6013a5d2d264447b76",
+      "chars": 1017
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "Material must conform strictly to ASTM D2940 / D2940M (Standard Specification for Graded\nAggregate Material for Bases or Subbases for Highways or Airports) and Hawaii Department of\nTransportation (HDOT) Highways Division Standard Specifications for Road and Bridge\nConstruction, Section 703.06 (Aggregate for Untreated Base).",
+      "region": "Notice SOW text @ 10%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "Aggregate must have a maximum Los Angeles (LA) Abrasion loss of 500 revolutions in\naccordance with ASTM C131 / AASHTO T 96 to prevent aggregate degradation and crushing\ninto dust under heavy 80,000-lb construction and emergency vehicle wheel loads.",
+      "region": "Notice SOW text @ 47%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "Material must be tailgate-dumped or stockpiled along designated stations of the active Tinker\nBridge Bypass Corridor as directed by on-site Bellows CE pavement personnel.",
+      "region": "Notice SOW text @ 59%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Every truck delivery must provide a printed, automated scale weight ticket certified under NIST\nHandbook 44 showing gross, tare, and net weights.",
+      "region": "Notice SOW text @ 67%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "The vendor must provide a Certified Quarry Quality Control Sieve Analysis Report dated\nwithin sixty (60) calendar days of delivery verifying full compliance with ASTM D2940 and\nHDOT Section 703.06 standards.",
+      "region": "Notice SOW text @ 80%"
+    },
+    {
+      "id": "A06",
+      "document_id": "notice_description",
+      "category": "other",
+      "sentence": "The aggregate shall comply with ASTM D2940/D2940M and Hawaii Department of Transportation (HDOT) Highways Division Standard Specifications, Section 703.06.",
+      "region": "Notice description @ 52%"
+    },
+    {
+      "id": "A07",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "other",
+      "sentence": "CONTRACTOR IS REQUIRED TO SIGN THIS DOCUMENT AND RETURN COPIES TO\nISSUING OFFICE.",
+      "region": "Attach+4+-+SF1449.pdf @ 5%"
+    },
+    {
+      "id": "A08",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "pricing",
+      "sentence": "or task or delivery order:\n(1) The Contractor shall submit payment requests using the following document type(s):\t\nDocument type.",
+      "region": "Attach+4+-+SF1449.pdf @ 16%"
+    },
+    {
+      "id": "A09",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "pricing",
+      "sentence": "(iv) For performance based payments, submit a performance based payment request.",
+      "region": "Attach+4+-+SF1449.pdf @ 18%"
+    },
+    {
+      "id": "A10",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "pricing",
+      "sentence": "(**Contracting Officer: If the contract provides for progress payments or performance-based payments, insert the DoDAAC for the contract administration office assigned\nthe functions under FAR 42.302(a)(13).)\n(4) The Contractor shall ensure a payment request includes documentation appropriate to the type of payment request in accordance with the\t\nPayment request.",
+      "region": "Attach+4+-+SF1449.pdf @ 20%"
+    },
+    {
+      "id": "A11",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "technical",
+      "sentence": "Work performed by the HUBZone small business parties to the joint venture must be more than\nadministrative functions.",
+      "region": "Attach+4+-+SF1449.pdf @ 25%"
+    },
+    {
+      "id": "A12",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "technical",
+      "sentence": "(b) The Contractor shall deliver all items under a contract line, subline, or exhibit\nline item.",
+      "region": "Attach+4+-+SF1449.pdf @ 39%"
+    },
+    {
+      "id": "A13",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "technical",
+      "sentence": "The\ncontractor shall use an automatic identification technology device for this verification that has been programmed to the requirements of Appendix A, MILSTD-130, latest\nversion.",
+      "region": "Attach+4+-+SF1449.pdf @ 49%"
+    },
+    {
+      "id": "A14",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "other",
+      "sentence": "If WAWF is not\nrequired by this contract, and the contractor is not using WAWF, follow the procedures at http://dodprocurementtoolbox.com/site/uidregistry/.",
+      "region": "Attach+4+-+SF1449.pdf @ 56%"
+    },
+    {
+      "id": "A15",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "other",
+      "sentence": "b) Before consulting with an ombudsman, interested parties must first address their concerns, issues, disagreements, and/or recommendations to the contracting officer for\nresolution.",
+      "region": "Attach+4+-+SF1449.pdf @ 60%"
+    },
+    {
+      "id": "A16",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "technical",
+      "sentence": "Contractor personnel are required to wear or prominently display installation identification badges or contractor-furnished,\ncontractor identification badges while visiting or performing work on the installation.",
+      "region": "Attach+4+-+SF1449.pdf @ 63%"
+    },
+    {
+      "id": "A17",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "technical",
+      "sentence": "When work under this contract requires unescorted entry to controlled or restricted areas, the contractor shall comply with requirements to comply with DAFI 31-101,\nIntegrated Defense, andDODMAN5200.02_DAFMAN 16-1405 , Air Force Personnel Security Program citing the appropriate paragraphs as applicable.",
+      "region": "Attach+4+-+SF1449.pdf @ 66%"
+    },
+    {
+      "id": "A18",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "admin",
+      "sentence": "Country of origin\n____________ ____________\n____ ____\n____ ____\n[List as necessary]\n(c)\n(1) The Offeror shall list those supplies that are foreign end products (other than those listed in paragraph (b) of this provision) as defined in the clause of this solicitation\nentitled \"Buy American-Free Trade Agreements-Israeli Trade Act.\"\nOther Foreign End Products:\nLine Item No.",
+      "region": "Attach+4+-+SF1449.pdf @ 83%"
+    },
+    {
+      "id": "A19",
+      "document_id": "5699b86499e54f6ab6e883bb5ce1d0a3",
+      "category": "evaluation",
+      "sentence": "The Government will evaluate offers for award purposes by adding the total price for all options to the total price for the basic requirement.",
+      "region": "Attach+4+-+SF1449.pdf @ 98%"
+    },
+    {
+      "id": "A20",
+      "document_id": "a060efdc7b5942f4ad0618ce03838ba6",
+      "category": "pricing",
+      "sentence": "The Unit Price must be rounded to whole dollars.",
+      "region": "Attach+3+-+Price+Proposal+Spreadsheet.xlsx @ 27%"
+    }
+  ]
+}

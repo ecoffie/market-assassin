@@ -1,0 +1,183 @@
+{
+  "notice_id": "2a1c0a0241674570abfbf63dc7cb1488",
+  "solicitation_number": "FA560626QA022",
+  "label": "Purchase of snow removal trucks",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-13",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-13, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "documents": [
+    {
+      "document_id": "notice_sow",
+      "filename": "Notice SOW text",
+      "sha256": "94179e0e88672eea487dff222c79e9f1ac8c9030ebcfaa706f4028378ffb013d",
+      "chars": 26038
+    },
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "9e94035b7e2ab680ecd6afc56e0d8bb6422ef3ee65d22277e8f3c053435db221",
+      "chars": 458
+    },
+    {
+      "document_id": "723cad7f344d42d0a7a18ab4ae5367a9",
+      "filename": "Combined_Synopsis_Solicitation+FA560626QA022.pdf",
+      "sha256": "f2c38fa62f1179e153247690766714aecd85554aecf78a9a5452a003a7a95b67",
+      "chars": 26040
+    },
+    {
+      "document_id": "a60dde8b08a449ca9cc1341819fb038a",
+      "filename": "Charateristics+Snow+Removal+Trucks.pdf",
+      "sha256": "d3c7693a5491108c81fec466f7e470fc3df2c8e82dbfa84914a94db844e4a298",
+      "chars": 80
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_sow",
+      "category": "pricing",
+      "sentence": "Contract Type: [X] Firm-Fixed-Price (FFP) [] Fixed-Price w/ EPA [] Time-and-Materials/Labor-Hour (D&F\nrequired)\nAcquisition Value: [] At or Below SAT ($350,000) [X] > SAT, ≤ $9M (simplified procedures) [] > $9M (other\nprocedures per FAR 12.201-2)\nPriority Source Check (RFO 12.101 / RFO Part 8): [] Commercial item available from a priority source\n(FSS/GWAC) – use that source.",
+      "region": "Notice SOW text @ 4%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "All\nrequired adjustments on vehicles and equipment shall be performed in advance and shall be included in the offer.",
+      "region": "Notice SOW text @ 9%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "The trucks shall be delivered with all attachments installed and ready to use for snow removal.",
+      "region": "Notice SOW text @ 9%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_sow",
+      "category": "technical",
+      "sentence": "Each truck shall be\ndelivered with a compatible trailer.",
+      "region": "Notice SOW text @ 9%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "All items shall meet the requirements of the local German road traffic regulations, general work\nsafety regulations and UVV (Unfallverhuetungsvorschrift/Accident Prevention Regulation, single and\ncombination).",
+      "region": "Notice SOW text @ 10%"
+    },
+    {
+      "id": "A06",
+      "document_id": "notice_sow",
+      "category": "evaluation",
+      "sentence": "An\nevaluation plan, scored quotations, or competitive range are NOT required under simplified procedures (RFO\n12.201-1).",
+      "region": "Notice SOW text @ 19%"
+    },
+    {
+      "id": "A07",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "responsibility will be the vendor’s capability to meet all the required elements of the salient characteristics\ndocument listed as Attachment 1.",
+      "region": "Notice SOW text @ 21%"
+    },
+    {
+      "id": "A08",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "Before consulting with an ombudsman, interested parties must first address their concerns, issues,\ndisagreements, and/or recommendations to the contracting officer for resolution.",
+      "region": "Notice SOW text @ 32%"
+    },
+    {
+      "id": "A09",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "Such inquiries shall be directed to the contracting officer.",
+      "region": "Notice SOW text @ 36%"
+    },
+    {
+      "id": "A10",
+      "document_id": "notice_sow",
+      "category": "past_performance",
+      "sentence": "System prompts in SAM.gov may still reference legacy clauses; quoters are only\nrequired to complete representations cited in this solicitation.",
+      "region": "Notice SOW text @ 43%"
+    },
+    {
+      "id": "A11",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Unique Entity Identifier (UEI): Quoters must have an active UEI in SAM.gov.",
+      "region": "Notice SOW text @ 44%"
+    },
+    {
+      "id": "A12",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "CAGE Code: Quoters must have an active CAGE code.",
+      "region": "Notice SOW text @ 44%"
+    },
+    {
+      "id": "A13",
+      "document_id": "notice_sow",
+      "category": "pricing",
+      "sentence": "SECTION 7 – QUOTATION PREPARATION INSTRUCTIONS per RFO 52.212-1\nQuoters shall provide:\n• \tPrice/cost information for each CLIN.",
+      "region": "Notice SOW text @ 44%"
+    },
+    {
+      "id": "A14",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Quoters must\ncomplete only the representations cited in Section 10A.",
+      "region": "Notice SOW text @ 50%"
+    },
+    {
+      "id": "A15",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "SAM.gov may still display legacy 52.212-3 prompts;\nquoters are NOT required to complete representations not cited in this solicitation.",
+      "region": "Notice SOW text @ 50%"
+    },
+    {
+      "id": "A16",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Required Representations – Return any fill-in provisions with the quote that are not already certified in\nSAM, if they are certified in your active SAM registration, that will be sufficient.",
+      "region": "Notice SOW text @ 50%"
+    },
+    {
+      "id": "A17",
+      "document_id": "notice_sow",
+      "category": "submission",
+      "sentence": "The offeror is cautioned that the listed provisions may include blocks that must be completed by the offeror and\nsubmitted with its quotation or offer.",
+      "region": "Notice SOW text @ 63%"
+    },
+    {
+      "id": "A18",
+      "document_id": "notice_sow",
+      "category": "other",
+      "sentence": "Whenever any FAR or supplemental provision is used with an authorized\ndeviation, the contracting officer shall identify it by the same number, title, and date assigned to the provision\nwhen it is used without deviation, include regulation name for any supplemental provision, except that the\ncontracting officer shall insert \"(DEVIATION)\" after the date of the provision.",
+      "region": "Notice SOW text @ 68%"
+    },
+    {
+      "id": "A19",
+      "document_id": "notice_sow",
+      "category": "admin",
+      "sentence": "Whenever any FAR or supplemental clause is used with an\nauthorized deviation, the contracting officer shall identify it by the same number, title, and date assigned to the\nclause when it is used without deviation, include regulation name for any supplemental clause, except that the\ncontracting officer shall insert \"(DEVIATION)\" after the date of the clause.",
+      "region": "Notice SOW text @ 97%"
+    },
+    {
+      "id": "A20",
+      "document_id": "notice_description",
+      "category": "other",
+      "sentence": "All items shall meet the reqirements of the local German road traffic regulations, general work safety regulations and UVV (Unfallverhuetungsvorschrift/Accident Prevention Regulation, single and combination).",
+      "region": "Notice description @ 55%"
+    }
+  ]
+}

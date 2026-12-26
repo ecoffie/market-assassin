@@ -1,0 +1,177 @@
+{
+  "notice_id": "334983f57e1a4884b6d395b9db6d3a3b",
+  "solicitation_number": "70Z08026P21079B00",
+  "label": "MATTING, FLOOR",
+  "notice_type": "Combined Synopsis/Solicitation",
+  "built": "2026-12-13",
+  "selection": {
+    "source": "sam_opportunities_public_sample",
+    "rule": "sam_opportunities: notice_type in (Combined Synopsis/Solicitation / Solicitation / Presolicitation), posted since 2025-12-13, attachments listed; ordered by sha256(seed + notice_id); spread by type x NAICS sector",
+    "seed": "extraction-eval-v1"
+  },
+  "method": "Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not a real bidder obligation, corrects each category, then sets reviewed_by.",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "documents": [
+    {
+      "document_id": "notice_description",
+      "filename": "Notice description",
+      "sha256": "2f3c6c9c3e40604fef28c35104c4f2258ea69a9273f89145171fd36f35cf471f",
+      "chars": 6922
+    },
+    {
+      "document_id": "9f18adb7bc354a72b8108bb7a4ba57d9",
+      "filename": "MIL-STD-2073.pdf",
+      "sha256": "25401a2388a2a5b8fac2502a7aeadf4d25a258600405c2cad95bd49c81974432",
+      "chars": 747
+    },
+    {
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "filename": "52.212-3+01+OCT+25+%281%29.docx",
+      "sha256": "f8adb124f8c868d888589850ff2d124427affcf888b004b67a7f86150498d647",
+      "chars": 48832
+    }
+  ],
+  "anchors": [
+    {
+      "id": "A01",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "*****DO NOT SUBMIT QUOTE IF YOU CANNOT MEET THE PACKAGING REQUIREMENTS WITHIN THIS SOLICITATION.",
+      "region": "Notice description @ 16%"
+    },
+    {
+      "id": "A02",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "All responsible sources may submit a quotation, which if timely received, shall be considered by the Agency.",
+      "region": "Notice description @ 38%"
+    },
+    {
+      "id": "A03",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "OFFERORS MUST SUBMIT THE FOLLOWING INFORMATION ON THEIR QUOTE:",
+      "region": "Notice description @ 44%"
+    },
+    {
+      "id": "A04",
+      "document_id": "notice_description",
+      "category": "submission",
+      "sentence": "(g) A copy of the approved waiver, if a waiver has already been granted, or the waiver request, if a waiver has been applied for, shall be attached to the bid or proposal",
+      "region": "Notice description @ 56%"
+    },
+    {
+      "id": "A05",
+      "document_id": "notice_description",
+      "category": "admin",
+      "sentence": "Offerors may obtain full text versions of these clauses electronically at www.acquisition.gov.; FAR 52.212-4, Contract Terms and Conditions-Commercial Items (Nov 2023); FAR 52.212-5, Contract Terms & Conditions Required to Implement Statutes or Executive Orders-Commercial Items (Oct 2025).",
+      "region": "Notice description @ 65%"
+    },
+    {
+      "id": "A06",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "admin",
+      "sentence": "If the Offeror has not completed the annual representations and certifications electronically, the Offeror shall complete only paragraphs (c) through (v) of this provision.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 1%"
+    },
+    {
+      "id": "A07",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "admin",
+      "sentence": "[Complete only if the offeror represented itself as an SDVOSB concern in paragraph (c)(3) of this provision.] [The offeror shall enter the name and unique entity identifier of each party to the joint venture: ____________.]",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 29%"
+    },
+    {
+      "id": "A08",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "admin",
+      "sentence": "(d) Representations required to implement provisions of Executive Order 11246-",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 35%"
+    },
+    {
+      "id": "A09",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "other",
+      "sentence": "(i) It □ has developed and has on file, □ has not developed and does not have on file, at each establishment, affirmative action programs required by rules and regulations of the Secretary of Labor (41 CFR parts 60-1 and 60-2), or",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 36%"
+    },
+    {
+      "id": "A10",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "other",
+      "sentence": "(ii) The Offeror shall list as foreign end products those end products manufactured in the United States that do not qualify as domestic end products.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 40%"
+    },
+    {
+      "id": "A11",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "evaluation",
+      "sentence": "(4) The Government will evaluate offers in accordance with the policies and procedures of FAR part  25.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 42%"
+    },
+    {
+      "id": "A12",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "evaluation",
+      "sentence": "(v) The Government will evaluate offers in accordance with the policies and procedures of FAR part  25.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 48%"
+    },
+    {
+      "id": "A13",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "evaluation",
+      "sentence": "For line items covered by the WTO GPA, the Government will evaluate offers of U.S.-made or designated country end products without regard to the restrictions of the Buy American statute.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 54%"
+    },
+    {
+      "id": "A14",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "pricing",
+      "sentence": "The taxpayer is not delinquent because the taxpayer is not currently required to make full payment.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 62%"
+    },
+    {
+      "id": "A15",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "admin",
+      "sentence": "[If the Contracting Officer has identified end products and countries of origin in paragraph (i)(1) of this provision, then the offeror must certify to either (i)(2)(i) or (i)(2)(ii) by checking the appropriate block.]",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 63%"
+    },
+    {
+      "id": "A16",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "admin",
+      "sentence": "(i) If the offeror does not certify to the conditions in paragraph (k)(1) or (k)(2) and the Contracting Officer did not attach a Service Contract Labor Standards wage determination to the solicitation, the offeror shall notify the Contracting Officer as soon as possible; and",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 72%"
+    },
+    {
+      "id": "A17",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "technical",
+      "sentence": "(Not applicable if the offeror is required to provide this information to the SAM to be eligible for award.)",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 73%"
+    },
+    {
+      "id": "A18",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "other",
+      "sentence": "(1) The offeror shall e-mail questions concerning sensitive technology to the Department of State at CISADA106@state.gov.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 78%"
+    },
+    {
+      "id": "A19",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "other",
+      "sentence": "(1) As required by sections 744 and 745 of Division E of the Consolidated and Further Continuing Appropriations Act, 2015 (Pub.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 84%"
+    },
+    {
+      "id": "A20",
+      "document_id": "cc156f4bb2b74a07a7c76dc0219531cc",
+      "category": "technical",
+      "sentence": "(3) If the Offeror checked \"does\" in paragraphs (t)(2)(i) or (t)(2)(ii) of this provision, respectively, the Offeror shall provide the publicly accessible website(s) where greenhouse gas emissions and/or reduction goals are reported:____________.",
+      "region": "52.212-3+01+OCT+25+%281%29.docx @ 92%"
+    }
+  ]
+}
