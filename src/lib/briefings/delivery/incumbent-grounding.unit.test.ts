@@ -211,27 +211,117 @@ describe('daily briefing incumbent: a holder from the rows the model saw, as the
     expect(incumbentNotShownAsWritten(42, [QUILLON])).toBe(true);
   });
 
-  it('a holder whose name contains ";" names itself', () => {
-    expect(groundIncumbent('ACME; WIDGETS LLC', ['ACME; WIDGETS LLC'])).toBe('ACME; WIDGETS LLC');
-    // Codex at bdb8174: alongside another holder, in either order, as text or a list, and stable when grounded again.
+  it('a holder whose name contains ";" names itself, written whole and alone', () => {
     const AW = 'ACME; WIDGETS LLC';
-    for (const f of [`${AW}; ${QUILLON}`, `${QUILLON}; ${AW}`, `${QUILLON}; ACME; Widgets`]) {
-      const g = groundIncumbent(f, [AW, QUILLON]);
-      expect(g.split('; ').length, f).toBe(3);
-      expect(groundIncumbent(g, [AW, QUILLON])).toBe(g);
-      expect(incumbentNotShownAsWritten(g, [AW, QUILLON])).toBe(false);
+    expect(groundIncumbent(AW, [AW, QUILLON])).toBe(AW);
+    expect(groundIncumbent('Acme; Widgets', [AW])).toBe(AW);
+    expect(groundIncumbent([AW], [AW])).toBe(AW);
+    expect(incumbentNotShownAsWritten(AW, [AW])).toBe(false);
+    // Neon at 3400a94: a holder written verbatim with ";;" is shown.
+    expect(groundIncumbent('ACME;;WIDGETS LLC', ['ACME;;WIDGETS LLC'])).toBe('ACME;;WIDGETS LLC');
+    expect(incumbentNotShownAsWritten('ACME;;WIDGETS LLC', ['ACME;;WIDGETS LLC'])).toBe(false);
+    // Beside another holder it cannot be told apart from the ";" between holders: the other holder is shown, and the
+    // checker flags the field (Codex at bdb8174 / bbc3a13; Neon at 3400a94). No such holder is in the repo's data.
+    for (const f of [`${AW}; ${QUILLON}`, `${QUILLON}; ${AW}`, [AW, QUILLON]]) {
+      expect(groundIncumbent(f, [AW, QUILLON])).toBe(QUILLON);
+      expect(incumbentNotShownAsWritten(f, [AW, QUILLON])).toBe(true);
     }
-    const fromList = groundIncumbent([AW, QUILLON], [AW, QUILLON]);
-    expect(fromList).toBe(`${AW}; ${QUILLON}`);
-    expect(incumbentNotShownAsWritten(fromList, [AW, QUILLON])).toBe(false);
-    // Codex at bbc3a13: parts are never joined into another holder whose name has no ";" there.
+    // Parts are never joined into a holder, with or without ";" in its name.
     const SC = ['SUMMIT INC', 'CONSULTING LLC', 'SUMMIT CONSULTING LLC'];
     expect(groundIncumbent('Summit; Consulting LLC', SC)).toBe('SUMMIT INC; CONSULTING LLC');
     expect(incumbentNotShownAsWritten('Summit; Consulting LLC', SC)).toBe(false);
     expect(groundIncumbent('Summit; Consulting LLC', ['SUMMIT CONSULTING LLC'])).toBe(NI);
-    expect(groundIncumbent('Acme; Widgets', ['ACME WIDGETS LLC', AW])).toBe(AW);
-    expect(groundIncumbent(`${AW}; Fake Corp`, [AW, QUILLON])).toBe(AW);
+    const AB = ['ACME INC', 'BETA LLC', 'ACME; BETA LLC'];
+    expect(groundIncumbent('ACME INC; BETA LLC', AB)).toBe('ACME INC; BETA LLC');
+    expect(incumbentNotShownAsWritten('ACME INC; BETA LLC', AB)).toBe(false);
+    expect(groundIncumbent('ACME; BETA LLC', AB)).toBe('ACME; BETA LLC');
+    // Legal words in the middle of a ";" holder count.
+    expect(groundIncumbent('ACME; WIDGETS', ['ACME CORP; WIDGETS LLC'])).toBe(NI);
+    const overlap = ['ACME; BETA LLC', 'BETA; GAMMA LLC', 'ACME LLC', 'GAMMA INC'];
+    expect(groundIncumbent('ACME LLC; BETA; GAMMA LLC', overlap)).toBe('ACME LLC; GAMMA INC'); // the two written; BETA names nobody
+    expect(incumbentNotShownAsWritten('ACME LLC; BETA; GAMMA LLC', overlap)).toBe(true);
+    expect(groundIncumbent(`${AW}; Fake Corp`, [AW, QUILLON])).toBe(NI);
     expect(incumbentNotShownAsWritten(`${AW}; Fake Corp`, [AW, QUILLON])).toBe(true);
+  });
+
+  // Neon at 3400a94.
+  it('a placeholder in any ";" part names nobody, even when a holder of that name is listed', () => {
+    const GI = 'GREENFIELD INC';
+    for (const [f, holders, shown] of [
+      [`${QUILLON}; Greenfield`, [QUILLON, GI], QUILLON],
+      ['Greenfield; research grant opportunity', [GI], NI],
+      ['Greenfield;', [GI], NI],
+      [`${QUILLON}; None`, [QUILLON, 'NONE INC'], QUILLON],
+      ['MULTIPLE RECIPIENTS; Fake Corp', ['MULTIPLE RECIPIENTS'], NI],
+    ] as Array<[string, string[], string]>) {
+      expect(groundIncumbent(f, holders), f).toBe(shown);
+      expect(incumbentNotShownAsWritten(f, holders), f).toBe(true);
+    }
+  });
+
+  it('USASpending recipient placeholders (isMaskedRecipient) are not holders', () => {
+    for (const p of ['DOMESTIC AWARDEES (UNDISCLOSED)', 'GPC FOREIGN CONTRACTOR CONSOLIDATED REPORTING', 'PRIVATE INDIVIDUAL',
+      'INDIVIDUAL RECIPIENT', 'UNKNOWN RECIPIENT', 'CONSOLIDATED REPORTING', 'GPC CONSOLIDATED', 'GPC PURCHASES']) {
+      expect(usableHolders([p]), p).toEqual([]);
+      expect(groundIncumbent(p, [p]), p).toBe(NI);
+      expect(incumbentNotShownAsWritten(p, [p]), p).toBe(true);
+    }
+  });
+
+  it('a legal-sounding word inside the name counts; only a whole legal form at the end is dropped', () => {
+    const cases: Array<[string, string, boolean]> = [
+      ['COAST PROFESSIONAL  INC.', 'Coast', false],
+      ['COAST PROFESSIONAL  INC.', 'Coast Professional', true],
+      ['ASSOCIATED PARTNERSHIP LTD.', 'Associated', false],
+      ['ASSOCIATED PARTNERSHIP LTD.', 'Associated Partnership', true],
+      ['FOUR RIVERS NUCLEAR PARTNERSHIP  LLC', 'Four Rivers Nuclear', false],
+      ['FOUR RIVERS NUCLEAR PARTNERSHIP  LLC', 'Four Rivers Nuclear Partnership, LLC', true],
+    ];
+    for (const [holder, f, named] of cases) expect(groundIncumbent(f, [holder]), f).toBe(named ? holder : NI);
+    expect(usableHolders(['COAST PROFESSIONAL  INC.', 'COAST INC'])).toEqual(['COAST PROFESSIONAL  INC.', 'COAST INC']);
+    expect(groundIncumbent('Coast Inc', ['COAST PROFESSIONAL  INC.', 'COAST INC'])).toBe('COAST INC');
+  });
+
+  it('"& Co." and "& Company" are part of the name: a dangling "and" names nobody, and no two names collide', () => {
+    const named: Array<[string, string]> = [
+      ['MERCK & CO.  INC.', 'Merck & Co.'], ['MERCK & CO.  INC.', 'Merck and Company, Inc.'], ['DEERE & COMPANY', 'Deere & Co'],
+      ['BECTON, DICKINSON AND COMPANY', 'Becton Dickinson & Co.'], ['KEARNEY & COMPANY, P.C.', 'Kearney and Co.'],
+    ];
+    for (const [holder, f] of named) expect(groundIncumbent(f, [holder]), f).toBe(holder);
+    const notNamed: Array<[string, string]> = [
+      ['KEARNEY & COMPANY, P.C.', 'Kearney and'], ['KEARNEY & COMPANY, P.C.', 'Kearney &'], ['MERCK & CO.  INC.', 'Merck &'],
+      ['MERCK & CO.  INC.', 'Merck and'], ['DEERE & COMPANY', 'Deere &'], ['BECTON, DICKINSON AND COMPANY', 'Becton, Dickinson and'],
+      ['CHAND LLC', 'CH & CO.'], ['THE RAND CORPORATION', 'R & CO.'], ['KEARNEY & COMPANY, P.C.', 'Kearney'],
+    ];
+    for (const [holder, f] of notNamed) {
+      expect(groundIncumbent(f, [holder]), f).toBe(NI);
+      expect(incumbentNotShownAsWritten(f, [holder]), f).toBe(true);
+    }
+  });
+
+  it('one company in two legal forms is two holders: the form decides, and without it the part names nobody', () => {
+    const GH = ['GUIDEHOUSE INC.', 'GUIDEHOUSE LLP'];
+    expect(usableHolders(GH)).toEqual(GH);
+    expect(groundIncumbent('Guidehouse Inc', GH)).toBe('GUIDEHOUSE INC.');
+    expect(groundIncumbent('Guidehouse, L.L.P.', GH)).toBe('GUIDEHOUSE LLP');
+    expect(groundIncumbent('Guidehouse', GH)).toBe(NI);
+    expect(incumbentNotShownAsWritten('Guidehouse', GH)).toBe(true);
+    expect(groundIncumbent('BAE Systems, Inc.', ['BAE SYSTEMS PLC', 'BAE SYSTEMS, INC.'])).toBe('BAE SYSTEMS, INC.');
+    expect(groundIncumbent('Guidehouse', ['GUIDEHOUSE INC.'])).toBe('GUIDEHOUSE INC.'); // one form listed: it is the holder
+    // Inc = Incorporated, Corp = Corporation: one legal entity, kept once.
+    expect(usableHolders(['LOCKHEED MARTIN CORPORATION', 'LOCKHEED MARTIN CORP'])).toEqual(['LOCKHEED MARTIN CORPORATION']);
+    expect(groundIncumbent('Lockheed Martin', ['LOCKHEED MARTIN CORPORATION', 'LOCKHEED MARTIN CORP'])).toBe('LOCKHEED MARTIN CORPORATION');
+  });
+
+  it('FPDS writes the article last ("BOEING COMPANY  THE"); either order names the holder', () => {
+    expect(groundIncumbent('The Boeing Company', ['BOEING COMPANY  THE'])).toBe('BOEING COMPANY  THE');
+    expect(groundIncumbent('Geo Group, Inc.', ['GEO GROUP  INC.  THE'])).toBe('GEO GROUP  INC.  THE');
+  });
+
+  it('the not-identified text as a one-item list is not flagged, like the plain text', () => {
+    expect(incumbentNotShownAsWritten([NI], [QUILLON])).toBe(false);
+    expect(incumbentNotShownAsWritten(NI, [QUILLON])).toBe(false);
+    expect(incumbentNotShownAsWritten([NI, QUILLON], [QUILLON])).toBe(true);
   });
 
   it('enriched-intel incumbents count as holders the model saw, beyond the first 50 recompetes', () => {

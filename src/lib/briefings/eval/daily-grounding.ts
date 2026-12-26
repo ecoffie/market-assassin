@@ -99,7 +99,7 @@ const ORG_COMPANY = /\b(inc|llc|corp|corporation|company|co|ltd|llp|lp|pllc|tech
 export function groundBriefing(b: DailyBriefingOutput, evidence: string, agencies: readonly string[], holders?: readonly string[]): GroundingResult {
   // With a holder list the incumbent field is checked by the briefing's own rule below, so the name and agency scans
   // skip it (a holder spelled "L3Harris Research Center" is not an agency).
-  const text = briefingText(holders ? { ...b, opportunities: b.opportunities?.map(({ incumbent: _incumbent, ...rest }) => rest) } : b);
+  const text = briefingText(holders ? { ...b, opportunities: b.opportunities?.map((o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'incumbent'))) } : b);
   const ev = words(evidence);
   const evCompact = evidence.toUpperCase().replace(/-/g, '');
   const initials = new Set(agencies.flatMap(agencyInitials));
