@@ -25,7 +25,8 @@
  * fallback runs only on a confirmed miss, never on an ambiguous or capped number.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchAwardDetailChecked, resolvePiidToIdChecked, type AwardDetail } from '@/lib/usaspending/award-detail';
+import { resolvePiidToIdChecked, type AwardDetail } from '@/lib/usaspending/award-detail';
+import { fetchAwardDetailOrWarehouse, INTERACTIVE_PIID_SEARCH_BUDGET_MS, RETRY_REFUSAL_WITHIN_MS } from '@/lib/usaspending/award-warehouse';
 import { buildRecordChecksBlock, fetchParentAwardContext } from '@/lib/usaspending/award-detail-context';
 import { ANNOUNCED_NOT_PUBLISHED_LABEL, ANNOUNCED_SOURCE_TAG, defaultDodAwardsSource } from '@/lib/dod-contracts/lookup';
 import type { AwardAnnouncement } from '@/lib/dod-contracts/award-fill';
@@ -33,8 +34,8 @@ import { timedAnnouncementForAward, timedResolveAnnounced, type DodSourceFor } f
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 20;
-// Worst case: PIID search budget (6s) + detail (5s) + DoD check (2.5s) + parent lookup (4s) = 17.5s, inside maxDuration,
+export const maxDuration = 35;
+// Worst case: PIID search budget (12s) + detail (8s) + DoD check (2.5s) + parent lookup (4s) = 26.5s (30.5s with a retried refusal), inside maxDuration,
 // so a slow upstream answers "unavailable" from this route instead of a platform FUNCTION_INVOCATION_TIMEOUT. The DoD
 // check's box (DOD_CHECK_TIMEOUT_MS) and its cancellation are shared with MCP get_award_detail (timed-check.ts, rule 9).
 const dodSource: DodSourceFor = (signal) => defaultDodAwardsSource({ signal });
@@ -91,9 +92,13 @@ export async function GET(request: NextRequest) {
   const piid = q.get('piid');
   const wantAnnounced = q.get('announced') === '1' && !!piid;
   if (!id && piid) {
-    const r = await resolvePiidToIdChecked(piid, fetch, {
+    const search = () => resolvePiidToIdChecked(piid, fetch, {
       parentPiid: q.get('parent_piid'), agency: q.get('agency'), recipient: q.get('recipient'), recipientUei: q.get('recipient_uei'),
-    });
+    }, { budgetMs: INTERACTIVE_PIID_SEARCH_BUDGET_MS });
+    const startedAt = Date.now();
+    let r = await search();
+    // One more try after a quick refusal (a 403 or 5xx), as MCP get_award_detail does. Never after a long wait.
+    if (r.state === 'unavailable' && !r.timedOut && Date.now() - startedAt < RETRY_REFUSAL_WITHIN_MS) r = await search();
     if (r.state === 'ambiguous' || r.state === 'capped') {
       return NextResponse.json({
         success: false,
@@ -151,9 +156,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, cached: true, detail: cached.detail, record_checks, parent_award, ...(cached.announcement ? { announcement: cached.announcement } : {}) });
   }
 
-  // fetchAwardDetailChecked: an upstream 5xx is UNAVAILABLE (503, retry), never "not found" plus an announced
+  // Live first, then Mindy's weekly warehouse (labelled in detail.dataSource). When neither answers, an upstream 5xx is UNAVAILABLE (503, retry), never "not found" plus an announced
   // fallback (Reviewer B P3 on #3471).
-  const checked = await fetchAwardDetailChecked(id);
+  const checked = await fetchAwardDetailOrWarehouse(id);
   if (checked.state === 'unavailable') {
     console.error('[award-detail] USASpending unavailable:', checked.reason);
     return NextResponse.json({ success: false, unavailable: true, error: 'USASpending could not be reached. Try again.' }, { status: 503 });
@@ -165,8 +170,8 @@ export async function GET(request: NextRequest) {
   const detail = checked.value;
 
   const announcement = await announcementBlock(detail, piid);
-  // An unavailable check is not cached, so the next open retries it.
-  _cache.set(id, { at: Date.now(), detail, announcement: announcement?.check === 'unavailable' ? undefined : announcement });
+  // An unavailable check is not cached, so the next open retries it. Nor is a warehouse answer: the next open asks live.
+  if (detail.dataSource !== 'mindy_warehouse') _cache.set(id, { at: Date.now(), detail, announcement: announcement?.check === 'unavailable' ? undefined : announcement });
   const record_checks = buildRecordChecksBlock(detail.recordChecks);
   const parent_award = await fetchParentAwardContext({
     id: detail.parentIdvId,

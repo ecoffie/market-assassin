@@ -681,3 +681,11 @@ describe('eligible_set_asides pruning is not a retrieval cap (Review B P2, PR #3
     expect(r.text).toMatch(/Mindy retrieved 3 of the 5/);
   });
 });
+
+describe('renderStatusChecks: a status from the weekly warehouse says so (2026-12-23)', () => {
+  const check = (extra: object) => renderStatusChecks({ awards: [{ awardId: 'A1', recipientName: 'ACME' }], status_checks: [{ award_id: 'A1', status: 'active', days_until_end: 9, end_date: '2025-06-24', successor: null, ...extra }] })!;
+  it('labels it with the build date, and leaves a live status alone', () => {
+    expect(JSON.stringify(check({ data_source: 'mindy_warehouse', warehouse_as_of: '2025-06-09' }))).toContain("weekly copy built 2025-06-09");
+    expect(JSON.stringify(check({}))).not.toContain('weekly copy');
+  });
+});

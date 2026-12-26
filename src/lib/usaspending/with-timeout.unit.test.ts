@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MIN_RETRY_MS, TimeoutError, withTimeout, withTimeoutRetry } from './with-timeout';
+import { MIN_RETRY_MS, TimeoutError, withHedge, withTimeout } from './with-timeout';
 
 const never = () => new Promise<never>(() => {});
 
@@ -35,32 +35,43 @@ describe('withTimeout', () => {
   });
 });
 
-describe('withTimeoutRetry', () => {
-  it('retries once after a timeout and returns the second answer', async () => {
+const after = <T,>(ms: number, v: T) => new Promise<T>((r) => setTimeout(() => r(v), ms));
+const hedge = (over: Partial<{ hedgeAfterMs: number; deadline: number }> = {}) =>
+  ({ hedgeAfterMs: 20, deadline: Date.now() + 2_000, accept: (v: string) => v !== '403', ...over });
+
+describe('withHedge', () => {
+  it('a slow first attempt still wins when it answers: it is not abandoned at the hedge (2026-12-23)', async () => {
     let n = 0;
-    const v = await withTimeoutRetry({ attemptMs: 20, deadline: Date.now() + 2_000 }, () => (++n === 1 ? never() : Promise.resolve('ok')));
-    expect(v).toBe('ok');
+    expect(await withHedge(hedge(), () => (++n === 1 ? after(80, 'first') : never()))).toBe('first');
     expect(n).toBe(2);
   });
-  it('retries a timeout when the fetcher rejects with AbortError on abort', async () => {
+  it('a hung first attempt is covered by the second', async () => {
     let n = 0;
-    const v = await withTimeoutRetry({ attemptMs: 20, deadline: Date.now() + 2_000 }, (s) => (++n === 1 ? abortAwareFetcher(s) : Promise.resolve('ok')));
-    expect(v).toBe('ok');
+    const signals: AbortSignal[] = [];
+    expect(await withHedge(hedge(), (s) => { signals.push(s); return ++n === 1 ? never() : Promise.resolve('second'); })).toBe('second');
+    expect(signals.every((s) => s.aborted)).toBe(true); // the loser is cancelled
+  });
+  it('a fast refusal never beats an attempt still in flight, and is returned only when nothing better comes', async () => {
+    let n = 0;
+    expect(await withHedge(hedge(), () => (++n === 1 ? after(80, 'good') : Promise.resolve('403')))).toBe('good');
+    n = 0;
+    expect(await withHedge(hedge(), () => (++n === 1 ? after(60, '403') : Promise.resolve('403')))).toBe('403');
+  });
+  it('an answer or an error before the hedge is final: one request', async () => {
+    let n = 0;
+    expect(await withHedge(hedge(), async () => { n++; return '403'; })).toBe('403');
+    await expect(withHedge(hedge(), async () => { n++; throw new Error('boom'); })).rejects.toThrow('boom');
     expect(n).toBe(2);
   });
-  it('does not retry a non-timeout error', async () => {
-    let n = 0;
-    await expect(withTimeoutRetry({ attemptMs: 20, deadline: Date.now() + 2_000 }, () => { n++; return Promise.reject(new Error('boom')); })).rejects.toThrow('boom');
-    expect(n).toBe(1);
+  it('sends at most two requests and gives up at the deadline, cancelling both', async () => {
+    const signals: AbortSignal[] = [];
+    await expect(withHedge(hedge({ deadline: Date.now() + MIN_RETRY_MS + 60 }), (s) => { signals.push(s); return never(); })).rejects.toBeInstanceOf(TimeoutError);
+    expect(signals).toHaveLength(2);
+    expect(signals.every((s) => s.aborted)).toBe(true);
   });
-  it('does not start a retry with less than MIN_RETRY_MS left', async () => {
+  it('sends no second request with less than MIN_RETRY_MS left', async () => {
     let n = 0;
-    await expect(withTimeoutRetry({ attemptMs: 50, deadline: Date.now() + MIN_RETRY_MS }, () => { n++; return never(); })).rejects.toBeInstanceOf(TimeoutError);
+    await expect(withHedge(hedge({ deadline: Date.now() + 100 }), () => { n++; return never(); })).rejects.toBeInstanceOf(TimeoutError);
     expect(n).toBe(1);
-  });
-  it('a spent budget fails at once', async () => {
-    let n = 0;
-    await expect(withTimeoutRetry({ attemptMs: 50, deadline: Date.now() - 1 }, () => { n++; return never(); })).rejects.toBeInstanceOf(TimeoutError);
-    expect(n).toBe(0);
   });
 });

@@ -77,6 +77,10 @@ export interface PastContractsToolResult {
     award_id: string;
     status: string;
     days_until_end: number | null;
+    /** Set when the status came from the weekly warehouse, not live USASpending. */
+    data_source?: 'mindy_warehouse';
+    warehouse_as_of?: string | null;
+    note?: string;
     end_date: string | null;
     successor: unknown;
     error?: string;
@@ -524,6 +528,11 @@ export async function searchPastContracts(
             days_until_end: d.days_until_end,
             end_date: d.status_basis?.end_date_used ?? null,
             successor: d.successor,
+            // Live USASpending did not answer for this row: say so, or a weekly-copy date reads as a live one.
+            ...(d._meta?.data_source ? {
+              data_source: d._meta.data_source, warehouse_as_of: d._meta.warehouse_as_of ?? null,
+              note: 'Status is from Mindy\'s weekly warehouse because live USASpending did not answer. Option years are unknown there; retry before relying on an end date.',
+            } : {}),
           };
         } catch (err) {
           return { award_id: row.awardId, status: 'unknown', days_until_end: null, end_date: null, successor: null, error: String((err as Error)?.message || err).slice(0, 120) };

@@ -67,10 +67,16 @@ export interface AwardDetail {
    * `issues` shows recorded vs likely. `passed_through` lists the fields shown exactly as reported, unverified.
    */
   recordChecks?: RecordChecks;
+  /** 'mindy_warehouse' when live USAspending could not answer and this came from the weekly warehouse. Absent = live. */
+  dataSource?: 'mindy_warehouse';
+  /** Date the warehouse table was built (warehouse answers only). */
+  dataAsOf?: string | null;
+  /** Fields the warehouse does not hold: unknown here, not "none" (warehouse answers only). */
+  notInWarehouse?: string[];
 }
 
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
-import { TimeoutError, withTimeoutRetry } from '@/lib/usaspending/with-timeout';
+import { TimeoutError, withHedge } from '@/lib/usaspending/with-timeout';
 import { classifyCompetition, type CompetitionFacts } from '@/lib/opportunities/competition-facts';
 import { checkAwardRecord, isMaskedRecipient, type RecordChecks } from '@/lib/usaspending/record-checks';
 
@@ -197,7 +203,7 @@ export type PiidResolution =
   | { state: 'ambiguous'; candidates: AwardCandidate[]; matched: number; capped: boolean }
   | { state: 'not_found'; matched: number }
   | { state: 'capped'; candidates: AwardCandidate[]; matched: number; reason: string }
-  | { state: 'unavailable'; reason: string };
+  | { state: 'unavailable'; reason: string; timedOut?: true };
 
 /** Results per page and pages per type group before a search counts as capped (100 × 5 = 500 awards per group). */
 export const PIID_SEARCH_PAGE_SIZE = 100;
@@ -207,11 +213,12 @@ export const PIID_SEARCH_MAX_PAGES = 5;
  * Time budgets for USAspending calls. USAspending is erratic from Vercel: one hung request used to spend a route's whole
  * maxDuration and the user got a platform 504 instead of the route's own "unavailable". A call that runs out of time is
  * UNAVAILABLE, never not_found (unknown is never zero) and never a narrower answer (a timed-out search group could hold
- * another match). Sized so resolve + detail + DoD check + parent lookup fit inside the app route's maxDuration of 20s.
+ * another match). These are the DEFAULTS, for
+ * background jobs; a person waiting on one award gets the longer INTERACTIVE_ budgets (award-warehouse.ts).
  */
-export const USASPENDING_CALL_TIMEOUT_MS = 3_000; // one attempt; a timed-out attempt is retried once inside the budget
-export const PIID_SEARCH_BUDGET_MS = 6_000;
-export const AWARD_DETAIL_TIMEOUT_MS = 5_000; // whole detail fetch, retry included
+export const USASPENDING_HEDGE_MS = 3_000; // a second attempt starts here; the first keeps running (withHedge)
+export const PIID_SEARCH_BUDGET_MS = 6_000; // both type groups, which run side by side
+export const AWARD_DETAIL_TIMEOUT_MS = 5_000; // whole detail fetch, second attempt included
 
 const CANDIDATE_FIELDS = [
   'Award ID', 'generated_internal_id', 'Recipient Name', 'Recipient UEI', 'Awarding Agency', 'Awarding Sub Agency',
@@ -230,6 +237,13 @@ export function parentPiidFromGeneratedId(generatedId: string, piid: string): st
   if (parts.length < 3) return null;
   const parent = parts.slice(1, -1).join('_');
   return !parent || parent === '-NONE-' ? null : parent;
+}
+
+/** Parent vehicle's generated id (CONT_IDV_<parent>_<parent agency>) from an order's own id; null when standalone. */
+export function parentIdFromGeneratedId(generatedId: string, piid: string): string | null {
+  const parent = parentPiidFromGeneratedId(generatedId, piid);
+  const agency = generatedId.split('_').pop();
+  return parent && agency && agency !== '-NONE-' ? `CONT_IDV_${parent}_${agency}` : null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -356,47 +370,51 @@ export async function resolvePiidToIdChecked(
   piid: string,
   fetcher: typeof fetch = fetch,
   narrowing: PiidNarrowing = {},
-  opts: { budgetMs?: number; callTimeoutMs?: number } = {},
+  opts: { budgetMs?: number; hedgeMs?: number } = {},
 ): Promise<PiidResolution> {
   const clean = (piid || '').trim();
   const deadline = Date.now() + (opts.budgetMs ?? PIID_SEARCH_BUDGET_MS);
-  const callTimeout = opts.callTimeoutMs ?? USASPENDING_CALL_TIMEOUT_MS;
+  const hedgeAfterMs = opts.hedgeMs ?? USASPENDING_HEDGE_MS;
   if (!clean) return { state: 'not_found', matched: 0 };
   // Already a generated id? pass through.
   if (/^CONT_(AWD|IDV)_/i.test(clean)) return { state: 'found', value: clean, candidate: null, matched: 1 };
-  const matches: AwardCandidate[] = [];
-  let capped = false;
-  for (const award_type_codes of [[...CONTRACT_CODES], [...IDV_CODES]]) {
-    for (let page = 1; ; page++) {
-      if (page > PIID_SEARCH_MAX_PAGES) { capped = true; break; }
-      let j: { results?: unknown[]; page_metadata?: { hasNext?: boolean } };
-      // A group that failed or ran out of time could hold another match: the answer is unknown, never found or not_found.
-      const left = deadline - Date.now();
-      if (left <= 0) return { state: 'unavailable', reason: 'search time budget spent' };
-      try {
-        const out = await withTimeoutRetry({ attemptMs: callTimeout, deadline }, async (signal) => {
-          const res = await fetcher(SEARCH, {
-            method: 'POST',
-            headers: usaspendingHeaders(),
-            body: JSON.stringify({ filters: { award_type_codes, award_ids: [clean] }, fields: CANDIDATE_FIELDS, limit: PIID_SEARCH_PAGE_SIZE, page }),
-            signal,
-          });
-          return res.ok ? { ok: true as const, j: await res.json() } : { ok: false as const, status: res.status };
+  // Both groups run side by side: one after the other, a slow contract search left the IDV search no time at all.
+  const searchGroup = async (award_type_codes: string[]): Promise<{ rows: AwardCandidate[]; capped: boolean }> => {
+    const rows: AwardCandidate[] = [];
+    for (let page = 1; page <= PIID_SEARCH_MAX_PAGES; page++) {
+      const out = await withHedge({ hedgeAfterMs, deadline, accept: (v: { ok: boolean }) => v.ok }, async (signal) => {
+        const res = await fetcher(SEARCH, {
+          method: 'POST',
+          headers: usaspendingHeaders(),
+          body: JSON.stringify({ filters: { award_type_codes, award_ids: [clean] }, fields: CANDIDATE_FIELDS, limit: PIID_SEARCH_PAGE_SIZE, page }),
+          signal,
         });
-        if (!out.ok) return { state: 'unavailable', reason: `search HTTP ${out.status}` };
-        j = out.j;
-      } catch (err) {
-        return { state: 'unavailable', reason: `search error: ${(err as Error)?.message || String(err)}` };
-      }
+        return { ok: res.ok, status: res.status, j: res.ok ? await res.json() : null };
+      });
+      if (!out.ok) throw new Error(`HTTP ${out.status}`);
+      const j = out.j as { results?: unknown[]; page_metadata?: { hasNext?: boolean } };
       for (const r of j.results || []) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const row = r as any;
         if (String(row['Award ID'] || '').trim().toUpperCase() !== clean.toUpperCase() || !row.generated_internal_id) continue;
-        if (!matches.some((m) => m.generatedId === row.generated_internal_id)) matches.push(toCandidate(row, clean));
+        rows.push(toCandidate(row, clean));
       }
-      if (!j.page_metadata?.hasNext) break;
+      if (!j.page_metadata?.hasNext) return { rows, capped: false };
     }
+    return { rows, capped: true };
+  };
+  let groups: Array<{ rows: AwardCandidate[]; capped: boolean }>;
+  try {
+    groups = await Promise.all([searchGroup([...CONTRACT_CODES]), searchGroup([...IDV_CODES])]);
+  } catch (err) {
+    // A group that failed or ran out of time could hold another match: the answer is unknown, never found or not_found.
+    const message = (err as Error)?.message || String(err);
+    const reason = message.startsWith('HTTP ') ? `search ${message}` : `search error: ${message}`;
+    return err instanceof TimeoutError ? { state: 'unavailable', reason, timedOut: true } : { state: 'unavailable', reason };
   }
+  const capped = groups.some((g) => g.capped);
+  const matches: AwardCandidate[] = [];
+  for (const c of groups.flatMap((g) => g.rows)) if (!matches.some((m) => m.generatedId === c.generatedId)) matches.push(c);
   const left = matches.filter((c) => matchesNarrowing(c, narrowing));
   if (capped) {
     // A match may sit past the cap. More than one left: ambiguous (disclosed as capped). One left counts only when the
@@ -429,14 +447,14 @@ export async function fetchAwardDetail(generatedId: string): Promise<AwardDetail
 export async function fetchAwardDetailChecked(
   generatedId: string,
   fetcher: typeof fetch = fetch,
-  opts: { timeoutMs?: number; attemptMs?: number } = {},
+  opts: { timeoutMs?: number; hedgeMs?: number } = {},
 ): Promise<AwardLookup<AwardDetail>> {
   if (!generatedId) return { state: 'not_found' };
   try {
-    // Request and body read share one time box per attempt, with one retry inside the whole budget; running out of time
-    // throws into the catch below and reads as unavailable.
+    // Request and body read share the time box, with a second attempt hedged beside a slow first; running out of time
+    // throws into the catch below and reads as unavailable. A 404 is an answer (no such award), so it is accepted.
     const deadline = Date.now() + (opts.timeoutMs ?? AWARD_DETAIL_TIMEOUT_MS);
-    const fetched = await withTimeoutRetry({ attemptMs: opts.attemptMs ?? USASPENDING_CALL_TIMEOUT_MS, deadline }, async (signal) => {
+    const fetched = await withHedge({ hedgeAfterMs: opts.hedgeMs ?? USASPENDING_HEDGE_MS, deadline, accept: (v: { ok: boolean; status: number }) => v.ok || v.status === 404 }, async (signal) => {
       const r = await fetcher(`${BASE}/${encodeURIComponent(generatedId)}/`, {
         // A descriptive User-Agent is required-in-practice: USASpending drops connections
         // from cloud/serverless IPs (Vercel) that send no UA, so the enrich cron got 0/5

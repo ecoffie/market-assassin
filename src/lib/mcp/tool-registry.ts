@@ -394,7 +394,10 @@ const AWARD_DETAIL_TOOL_DEF = {
     description:
       'Full USASpending detail for one federal award: obligated→ceiling (the real prize size), the ' +
       'parent IDV/vehicle you must hold to compete, period of performance (recompete timing), recipient, ' +
-      'NAICS/PSC, funding account. Pass a contract number (PIID) OR a generated_internal_id. Do NOT pass a ' +
+      'NAICS/PSC, funding account. Pass a contract number (PIID) OR a generated_internal_id. When another Mindy result ' +
+      'already gives the full id (contract_id from get_expiring_contracts), pass it as id: exact, and no number search. ' +
+      'If live USASpending does not answer, the award may come from Mindy\'s weekly warehouse: _meta.data_source says so and ' +
+      '_meta.not_available lists what is unknown there (offers, competition, ceiling). Do NOT pass a ' +
       'SAM solicitation/RFQ number — use get_solicitation_incumbent for those. Returns grounded=false when ' +
       'no award matches — do not invent figures. ' +
       'USE THIS for "is this contract/order still active?" and "when does it end?": returns status ' +

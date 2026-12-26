@@ -17,6 +17,7 @@ import { authedFetch } from '@/components/app/authHeaders';
 import { formatAwardCeiling, formatReportedAmount } from '@/lib/mindy/formatters';
 import type { AnnouncedAward, AnnouncedCorrection } from '@/lib/dod-contracts/lookup';
 import type { AwardAnnouncement, FillField } from '@/lib/dod-contracts/award-fill';
+import AwardDataSourceNote from './AwardDataSourceNote';
 import AwardCandidateChooser, { isAwardChoice, type AwardChoicePayload } from './AwardCandidateChooser';
 
 export interface AwardDetailData {
@@ -38,6 +39,10 @@ export interface AwardDetailData {
   pscDescription: string;
   fundingAccount: string | null;
   usaSpendingUrl: string;
+  /** Set when live USASpending did not answer (see AwardDataSourceNote). */
+  dataSource?: string;
+  dataAsOf?: string | null;
+  notInWarehouse?: string[];
   /** The matching DoD announcement beside a Defense award (same decision as MCP get_award_detail's dod_announcement). */
   announcement?: AwardAnnouncement | null;
 }
@@ -173,6 +178,7 @@ export default function AwardDetailDrawer({
           {d.pscDescription && <span>PSC: {d.pscDescription}</span>}
         </div>
       )}
+      <AwardDataSourceNote detail={d} />
       {d.announcement && <AwardAnnouncementSection block={d.announcement} />}
       {d.usaSpendingUrl && (
         <a href={d.usaSpendingUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[11px] text-amber-400 hover:text-amber-300">Full Contract Summary on USASpending ↗</a>
