@@ -738,20 +738,20 @@ if (want('agency-boundary')) {
         fetchAllPaged(() => sb.from('alert_log').select('user_email,alert_date,sent_at,alert_type,opportunities_count,opportunities_data').in('user_email', emails)
           .eq('delivery_status', 'sent').gte('alert_date', since).order('user_email').order('alert_date').order('alert_type'), 200),
         // unranged-ok: fetchAllPaged ranges every page
-        fetchAllPaged(() => sb.from('briefing_log').select('user_email,briefing_date,email_sent_at,briefing_type,items_count,opportunities:briefing_content->opportunities,deadlines:briefing_content->deadlinesThisWeek').in('user_email', emails)
+        fetchAllPaged(() => sb.from('briefing_log').select('user_email,briefing_date,email_sent_at,briefing_type,items_count,opportunities:briefing_content->opportunities,deadlines:briefing_content->deadlinesThisWeek,plays:briefing_content->teamingPlays,signals:briefing_content->marketSignals').in('user_email', emails)
           .eq('delivery_status', 'sent').gte('briefing_date', since).order('user_email').order('briefing_date').order('briefing_type'), 200),
       ]);
       for (const a of alerts) deliveries.push({ user_email: a.user_email, at: a.sent_at || a.alert_date, surface: `${a.alert_type} alert`, items: a.opportunities_data, count: a.opportunities_count });
-      for (const b of briefs) deliveries.push({ user_email: b.user_email, at: b.email_sent_at || b.briefing_date, surface: `${b.briefing_type} briefing`, items: b.opportunities, extraItems: b.deadlines, count: b.items_count });
+      for (const b of briefs) deliveries.push({ user_email: b.user_email, at: b.email_sent_at || b.briefing_date, surface: `${b.briefing_type} briefing`, items: b.opportunities, extraItems: b.deadlines, count: b.items_count, plays: b.plays, signals: b.signals });
     }
-    const ids = deliveries.flatMap((d) => [...deliveredItems(d.items), ...deliveredItems(d.extraItems)].map(deliveredNoticeId)).filter(Boolean);
+    const ids = deliveries.flatMap((d) => [...deliveredItems(d.items), ...deliveredItems(d.extraItems), ...deliveredItems(d.plays), ...deliveredItems(d.signals)].map(deliveredNoticeId)).filter(Boolean);
     // unranged-ok: notice_id is unique, so a chunk of 150 ids returns at most 150 rows
     const { data: notices, error: nErr } = await fetchAllByKeys(ids, (chunk) => sb.from('sam_opportunities').select('notice_id,department,sub_tier').in('notice_id', chunk), 150);
     if (nErr) throw new Error(`notice lookup failed: ${nErr}`);
     const buyers = new Map(notices.map((n) => [n.notice_id, n]));
     const report = auditAgencyBoundary(pop.confirmed, deliveries, buyers, fixedOn);
     const asIf = auditAgencyBoundary(pop.unknownLong.map((p) => ({ ...p, agencies_source: 'user_confirmed' })), deliveries, buyers, fixedOn);
-    const line = (c) => `${c.outside}/${c.judged} items outside, ${c.customersOutside}/${c.customers} customers, ${c.unjudged} unjudged`;
+    const line = (c) => `${c.outside}/${c.judged} items outside, ${c.customersOutside}/${c.customers} customers, ${c.unjudged} unjudged${c.plays + c.signals ? ` (includes ${c.plays} teaming plays, ${c.signals} market signals)` : ''}`;
     for (const [surface, { before, after }] of Object.entries(report).sort()) {
       const v = boundaryVerdict(after);
       record(`agency-boundary: ${surface}`, v === 'pass', `since ${fixedOn}: ${line(after)} · before: ${line(before)}`, v);
