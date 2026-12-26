@@ -35,7 +35,7 @@ const db = vi.hoisted(() => () => ({
     q.then = (ok: (v: unknown) => unknown) => {
       const rows = (table === 'briefing_templates' ? h.templates : table === 'user_notification_settings' ? h.users : []).filter((r) => where.every(([c, v]) => at(r, c) === (v ?? null)));
       if (patch) rows.forEach((r) => Object.assign(r, patch));
-      return Promise.resolve({ data: structuredClone(rows), error: null }).then(ok);
+      return Promise.resolve({ data: structuredClone(rows), count: rows.length, error: null }).then(ok);
     };
     return q;
   },

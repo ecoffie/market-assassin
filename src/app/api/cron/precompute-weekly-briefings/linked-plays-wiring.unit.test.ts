@@ -36,7 +36,7 @@ const db = vi.hoisted(() => () => ({
         const rows = match();
         rows.forEach((r) => Object.assign(r, structuredClone(patch)));
         if (rows.length) at('linked');
-        return { data: rows.map((r) => ({ naics_profile_hash: r.naics_profile_hash })), error: null };
+        return { data: null, count: rows.length, error: null };
       };
       return run().then(ok, no);
     };

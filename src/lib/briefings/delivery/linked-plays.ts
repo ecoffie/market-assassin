@@ -136,16 +136,16 @@ export async function addLinkedPlays(db: SupabaseClient, weekOf: string, deadlin
         timeoutMs: Math.min(LINKED_PLAY_TIMEOUT_MS, left() - SAVE_MS), systemDates: [...dateKeys(weekOf), ...dateKeys(new Date().toISOString())],
       });
       if (linkedPlays.length === 0) { waiting++; continue; }
-      const { data: saved, error } = await within(left(), 'save', (signal) => db.from('briefing_templates')
-        .update({ briefing_content: { ...content, linkedPlays } })
+      const { count, error } = await within(left(), 'save', (signal) => db.from('briefing_templates')
+        .update({ briefing_content: { ...content, linkedPlays } }, { count: 'exact' })
         .eq('naics_profile_hash', t.naics_profile_hash).eq('template_date', weekOf).eq('briefing_type', 'weekly')
         // The template this was written from: not rewritten since, and no plays added by another run.
         .eq('generated_at', t.generated_at)
         .eq('briefing_content->>processingTimeMs', String(content.processingTimeMs))
         .is('briefing_content->linkedPlays', null)
-        .select('naics_profile_hash').abortSignal(signal));
+        .abortSignal(signal));
       if (error) throw new Error(`save: ${error.message}`);
-      if (saved?.length) updated++;
+      if (count) updated++;
       else console.log(`[LinkedPlays] ${t.naics_profile_hash.slice(0, 8)}: another run changed this template first, left as it is`);
     }
   } catch (err) {
