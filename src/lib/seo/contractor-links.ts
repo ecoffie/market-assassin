@@ -25,6 +25,10 @@
  */
 import { kv } from '@vercel/kv';
 import { DATA_VERSION } from '@/lib/bigquery/cache';
+import { getRollupBySlug } from '@/lib/bigquery/recipients';
+import { CACHE_ONLY_RESOLVE_DEPS } from '@/lib/seo/contractor-link-by-name';
+import { resolveContractor } from '@/lib/seo/contractor-resolve';
+import { slugsWithCoreSections, type ServeableProfiles } from '@/lib/seo/served-slugs';
 
 /** Mirrors the cacheKey in getRollupBySlug() (src/lib/bigquery/recipients.ts). */
 function rollupKey(slug: string): string {
@@ -88,4 +92,28 @@ export async function confirmedDeadContractorSlugs(slugs: string[]): Promise<Set
   }
 
   return dead;
+}
+
+/**
+ * The subset of `slugs` whose page answers 5xx once the daily live-lookup budget is spent: the company
+ * is cached, but neither core award section of the page it lands on is (2026-12-22: hall-brian, 500
+ * for hours while /awards linked it). slugsWithCoreSections queues each one for the hourly warm,
+ * which skips thin contractors (isThinContractor): those stay plain text.
+ *
+ * KV only. Fails OPEN like the check above: a company that is not cached, or an unreadable KV, keeps its link.
+ */
+export async function coldSectionContractorSlugs(slugs: string[]): Promise<Set<string>> {
+  const landingOf = new Map<string, string>();
+  const profiles: ServeableProfiles['profiles'] = new Map();
+  await Promise.all([...new Set(slugs.filter(Boolean))].map(async (slug) => {
+    const r = await resolveContractor(slug, CACHE_ONLY_RESOLVE_DEPS);
+    const landing = r.kind === 'found' ? r.recipient : r.kind === 'redirect' ? await getRollupBySlug(r.slug) : null;
+    if (!landing?.rollup_uei) return;
+    const target = r.kind === 'redirect' ? r.slug : slug;
+    landingOf.set(slug, target);
+    profiles.set(target, { lastActionDate: null, rollupUei: landing.rollup_uei });
+  }));
+  const ready = await slugsWithCoreSections(profiles);
+  if (!ready) return new Set();
+  return new Set([...landingOf].filter(([, target]) => !ready.has(target)).map(([slug]) => slug));
 }
