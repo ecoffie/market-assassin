@@ -1,0 +1,77 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { refreshSubscriptionStamp } from './refresh-subscription-stamp';
+
+const NOW = Date.parse('2020-12-26T12:00:00Z');
+const OLD_END = '2020-12-27T00:00:00.000Z';
+const NEW_END = '2021-01-27T00:00:00.000Z';
+
+function fakeDb(opts: { row: Record<string, unknown> | null; subs: Array<Record<string, unknown>> }) {
+  const updates: Array<Record<string, unknown>> = [];
+  const db = {
+    from(table: string) {
+      const q: Record<string, unknown> = {};
+      let patch: Record<string, unknown> | null = null;
+      const data = () => {
+        if (table === 'stripe_customers') return [{ id: 'cus_1', email: 'payer@example.com' }];
+        if (table === 'stripe_subscriptions') return opts.subs;
+        if (table === 'customer_classifications') return opts.row ? [opts.row] : [];
+        return [];
+      };
+      for (const m of ['select', 'eq', 'ilike', 'in', 'limit']) q[m] = () => q;
+      q.maybeSingle = async () => ({ data: data()[0] ?? null, error: null });
+      q.update = (p: Record<string, unknown>) => { patch = p; return q; };
+      q.then = (onF: (v: unknown) => unknown) => {
+        if (patch) { updates.push(patch); return Promise.resolve({ error: null }).then(onF); }
+        return Promise.resolve({ data: data(), error: null }).then(onF);
+      };
+      return q;
+    },
+  } as unknown as SupabaseClient;
+  return { db, updates };
+}
+
+describe('refreshSubscriptionStamp (renewal carries the stamp forward)', () => {
+  it('a renewal advances an existing subscription expiry to the new period end', async () => {
+    const { db, updates } = fakeDb({
+      row: { briefings_access: 'subscription', briefings_expiry: OLD_END },
+      subs: [{ status: 'active', current_period_end: NEW_END, livemode: true }],
+    });
+    const r = await refreshSubscriptionStamp(db, 'cus_1', NOW);
+    expect(r).toMatchObject({ outcome: 'updated', access: 'subscription', expiry: NEW_END });
+    expect(updates).toEqual([expect.objectContaining({ briefings_access: 'subscription', briefings_expiry: NEW_END })]);
+  });
+
+  it('a none row for a live $149 subscription is stamped', async () => {
+    const { db } = fakeDb({ row: { briefings_access: 'none', briefings_expiry: null }, subs: [{ status: 'active', current_period_end: NEW_END, livemode: true }] });
+    expect(await refreshSubscriptionStamp(db, 'cus_1', NOW)).toMatchObject({ outcome: 'updated', expiry: NEW_END });
+  });
+
+  it('canceled, past_due, lifetime and excluded are left as they are; a missing row is not created', async () => {
+    for (const [row, status] of [
+      [{ briefings_access: 'subscription', briefings_expiry: OLD_END }, 'canceled'],
+      [{ briefings_access: 'subscription', briefings_expiry: OLD_END }, 'past_due'],
+      [{ briefings_access: 'lifetime', briefings_expiry: null }, 'active'],
+      [{ briefings_access: 'excluded', briefings_expiry: null }, 'active'],
+    ] as const) {
+      const { db, updates } = fakeDb({ row: { ...row }, subs: [{ status, current_period_end: NEW_END, livemode: true }] });
+      expect((await refreshSubscriptionStamp(db, 'cus_1', NOW)).outcome).toBe('unchanged');
+      expect(updates).toEqual([]);
+    }
+    const { db, updates } = fakeDb({ row: null, subs: [{ status: 'active', current_period_end: NEW_END, livemode: true }] });
+    expect((await refreshSubscriptionStamp(db, 'cus_1', NOW)).outcome).toBe('skipped');
+    expect(updates).toEqual([]);
+  });
+});
+
+describe('the live webhook (/api/stripe-webhook) refreshes the stamp after each mirror', () => {
+  const src = fs.readFileSync(path.join(process.cwd(), 'src/app/api/stripe-webhook/route.ts'), 'utf8');
+  it('on invoice.paid and on customer.subscription.updated/deleted', () => {
+    const paid = src.slice(src.indexOf("if (event.type === 'invoice.paid')"));
+    expect(paid.slice(0, paid.indexOf('MCP annual subscription credit grant'))).toMatch(/mirrorSubscription\(subId\)[\s\S]*refreshStampAfterMirror\(/);
+    const upd = src.slice(src.indexOf("event.type === 'customer.subscription.updated') {"));
+    expect(upd.slice(0, upd.indexOf('Only process if subscription is canceled'))).toMatch(/mirrorSubscription\(subscription\.id\)[\s\S]*refreshStampAfterMirror\(/);
+  });
+});
