@@ -12,7 +12,7 @@
  * Fields NOT checked are listed in `passed_through` so a host never presents them as verified.
  */
 
-export const RECORD_CHECKS_VERSION = 'record-checks-v3';
+export const RECORD_CHECKS_VERSION = 'record-checks-v4';
 
 export interface RecordCheckInput {
   description: string | null;
@@ -116,6 +116,11 @@ const TERM_PSC: Array<{ term: RegExp; fits: RegExp; likely: string; label: strin
   { term: / (NATURAL GAS|PROPANE) /, fits: /^(S1|9130|9135|9140|6830|Y|Z|C|J|N|4520|4410|4430)/, likely: 'S111 (gas utilities)', label: 'gas' },
   { term: / (SEWER|WASTEWATER|SEPTIC) /, fits: /^(Y|Z|S1|S2|F|C|J|N|4610|4320|56)/, likely: 'Y1NE/Z2NE (sewage and waste facilities)', label: 'sewer' },
   { term: / TREE PLANTING /, fits: /^(F005|F099|F0)/, likely: 'F005 (tree planting)', label: 'tree planting' },
+  // Fresh v4 head-to-head misses (2026-12-14, docs/benchmarks/runs/2026-12-14/fresh-v4): the vocabulary was too
+  // narrow to hold a C-RAM trainer cyber update (PSC 4220 marine lifesaving/diving, the SOE TLS vehicle default) or
+  // a manual-revision subscription (PSC J015 airframe maintenance). Printed matter fits every cyber record.
+  { term: / (CYBER|CYBERSECURITY|CYBER SECURITY) /, fits: /^(D|70|U|76)/, likely: 'DJ01 (IT and telecom - security and compliance support services)', label: 'cyber' },
+  { term: / (TECHNICAL PUBLICATIONS?|PUBLICATIONS? (?:SUBSCRIPTION|REVISION))/, fits: /^(D|76)/, likely: '7610 (books and pamphlets) or a D* (data services) code', label: 'technical publications' },
 ];
 /** Narrow PSCs whose own meaning a term rules out (e.g. tree THINNING for tree PLANTING). */
 const TERM_EXCLUDES: Array<{ term: RegExp; psc: RegExp; likely: string; label: string }> = [
@@ -133,6 +138,11 @@ const TERM_NAICS: Array<{ term: RegExp; fits?: RegExp; excludes?: RegExp; onlyPs
   { term: / (MEDICAL CODING|MEDICAL BILLING|CODING AND BILLING) /, excludes: /^5415/, likely: '561410 / 541219 (document preparation, billing services)', label: 'medical coding or billing' },
   // Only a furniture PURCHASE (a product PSC): office movers (4842) legitimately install systems furniture (N071).
   { term: / FURNITURE /, onlyPsc: /^\d/, excludes: /^(48|49|52|61|62|71|72)/, likely: '337xxx (furniture manufacturing) or 4232xx (furniture wholesale)', label: 'furniture' },
+  // Fresh v4 head-to-head misses (2026-12-14): publication subscriptions are publishing, information or trade work,
+  // never transportation-equipment manufacturing; structured cabling installation is electrical-contracting work
+  // (238210), never a wired-carrier industry (5171xx). No clean record in any labelled set matches either term.
+  { term: / (TECHNICAL PUBLICATIONS?|PUBLICATIONS? (?:SUBSCRIPTION|REVISION))/, fits: /^(51|52|54|56|42|45|61)/, likely: '513130 (book publishers)', label: 'technical publications' },
+  { term: / (CABLING|CABLE INSTALLATION) /, excludes: /^517/, likely: '238210 (electrical contractors and other wiring installation contractors)', label: 'structured cabling installation' },
 ];
 
 const IT_WORDS =/ (SOFTWARE|SAAS|APPLICATION|APPLICATIONS|APP|DATABASE|DATA SYSTEM|RECORDS SYSTEM|ELECTRONIC|SYSTEM|SYSTEMS|PLATFORM|LICENSE|LICENSES|SUBSCRIPTION|PORTAL|WEB|IT|CLOUD|HOSTING|HELP DESK) /;
