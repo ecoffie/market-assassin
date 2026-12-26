@@ -19,7 +19,7 @@ import { normalizeRecordId } from '../records/record-keys';
 const ID = /(?<![A-Za-z0-9_-])(?=[A-Z0-9_-]*\d[A-Z0-9_-]*\d[A-Z0-9_-]*\d)(?=[A-Z0-9_-]*[A-Z][A-Z0-9_-]*[A-Z])[A-Z0-9][A-Z0-9_-]{6,38}[A-Z0-9](?![A-Za-z0-9_-])/g; // trap-ok: this IS the shared record-id rule (T9)
 /** A SAM notice id: 32 hex characters, usually lowercase (d9996c25cfa144eda9a9ad2eeec90cb8; Codex on #3547). */
 const NOTICE_HEX = /(?<![A-Za-z0-9_-])[0-9a-f]{32}(?![A-Za-z0-9_-])/gi;
-const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)-/;
+const NOT_RECORD = /^(?:GAO|FR|NIST|ISO|IEC|FAR|DFARS|RFO|MIL|FIPS|SP|NFPA|ASTM|ANSI|IEEE|UFC|OSHA|PL|HR|EO|OMB)[-_]/;
 /** A date or fiscal-year token that the id pattern can still reach (FY2026-Q3, 2026-12-01T00Z). */
 // An ISO timestamp needs a real month/day and the T: a 32-hex SAM notice id can start with 8 digits (Neon on #3547).
 export const DATE_LIKE = /^(?:FY\d{2,4}(?:Q\d)?|(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])T\d{2,6}(?:\d{2})?Z?|Q\d(?:FY)?\d{2,4})$/;
@@ -165,7 +165,12 @@ export interface MissForensics {
  *                        (it may have been retrieved);
  *   never_retrieved    — no run shows it and no result was cut.
  */
-export function missForensics(referenceAnswer: string, runs: ForensicRun[], opts: { referenceEvidence?: string } = {}): MissForensics {
+export function missForensics(
+  referenceAnswer: string,
+  runs: ForensicRun[],
+  /** `referenceIds`: the already-vetted records to judge (normalized ids); default = every id the reference answer cites. */
+  opts: { referenceEvidence?: string; referenceIds?: readonly string[] } = {},
+): MissForensics {
   // With no run there is nothing to say about any record (Neon on #3547): never "never retrieved".
   if (runs.length === 0) throw new Error('missForensics needs at least one candidate run: with none, no record can be called retrieved or missed');
   const okCalls = runs.flatMap((r) => r.calls.filter((c) => !c.error).map((c) => ({ ...c, run: r.run })));
@@ -174,7 +179,7 @@ export function missForensics(referenceAnswer: string, runs: ForensicRun[], opts
   const entities = entityIds([...okCalls.map((c) => c.evidence), opts.referenceEvidence ?? '', referenceAnswer].join('\n'));
   const excluded = { entity: [] as string[], date: [] as string[] };
   const cited: string[] = [];
-  for (const id of recordIds(referenceAnswer)) {
+  for (const id of new Set(opts.referenceIds ?? recordIds(referenceAnswer))) {
     if (entities.has(id)) excluded.entity.push(id);
     else if (DATE_LIKE.test(id)) excluded.date.push(id);
     else cited.push(id);
@@ -217,20 +222,32 @@ function tally(records: RecordForensics[]): Pick<MissForensics, 'counts' | 'topT
  * cite. Runs are prefixed with the question (`AP1:r1`); references and their evidence are pooled. A record no run
  * shows is unknown only when a run of a question citing it was cut or crashed.
  */
-export function acrossQuestions(parts: Array<{ id: string; referenceAnswer: string; referenceEvidence?: string; runs: ForensicRun[] }>): MissForensics {
+export function acrossQuestions(
+  parts: Array<{
+    id: string;
+    referenceAnswer: string;
+    referenceEvidence?: string;
+    /** Already-vetted records this question's reference contributes (normalized); default = every id its answer cites. */
+    referenceIds?: readonly string[];
+    runs: ForensicRun[];
+  }>,
+): MissForensics {
+  const citedBy = (p: { referenceAnswer: string; referenceIds?: readonly string[] }) => p.referenceIds ?? recordIds(p.referenceAnswer);
   const runs = parts.flatMap((p) => p.runs.map((r) => ({ ...r, run: `${p.id}:${r.run}` })));
   const referenceAnswer = parts.map((p) => p.referenceAnswer).join('\n');
   const referenceEvidence = parts.map((p) => p.referenceEvidence ?? '').join('\n');
-  const global = missForensics(referenceAnswer, runs, { referenceEvidence });
+  const global = missForensics(referenceAnswer, runs, { referenceEvidence, referenceIds: parts.some((p) => p.referenceIds) ? [...new Set(parts.flatMap(citedBy))] : undefined });
   // Used or retrieved: judged against every trace. Not seen anywhere: "unknown" only when a run of a question that
   // cites the record was cut or crashed, as before; one cut excerpt elsewhere must not turn every miss in the
   // benchmark into unknown (break-it pass on #3547).
-  const local = parts.filter((p) => p.runs.length && p.referenceAnswer.trim())
-    .map((p) => missForensics(p.referenceAnswer, p.runs, { referenceEvidence: p.referenceEvidence }));
+  // A part judges its records by the vetted `referenceIds` when it has them (its answer text may be empty); only a part
+  // with no vetted list falls back to its answer text. Gating on the answer alone dropped `unknown_truncated` to `never_retrieved` (T6).
+  const local = parts.filter((p) => p.runs.length && (p.referenceIds ? p.referenceIds.length > 0 : Boolean(p.referenceAnswer.trim())))
+    .map((p) => missForensics(p.referenceAnswer, p.runs, { referenceEvidence: p.referenceEvidence, referenceIds: p.referenceIds }));
   const records = global.records.map((r) => {
     if (r.fate === 'used' || r.fate === 'retrieved_not_used') return r;
     // A question with no candidate run at all cannot say its records were missed: unknown (Neon on #3547).
-    const unrun = parts.some((p) => !p.runs.length && recordIds(p.referenceAnswer).includes(r.id));
+    const unrun = parts.some((p) => !p.runs.length && citedBy(p).includes(r.id));
     const cut = unrun || local.some((f) => f.records.some((x) => x.id === r.id && x.fate === 'unknown_truncated'));
     return { ...r, fate: (cut ? 'unknown_truncated' : 'never_retrieved') as RecordFate };
   });
