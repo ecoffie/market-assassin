@@ -38,6 +38,7 @@ import {
   type RecipientProfile,
 } from '@/lib/bigquery/recipients';
 import { resolveAwardCorpusByName } from '@/lib/contractor/name-resolution';
+import { contractorPageUrl, contractorPageUrlForUei, profileUrlFields, withCandidatePageUrls } from '@/lib/contractor/profile-url';
 import {
   allowColdBqLookup,
   type ColdBqTurnState,
@@ -217,6 +218,7 @@ export function makeTier2Tools(email: string) {
     const name = typeof args?.company_name === 'string' ? args.company_name.trim() : '';
     if (!name) return { ok: false, error: 'company_name_required' };
 
+    // eslint-disable-next-line prefer-const -- the other names in this destructuring are reassigned below
     let { profile, resolvedCold, rateLimited } = await resolveProfileByName(name);
     let totalsScope: 'parent_rollup' | 'single_uei' = 'parent_rollup';
     if (!profile) {
@@ -241,7 +243,7 @@ export function makeTier2Tools(email: string) {
           resolution: 'ambiguous',
           match_count: named.match_count,
           source: 'recipients',
-          candidates: named.candidates,
+          candidates: withCandidatePageUrls(named.candidates),
           note: named.note,
         };
       }
@@ -268,6 +270,7 @@ export function makeTier2Tools(email: string) {
               name: named.name,
               uei: named.uei,
               total_obligated: named.total_obligated,
+              ...profileUrlFields(contractorPageUrl(named.canonical_slug) ?? await contractorPageUrlForUei(named.uei, named.name)),
               award_count: named.award_count,
             },
             top_agencies: [],
@@ -325,6 +328,7 @@ export function makeTier2Tools(email: string) {
     const executivesCacheKey = `rollup:${profile.rollup_uei}:executives:v3-m`;
 
     // Pass 1 — warm only. Free, and the overwhelmingly common case once a company is warm.
+    // eslint-disable-next-line prefer-const -- the other names in this destructuring are reassigned below
     let [awards, agencies, yearly, setAsideHist, warehouseCoverage, executives] = await Promise.all([
       getRecentAwardsForRecipient(childUeis, profile.rollup_uei, RECENT_LIMIT, false).catch(() => []),
       getTopAgenciesForRecipient(childUeis, profile.rollup_uei, TOP_AGENCIES_LIMIT, false).catch(() => []),
@@ -428,6 +432,10 @@ export function makeTier2Tools(email: string) {
           }
         : null,
     });
+    // A profile read by slug carries its page's slug. One built from a single UEI row does not: its page must hold that UEI.
+    const pageUrl = totalsScope === 'single_uei'
+      ? await contractorPageUrlForUei(profile.rollup_uei, profile.rollup_name)
+      : contractorPageUrl(profile.canonical_slug);
     const agenciesServed = profile.distinct_agency_count ?? agencies.length;
     // Reuse warehouse set-aside aggregation (same query as award-history drawer).
     // Do NOT invent "complete" from a capped recent-action sample.
@@ -532,6 +540,7 @@ export function makeTier2Tools(email: string) {
         uei: profile.rollup_uei,
         location: [profile.city, profile.state].filter(Boolean).join(', ') || null,
         total_obligated: profile.total_obligated,
+        ...profileUrlFields(pageUrl),
         award_count: profile.award_count,
         agencies_served: agenciesServed,
         first_award: profile.first_action_date,

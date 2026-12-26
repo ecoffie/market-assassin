@@ -20,6 +20,7 @@ import { getContractorSalesHistory, type ContractorSalesHistory } from '@/lib/co
 import { establishAwardHistory, type AwardHistoryEvidence } from '@/lib/contractor/award-history-existence';
 import { getContractorHistoryByUei } from '@/lib/contractor/history-by-uei';
 import { resolveAwardCorpusByName, type AwardNameCandidate } from '@/lib/contractor/name-resolution';
+import { contractorPageUrl, contractorPageUrlForUei, profileUrlFields, withCandidatePageUrls } from '@/lib/contractor/profile-url';
 import { buildCountingBases } from '@/lib/contractor/award-history-shape';
 import { isWellFormedUei } from '@/lib/sam/resolve-uei';
 import { mcpFlags } from '@/lib/mcp/flags';
@@ -35,10 +36,13 @@ export interface ContractorAwardHistoryToolInput {
   actor?: string;
 }
 
+/** `summary.profile_url` sits next to the total: the contractor's public Mindy page, when that page is known. */
+type LinkedHistory = ContractorSalesHistory & { summary: { profile_url?: string; profile_url_note?: string } };
+
 export interface ContractorAwardHistoryToolResult {
   queried: { company?: string; uei?: string };
-  history: ContractorSalesHistory | null;
-  candidates?: AwardNameCandidate[];
+  history: LinkedHistory | null;
+  candidates?: Array<AwardNameCandidate & { profile_url?: string }>;
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean;
@@ -118,6 +122,8 @@ async function byUei(
   ueiRaw: string,
   actor: string | undefined,
   awardLimit?: number,
+  /** The page slug of the profile a name was matched to, when that match read the profile. */
+  canonicalSlug?: string,
 ): Promise<ContractorAwardHistoryToolResult> {
   const uei = ueiRaw.trim().toUpperCase();
   if (!isWellFormedUei(uei)) {
@@ -142,7 +148,11 @@ async function byUei(
     coldPolicy: 'budgeted',
   });
 
-  const history = r.history ? clipRecent(r.history, awardLimit) : null;
+  const clipped = r.history ? clipRecent(r.history, awardLimit) : null;
+  // Only a contractor with award history has a page. The usaspending.gov links on each award are untouched.
+  const history: LinkedHistory | null = clipped && r.resolution === 'found' && clipped.summary
+    ? { ...clipped, summary: { ...clipped.summary, ...profileUrlFields(contractorPageUrl(canonicalSlug) ?? await contractorPageUrlForUei(uei, r.name)) } }
+    : clipped;
   const degraded = r.degraded || r.resolution === 'unavailable';
   // found = grounded with awards; registered_zero = grounded identity, zero warehouse awards
   const grounded =
@@ -246,7 +256,7 @@ async function byCompany(
     return {
       queried: { company },
       history: null,
-      candidates: named.candidates,
+      candidates: withCandidatePageUrls(named.candidates),
       _meta: {
         grounded: false,
         degraded: false,
@@ -261,7 +271,7 @@ async function byCompany(
   }
 
   if (named.status === 'unique') {
-    const via = await byUei(named.uei, actor, awardLimit);
+    const via = await byUei(named.uei, actor, awardLimit, named.canonical_slug);
     const usable =
       via._meta.resolution === 'found' ||
       via._meta.resolution === 'registered_zero' ||

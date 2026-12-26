@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-12-26 | Contractor tools: no link to the Mindy page | `get_contractor_profile` and `get_contractor_award_history` returned a total with no getmindy.ai URL, so a connected answer could only cite usaspending.gov. Both now return `profile_url` next to the total, from the page's own `canonical_slug`. A contractor known only by UEI gets it only when that page's record holds the UEI; anything unknown leaves it out. | `contractorPageUrlForUei(` → `src/lib/contractor/profile-url.ts` | Tests through both real tools, with fake warehouse reads. Not checked against production. | PR |
