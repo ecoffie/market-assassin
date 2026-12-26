@@ -244,7 +244,7 @@ curl -X POST "https://tools.govcongiants.org/api/admin/briefing-rollout?password
 curl "https://tools.govcongiants.org/api/admin/send-test-briefing?password=$ADMIN_PASSWORD&email=user@example.com&test=true"
 
 # Trigger full cron
-curl -H "Authorization: Bearer $CRON_SECRET" "https://tools.govcongiants.org/api/cron/send-briefings"
+curl -H "Authorization: Bearer $CRON_SECRET" "https://tools.govcongiants.org/api/cron/send-briefings-fast"
 ```
 
 ### Snapshot Crons
@@ -459,7 +459,7 @@ Briefings deliver between 6-10 AM local time:
 | `src/lib/briefings/delivery/sender.ts` | Email/SMS delivery |
 | `src/lib/briefings/win-probability.ts` | Scoring algorithm |
 | `src/lib/briefings/diff-engine.ts` | Change detection |
-| `src/app/api/cron/send-briefings/route.ts` | Cron handler |
+| `src/app/api/cron/send-briefings-fast/route.ts` | Cron handler |
 | `src/lib/supabase/briefings-schema.sql` | Database schema |
 
 ---

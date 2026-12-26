@@ -14,7 +14,6 @@ const KNOWN_ON_RETIRING = [
   'CALL_SITE_SLOTS.bidNoBid',
   'CALL_SITE_SLOTS.proposalBidGates',
   'CALL_SITE_SLOTS.vaultDocParse',
-  'briefing.daily:openai',
 ];
 
 type Row = { key: string; provider: string; model: string; env?: string; shutdown: string; jobs: string[] };

@@ -153,11 +153,11 @@ Instead of generating 928 individual briefings per type, we pre-compute 49 templ
 | Total capacity | ~1 user/run | **500+ users/run** |
 | Rollout mode | `rollout` (250) | **`beta_all` (927 users)** |
 
-**All 3 Briefing Types Pre-computed:**
+**Briefing schedule:**
 
 | Briefing | Pre-compute Cron | Send Cron | Schedule |
 |----------|------------------|-----------|----------|
-| Daily Brief | `precompute-briefings` | `send-briefings-fast` | Daily 2-4 AM → 7-8:30 AM |
+| Daily Brief | none (built from SAM records at send time; the AI version was retired 2026-12-22) | `send-briefings-fast` | Daily 7-8:30 AM |
 | Weekly Deep Dive | `precompute-weekly-briefings` | `send-weekly-fast` | Thu 8-10 PM → Fri 7-8:30 AM |
 | Pursuit Brief | `precompute-pursuit-briefs` | `send-pursuit-fast` | Fri 8-10 PM → Sat 7-8:30 AM |
 
@@ -196,17 +196,15 @@ curl "https://getmindy.ai/api/admin/briefing-status?password=$ADMIN_PASSWORD"
 Users with custom NAICS profiles (via preferences page) get briefings immediately via 3-digit prefix matching. For example, a user with `236, 237, 238` matches templates with any construction code (`236xxx`, `237xxx`, `238xxx`).
 
 **Database Tables:**
-- `briefing_templates` — Pre-computed briefings by NAICS profile hash (supports `daily`, `weekly`, `pursuit` types)
+- `briefing_templates` — Pre-computed briefings by NAICS profile hash (only `weekly` is still written; `daily` and `pursuit` rows are history)
 - `briefing_precompute_runs` — Tracks nightly template generation jobs
 
 **Key Files:**
-- `api/cron/precompute-briefings/route.ts` — Daily templates (2-4 AM)
 - `api/cron/send-briefings-fast/route.ts` — Send daily briefings (7-8:30 AM)
 - `api/cron/precompute-weekly-briefings/route.ts` — Weekly templates (Thu 8-10 PM)
 - `api/cron/send-weekly-fast/route.ts` — Send weekly briefings (Fri 7-8:30 AM)
 - `api/cron/precompute-pursuit-briefs/route.ts` — Pursuit templates (Fri 8-10 PM)
 - `api/cron/send-pursuit-fast/route.ts` — Send pursuit briefs (Sat 7-8:30 AM)
-- `src/lib/briefings/delivery/ai-briefing-generator.ts` — Supports `naicsOverride` for profile-based generation
 
 **Email Products (April 16, 2026):**
 
@@ -315,8 +313,7 @@ The daily-alerts cron is nominally "PAID TIER ONLY," but the tier check is **OFF
 
 **Key Files:**
 - `api/cron/daily-alerts/route.ts` — Main alerts cron handler
-- `api/cron/precompute-briefings/route.ts` — Pre-compute templates by NAICS profile
-- `api/cron/send-briefings-fast/route.ts` — Send using pre-computed templates (~100ms/user)
+- `api/cron/send-briefings-fast/route.ts` — Build from SAM records and send (~100ms/user)
 - `alerts/preferences/page.tsx` — Redirects to `/briefings` (unified UI)
 - `api/alerts/preferences/route.ts` — Preferences API
 
@@ -464,7 +461,6 @@ Complete conversion funnel from free Opportunity Hunter to paid Market Intellige
 | Job | Times (ET) | Purpose |
 |-----|------------|---------|
 | daily-alerts | 7 AM, 8 AM, 10 AM, 12 PM | Timezone coverage (1 email/user/day, deduped) |
-| precompute-briefings | 10:00-11:30 PM (prev night) | Daily templates by NAICS profile |
 | send-briefings-fast | 3:00-4:30 AM (every 10 min) | Send daily briefings |
 | precompute-weekly-briefings | Thu 4:00-6:00 PM | Weekly templates by NAICS profile |
 | send-weekly-fast | Fri 3:00-4:30 AM (every 10 min) | Send weekly briefings |

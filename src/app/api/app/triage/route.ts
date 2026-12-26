@@ -42,7 +42,7 @@ function getSupabase() {
   return _supabase;
 }
 
-// Same hash function used by precompute-briefings so the profile keys
+// Same hash function used by precompute-weekly-briefings so the profile keys
 // are consistent across the app. Sort + md5 of NAICS codes.
 function parseNaicsParam(raw: string | null): string[] {
   if (!raw) return [];

@@ -45,7 +45,6 @@ describe('retired Claude models', () => {
 
   it('briefing Claude fallbacks resolve to current models, and a retired env override is ignored', () => {
     const claude = (job: string) => jobSlots(job).find((s) => s.provider === 'anthropic')!;
-    expect(resolveSlot(claude('briefing.daily'), {})).toBe(CLAUDE_FAST_MODEL);
     expect(resolveSlot(claude('briefing.weekly'), {})).toBe(CLAUDE_QUALITY_MODEL);
     expect(resolveSlot(claude('briefing.pursuit'), {})).toBe(CLAUDE_PREMIUM_MODEL);
     expect(resolveSlot(claude('briefing.weekly'), { BRIEFING_WEEKLY_FALLBACK_MODEL: 'claude-sonnet-4-20250514' })).toBe(CLAUDE_QUALITY_MODEL);

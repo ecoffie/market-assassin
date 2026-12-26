@@ -14,7 +14,7 @@ describe('modelJobsForTag', () => {
     expect(modelJobsForTag('untagged', 'reasoning')).toEqual(['llm.reasoning']);
     expect(modelJobsForTag('bid_no_bid', 'reasoning')).toEqual(['llm.reasoning.bid-no-bid']);
     expect(modelJobsForTag('proposal_chat', '')).toEqual(['proposal.chat']);
-    expect(modelJobsForTag('briefing_generate', '')).toEqual(['briefing.daily', 'briefing.weekly', 'briefing.pursuit']);
+    expect(modelJobsForTag('briefing_generate', '')).toEqual(['briefing.weekly', 'briefing.pursuit']);
     expect(modelJobsForTag('chat', '')).toEqual(['ask-mindy.planner', 'ask-mindy.answer']);
     expect(modelJobsForTag('chat', 'research_mode')).toBeNull();
     expect(modelJobsForTag('embeddings', 'embed_text')).toBeNull();
@@ -70,9 +70,9 @@ describe('effectiveModelReport', () => {
     expect(r.jobs.find((j) => j.job === 'llm.reasoning.bid-no-bid')).toMatchObject({ failure_share: 0.25 });
   });
 
-  it('briefings are one combined row (the log does not say daily/weekly/pursuit); each default counts as primary', () => {
-    const r = effectiveModelReport([row({ tool: 'briefing_generate', model: 'gpt-6-luna', calls: 5 }), row({ tool: 'briefing_generate', model: 'gpt-4o-mini', calls: 3 })]);
-    expect(r.jobs[0].job).toBe('briefing.daily | briefing.weekly | briefing.pursuit');
+  it('briefings are one combined row (the log does not say weekly/pursuit); the default counts as primary', () => {
+    const r = effectiveModelReport([row({ tool: 'briefing_generate', model: 'gpt-6-luna', calls: 5 })]);
+    expect(r.jobs[0].job).toBe('briefing.weekly | briefing.pursuit');
     expect(r.jobs[0].differs).toBe(false);
     expect(r.jobs[0].served.every((s) => s.role === 'primary')).toBe(true);
   });

@@ -18,6 +18,10 @@ import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
  * Schedule: 9 AM, 9:30 AM daily (after send windows)
  *           Plus Friday checks after weekly
  *
+ * Only the weekly briefing is built from pre-computed templates. The daily email is built from SAM records at send
+ * time (send-briefings-fast), so daily has no template coverage to check and nothing to heal; its AI templates and
+ * their precompute job were retired 2026-12-22.
+ *
  * Pursuit Brief was retired 2026-09-28 (product decision, no replacement); its
  * precompute/send crons were deleted, so 'pursuit' is no longer checked, healed
  * or retried here.
@@ -124,7 +128,7 @@ export async function GET(request: NextRequest) {
       }
 
       // Self-heal: Re-trigger precompute if templates missing
-      if (metrics.templatesAvailable < metrics.templatesExpected * MIN_TEMPLATE_COVERAGE) {
+      if (usesTemplates(briefingType) && metrics.templatesAvailable < metrics.templatesExpected * MIN_TEMPLATE_COVERAGE) {
         const healed = await selfHealPrecompute(briefingType);
         if (healed) {
           results.selfHealingActions.push(`Triggered precompute for ${briefingType}`);
@@ -168,6 +172,11 @@ export async function GET(request: NextRequest) {
   }
 }
 
+/** Briefing types sent from pre-computed `briefing_templates`. Daily is built from SAM records at send time. */
+function usesTemplates(briefingType: string): boolean {
+  return briefingType === 'weekly';
+}
+
 async function checkBriefingHealth(briefingType: string, date: string): Promise<HealthMetrics> {
   const templateDate = getTemplateDateForBriefingType(briefingType, date);
   // The date the SENDER writes on briefing_log / briefing_dead_letter: weekly sends are logged under the week's
@@ -191,7 +200,7 @@ async function checkBriefingHealth(briefingType: string, date: string): Promise<
     .not('naics_profile_hash', 'is', null);
 
   const uniqueProfiles = new Set(profiles?.map((p: { naics_profile_hash: string }) => p.naics_profile_hash) || []);
-  const templatesExpected = uniqueProfiles.size;
+  const templatesExpected = usesTemplates(briefingType) ? uniqueProfiles.size : 0;
 
   // Get eligible users
   const { count: usersEligible } = await getSupabase()
@@ -414,11 +423,7 @@ async function selfHealPrecompute(briefingType: string): Promise<boolean> {
   console.log(`[Watchdog] Self-healing: Triggering precompute for ${briefingType}`);
 
   try {
-    const endpoint = briefingType === 'weekly'
-      ? 'precompute-weekly-briefings'
-      : 'precompute-briefings';
-
-    const response = await fetch(`${BASE_URL}/api/cron/${endpoint}?test=true`, {
+    const response = await fetch(`${BASE_URL}/api/cron/precompute-weekly-briefings?test=true`, {
       method: 'GET',
       headers: watchdogCronHeaders(),
     });

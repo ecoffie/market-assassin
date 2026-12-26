@@ -8,14 +8,19 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const TODAY = '2026-12-03'; // a Thursday: only the daily check runs
+const TODAY = '2026-12-04'; // a Friday: the daily and weekly checks both run
 const SECRET = 'test-cron-secret-value-0123456789';
 
+let dailyLog: Array<{ delivery_status: string; user_email: string }> = [];
 type Op = { op: string; args: unknown[] };
 const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
 
 function resolve(table: string, ops: Op[]) {
   const head = ops.some((o) => o.op === 'select' && (o.args[1] as { head?: boolean } | undefined)?.head);
+  if (table === 'briefing_log' && !head) {
+    const type = ops.find((o) => o.op === 'eq' && o.args[0] === 'briefing_type')?.args[1];
+    return { data: type === 'daily' ? dailyLog : [], error: null, count: null };
+  }
   if (table === 'briefing_templates') return { data: null, error: null, count: 0 }; // shortfall → self-heal
   if (table === 'user_notification_settings' && head) return { data: null, error: null, count: 10 };
   if (table === 'user_notification_settings') return { data: [{ naics_profile_hash: 'a' }, { naics_profile_hash: 'b' }, { naics_profile_hash: 'c' }], error: null, count: null };
@@ -43,7 +48,8 @@ vi.mock('@supabase/supabase-js', () => ({
     },
   }),
 }));
-vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async () => ({ ok: true })) }));
+const alerts = vi.hoisted(() => [] as string[]);
+vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async (m: { subject: string }) => { alerts.push(m.subject); return { ok: true }; }) }));
 
 const fetchCalls: Array<{ url: string; init: RequestInit | undefined }> = [];
 const realFetch = globalThis.fetch;
@@ -55,6 +61,8 @@ beforeEach(() => {
   process.env.CRON_SECRET = SECRET;
   rpcCalls.length = 0;
   fetchCalls.length = 0;
+  alerts.length = 0;
+  dailyLog = [];
   globalThis.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     fetchCalls.push({ url: String(url), init });
     // Mirrors production's cron auth (src/lib/cron/cron-request-auth.ts): no valid bearer → 401 {error:'Unauthorized'}.
@@ -80,12 +88,28 @@ describe('briefing-watchdog → cron routes (retry + precompute self-heal)', () 
   it('both outbound cron calls carry the CRON_SECRET bearer and x-cron-dispatch', async () => {
     await run();
     const retry = fetchCalls.find((c) => c.url.includes('/api/cron/send-briefings-fast'));
-    const heal = fetchCalls.find((c) => c.url.includes('/api/cron/precompute-briefings'));
+    const heal = fetchCalls.find((c) => c.url.includes('/api/cron/precompute-weekly-briefings'));
     expect(retry, 'the dead-lettered send was retried').toBeTruthy();
     expect(heal, 'the template shortfall triggered a precompute self-heal').toBeTruthy();
     for (const c of [retry!, heal!]) {
       expect(c.init?.headers).toEqual({ authorization: `Bearer ${SECRET}`, 'x-cron-dispatch': '1' });
     }
+  });
+
+  it('daily has no templates: no shortfall warning and no call to the retired precompute, even with none stored', async () => {
+    const body = await run();
+    expect(fetchCalls.some((c) => c.url.includes('/api/cron/precompute-briefings'))).toBe(false);
+    const daily = body.healthChecks.find((h: { briefingType: string }) => h.briefingType === 'daily');
+    expect(daily).toMatchObject({ templatesExpected: 0, alertLevel: null });
+    expect(alerts.some((a) => a.includes('daily'))).toBe(false);
+    // Weekly still depends on templates, so its empty cache still warns.
+    expect(alerts.some((a) => a.includes('weekly'))).toBe(true);
+  });
+
+  it('daily delivery failures still raise a critical alert', async () => {
+    dailyLog = [...Array.from({ length: 6 }, (_, i) => ({ delivery_status: 'sent', user_email: `s${i}@example.test` })), ...Array.from({ length: 4 }, (_, i) => ({ delivery_status: 'failed', user_email: `f${i}@example.test` }))];
+    await run();
+    expect(alerts.some((a) => a.includes('CRITICAL') && a.includes('daily'))).toBe(true);
   });
 
   it('the retry that now authenticates is recorded as a success (it ended "exhausted / Unauthorized" before)', async () => {

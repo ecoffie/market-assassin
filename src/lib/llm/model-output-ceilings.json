@@ -79,24 +79,6 @@
       "ceiling_tokens": null,
       "evidence": null
     },
-    "briefing.daily:openai": {
-      "model": "gpt-4o-mini",
-      "longest_output_tokens": null,
-      "ceiling_tokens": null,
-      "evidence": null
-    },
-    "briefing.daily:groq": {
-      "model": "openai/gpt-oss-120b",
-      "longest_output_tokens": null,
-      "ceiling_tokens": null,
-      "evidence": null
-    },
-    "briefing.daily:anthropic": {
-      "model": "claude-haiku-5-5",
-      "longest_output_tokens": null,
-      "ceiling_tokens": null,
-      "evidence": null
-    },
     "briefing.weekly:openai": {
       "model": "gpt-6-luna",
       "longest_output_tokens": null,

@@ -1,5 +1,5 @@
 /**
- * Arms of a GPT-4o-slot measurement (scripts/eval-briefing-daily.ts, scripts/eval-proposal-chat-cap.ts). Pure: no
+ * Arms of a GPT-4o-slot measurement (scripts/eval-proposal-chat-cap.ts). Pure: no
  * model calls, no env.
  *
  * Every slot measurement can run three arms with the same prompts and the same deterministic checks:

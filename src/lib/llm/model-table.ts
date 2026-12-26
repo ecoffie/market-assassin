@@ -14,7 +14,7 @@
  * set and non-empty; `groq: true` means the Groq rule instead (groqModelFromEnv: a retired Groq ID is ignored), and an
  * Anthropic slot ignores an override that names a retired Claude model (claudeModelFromEnv).
  */
-import { CLAUDE_FAST_MODEL, CLAUDE_PREMIUM_MODEL, CLAUDE_QUALITY_MODEL, claudeModelFromEnv } from './claude-models';
+import { CLAUDE_PREMIUM_MODEL, CLAUDE_QUALITY_MODEL, claudeModelFromEnv } from './claude-models';
 import { GROQ_FAST_MODEL, GROQ_LARGE_MODEL, groqModelFromEnv } from './groq-models';
 import { allowedOrDefault, isAllowedModel, providerServesModel } from './model-makers';
 
@@ -93,7 +93,7 @@ const L = CALL_LLM_SLOTS;
 // The Claude fallbacks were Haiku 3.5 / Sonnet 4 / Opus 4 until those retired; claude-models.ts names the successors.
 
 // The OpenAI request in llm-router.ts sends reasoning_effort 'none' to a reasoning-family model (gpt-5/6/o).
-const briefingOpenAi = (env: string, model = 'gpt-4o-mini'): ModelSlot => ({ id: 'openai', provider: 'openai', env, default: model, reasoningEffort: 'none' });
+const briefingOpenAi = (env: string, model: string): ModelSlot => ({ id: 'openai', provider: 'openai', env, default: model, reasoningEffort: 'none' });
 const briefingGroq = (env?: string): ModelSlot => ({ id: 'groq', provider: 'groq', ...(env ? { env, groq: true as const } : {}), default: GROQ_LARGE_MODEL, reasoningEffort: 'low' });
 const briefingClaude = (env: string, model: string): ModelSlot => ({ id: 'anthropic', provider: 'anthropic', env, default: model, reasoningEffort: null });
 
@@ -139,11 +139,6 @@ export const MODEL_TABLE: readonly ModelJob[] = [
   { job: 'llm.drafting', surface: 'callLLM', primary: L.claude, fallbacks: [L.openai, L.groq70b, L.grok] },
   { job: 'llm.referee', surface: 'callLLM', primary: L.claude, fallbacks: [L.openai, L.groq70b] },
   { job: 'llm.reasoning', surface: 'callLLM', primary: L.openai, fallbacks: [L.claude, L.groq70b] },
-  {
-    job: 'briefing.daily', surface: 'briefings',
-    primary: briefingOpenAi('BRIEFING_DAILY_PRIMARY_MODEL'),
-    fallbacks: [briefingGroq('BRIEFING_DAILY_GROQ_MODEL'), briefingClaude('BRIEFING_DAILY_FALLBACK_MODEL', CLAUDE_FAST_MODEL)],
-  },
   {
     job: 'briefing.weekly', surface: 'briefings',
     // gpt-4o-mini -> gpt-6-luna on 2026-12-12 (gpt-4o-mini shuts down 2027-01-14; the env var is unset in production).

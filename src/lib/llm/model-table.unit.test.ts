@@ -16,7 +16,7 @@ describe('model table', () => {
   it('lists the jobs the modules and call sites read', () => {
     expect(MODEL_TABLE.map((j) => j.job)).toEqual([
       'llm.extraction', 'llm.drafting', 'llm.referee', 'llm.reasoning',
-      'briefing.daily', 'briefing.weekly', 'briefing.pursuit',
+      'briefing.weekly', 'briefing.pursuit',
       'ask-mindy.planner', 'ask-mindy.answer',
       'llm.reasoning.vault-doc-parse', 'llm.reasoning.proposal-bid-gates', 'llm.reasoning.bid-no-bid', 'proposal.chat',
     ]);

@@ -1,22 +1,31 @@
-export type BriefingOpportunity = {
-  contractName?: string;
-  agency?: string;
-  value?: unknown;
-  window?: string;
-};
+import { formatAgencyDisplay } from '@/lib/mindy/agency-display';
 
-export function selectInsightOpportunities(
-  opportunities: BriefingOpportunity[],
-  today: string,
-  rotateSeed = 0,
-  count = 5
-): BriefingOpportunity[] {
-  const clean = opportunities.filter((opp) => opp?.contractName || opp?.agency);
-  if (clean.length <= 1) return clean.slice(0, count);
+/** One listing from the customer's own sent alert (`alert_log.opportunities_data`). */
+export interface AlertListing { title?: string | null; agency?: string | null; deadline?: string | null }
 
-  const start = (dateSeed(today) + rotateSeed * 3) % clean.length;
-  const rotated = clean.slice(start).concat(clean.slice(0, start));
-  return rotated.slice(0, Math.min(count, rotated.length));
+const MAX_TITLE = 80;
+const shortTitle = (raw: string) => (raw.length <= MAX_TITLE ? raw : `${raw.slice(0, MAX_TITLE).replace(/\s+\S*$/, '')}...`);
+
+/**
+ * The card's line about the customer's own market: one listing from their latest alert that is still open today, with
+ * its title, buyer and due date copied from the record (no model writes it). Rotates by day and by refresh. A listing
+ * with no title, no due date or a past due date is never used, nor is one shown recently; null when none is left.
+ */
+export function insightFromAlert(listings: unknown, today: string, rotateSeed = 0, recentQuotes: string[] = []): { quote: string; format: string } | null {
+  const open = (Array.isArray(listings) ? (listings as AlertListing[]) : []).flatMap((l) => {
+    const title = String(l?.title ?? '').replace(/\s+/g, ' ').trim();
+    const due = /^\d{4}-\d{2}-\d{2}/.exec(String(l?.deadline ?? ''))?.[0];
+    if (!title || !due || due < today) return [];
+    return [{ title, due, agency: String(l?.agency ?? '').trim() }];
+  });
+  if (open.length === 0) return null;
+  for (let i = 0; i < open.length; i++) {
+    const pick = open[(dateSeed(today) + rotateSeed + i) % open.length];
+    const due = new Date(`${pick.due}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const quote = `Due ${due}: ${shortTitle(pick.title)}${pick.agency ? `, ${formatAgencyDisplay(pick.agency)}` : ''}`;
+    if (!isSimilarToRecent(quote, recentQuotes)) return { quote, format: 'fragment' };
+  }
+  return null;
 }
 
 export function dateSeed(yyyyMmDd: string): number {

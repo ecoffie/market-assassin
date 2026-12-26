@@ -8,7 +8,8 @@
  *
  * Strategy (pulse vs lesson):
  *   1. Check cache — return immediately if today's row exists
- *   2. Build pulse candidate (briefing AI, else deterministic stats)
+ *   2. Build pulse candidate (deterministic stats). The AI quote drawn from the daily briefing template went with
+ *      that template (2026-12-22): it read the newest template of any age, so it would have repeated old contracts.
  *   3. (Removed 2026-11-27, Eric: "remove podcast quotes from dashboard insight too".) No podcast-guest lesson is
  *      built, selected or served; a cached or snapshotted podcast insight from before is replaced, never shown.
  *   4. selectPulseOrLesson() with pulse candidates only
@@ -24,16 +25,12 @@ import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { saveSnapshot, readSnapshot, freshMeta, degradedMeta, isUpstreamOutage } from '@/lib/resilience/last-good';
-import { safeParseJSON } from '@/lib/utils/safe-parse-json';
-import { recordLlmUsage } from '@/lib/llm/usage-cost';
-import { dateSeed, isPodcastSource, isSimilarToRecent, PROFILE_LESS_QUOTES, selectInsightOpportunities, STATIC_FALLBACK_QUOTE } from '@/lib/dashboard/insight-selection';
+import { dateSeed, insightFromAlert, isPodcastSource, isSimilarToRecent, PROFILE_LESS_QUOTES, STATIC_FALLBACK_QUOTE } from '@/lib/dashboard/insight-selection';
 import {
-  briefingHasUrgentOpportunity,
   selectPulseOrLesson,
   type DailyInsightSource,
   type LessonCandidate,
 } from '@/lib/dashboard/insight-pulse-lesson';
-import { GROQ_LARGE_MODEL, groqChatParams, groqModelFromEnv } from '@/lib/llm/groq-models';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,15 +46,11 @@ function getSupabase() {
   return _supabase;
 }
 
-const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = groqModelFromEnv(process.env.PROPOSAL_GROQ_MODEL, GROQ_LARGE_MODEL);
-
 // Mindy palette themes — single layout, themes cycle by day-of-week.
 // Index 0-6 maps Sun-Sat. Frontend uses this to pick gradient + accent.
 const TOTAL_THEMES = 4;
 const RECENT_DEDUPE_DAYS = 5;
 const MAX_GENERATION_ATTEMPTS = 3;
-const INSIGHT_FORMATS = ['stat', 'question', 'contrarian', 'fragment', 'sentence'] as const;
 
 interface InsightResponse {
   quote: string;
@@ -150,21 +143,18 @@ export async function GET(request: NextRequest) {
   const recentQuotes = await loadRecentInsightQuotes(userEmail, today);
   const recentSources = await loadRecentInsightSources(userEmail, today);
 
-  let excludeSource: DailyInsightSource | undefined;
+  // Refresh must show something else: today's current line counts as already seen.
   if (forceRefresh) {
     const { data: prev } = await supabase
       .from('dashboard_insights')
-      .select('source')
+      .select('quote')
       .eq('user_email', userEmail)
       .eq('insight_date', today)
       .maybeSingle();
-    if (prev?.source) excludeSource = prev.source as DailyInsightSource;
+    if (prev?.quote) recentQuotes.push(prev.quote);
   }
 
   // (The profile NAICS/agency read fed only the podcast lesson candidate; removed with it.)
-
-  const briefingCtx = await loadUserBriefing(userEmail);
-  const hasUrgency = briefingHasUrgentOpportunity(briefingCtx?.briefing);
 
   // No lesson candidate: podcast-guest quotes are no longer selected (Eric, 2026-11-27).
   const lesson: LessonCandidate | null = null;
@@ -172,46 +162,18 @@ export async function GET(request: NextRequest) {
 
   for (let attempt = 0; attempt < MAX_GENERATION_ATTEMPTS && !pulse; attempt++) {
     try {
-      const candidate = await extractFromBriefing(
-        userEmail,
-        themeIndex,
-        today,
-        refreshSeed + attempt,
-        briefingCtx?.briefing,
-      );
-      if (candidate && !isSimilarToRecent(candidate.quote, recentQuotes)) {
-        pulse = candidate;
-      }
+      const candidate = await deterministicFallback(userEmail, themeIndex, today, refreshSeed + attempt, recentQuotes);
+      if (candidate && !isSimilarToRecent(candidate.quote, recentQuotes)) pulse = candidate;
     } catch (err) {
-      console.warn('[dashboard/insight] briefing pulse candidate failed:', err);
-    }
-  }
-
-  if (!pulse) {
-    for (let attempt = 0; attempt < MAX_GENERATION_ATTEMPTS && !pulse; attempt++) {
-      try {
-        const candidate = await deterministicFallback(
-          userEmail,
-          themeIndex,
-          today,
-          refreshSeed + attempt,
-          recentQuotes,
-        );
-        if (candidate && !isSimilarToRecent(candidate.quote, recentQuotes)) {
-          pulse = candidate;
-        }
-      } catch (err) {
-        console.warn('[dashboard/insight] deterministic pulse failed:', err);
-      }
+      console.warn('[dashboard/insight] deterministic pulse failed:', err);
     }
   }
 
   const pick = selectPulseOrLesson({
     pulse,
     lesson,
-    briefingHasUrgency: hasUrgency,
+    briefingHasUrgency: false, // only weighs a pulse against a lesson, and there is no lesson
     podcastEnabled: false,
-    excludeSource,
     recentSources,
   });
 
@@ -280,125 +242,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// ---- AI extraction from briefing -----------------------------------
-
-async function loadUserBriefing(userEmail: string): Promise<{ briefing: Record<string, unknown> } | null> {
-  const supabase = getSupabase();
-  const { data: settings } = await supabase
-    .from('user_notification_settings')
-    .select('naics_profile_hash')
-    .eq('user_email', userEmail)
-    .maybeSingle();
-  if (!settings?.naics_profile_hash) return null;
-
-  const { data: template } = await supabase
-    .from('briefing_templates')
-    .select('briefing_content')
-    .eq('naics_profile_hash', settings.naics_profile_hash)
-    .eq('briefing_type', 'daily')
-    .order('generated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (!template?.briefing_content) return null;
-  return { briefing: template.briefing_content as Record<string, unknown> };
-}
-
-async function extractFromBriefing(
-  userEmail: string,
-  themeIndex: number,
-  today: string,
-  rotateSeed = 0,
-  preloadedBriefing?: Record<string, unknown> | null,
-): Promise<InsightResponse | null> {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) return null;
-
-  let briefing = preloadedBriefing;
-  if (!briefing) {
-    const ctx = await loadUserBriefing(userEmail);
-    briefing = ctx?.briefing ?? null;
-  }
-  if (!briefing) return null;
-
-  // Build a tight prompt around a date-rotated focus opportunity. Briefing
-  // templates change slowly, so always sending the top five makes the model
-  // keep extracting the same #1 opportunity day after day.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const briefingAny = briefing as any;
-  const opps = selectInsightOpportunities(briefingAny.opportunities || [], today, rotateSeed, 5);
-  if (opps.length === 0) return null;
-  const angle = INSIGHT_FORMATS[(dateSeed(today) + rotateSeed) % INSIGHT_FORMATS.length];
-
-  const oppSummary = opps.map((o, index) =>
-    `${index === 0 ? 'FOCUS' : 'Context'}: ${o.contractName || 'Unnamed'} @ ${o.agency || 'unknown agency'} (${o.value || 'TBD'})`
-  ).join('\n');
-
-  const systemPrompt = `You are extracting ONE shareable insight from a federal contracting briefing for a small business user. Output JSON only.
-
-Shape: { "quote": "...", "format": "stat" | "question" | "contrarian" | "fragment" | "sentence", "attribution": "Optional — agency name or briefing source" }
-
-Rules:
-- Quote ≤15 words. Punchy, scannable, makes the user want to look at the briefing.
-- format: pick ONE that fits the quote shape.
-- Anchor in REAL data from the briefing — agency name, $ value, opportunity count, NAICS — not generic federal-speak.
-- Prefer the FOCUS opportunity. Do not default to the first opportunity from yesterday's briefing.
-- Today's angle should be "${angle}" unless the data strongly fits a better shape.
-- NO "world-class", "best-in-class", "cutting-edge", "leverage", "innovative".
-- NO "In today's federal landscape..." style intros.`;
-
-  const userPrompt = `Today's briefing top opportunities:
-${oppSummary}
-
-Extract ONE shareable insight as JSON.`;
-
-  try {
-    const res = await fetch(GROQ_API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: GROQ_MODEL,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        temperature: 0.7,
-        ...groqChatParams(GROQ_MODEL, 200),
-        response_format: { type: 'json_object' },
-      }),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    // Cost attribution — direct Groq fetch (bypasses callLLM). Fire-and-forget.
-    void recordLlmUsage({
-      userEmail,
-      tool: 'dashboard_insight',
-      provider: 'groq',
-      model: GROQ_MODEL,
-      usage: data?.usage as { prompt_tokens?: number; completion_tokens?: number } | undefined,
-    });
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) return null;
-    const parsed = safeParseJSON<{ quote?: string; format?: string; attribution?: string }>(content, {
-      fallback: {},
-      source: 'dashboard.insight.aiExtract',
-    });
-    const quote = (parsed.quote || '').trim();
-    if (!quote || quote.length < 5 || quote.length > 200) return null;
-
-    return {
-      quote,
-      format: (parsed.format || 'sentence').slice(0, 20),
-      source: 'ai_briefing',
-      attribution: parsed.attribution || undefined,
-      themeIndex,
-      insightDate: today,
-    };
-  } catch {
-    return null;
-  }
-}
-
 // ---- Deterministic fallback (no AI) --------------------------------
 
 async function deterministicFallback(
@@ -413,36 +256,25 @@ async function deterministicFallback(
 ): Promise<InsightResponse | null> {
   const supabase = getSupabase();
 
-  // Try the user's profile to get NAICS for a NAICS-aware fact
-  const { data: settings, error: settingsErr } = await supabase
-    .from('user_notification_settings')
-    .select('naics_codes, naics_profile_hash')
+  // The customer's own latest sent alert: one listing from it that is still open. (This used to count rows in
+  // `alert_opportunities_cache`, a table nothing writes, so it never produced a line.)
+  const weekAgo = new Date(Date.parse(`${today}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
+  const { data: alert, error: alertErr } = await supabase
+    .from('alert_log')
+    .select('opportunities_data')
     .eq('user_email', userEmail)
+    .eq('delivery_status', 'sent')
+    .gte('alert_date', weekAgo)
+    .order('alert_date', { ascending: false })
+    .limit(1)
     .maybeSingle();
-  if (settingsErr) console.error('[dashboard/insight] naics profile query error:', settingsErr.message);
-
-  // Best fact we have without AI: count of opportunities in the user's
-  // alert feed today
-  if (settings?.naics_profile_hash) {
-    const { count } = await supabase
-      .from('alert_opportunities_cache')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_email', userEmail);
-    if (count && count > 0) {
-      const naicsCount = (settings.naics_codes || []).length;
-      return {
-        quote: naicsCount > 0
-          ? `${count} opportunities matched your ${naicsCount} NAICS code${naicsCount === 1 ? '' : 's'} today.`
-          : `${count} federal opportunities flagged for your profile today.`,
-        format: 'stat',
-        source: 'deterministic_data',
-        themeIndex,
-        insightDate: today,
-      };
-    }
+  if (alertErr) console.error('[dashboard/insight] latest alert query error:', alertErr.message);
+  const fromAlert = insightFromAlert(alert?.opportunities_data, today, rotateSeed, recentQuotes);
+  if (fromAlert) {
+    return { ...fromAlert, source: 'deterministic_data', attribution: 'From your latest alert', themeIndex, insightDate: today };
   }
 
-  // Profile-less or empty: a NAICS-agnostic line rotating by date (deterministic across users). These are general
+  // No recent alert with an open listing: a NAICS-agnostic line rotating by date (deterministic across users). These are general
   // lines, not the customer's data, so they are labelled 'fallback', and none states a figure (no source behind one).
   const dayIdx = dateSeed(today);
   let pick = PROFILE_LESS_QUOTES[(dayIdx + rotateSeed) % PROFILE_LESS_QUOTES.length];

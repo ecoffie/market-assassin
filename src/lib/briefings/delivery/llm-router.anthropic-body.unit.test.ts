@@ -1,13 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 /**
- * scripts/eval-briefing-daily.ts measures a Claude reference arm with the router's own Claude request
- * (anthropicBriefingBody + claudeBriefingPrompt). Exporting them must not change a byte of what the router sends:
- * the pinned body below is what the router sent before the export.
+ * The exact request a Claude briefing sends (anthropicBriefingBody + claudeBriefingPrompt), pinned byte for byte.
  */
 vi.mock('@/lib/llm/usage-cost', () => ({ recordLlmUsage: vi.fn(async () => {}) }));
 
-const ENV = ['OPENAI_API_KEY', 'GROQ_API_KEY', 'ANTHROPIC_API_KEY', 'BRIEFING_ANTHROPIC_API_KEY', 'BRIEFING_DAILY_FALLBACK_MODEL'] as const;
+const ENV = ['OPENAI_API_KEY', 'GROQ_API_KEY', 'ANTHROPIC_API_KEY', 'BRIEFING_ANTHROPIC_API_KEY', 'BRIEFING_WEEKLY_FALLBACK_MODEL'] as const;
 const saved: Record<string, string | undefined> = {};
 const sent: Array<{ url: string; body: string }> = [];
 
@@ -24,7 +22,7 @@ beforeEach(() => {
       text: async () => '',
     } as unknown as Response;
   }));
-  process.env.ANTHROPIC_API_KEY = 'a'; // only Claude is configured, so the daily route is its Claude fallback
+  process.env.ANTHROPIC_API_KEY = 'a'; // only Claude is configured, so the weekly route is its Claude fallback
 });
 afterEach(() => {
   for (const k of ENV) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
@@ -33,12 +31,12 @@ afterEach(() => {
 });
 
 describe('briefing router: the Claude request body', () => {
-  it('sends exactly the pinned body (unchanged by the export)', async () => {
+  it('sends exactly the pinned body', async () => {
     const { generateBriefingJson } = await import('./llm-router');
-    await generateBriefingJson('daily', 's', 'u', 4000);
+    await generateBriefingJson('weekly', 's', 'u', 4000);
     expect(sent.map((s) => s.url)).toEqual(['https://api.anthropic.com/v1/messages']);
     expect(sent[0].body).toBe(
-      '{"model":"claude-haiku-5-5","max_tokens":10048,"output_config":{"effort":"low"},'
+      '{"model":"claude-sonnet-5-5","max_tokens":10048,"output_config":{"effort":"low"},'
       + '"messages":[{"role":"user","content":"s\\n\\nu\\n\\nRespond with valid JSON only."}]}',
     );
   });
@@ -46,10 +44,10 @@ describe('briefing router: the Claude request body', () => {
   it('anthropicBriefingBody(claudeBriefingPrompt(...)) is byte-identical to what the router sends', async () => {
     for (const model of ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-haiku-4-5-20251001']) {
       sent.length = 0;
-      process.env.BRIEFING_DAILY_FALLBACK_MODEL = model;
+      process.env.BRIEFING_WEEKLY_FALLBACK_MODEL = model;
       vi.resetModules();
       const r = await import('./llm-router');
-      await r.generateBriefingJson('daily', 'SYS', 'USER', 4000);
+      await r.generateBriefingJson('weekly', 'SYS', 'USER', 4000);
       expect(sent[0].body).toBe(JSON.stringify(r.anthropicBriefingBody(model, r.claudeBriefingPrompt('SYS', 'USER'), 4000)));
     }
   });

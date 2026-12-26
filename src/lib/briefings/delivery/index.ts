@@ -15,12 +15,8 @@ export {
   deliverBriefing,
 } from './sender';
 
-// Re-export modules - AI-powered (displacement intel)
-// Daily Brief: Top 10 + 3 Plays + Must Watch
-export { generateAIBriefing } from './ai-briefing-generator';
-export type { AIGeneratedBriefing, AIBriefingOpportunity, AIBriefingTeamingPlay } from './ai-briefing-generator';
-export { generateAIEmailTemplate } from './ai-email-template';
-export type { AIEmailTemplate } from './ai-email-template';
+// The AI-written daily briefing was retired 2026-12-22: nothing emailed it (send-briefings-fast has built the daily
+// email from SAM records since 2026-04-17). See docs/repair-ledger/2026-12-22-retire-ai-daily-briefing.md.
 
 // Weekly Deep Dive: Full analysis per opportunity
 export { generateWeeklyBriefing } from './weekly-briefing-generator';
