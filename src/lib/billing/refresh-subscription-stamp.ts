@@ -11,6 +11,7 @@
  * excluded; never downgrades (the cancel path, revoke-app-tier-on-cancel.ts, still clears access).
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { ciEmailPattern } from '@/lib/email-ci-pattern';
 import { applyLiveSubscriptionStamp, type StampableSubscription } from '@/lib/briefings/live-subscription-stamp';
 
 export type RefreshStampResult =
@@ -43,10 +44,17 @@ export async function refreshSubscriptionStampForEmail(
   const email = String(emailIn || '').toLowerCase().trim();
   if (!email) return { outcome: 'skipped', reason: 'empty email' };
   // A customer can hold several Stripe customer ids under one email; the stamp is per email.
+  // `_` and `%` are LIKE wildcards: escape them, then keep only exact (case-insensitive) matches, so another
+  // customer's subscription can never grant or extend this account.
+  const pattern = ciEmailPattern(email);
+  if (pattern === null) return { outcome: 'skipped', reason: 'email cannot be matched exactly' };
   const { data: ids, error: iErr } = await db
-    .from('stripe_customers').select('id').ilike('email', email).limit(50);
+    .from('stripe_customers').select('id, email').ilike('email', pattern).limit(50);
   if (iErr) return { outcome: 'failed', reason: `customer ids read: ${iErr.message}` };
-  const customerIds = Array.from(new Set([...knownCustomerIds, ...((ids || []) as Array<{ id: string }>).map((r) => r.id)]));
+  const exact = ((ids || []) as Array<{ id: string; email?: string | null }>)
+    .filter((r) => String(r.email ?? '').toLowerCase().trim() === email)
+    .map((r) => r.id);
+  const customerIds = Array.from(new Set([...knownCustomerIds, ...exact]));
   if (customerIds.length === 0) return { outcome: 'skipped', reason: 'no Stripe customer for email' };
 
   const { data: subs, error: sErr } = await db

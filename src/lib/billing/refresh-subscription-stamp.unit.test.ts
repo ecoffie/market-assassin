@@ -8,19 +8,24 @@ const NOW = Date.parse('2020-12-26T12:00:00Z');
 const OLD_END = '2020-12-27T00:00:00.000Z';
 const NEW_END = '2021-01-27T00:00:00.000Z';
 
-function fakeDb(opts: { row: Record<string, unknown> | null; subs: Array<Record<string, unknown>>; failClassificationRead?: boolean }) {
+function fakeDb(opts: { row: Record<string, unknown> | null; subs: Array<Record<string, unknown>>; failClassificationRead?: boolean; customers?: Array<{ id: string; email: string }>; subsByCustomer?: Record<string, Array<Record<string, unknown>>> }) {
   const updates: Array<Record<string, unknown>> = [];
   const db = {
     from(table: string) {
       const q: Record<string, unknown> = {};
       let patch: Record<string, unknown> | null = null;
+      let inIds: string[] | null = null;
       const data = () => {
-        if (table === 'stripe_customers') return [{ id: 'cus_1', email: 'payer@example.com' }];
-        if (table === 'stripe_subscriptions') return opts.subs;
+        if (table === 'stripe_customers') return opts.customers ?? [{ id: 'cus_1', email: 'payer@example.com' }];
+        if (table === 'stripe_subscriptions') {
+          if (!opts.subsByCustomer) return opts.subs;
+          return (inIds || []).flatMap((id) => opts.subsByCustomer![id] || []);
+        }
         if (table === 'customer_classifications') return opts.row ? [{ email: 'payer@example.com', ...opts.row }] : [];
         return [];
       };
-      for (const m of ['select', 'eq', 'ilike', 'in', 'limit', 'gte', 'lte']) q[m] = () => q;
+      for (const m of ['select', 'eq', 'ilike', 'limit', 'gte', 'lte']) q[m] = () => q;
+      q.in = (_c: string, v: string[]) => { inIds = v; return q; };
       q.maybeSingle = async () => (table === 'customer_classifications' && opts.failClassificationRead
         ? { data: null, error: { message: 'timeout' } }
         : { data: data()[0] ?? null, error: null });
@@ -95,5 +100,20 @@ describe('repairLapsingSubscriptionStamps (daily repair in sync-stripe-cache)', 
       failClassificationRead: true,
     });
     expect(await repairLapsingSubscriptionStamps(db, NOW)).toMatchObject({ complete: false, failed: 1 });
+  });
+});
+
+describe('refreshSubscriptionStampForEmail matches the email literally', () => {
+  it("another customer's subscription never stamps this account (`_` is not a wildcard)", async () => {
+    // The fake ilike returns every customer, as an unescaped `a_b@` pattern would match `axb@` too.
+    const { db, updates } = fakeDb({
+      row: { briefings_access: 'none', briefings_expiry: null },
+      subs: [],
+      customers: [{ id: 'cus_ab', email: 'a_b@example.com' }, { id: 'cus_axb', email: 'axb@example.com' }],
+      subsByCustomer: { cus_axb: [{ status: 'active', current_period_end: NEW_END, livemode: true }] },
+    });
+    const { refreshSubscriptionStampForEmail } = await import('./refresh-subscription-stamp');
+    expect((await refreshSubscriptionStampForEmail(db, 'a_b@example.com', NOW)).outcome).toBe('unchanged');
+    expect(updates).toEqual([]);
   });
 });
