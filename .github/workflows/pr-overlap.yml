@@ -1,0 +1,44 @@
+# Competing-PR check (src/lib/release/pr-overlap.ts, scripts/release/pr-overlap.ts). Runs on every PR open, reopen, push
+# and ready-for-review: it lists the files in this PR's diff, reads every open PR from the GitHub API, and fails when an
+# open PR opened EARLIER touches one of the same files. It then comments with that PR's number and converts this PR
+# back to a draft, so the second PR cannot be marked ready. A search at the start of a session is not this check
+# (#3611 was opened after #3609's branch was cut); this one runs when the PR is created.
+#
+# pull_request runs this file and the script from the pull request's merge ref. A PR from this repository can therefore
+# change the check for itself; that is the same trust as every other same-repo workflow here. Fork PRs get a read-only
+# token that can neither comment nor convert, so the job is skipped for a head outside this repository.
+name: pr-overlap
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  # Commenting on a pull request needs pull-requests: write (issues: write alone gets HTTP 403, as pr-claim found).
+  pull-requests: write
+  issues: write
+
+jobs:
+  overlap:
+    name: pr-overlap
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: pr-overlap-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check for an earlier open PR on the same files
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: ./node_modules/.bin/tsx scripts/release/pr-overlap.ts
