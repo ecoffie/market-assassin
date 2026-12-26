@@ -26,6 +26,8 @@ export interface AwardNameCandidate {
   award_count: number;
   /** Trade name / DBA. An exact DBA stem among many legal names is unique, not a guess. */
   dba?: string;
+  /** RollupProfile.canonical_slug, when the source row carries it. The name index does not today. */
+  canonical_slug?: string;
 }
 
 export type AwardNameResolution =
@@ -37,6 +39,8 @@ export type AwardNameResolution =
       award_count: number;
       /** slug = the same suffix-variant slug the profile tool uses. sole_hit = the name index returned one row. exact_stem = one complete-list row's stem equals the query. exact_dba_stem = one complete-list row's DBA stem equals the query. */
       match: 'sole_hit' | 'exact_stem' | 'exact_dba_stem' | 'slug';
+      /** The matched profile's own page slug. Only a 'slug' match has read that profile. */
+      canonical_slug?: string;
     }
   | {
       status: 'ambiguous';
@@ -161,6 +165,7 @@ async function uniqueBySlug(name: string): Promise<AwardNameResolution | null> {
       total_obligated: Number(profile.total_obligated || 0),
       award_count: Number(profile.award_count || 0),
       match: 'slug',
+      canonical_slug: profile.canonical_slug,
     };
   }
   return null;
