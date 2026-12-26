@@ -94,15 +94,16 @@ describe('weekly send: an entitled customer who gets nothing has a logged reason
     expect(state.retries).toHaveLength(1); // no template is still queued for retry, as before
   });
 
-  it('a retryable skip is tried again on the next run; a final skip and a sent briefing are not', async () => {
+  it('every skip is tried again on the next run once the customer can match; a sent briefing is not re-sent', async () => {
     await run();
-    // The no-NAICS customer adds codes, and the missing template lands, before the next run.
+    // Before the next run: the no-NAICS customer adds codes, the missing template lands, and the VA-only customer
+    // switches their confirmed agencies to Commerce (/api/alerts/save-profile).
     state.users[1].naics_codes = ['541512'];
     state.templates.push(template(['111110'], { weekOf: 'December 28, 2026', opportunities: [OPP], teamingPlays: [], marketSignals: [], calendar: [] }));
+    state.users[3].agencies = ['Department of Commerce'];
     state.sent = [];
     await run();
-    expect(state.sent.sort()).toEqual(['nonaics@example.com', 'notemplate@example.com']);
-    expect(rowFor('noopps@example.com')?.delivery_status).toBe('skipped');
+    expect(state.sent.sort()).toEqual(['nonaics@example.com', 'noopps@example.com', 'notemplate@example.com']);
   });
 
   it('never writes a skip row over a delivered briefing', async () => {

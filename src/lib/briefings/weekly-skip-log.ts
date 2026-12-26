@@ -7,15 +7,20 @@
  * Shape follows the existing skip row (trigger-catchup-briefings): delivery_status 'skipped', items_count 0, the
  * reason in briefing_content and tools_included. No new column.
  *
- * Only a FINAL skip counts as done for the week in the send's dedup. "No NAICS" and "no template" can change the
- * same week (codes added, template precomputed later), so a later run still tries them. "No opportunities" is the
- * same answer on every rerun of that week's template.
+ * A skip never settles the week in the send's dedup: codes can be added, a template can land, and agencies or NAICS can
+ * change (/api/alerts/save-profile), so every later run that week evaluates the customer again.
+ *
+ * A skip row is a diagnostic, not a briefing. Every customer-facing reader of briefing_log (the dashboard feed, chat
+ * context, the profile count, and who-receives) filters it out with NOT_SKIPPED.
  */
 export const WEEKLY_SKIP_REASONS = {
-  no_naics: { message: 'no NAICS', final: false },
-  no_template: { message: 'no template', final: false },
-  no_opportunities: { message: 'no opportunities', final: true },
+  no_naics: { message: 'no NAICS' },
+  no_template: { message: 'no template' },
+  no_opportunities: { message: 'no opportunities' },
 } as const;
+
+/** PostgREST `.or()` filter for briefing_log rows that are real briefings: not a skip (a NULL status still counts). */
+export const NOT_SKIPPED = 'delivery_status.is.null,delivery_status.neq.skipped';
 
 export type WeeklySkipReason = keyof typeof WEEKLY_SKIP_REASONS;
 
@@ -33,12 +38,10 @@ export function weeklySkipRow(email: string, weekOf: string, reason: WeeklySkipR
   };
 }
 
-/** True when a briefing_log row means this week's weekly is settled for the customer (sent, or a final skip). */
+/** True when a briefing_log row means this week's weekly is settled for the customer: it was sent. A skip with a
+ *  reason is retried on the next run; a skip written before reasons existed keeps its old meaning (settled). */
 export function isWeeklySettled(row: { delivery_status?: string | null; tools_included?: string[] | null }): boolean {
   if (row.delivery_status === 'sent') return true;
   if (row.delivery_status !== 'skipped') return false;
-  const tag = (row.tools_included || []).find((t) => typeof t === 'string' && t.startsWith(TAG_PREFIX));
-  if (!tag) return true; // a skip written before reasons existed keeps its old meaning: done
-  const reason = tag.slice(TAG_PREFIX.length) as WeeklySkipReason;
-  return WEEKLY_SKIP_REASONS[reason]?.final ?? true;
+  return !(row.tools_included || []).some((t) => typeof t === 'string' && t.startsWith(TAG_PREFIX));
 }

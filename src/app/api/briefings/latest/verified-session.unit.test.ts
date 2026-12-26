@@ -27,7 +27,7 @@ vi.mock('@supabase/supabase-js', () => ({
     from: () => {
       const st: { email?: string } = {};
       const b: Record<string, unknown> = {
-        select: () => b, lte: () => b, order: () => b,
+        select: () => b, lte: () => b, order: () => b, or: () => b,
         eq: (c: string, v: string) => { if (c === 'user_email') st.email = v; return b; },
         limit: async () => {
           reads.push(st.email!);

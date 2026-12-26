@@ -11,6 +11,7 @@ import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import { isTruncatedStop, reportTruncation, TRUNCATION_NOTICE_PLAIN } from '@/lib/llm/truncation';
 import type { ChatMessage, ChatContext, ChatResponse, BriefingSnapshot, BriefingItemSummary } from './types';
 import { GROQ_LARGE_MODEL, groqChatParams } from '@/lib/llm/groq-models';
+import { NOT_SKIPPED } from '@/lib/briefings/weekly-skip-log';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const CHAT_MODEL = GROQ_LARGE_MODEL;
@@ -114,6 +115,7 @@ async function fetchUserContext(email: string): Promise<ChatContext> {
       .from('briefing_log')
       .select('briefing_date, briefing_content, items_count')
       .eq('user_email', email)
+      .or(NOT_SKIPPED) // a skip row is not a briefing
       .order('briefing_date', { ascending: false })
       .limit(MAX_CONTEXT_DAYS),
   ]);

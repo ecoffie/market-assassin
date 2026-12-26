@@ -19,6 +19,7 @@ import { createClient } from '@supabase/supabase-js';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { verifyClaimedIdentity, identityFailureResponse } from '@/lib/api-auth';
 import { ciEmailPattern } from '@/lib/email-ci-pattern';
+import { NOT_SKIPPED } from '@/lib/briefings/weekly-skip-log';
 
 export const dynamic = 'force-dynamic';
 
@@ -306,6 +307,7 @@ export async function GET(request: NextRequest) {
       .from('briefing_log')
       .select('id', { count: 'exact', head: true })
       .eq('user_email', email)
+      .or(NOT_SKIPPED) // a skip row is not a briefing received
       .gte('briefing_date', weekAgoStr);
 
     return NextResponse.json({
