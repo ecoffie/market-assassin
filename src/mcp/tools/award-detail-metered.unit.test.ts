@@ -90,7 +90,7 @@ describe('get_award_detail through runMeteredTool (real registry forwarding, rea
     expect(price).toBeGreaterThan(0);
     expect(out).toMatchObject({ ok: true, creditsCharged: price });
     expect(credits.debitCredits).toHaveBeenCalledTimes(1);
-    expect(resultOf(out)._meta).toMatchObject({ resolution: 'found', resolved_id: ILLUMINA_ID });
+    expect(resultOf(out)._meta).toMatchObject({ resolution: 'found', resolved_id: ILLUMINA_ID, result_state: 'results' });
   });
 
   it('agency and recipient_uei are forwarded too', async () => {
