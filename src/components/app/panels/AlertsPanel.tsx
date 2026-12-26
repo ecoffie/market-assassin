@@ -391,6 +391,13 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadAlerts]);
 
+  // Saved targeting (codes, agencies) changes which rows belong in this list, so load it again.
+  useEffect(() => {
+    const onSaved = () => { void loadAlerts(); };
+    window.addEventListener('mindy:settings-saved', onSaved);
+    return () => window.removeEventListener('mindy:settings-saved', onSaved);
+  }, [loadAlerts]);
+
   // Collaboration signal: how many OTHER users track each shown opp (anonymous,
   // server gates to >=2). Powers the "X others are tracking this" FOMO badge.
   // Re-polls every 15s so the count tracks LIVE as others tap Interested (great

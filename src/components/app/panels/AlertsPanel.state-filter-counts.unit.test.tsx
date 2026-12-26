@@ -104,3 +104,13 @@ describe('AlertsPanel counts after a state filter', () => {
     expect(pill('Set-Aside')).toBe('Set-Aside (2)');
   });
 });
+
+it('reloads the list when saved targeting changes (e.g. "only show these agencies")', async () => {
+  await mountPanel();
+  const loads = () => vi.mocked(fetch).mock.calls.filter(([u]) => String(u).includes('/api/app/opportunities?')).length;
+  const before = loads();
+  await act(async () => { window.dispatchEvent(new CustomEvent('mindy:settings-saved')); });
+  await tick();
+  expect(before).toBeGreaterThan(0);
+  expect(loads()).toBe(before + 1);
+});
