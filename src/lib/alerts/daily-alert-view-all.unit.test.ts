@@ -59,10 +59,27 @@ describe('daily-alerts route wiring', () => {
     expect(ROUTE).not.toMatch(/\/app\?panel=alerts/);
   });
 
-  it('builds the view-all CTA from the helper with the alert NAICS', () => {
-    expect(ROUTE).toMatch(/dailyAlertViewAllCta\(\{\s*siteUrl: MINDY_SITE_URL,\s*naicsCodes: user\.naics_codes,\s*moreCount,?\s*\}\)/);
+  it('builds the view-all CTA from the helper with the alert NAICS and the first shown notice', () => {
+    expect(ROUTE).toMatch(/dailyAlertViewAllCta\(\{\s*siteUrl: MINDY_SITE_URL,\s*naicsCodes: user\.naics_codes,\s*moreCount,/);
+    expect(ROUTE).toMatch(/firstNoticeId: shownOpps\.find\(\(o\) => o\.noticeId\)\?\.noticeId \?\? null,/);
     expect(ROUTE).toMatch(/trackedUrl\(viewAllCta\.href, 'view_all_new', 'view_all_new'\)/);
     expect(ROUTE).toContain('${viewAllCta.remainder}');
     expect(ROUTE).toContain('${viewAllCta.label}');
+  });
+});
+
+describe('dailyAlertViewAllCta: first notice first', () => {
+  it('with a notice id: the exact-opportunity address and nothing else', () => {
+    const cta = dailyAlertViewAllCta({ siteUrl: SITE, naicsCodes: ['541512'], moreCount: 7, firstNoticeId: 'abc 123' });
+    expect(cta.href).toBe(`${SITE}/opportunity-map?opp=abc%20123`);
+    expect(cta.href).not.toMatch(/naics=|horizon=|state=/);
+    expect(cta.remainder).toBe("7 more matches aren't shown here.");
+    expect(cta.label).not.toMatch(/\d|all|new/i);
+  });
+  it('a blank or missing notice id keeps the NAICS market link', () => {
+    for (const firstNoticeId of [undefined, null, '', '   ']) {
+      expect(dailyAlertViewAllCta({ siteUrl: SITE, naicsCodes: ['541512'], moreCount: 2, firstNoticeId }).href)
+        .toBe(`${SITE}/opportunity-map?naics=541512&horizon=open`);
+    }
   });
 });

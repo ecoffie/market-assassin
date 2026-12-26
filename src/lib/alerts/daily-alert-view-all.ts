@@ -12,6 +12,12 @@
  * the horizon. Never the reader's state — `?naics=&state=` is the 5,416 → 0 incident
  * (opportunity-map/route.ts), because pop_state is sparse.
  *
+ * FIRST NOTICE FIRST (Eric, 2026-12-26): when the email shows a notice, the link opens the FIRST notice already in the
+ * email, at the same exact-opportunity address its own "View opportunity" link uses (`?opp=<notice_id>`, a RECORD
+ * link). 1,071 accounts in 30 days opened or clicked an alert and never searched, opened a solicitation or asked
+ * Mindy; this link was dropping them on every open contract in their NAICS. With no notice id in the email, it stays
+ * the NAICS market link below.
+ *
  * POPULATION CONTRACT (population-contract.ts): the Map destination is every open contract in
  * those NAICS codes, not the N rows the alert ranked (which also used keywords, agencies and
  * scoring). So the copy names the two populations SEPARATELY — "N more aren't shown here" is a
@@ -44,17 +50,28 @@ export function dailyAlertViewAllCta(input: {
   naicsCodes: readonly unknown[] | null | undefined;
   /** Rows that matched but did not fit in the email. */
   moreCount: number;
+  /** The first notice id among the rows the email shows. When present, the link opens that notice and nothing else. */
+  firstNoticeId?: string | null;
 }): DailyAlertViewAllCta {
+  const site = input.siteUrl.replace(/\/+$/, '');
+  const n = Math.max(0, Math.floor(input.moreCount));
+  const remainder = `${n.toLocaleString('en-US')} more ${n === 1 ? "match isn't" : "matches aren't"} shown here.`;
+  const firstNoticeId = String(input.firstNoticeId ?? '').trim();
+  if (firstNoticeId) {
+    return {
+      href: `${site}${DAILY_ALERT_MAP_PATH}?opp=${encodeURIComponent(firstNoticeId)}`,
+      remainder,
+      label: 'Start with the first notice above',
+    };
+  }
+
   const naics = canonicalNaics(input.naicsCodes);
   const p = new URLSearchParams();
   if (naics.length) p.set('naics', naics.join(','));
   p.set('horizon', 'open');
   // The map reads comma-joined NAICS verbatim; keep the commas readable.
   const qs = p.toString().split('%2C').join(',');
-  const href = `${input.siteUrl.replace(/\/+$/, '')}${DAILY_ALERT_MAP_PATH}?${qs}`;
-
-  const n = Math.max(0, Math.floor(input.moreCount));
-  const remainder = `${n.toLocaleString('en-US')} more ${n === 1 ? "match isn't" : "matches aren't"} shown here.`;
+  const href = `${site}${DAILY_ALERT_MAP_PATH}?${qs}`;
   const label = naics.length
     ? 'See open contracts in your NAICS codes on the Map'
     : 'See open contracts on the Map';
