@@ -7,14 +7,15 @@ import * as table from './model-table';
  * names a retiring model; replacing one only removes a line from KNOWN_ON_RETIRING (the stale check makes sure
  * of that). No date comparison: the test never depends on today's date.
  */
-const KNOWN_ON_RETIRING: string[] = [];
+// The two bid jobs stay on gpt-4o until their output lengths are measured (Eric 2026-12-26).
+const KNOWN_ON_RETIRING = ['CALL_SITE_SLOTS.bidNoBid', 'CALL_SITE_SLOTS.proposalBidGates'];
 
 type Row = { key: string; provider: string; model: string; env?: string; shutdown: string; jobs: string[] };
 const report = (): Row[] => (table as unknown as { retiringModelReport: () => Row[] }).retiringModelReport();
 
 describe('retiring-model report over every model-table slot', () => {
-  it('reports no default on a retiring model (every gpt-4o / gpt-4o-mini default moved 2026-12-25)', () => {
-    expect(report()).toEqual([]);
+  it('reports only the two unmeasured bid jobs on a retiring model (the other gpt-4o / gpt-4o-mini defaults moved)', () => {
+    expect(report().map((r) => r.key).sort()).toEqual([...KNOWN_ON_RETIRING].sort());
     // The report still reads every slot, including ones no job lists: retiring a model a default names brings it back.
     const before = table.RETIRING_MODELS['gpt-6-luna'];
     (table.RETIRING_MODELS as Record<string, { shutdown: string }>)['gpt-6-luna'] = { shutdown: '2099-01-01' };
@@ -42,7 +43,7 @@ describe('retiring-model report over every model-table slot', () => {
     const before = process.env.CHAT_OPENAI_MODEL;
     process.env.CHAT_OPENAI_MODEL = 'gpt-4o';
     try {
-      expect(report()).toEqual([]);
+      expect(report().map((r) => r.key).sort()).toEqual([...KNOWN_ON_RETIRING].sort());
     } finally {
       if (before === undefined) delete process.env.CHAT_OPENAI_MODEL; else process.env.CHAT_OPENAI_MODEL = before;
     }

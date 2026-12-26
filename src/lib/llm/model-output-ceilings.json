@@ -170,7 +170,7 @@
       "evidence": null
     },
     "llm.reasoning.proposal-bid-gates:proposalBidGates": {
-      "model": "gpt-6.1-terra",
+      "model": "gpt-4o",
       "longest_output_tokens": null,
       "ceiling_tokens": null,
       "evidence": null
@@ -188,7 +188,7 @@
       "evidence": null
     },
     "llm.reasoning.bid-no-bid:bidNoBid": {
-      "model": "gpt-6.1-terra",
+      "model": "gpt-4o",
       "longest_output_tokens": null,
       "ceiling_tokens": null,
       "evidence": null

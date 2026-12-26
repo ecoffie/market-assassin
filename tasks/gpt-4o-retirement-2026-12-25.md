@@ -16,8 +16,8 @@ gpt-6.1-terra replaced gpt-4o for proposal chat on 2026-12-13.
 | `ASK_MINDY_SLOTS.answerFallback` | gpt-4o-mini | gpt-6-luna |
 | `briefing.daily:openai` | gpt-4o-mini | gpt-6-luna |
 | `CALL_SITE_SLOTS.vaultDocParse` | gpt-4o | gpt-6.1-terra |
-| `CALL_SITE_SLOTS.proposalBidGates` | gpt-4o | gpt-6.1-terra |
-| `CALL_SITE_SLOTS.bidNoBid` | gpt-4o | gpt-6.1-terra |
+| `CALL_SITE_SLOTS.proposalBidGates` | gpt-4o | gpt-4o (not moved: output length unmeasured) |
+| `CALL_SITE_SLOTS.bidNoBid` | gpt-4o | gpt-4o (not moved: output length unmeasured) |
 
 `model-output-ceilings.json` (#3331) needs each new model's longest measured output for these jobs before the
 defaults can change. No saved run recorded it (the Dec 15-16 standard-chat traces predate per-call planner usage; the
@@ -27,6 +27,10 @@ Dec 12 cap-parse and bid evals recorded no tokens), so it is measured with a len
   gpt-6-luna at effort none after a forced primary failure) on a preview of this commit, 18 standard train cases, 1 run.
 - `scripts/eval-briefing-daily.ts --model gpt-6-luna`, `scripts/eval-cap-parse.ts --model gpt-6.1-terra`,
   `scripts/eval-bid-models.mts --n 15 --models gpt-6.1-terra`.
+
+Status 2026-12-26: five defaults move. The daily briefing waited for #3677 (incumbent field grounded against the
+briefing's own holders; merged 2026-12-26). The two bid jobs stay on gpt-4o and in `model-table.retiring`'s known
+list until a length run with 15 saved solicitations from an internal account records their longest output.
 
 Not caught by any test: a Production env override back to a retiring name. `CHAT_OPENAI_MODEL` is set in
 Production (Secret type, value unread on 2026-12-12) and overrides the chat default; it must be unset or on a current
