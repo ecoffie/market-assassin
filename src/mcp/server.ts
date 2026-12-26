@@ -423,10 +423,10 @@ server.registerTool(
     title: 'Lookup SAM Entity (SAM.gov)',
     annotations: { readOnlyHint: true, openWorldHint: true },
     description:
-      'Live SAM.gov registration for a contractor: UEI/CAGE, legal name, registration status, NAICS, ' +
+      'SAM.gov registration for a contractor, from Mindy\'s copy of SAM.gov (not a live check): UEI/CAGE, legal name, registration status, NAICS, ' +
       'certifications (8(a), HUBZone, …), location. Pass a UEI for an exact entity, or a company name to ' +
-      'search. The "is this vendor real, registered, and set-aside eligible?" check. Set-aside eligibility ' +
-      'depends on the CURRENT status shown, not past awards.',
+      'search. The "is this vendor real, registered, and set-aside eligible?" check. No match means ' +
+      'Mindy\'s copy has no row, NOT that the company is unregistered.',
     inputSchema: {
       uei: z.string().optional().describe('12-char SAM UEI for an exact lookup.'),
       name: z.string().optional().describe('Company legal name to search (when no UEI given).'),
@@ -435,7 +435,7 @@ server.registerTool(
     },
   },
   async ({ uei, name, state, limit }) => {
-    const result = await lookupSamEntity({ uei, name, state, limit });
+    const result = await lookupSamEntity({ uei, name, state, limit }, { mirrorOnly: true });
     return {
       content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
       structuredContent: result as unknown as Record<string, unknown>,

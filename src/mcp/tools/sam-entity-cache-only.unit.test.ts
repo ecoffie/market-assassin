@@ -53,7 +53,7 @@ describe('lookupSamEntity(..., { cacheOnly: true })', () => {
     const r = await lookupSamEntity({ name: 'EFS Digital' }, { cacheOnly: true });
     expect(r._meta).toMatchObject({ grounded: false, degraded: true, lookup_status: 'lookup_failed' });
   });
-  it('the default MCP behaviour is unchanged: live SAM is still tried first', async () => {
+  it('an app caller that sets neither mode still tries live SAM first', async () => {
     byName.mockResolvedValue({ status: 'found', hits: [{ entity: ENT, asOf: AS_OF }] });
     await lookupSamEntity({ name: 'EFS Digital' });
     expect(live).toHaveBeenCalled();

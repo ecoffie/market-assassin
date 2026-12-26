@@ -1,13 +1,14 @@
 /**
- * MCP tool: lookup_sam_entity — the live SAM.gov registration for a contractor.
+ * MCP tool: lookup_sam_entity — the SAM.gov registration for a contractor, from Mindy's stored copy.
  *
  * Pass a UEI for an exact entity, or a company name to search. Returns the SAM entity
  * record: UEI/CAGE, legal name, registration status, NAICS, certifications (8(a),
  * HUBZone, etc.), location. This is the "is this vendor real, registered, and
  * set-aside eligible?" check.
  *
- * Reuses src/lib/sam/entity-api.ts (SAM Entity Management API — the same wrapper the
- * app uses). Public SAM data (commodity, metered). credits: 5. `_meta` always ships;
+ * The tool reads the sam_entities mirror and never calls live SAM (`mirrorOnly`, Eric 2026-12-26). The live
+ * path (src/lib/sam/entity-api.ts) stays for app callers that ask for it after a mirror miss, and for the
+ * find_opportunities company anchor. Public SAM data (commodity, metered). credits: 5. `_meta` always ships;
  * `_ai_hint` OFF by default.
  */
 import { getEntityByUEI, searchEntities, type SAMEntity } from '@/lib/sam/entity-api';
@@ -15,6 +16,7 @@ import { lookupLocalEntitiesByName, lookupLocalEntityByUEI } from '@/lib/sam/ent
 import { classifyNameHits } from '@/lib/contractor/name-resolution';
 import { filterBlankPscList } from '@/lib/contractor/award-history-shape';
 import { mcpFlags } from '@/lib/mcp/flags';
+import { getReadClient } from '@/lib/supabase/server-clients';
 import { lookupCachedEntityPocs, REGISTERED_POC_LABEL } from '@/lib/sam/registered-poc';
 import {
   certFlag, downgradeOnExtractConflict, downgradeUncheckedPlaceholderNegatives, unestablishedPrograms,
@@ -150,6 +152,12 @@ export interface SamEntityResult {
     source?: 'sam_live' | 'local_registry';
     /** When the local row was last refreshed from SAM. Present only for source='local_registry'. */
     as_of?: string | null;
+    /** The returned mirror row's own synced_at. Present when the tool returns one company. */
+    synced_at?: string | null;
+    /** On a mirror miss: the newest synced_at in the mirror. null = the date could not be read. */
+    mirror_as_of?: string | null;
+    /** Set on a mirror miss: "we hold no row" is not an answer the caller pays for. */
+    billing_outcome?: 'nonbillable_no_market';
     /**
      * When Mindy's copy of this registration (status, expiry, days left) was taken from SAM.gov:
      * the mirror row's synced_at, or the stored SAM response's fetched_at. null = unknown, never
@@ -174,10 +182,11 @@ export interface SamEntityResult {
     /**
      * found = unique entity. ambiguous = several hits, none selected.
      * not_found = both live and local agreed there is no row.
+     * not_in_mirror = Mindy's copy has no row and SAM.gov was not asked — NOT "unregistered".
      * lookup_failed = the lookup itself failed — NOT "unregistered".
      * empty = no query.
      */
-    lookup_status: 'found' | 'ambiguous' | 'not_found' | 'lookup_failed' | 'empty';
+    lookup_status: 'found' | 'ambiguous' | 'not_found' | 'not_in_mirror' | 'lookup_failed' | 'empty';
     match_status?: string;
     /**
      * Present on name-mode `not_found` only. Documents that legal-name, DBA, and the
@@ -213,6 +222,7 @@ function mergeEntities(groups: SAMEntity[][]): SAMEntity[] {
 function pickUniqueEntity(
   name: string,
   matches: SAMEntity[],
+  truncated = false, // more rows may exist than were read: an unseen one could also match, so do not pick
 ): { entity: SAMEntity | null; status: 'found' | 'ambiguous' | 'not_found' } {
   const classified = classifyNameHits(
     name,
@@ -223,7 +233,7 @@ function pickUniqueEntity(
       award_count: 0,
       dba: m.dbaName,
     })),
-    matches.length,
+    matches.length + (truncated ? 1 : 0),
   );
   if (classified.status === 'unique') {
     return { entity: matches.find((m) => m.ueiSAM === classified.uei) || null, status: 'found' };
@@ -243,7 +253,30 @@ function registrationAsOf(entity: SAMEntity, fromMirror: boolean, mirrorAsOf: st
   return fromMirror ? mirrorAsOf : entity.recordAsOf ?? null;
 }
 
-export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?: boolean } = {}): Promise<SamEntityResult> {
+/** The most rows the mirror name search returns (entity-local-fallback.ts caps it here too). */
+const MIRROR_NAME_CAP = 25;
+
+/** The newest synced_at in the mirror. null = unknown (unreadable or empty), never "today". */
+async function newestMirrorSync(): Promise<string | null> {
+  try {
+    const { data, error } = await getReadClient()
+      .from('sam_entities').select('synced_at').not('synced_at', 'is', null)
+      .order('synced_at', { ascending: false }).limit(1);
+    if (error) throw new Error(error.message);
+    const v = data?.[0]?.synced_at;
+    return typeof v === 'string' ? v : null;
+  } catch (err) {
+    console.warn('[mcp:lookup_sam_entity] mirror date unreadable:', err);
+    return null;
+  }
+}
+
+/**
+ * `mirrorOnly` is the lookup_sam_entity tool: sam_entities only, never live SAM. `cacheOnly` is Ask Mindy research
+ * mode. Neither set = live first, for app callers that already tried the mirror.
+ */
+export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?: boolean; mirrorOnly?: boolean } = {}): Promise<SamEntityResult> {
+  const mirrorOnly = opts.mirrorOnly === true && !opts.cacheOnly;
   const uei = String(input.uei ?? '').trim().toUpperCase();
   const name = String(input.name ?? '').trim();
   const state = String(input.state ?? '').trim().toUpperCase();
@@ -264,8 +297,9 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
   let liveDbaStatus: 'ok' | 'unavailable' | 'skipped' = mode === 'name' ? 'skipped' : 'skipped';
   let localHits = 0;
   let localStatus: 'ok' | 'unavailable' | 'skipped' = 'skipped';
+  let mirrorAsOf: string | null = null;
 
-  // The mirror lookup, shared by the live-failure fallback and research mode's cache-only path.
+  // The mirror lookup, shared by the tool, the live-failure fallback and research mode's cache-only path.
   const localLookup = async (): Promise<void> => {
     try {
       if (mode === 'uei') {
@@ -274,13 +308,16 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
         else if (looked.status === 'unavailable') { lookupStatus = 'lookup_failed'; localStatus = 'unavailable'; }
         else { localStatus = 'ok'; localHits = 0; }
       } else if (mode === 'name') {
-        const looked = await lookupLocalEntitiesByName(name, limit, state);
+        // The tool judges uniqueness over every row it can read, not the caller's limit: limit=1 must not make a
+        // shared name look unique.
+        const cap = mirrorOnly ? MIRROR_NAME_CAP : limit;
+        const looked = await lookupLocalEntitiesByName(name, cap, state);
         if (looked.status === 'found') {
           for (const h of looked.hits) localAsOfByUei.set(String(h.entity.ueiSAM || '').toUpperCase(), h.asOf);
           matches = looked.hits.map((h) => h.entity);
           localHits = looked.hits.length;
           localStatus = 'ok';
-          const picked = pickUniqueEntity(name, matches);
+          const picked = pickUniqueEntity(name, matches, mirrorOnly && looked.hits.length >= cap);
           lookupStatus = picked.status;
           entity = picked.entity;
           localAsOf = looked.hits[0]?.asOf ?? null;
@@ -306,6 +343,23 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
     await localLookup();
     if ((localStatus as string) === 'unavailable') degraded = true; // set inside localLookup (TS cannot see closure writes)
     usedLocal = true; // every answer on this path, including a miss, is the cache's
+  } else if (mirrorOnly) {
+    await localLookup();
+    usedLocal = true;
+    if ((localStatus as string) === 'unavailable') degraded = true; // set inside localLookup, as above
+    else if (mode !== 'empty' && localHits === 0) {
+      lookupStatus = 'not_in_mirror';
+      mirrorAsOf = await newestMirrorSync();
+    }
+    const one = entity as SAMEntity | null;
+    if (mode === 'name' && one) {
+      localAsOf = localAsOfByUei.get(String(one.ueiSAM || '').toUpperCase()) ?? null; // its own row's date
+      matches = [one, ...matches.filter((m) => m !== one)];
+    } else if (mode === 'name') {
+      const dates = [...localAsOfByUei.values()];
+      localAsOf = dates.length && dates.every(Boolean) ? (dates as string[]).sort()[0] : null; // several rows: the oldest
+    }
+    matches = matches.slice(0, limit);
   } else {
     try {
       if (mode === 'uei') {
@@ -358,7 +412,7 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
   // absence of a DBA: "Monarch Yachts" can return several Monarch* legal names while
   // the DBA sits on one local/live row. Reconcile the mirror whenever the lookup
   // did not uniquely pick — never only when matches.length === 0.
-  if (!opts.cacheOnly && !degraded && lookupStatus !== 'found' && !usedLocal && mode !== 'empty') {
+  if (!opts.cacheOnly && !mirrorOnly && !degraded && lookupStatus !== 'found' && !usedLocal && mode !== 'empty') {
     try {
       if (mode === 'uei') {
         const looked = await lookupLocalEntityByUEI(uei);
@@ -446,7 +500,7 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
   // Name search sets `entity` to the top match's full registration AND keeps every
   // hit in `matches`. Counting the detail record made _meta.match_count 1 while
   // matches held 18 (Tanaq family, 2026-09-16). UEI mode is one record or none.
-  const matchCount = mode === 'name' ? matches.length : (entity ? 1 : 0);
+  const matchCount = mode === 'name' ? (mirrorOnly ? localHits : matches.length) : (entity ? 1 : 0);
   const grounded = matchCount > 0;
   if (mode !== 'empty' && lookupStatus === 'not_found' && grounded && matches.length === 1 && entity) {
     lookupStatus = 'found';
@@ -503,18 +557,37 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
         }
       : undefined;
 
+  // What the tool's answer rests on, said in the result itself (the _ai_hint is off by default). Dates stay in their
+  // own fields: a sentence never tells the host to state how current Mindy's data is (no-data-date rule).
+  const mirrorMeta: Partial<SamEntityResult['_meta']> = mode === 'empty' ? {}
+    : lookupStatus === 'lookup_failed'
+    ? { source_note: 'Mindy\'s copy of SAM.gov could not be read. SAM.gov was not asked. This is not evidence that the company is unregistered.' }
+    : lookupStatus === 'not_in_mirror'
+    ? {
+        mirror_as_of: mirrorAsOf,
+        billing_outcome: 'nonbillable_no_market',
+        source_note: 'Mindy\'s copy of SAM.gov has no matching company, and the copy may be out of date. SAM.gov itself was not asked. The company may still be registered: do not say it is unregistered. Check SAM.gov.',
+      }
+    : {
+        as_of: localAsOf,
+        ...(lookupStatus === 'found' ? { synced_at: localAsOf } : {}),
+        source_note: 'From Mindy\'s copy of SAM.gov. Registration details may be out of date (not re-verified just now); confirm on SAM.gov before relying on them. '
+          + 'The copy does not hold PSC codes, street address, small-business size by NAICS or registration purpose: absent means not held, not "none".',
+      };
+
   const result: SamEntityResult = {
     queried: { ...(uei ? { uei } : {}), ...(name ? { name } : {}), ...(state ? { state } : {}) },
     entity: entity
       ? {
           ...entity,
-          // Defense in depth — blank PSC rows must never reach clients.
-          pscList: filterBlankPscList(entity.pscList),
+          // Defense in depth — blank PSC rows must never reach clients. The mirror holds no PSCs: leave the key
+          // absent there, because an empty list reads as "registered for none".
+          ...(mirrorOnly && !entity.pscList ? {} : { pscList: filterBlankPscList(entity.pscList) }),
         }
       : null,
     matches: matches.map((m) => ({
       ...m,
-      pscList: filterBlankPscList(m.pscList),
+      ...(mirrorOnly && !m.pscList ? {} : { pscList: filterBlankPscList(m.pscList) }),
     })),
     ...(certProvenance.length ? { cert_provenance: certProvenance } : {}),
     ...(entity?.certificationStatus ? { certification_status: entity.certificationStatus } : {}),
@@ -538,7 +611,8 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
         ...(pocSource === 'sam_api_cache' ? { points_of_contact_as_of: pocAsOf } : {}),
         ...(pocSource !== 'none' ? { points_of_contact_label: REGISTERED_POC_LABEL } : {}),
       } : {}),
-      ...(opts.cacheOnly
+      ...(mirrorOnly ? mirrorMeta
+        : opts.cacheOnly
         ? { as_of: localAsOf, source_note: 'Served from Mindy\'s SAM cache (research mode: no live SAM call). Registration details may be out of date (not re-verified just now); confirm on SAM.gov before relying on them.' }
         : usedLocal ? { as_of: localAsOf, source_note: 'Live SAM was unavailable; served from Mindy\'s local SAM mirror. Registration details may be out of date (not re-verified just now); confirm on SAM.gov before relying on them.' } : {}),
       ...(reconciliation ? { reconciliation } : {}),
@@ -547,14 +621,16 @@ export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?:
 
   if (mcpFlags.aiHint) {
     result._ai_hint = {
-      summary: degraded
+      summary: mirrorOnly && (degraded || lookupStatus === 'not_in_mirror')
+        ? String(mirrorMeta.source_note)
+        : degraded
         ? 'SAM.gov could not be reached (temporary error) — retry; do NOT state the entity is unregistered.'
         : mode === 'empty'
         ? 'No UEI or name supplied — nothing to look up.'
         : lookupStatus === 'lookup_failed'
         ? `SAM registration lookup failed for ${uei || name}. That is not evidence the business is unregistered.`
         : lookupStatus === 'ambiguous'
-        ? `${matches.length} SAM matches for "${name}" — none selected. Name the legal entity or pass a UEI.`
+        ? `${matchCount} SAM matches for "${name}" — none selected. Name the legal entity or pass a UEI.`
         : grounded
         ? mode === 'uei'
           ? `${entity!.legalBusinessName || uei} — registration ${entity!.registrationStatus || 'unknown'}.`

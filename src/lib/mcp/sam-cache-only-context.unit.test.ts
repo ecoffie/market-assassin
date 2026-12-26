@@ -19,9 +19,9 @@ describe('ctx.samCacheOnly', () => {
     await runMcpTool('lookup_sam_entity', { name: 'EFS Digital' }, { userEmail: 'research@test', samCacheOnly: true }).catch(() => null);
     expect(lookup).toHaveBeenCalledWith(expect.objectContaining({ name: 'EFS Digital' }), { cacheOnly: true });
   });
-  it('hosted MCP (no flag) keeps the default live-first behaviour', async () => {
+  it('hosted MCP (no flag) reads the mirror only, never live SAM (Eric, 2026-12-26)', async () => {
     await runMcpTool('lookup_sam_entity', { name: 'EFS Digital' }, { userEmail: 'mcp@test' }).catch(() => null);
-    expect(lookup).toHaveBeenCalledWith(expect.objectContaining({ name: 'EFS Digital' }), { cacheOnly: false });
+    expect(lookup).toHaveBeenCalledWith(expect.objectContaining({ name: 'EFS Digital' }), { mirrorOnly: true });
   });
   it('find_opportunities with a uei resolves the company anchor cache-only', async () => {
     const empty = { data: [], count: 0, error: null };

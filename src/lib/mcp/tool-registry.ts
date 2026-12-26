@@ -499,13 +499,14 @@ const SAM_ENTITY_TOOL_DEF = {
   function: {
     name: 'lookup_sam_entity',
     description:
-      'Live SAM.gov registration for a contractor: UEI/CAGE, legal name, registration status, NAICS, ' +
+      'SAM.gov registration for a contractor, from Mindy\'s copy of SAM.gov (not a live check): UEI/CAGE, legal name, registration status, NAICS, ' +
       'certifications (8(a), HUBZone, …), location, AND the company\'s registered points of contact ' +
       '(government-business / electronic-business / past-performance POC NAMES). The "is this vendor real, ' +
       'registered, set-aside eligible, and who is registered on their SAM profile?" check. Pass a UEI for an ' +
       'exact entity, or a company name to search (the top match is auto-enriched with its POC block). ' +
       'IMPORTANT: SAM redacts POC email/phone on the public API — you get POC NAMES only, never invent an ' +
-      'email/phone. Set-aside eligibility depends on the CURRENT status shown, not past awards.',
+      'email/phone. A recent change on SAM.gov may not show yet. No match means Mindy\'s copy has no row, NOT ' +
+      'that the company is unregistered.',
     parameters: {
       type: 'object',
       properties: {
@@ -2563,7 +2564,7 @@ async function dispatchMcpTool(
       name: typeof args.name === 'string' ? args.name : undefined,
       state: typeof args.state === 'string' ? args.state : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined,
-    }, { cacheOnly: ctx.samCacheOnly === true })) as unknown as Record<string, unknown>;
+    }, ctx.samCacheOnly ? { cacheOnly: ctx.samCacheOnly === true } : { mirrorOnly: true })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
