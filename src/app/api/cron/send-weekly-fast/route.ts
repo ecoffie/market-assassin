@@ -15,7 +15,7 @@ import {
   recordBriefingProgramDelivery,
   resolveBriefingAudience,
 } from '@/lib/briefings/delivery/rollout';
-import { isWeeklySettled, weeklySkipRow, type WeeklySkipReason } from '@/lib/briefings/weekly-skip-log';
+import { isWeeklySettled, WEEKLY_SKIP_REASONS, weeklySkipRow, type WeeklySkipReason } from '@/lib/briefings/weekly-skip-log';
 import { logToolError, recordToolSuccess, ToolNames, ErrorTypes } from '@/lib/tool-errors';
 import { MINDY_APP_URL } from '@/lib/mindy/email-branding';
 import { hashNaicsProfile } from '@/lib/briefings/naics-profile-hash';
@@ -368,9 +368,24 @@ function getSupabase() {
     const logSkip = async (email: string, reason: WeeklySkipReason, detail?: Record<string, unknown>) => {
       if (deliveredEmails.has(email)) return;
       skipCounts[reason]++;
-      const { error } = await getSupabase().from('briefing_log')
-        .upsert(weeklySkipRow(email, weekOf, reason, detail), { onConflict: 'user_email,briefing_date,briefing_type' });
-      if (error) console.error(`[SendWeeklyFast] could not log skip (${reason}) for ${email}:`, error.message);
+      // Never throws: one customer's unsaved reason must not stop the send for everyone after them.
+      let failure: string | undefined;
+      try {
+        const { error } = await getSupabase().from('briefing_log')
+          .upsert(weeklySkipRow(email, weekOf, reason, detail), { onConflict: 'user_email,briefing_date,briefing_type' });
+        failure = error?.message;
+      } catch (err) {
+        failure = err instanceof Error ? err.message : String(err);
+      }
+      if (failure === undefined) return;
+      console.error(`[SendWeeklyFast] could not log skip (${reason}) for ${email}:`, failure);
+      await logToolError({
+        tool: ToolNames.BRIEFINGS,
+        errorType: ErrorTypes.INTERNAL,
+        errorMessage: `Weekly skip row not written (${WEEKLY_SKIP_REASONS[reason].message}): ${failure}`,
+        userEmail: email,
+        requestPath: '/api/cron/send-weekly-fast',
+      }).catch(() => {});
     };
 
     for (const u of noNaicsUsers) {

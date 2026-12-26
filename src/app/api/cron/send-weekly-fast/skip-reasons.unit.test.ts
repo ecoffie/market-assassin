@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   templates: [] as Row[],
   log: [] as Row[],
   retries: [] as unknown[],
+  toolErrors: [] as Row[],
+  skipWriteFails: '' as '' | 'error' | 'throw',
 }));
 
 const OPP = { rank: 1, sourceId: 'CMRC-1', title: 'Work for Commerce', contractName: 'Work for Commerce', status: 'Active', marketMatchReason: 'NAICS 541512', agency: 'COMMERCE, DEPARTMENT OF', subAgency: 'NATIONAL OCEANIC AND ATMOSPHERIC ADMINISTRATION', incumbent: 'Incumbent Co', value: 1_000_000, window: 'Active', displacementAngle: '', keyDates: [], competitiveLandscape: [], recommendedApproach: '' };
@@ -25,6 +27,10 @@ function builder(table: string) {
   const chain = () => q;
   for (const m of ['select', 'eq', 'in', 'gte', 'lte', 'order', 'limit', 'range', 'not', 'is', 'neq', 'filter']) q[m] = chain;
   q.upsert = async (row: Row | Row[]) => {
+    if (state.skipWriteFails && table === 'briefing_log' && !Array.isArray(row) && row.delivery_status === 'skipped') {
+      if (state.skipWriteFails === 'throw') throw new Error('socket closed');
+      return { data: null, error: { message: 'write refused' } };
+    }
     if (table === 'briefing_log') {
       for (const r of Array.isArray(row) ? row : [row]) {
         state.log = state.log.filter((x) => !(x.user_email === r.user_email && x.briefing_date === r.briefing_date && x.briefing_type === r.briefing_type));
@@ -46,7 +52,7 @@ vi.mock('@supabase/supabase-js', () => ({
 vi.mock('@/lib/cron/cron-request-auth', () => ({ authorizeCronRequest: async () => ({ ok: true }) }));
 vi.mock('@/lib/send-email', () => ({ sendEmail: vi.fn(async (m: { to: string }) => { state.sent.push(m.to); return true; }) }));
 vi.mock('@/lib/engagement', async (orig) => ({ ...(await orig<typeof import('@/lib/engagement')>()), createEmailTrackingToken: async () => null, generateTrackingPixel: () => '' }));
-vi.mock('@/lib/tool-errors', async (orig) => ({ ...(await orig<typeof import('@/lib/tool-errors')>()), logToolError: async () => undefined, recordToolSuccess: async () => undefined }));
+vi.mock('@/lib/tool-errors', async (orig) => ({ ...(await orig<typeof import('@/lib/tool-errors')>()), logToolError: async (e: Row) => { state.toolErrors.push(e); }, recordToolSuccess: async () => undefined }));
 vi.mock('@/lib/briefings/delivery/rollout', async (orig) => ({
   ...(await orig<typeof import('@/lib/briefings/delivery/rollout')>()),
   resolveBriefingAudience: async () => ({ users: state.users, activeCohort: null }),
@@ -66,7 +72,7 @@ const reasonOf = (email: string) => (rowFor(email)?.briefing_content as { messag
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-25T12:00:00Z')); // a Friday
-  state.sent = []; state.log = []; state.retries = [];
+  state.sent = []; state.log = []; state.retries = []; state.toolErrors = []; state.skipWriteFails = '';
   state.templates = [
     template(['541512'], { weekOf: 'December 28, 2026', opportunities: [OPP], teamingPlays: [], marketSignals: [], calendar: [] }),
   ];
@@ -110,5 +116,18 @@ describe('weekly send: an entitled customer who gets nothing has a logged reason
     state.log.push({ user_email: 'nonaics@example.com', briefing_date: 'December 28, 2026', briefing_type: 'weekly', delivery_status: 'sent', tools_included: ['weekly_deep_dive'] });
     await run();
     expect(rowFor('nonaics@example.com')?.delivery_status).toBe('sent');
+  });
+
+  // From #3686: one customer with no NAICS must never stop the weekly email for everyone after them.
+  it.each(['error', 'throw'] as const)('a skip reason that cannot be saved (%s) is logged, and the rest of the send continues', async (how) => {
+    state.skipWriteFails = how;
+    // The customer who matches is last, behind one customer at each kind of skip.
+    state.users = [...state.users.slice(1), state.users[0]];
+    const res = await GET(new NextRequest('https://getmindy.ai/api/cron/send-weekly-fast?catchup=true'));
+    expect(await res.json()).toMatchObject({ success: true, briefingsSent: 1, briefingsFailed: 0 });
+    expect(state.sent).toEqual(['sent@example.com']);
+    expect(state.retries).toHaveLength(1); // the no-template retry is still queued, once
+    expect(state.toolErrors).toEqual(([['nonaics', 'no NAICS'], ['notemplate', 'no template'], ['noopps', 'no opportunities']]).map(([name, reason]) =>
+      expect.objectContaining({ userEmail: `${name}@example.com`, errorMessage: expect.stringContaining(reason) })));
   });
 });
