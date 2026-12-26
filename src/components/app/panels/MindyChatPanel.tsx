@@ -15,6 +15,7 @@
  * render as a small footer under that bubble.
  */
 
+import { takeChatDraft } from '@/lib/welcome/ask-first';
 import { canBrowseKnowledgeBase } from '@/lib/knowledge-base/access';
 import { customerErrorMessage, CUSTOMER_ERROR_MESSAGES } from '@/lib/chat/customer-errors';
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -975,6 +976,19 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       setTimeout(() => sendMessage(seed!.trim()), 50);
     }
   }, [email, sendMessage]);
+
+  // The /welcome "ask" door leaves one question in the box (src/lib/welcome/ask-first.ts). It fills the composer once
+  // and is never sent for the customer. Deferred like the voice seed above: the draft is read inside the callback, so a
+  // cancelled first mount never consumes it, and the composer state is set outside the effect body.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      let store: Storage | null = null;
+      try { store = window.sessionStorage; } catch { /* unavailable */ }
+      const draft = takeChatDraft(store);
+      if (draft) setInput((cur) => (cur.trim() ? cur : draft));
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
 
   // Persist the active session so Map ↔ Chat remounts do not wipe an in-progress conversation.
   // Never clear on the initial null mount — that would erase the key before the boot restore runs.

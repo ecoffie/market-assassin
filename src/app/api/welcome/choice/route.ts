@@ -19,8 +19,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { logEngagement, EventTypes, EventSources } from '@/lib/engagement';
 import { resolveMcpEmail } from '@/lib/mcp/session-identity';
 
-/** The three doors, plus leaving without choosing. Anything else is rejected. */
-const CHOICES = ['explore_map', 'connect_mcp', 'personalize_company', 'left_without_choosing'] as const;
+/** The four doors, plus leaving without choosing. Anything else is rejected. */
+const CHOICES = ['ask_mindy', 'explore_map', 'connect_mcp', 'personalize_company', 'left_without_choosing'] as const;
 type Choice = (typeof CHOICES)[number];
 
 export async function POST(request: NextRequest) {

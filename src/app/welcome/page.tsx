@@ -19,6 +19,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { safeNext } from '@/lib/mindy/safe-next';
 import { ChoiceLink, type WelcomeChoice } from './choice-link';
+import { ASK_FIRST_HREF, ASK_FIRST_QUESTION } from '@/lib/welcome/ask-first';
 
 export const metadata: Metadata = {
   title: 'Welcome to Mindy',
@@ -26,13 +27,24 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },   // a post-signup router has no business in search
 };
 
+// The first door is a question (Eric, 2026-12-26): it opens Mindy chat with the sentence in the box, unsent. The Map is
+// the next card; company setup stays optional. Each is still a peer link, and none is a gate.
 const CHOICES = [
+  {
+    href: ASK_FIRST_HREF,
+    eyebrow: ASK_FIRST_QUESTION,
+    body: 'Ask Mindy. Your question is ready in the box; send it when you are.',
+    cta: 'Ask Mindy',
+    primary: true,
+    choice: 'ask_mindy' as WelcomeChoice,
+    draft: ASK_FIRST_QUESTION,
+  },
   {
     href: '/opportunity-map',
     eyebrow: 'Explore the market',
     body: 'Find opportunities, forecasts, recompetes and the buyers behind them.',
     cta: 'Open the Map',
-    primary: true,
+    primary: false,
     choice: 'explore_map' as WelcomeChoice,
   },
   {
@@ -89,6 +101,7 @@ export default async function WelcomePage({
                 choice={c.choice}
                 intent={typeof sp.intent === 'string' ? sp.intent : null}
                 next={raw}
+                draft={'draft' in c ? c.draft : undefined}
                 href={
                   c.href === '/opportunity-map' ? mapHref
                   : c.href === '/welcome/company' ? `${c.href}${carry}`
