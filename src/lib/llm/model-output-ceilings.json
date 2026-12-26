@@ -171,9 +171,9 @@
     },
     "llm.reasoning.proposal-bid-gates:proposalBidGates": {
       "model": "gpt-6.1-terra",
-      "longest_output_tokens": 288,
+      "longest_output_tokens": 293,
       "ceiling_tokens": 2400,
-      "evidence": "length-only run 2026-12-26 on main de9fbc0 (test + one internal account, reads only), scripts/eval-bid-models.mts --n 15 --models gpt-6.1-terra: bid gates (BID_GATES_CALL, route maxTokens 1200, sent 2400 by callLLM for gpt-6.1-terra), 15 extracted solicitation documents; 15 calls, all gpt-6.1-terra, longest 288 tokens, 0 at the ceiling, exit 0. Per-call output: docs/benchmarks/gpt4o-exit/bid-lengths-de9fbc0.json"
+      "evidence": "length-only run 2026-12-26 on 8374072 (test + one internal account, reads only), scripts/eval-bid-models.mts --n 15 --models gpt-6.1-terra: bid gates (BID_GATES_CALL, route maxTokens 1200, sent 2400 by callLLM for gpt-6.1-terra), 15 extracted solicitation documents; every response named gpt-6.1-terra and finished 'stop', longest 293 tokens, exit 0. Wire records: docs/benchmarks/gpt4o-exit/bid-lengths-8374072.json"
     },
     "llm.reasoning.proposal-bid-gates:claude": {
       "model": "claude-haiku-4-5-20251001",
@@ -189,9 +189,9 @@
     },
     "llm.reasoning.bid-no-bid:bidNoBid": {
       "model": "gpt-6.1-terra",
-      "longest_output_tokens": 233,
+      "longest_output_tokens": 227,
       "ceiling_tokens": 2400,
-      "evidence": "length-only run 2026-12-26 on main de9fbc0 (test + one internal account, reads only), scripts/eval-bid-models.mts --n 15 --models gpt-6.1-terra: bid/no-bid (BID_NO_BID_CALL, route maxTokens 1200, sent 2400 by callLLM for gpt-6.1-terra), 15 active opportunities with the first listed account's NAICS profile (the support test account); 15 calls, all gpt-6.1-terra, longest 233 tokens, 0 at the ceiling, exit 0. Per-call output: docs/benchmarks/gpt4o-exit/bid-lengths-de9fbc0.json"
+      "evidence": "length-only run 2026-12-26 on 8374072 (test + one internal account, reads only), scripts/eval-bid-models.mts --n 15 --models gpt-6.1-terra: bid/no-bid (BID_NO_BID_CALL, route maxTokens 1200, sent 2400 by callLLM for gpt-6.1-terra), 15 active opportunities with the first listed account's NAICS profile (the support test account); every response named gpt-6.1-terra and finished 'stop', longest 227 tokens, exit 0. Wire records: docs/benchmarks/gpt4o-exit/bid-lengths-8374072.json"
     },
     "llm.reasoning.bid-no-bid:claude": {
       "model": "claude-haiku-4-5-20251001",
