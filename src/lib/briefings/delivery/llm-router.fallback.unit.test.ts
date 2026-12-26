@@ -42,8 +42,8 @@ describe('daily briefing router: no provider is sent a model it does not serve',
     process.env.BRIEFING_DAILY_PRIMARY_MODEL = 'claude-sonnet-4-20250514';
     const { generateBriefingJson } = await import('./llm-router');
     const r = await generateBriefingJson('daily', 's', 'u', 4000);
-    expect(r).toMatchObject({ provider: 'openai', model: 'gpt-4o-mini' });
-    expect(calls[0]).toMatchObject({ host: 'api.openai.com', body: { model: 'gpt-4o-mini' } });
+    expect(r).toMatchObject({ provider: 'openai', model: 'gpt-6-luna' });
+    expect(calls[0]).toMatchObject({ host: 'api.openai.com', body: { model: 'gpt-6-luna' } });
   });
 
   it('every briefing route, under cross-provider overrides, names only ids its provider serves', async () => {
