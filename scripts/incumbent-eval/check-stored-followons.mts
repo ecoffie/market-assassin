@@ -63,7 +63,7 @@ async function allLinks(): Promise<StoredLinkRow[]> {
   const rows: StoredLinkRow[] = [];
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db.from('recompete_opportunities')
-      .select('contract_id, piid, predecessor_piid, data_source, incumbent_uei, awarding_sub_agency, naics_code, period_of_performance_start')
+      .select('contract_id, piid, predecessor_piid, data_source, incumbent_uei, awarding_sub_agency, naics_code, psc_code, period_of_performance_start')
       .not('predecessor_piid', 'is', null).order('contract_id').range(from, from + PAGE - 1);
     if (error || !Array.isArray(data)) throw new Error(`read failed: ${error?.message ?? 'no data'}`);
     rows.push(...(data as StoredLinkRow[]));
@@ -75,7 +75,7 @@ async function parentsFor(piids: string[]): Promise<Map<string, ParentRow>> {
   const m = new Map<string, ParentRow>();
   for (let i = 0; i < piids.length; i += 200) {
     const chunk = piids.slice(i, i + 200);
-    const { data, error } = await db.from('recompete_opportunities').select('piid, awarding_sub_agency, naics_code, period_of_performance_current_end').in('piid', chunk);
+    const { data, error } = await db.from('recompete_opportunities').select('piid, awarding_sub_agency, naics_code, psc_code, period_of_performance_start, period_of_performance_current_end').in('piid', chunk);
     if (error || !Array.isArray(data)) throw new Error(`parent read failed: ${error?.message ?? 'no data'}`);
     for (const p of data as ParentRow[]) {
       const k = normPiid(p.piid), prev = m.get(k);
