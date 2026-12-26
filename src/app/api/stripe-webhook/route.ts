@@ -898,6 +898,8 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
         const { mirrorSubscription } = await import('@/lib/stripe/subscription-mirror');
         const m = await mirrorSubscription(subId);
         if (!m.ok) console.error('[stripe-webhook] subscription mirror failed (non-fatal):', m);
+        // A renewal moves the briefings stamp to the new period end (live-subscription-stamp.ts).
+        else await refreshStampAfterMirror(typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id);
       }
     } catch (mirrorErr) {
       console.error('[stripe-webhook] subscription mirror failed (non-fatal):', mirrorErr);
@@ -1192,6 +1194,8 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
       const { mirrorSubscription } = await import('@/lib/stripe/subscription-mirror');
       const m = await mirrorSubscription(subscription.id);
       if (!m.ok) console.error('[stripe-webhook] subscription mirror failed (non-fatal):', m);
+      // A status change or renewal re-applies the briefings stamp (never a downgrade; cancel is revoked below).
+      else await refreshStampAfterMirror(typeof subscription.customer === 'string' ? subscription.customer : subscription.customer?.id);
     } catch (mirrorErr) {
       console.error('[stripe-webhook] subscription mirror failed (non-fatal):', mirrorErr);
     }
@@ -1653,4 +1657,19 @@ async function handleVerifiedStripeEvent(event: Stripe.Event, isTestMode: boolea
   }
 
   return NextResponse.json({ received: true });
+}
+
+// Re-apply the live-subscription briefings stamp from the freshly mirrored subscriptions. Non-fatal: a failure is
+// logged and never fails the webhook (Stripe would retry the whole event).
+async function refreshStampAfterMirror(stripeCustomerId: string | null | undefined) {
+  try {
+    const { refreshSubscriptionStamp } = await import('@/lib/billing/refresh-subscription-stamp');
+    const db = getSupabase();
+    if (!db) return;
+    const r = await refreshSubscriptionStamp(db, stripeCustomerId);
+    if (r.outcome === 'failed') console.error('[stripe-webhook] briefings stamp refresh failed (non-fatal):', r.reason);
+    else if (r.outcome === 'updated') console.log(`[stripe-webhook] briefings stamp -> ${r.access} until ${r.expiry ?? 'open'} for ${r.email}`);
+  } catch (e) {
+    console.error('[stripe-webhook] briefings stamp refresh failed (non-fatal):', e);
+  }
 }

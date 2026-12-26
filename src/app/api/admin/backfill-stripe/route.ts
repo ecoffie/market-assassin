@@ -6,6 +6,7 @@ import { getStripe } from '@/lib/stripe';
 import { chargeMirrorRow, enrichChargeMetadata } from '@/lib/stripe/charge-sync';
 import { customerMirrorRow, recordRecoveredContactEmail, normalizeRecoverableEmail } from '@/lib/stripe/subscription-mirror';
 import { isInternalBackfillRequest } from '@/lib/stripe/internal-backfill-auth';
+import { applyLiveSubscriptionStamp } from '@/lib/briefings/live-subscription-stamp';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -656,6 +657,10 @@ async function computeAllClassifications(supabase: any, stats: any, errors: stri
 
       // Compute classification
       const classification = classifyCustomer(allCharges, allSubscriptions);
+      // A live (active or trialing) subscription earns 'subscription' until its period ends, whatever its price.
+      const stamped = applyLiveSubscriptionStamp(classification, allSubscriptions);
+      classification.briefingsAccess = stamped.briefingsAccess;
+      classification.briefingsExpiry = stamped.briefingsExpiry;
 
       // Calculate stats
       const validCharges = allCharges.filter((c: any) =>

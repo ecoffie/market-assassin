@@ -15,6 +15,11 @@ const h = vi.hoisted(() => ({
   backfillImpl: vi.fn(),
   chargeSync: vi.fn(),
   reconcile: vi.fn(),
+  repair: vi.fn(async () => ({ complete: true, candidates: 0, updated: 0, failed: 0 })),
+}));
+
+vi.mock('@/lib/billing/refresh-subscription-stamp', () => ({
+  repairLapsingSubscriptionStamps: h.repair,
 }));
 
 vi.mock('@/lib/billing/deferred-cancellation-reconcile-run', () => ({
@@ -253,5 +258,21 @@ describe('sync-stripe-cache security and full mode', () => {
     const res = await call();
     expect(res.status).toBe(500);
     expect((await res.json()).failures[0]).toMatch(/could not be fully read: kv: kv down/);
+  });
+});
+
+describe('sync-stripe-cache briefings stamp repair', () => {
+  it('runs on the fast path and reports its result', async () => {
+    h.repair.mockResolvedValueOnce({ complete: true, candidates: 2, updated: 1, failed: 0 });
+    const res = await call();
+    const j = await res.json();
+    expect(j.synced.briefingsStamps).toEqual({ complete: true, candidates: 2, updated: 1, failed: 0 });
+  });
+
+  it('an incomplete repair is a failed run (never read as nothing to repair)', async () => {
+    h.repair.mockResolvedValueOnce({ complete: false, candidates: 3, updated: 1, failed: 2 });
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect((await res.json()).failures).toContain('briefings_stamps: 2 refresh failures');
   });
 });
