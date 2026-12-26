@@ -1,2 +1,3 @@
-sha 374cae6e7624ecea1b2620747bcf37b8cfc0142f
-url https://market-assassin-hi2zfga8j-eric-coffies-projects.vercel.app/app?panel=chat
+sha 70b51acce5865733a6c39757604f15da77203a1a
+url https://market-assassin-r8x4ebcr4-eric-coffies-projects.vercel.app/api/admin/backfill-stripe?mode=classify
+note No screen changes: this PR changes who is stamped for the Friday briefing. The image is the real writers' output (backfill-stripe ?mode=classify and classify-customers-v2 ?mode=preview, test fixtures, no customer data) on this head and on main. The admin routes are password-protected, so the preview URL is not browsable.
