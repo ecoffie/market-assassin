@@ -1,3 +1,3 @@
-sha 1f1da0067b08775cba4d70c4158086f02a62e5d8
-url https://market-assassin-6w47hco7j-eric-coffies-projects.vercel.app/api/admin/backfill-stripe?mode=classify
+sha d7f2f762d8bafff761d8b97d45d192aeb14ad473
+url https://market-assassin-m81o3wic3-eric-coffies-projects.vercel.app/api/admin/backfill-stripe?mode=classify
 note No screen changes: this PR changes who is stamped for the Friday briefing, and renewals carry the stamp forward on the live webhook. The image is the real writers' output (backfill-stripe ?mode=classify and classify-customers-v2 ?mode=preview, test fixtures, no customer data) on this head and on main. The admin routes are password-protected, so the preview URL is not browsable.
