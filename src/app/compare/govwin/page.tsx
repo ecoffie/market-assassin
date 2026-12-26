@@ -23,13 +23,9 @@ import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { forecastsLabel } from '@/lib/marketing-stats';
-import { teamSeatPlan } from '@/lib/billing/team-seat-plans';
-import { isTeamSeatPricingEnabled } from '@/lib/public-site/team-seat-pricing';
+import { teamComparePrice } from '@/lib/public-site/team-compare-price';
 
-// Team's price follows /pricing: the 2-user seat plan when the seat picker is on (as in production),
-// else the old $499 Team. Read from the billing plans so this page cannot go stale again.
-const TEAM_USD = isTeamSeatPricingEnabled() ? teamSeatPlan(2)?.monthlyUsd ?? 249 : 499;
-const TEAM_PRICE_TEXT = isTeamSeatPricingEnabled() ? `Team from $${TEAM_USD}/mo for 2 users` : `Team $${TEAM_USD}/mo`;
+const TEAM_PRICE = teamComparePrice();
 
 const OG_TITLE = 'GovWin Alternative for Small Business — Mindy at $149/mo';
 const OG_DESCRIPTION =
@@ -128,7 +124,7 @@ const comparisonRows = [
   },
   {
     feature: 'Team Collaboration',
-    mindy: `${TEAM_PRICE_TEXT} (multi-user, shared pipeline)`,
+    mindy: `${TEAM_PRICE.text} (multi-user, shared pipeline)`,
     govwin: 'Per-seat enterprise contract negotiation',
     winner: 'mindy' as const,
   },
@@ -222,11 +218,11 @@ export default function GovWinComparePage() {
           {
             '@type': 'Offer',
             name: 'Teams',
-            price: String(TEAM_USD),
+            price: String(TEAM_PRICE.usd),
             priceCurrency: 'USD',
             priceSpecification: {
               '@type': 'UnitPriceSpecification',
-              price: String(TEAM_USD),
+              price: String(TEAM_PRICE.usd),
               priceCurrency: 'USD',
               unitCode: 'MON',
             },
