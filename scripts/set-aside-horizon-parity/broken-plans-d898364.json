@@ -1,0 +1,806 @@
+{
+ "_about": "Saved set-aside predicates of a BROKEN planner: buildDiscoveryPlan at this sha (PR #3653), context 2026-03-02, MCP policy. Frozen: the self-test must keep failing on it whatever the live planner does. Only set-aside ops are kept.",
+ "sha": "d89836464ab22535b54fb79a21ba3a0d4660bbd7",
+ "plans": {
+  "[\"IT services\",\"Small Business\"]": {
+   "setAsides": [
+    "sb"
+   ],
+   "open": {
+    "mapSetAside": null,
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_code.ilike.%SBA%,set_aside_code.ilike.%SBP%,set_aside_description.ilike.%TOTAL SMALL BUSINESS%,set_aside_description.ilike.%SMALL BUSINESS SET-ASIDE%,set_aside_description.ilike.%SMALL BUSINESS SET ASIDE%"
+     }
+    ]
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"SB-Total\",\"SB-Partial\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"SB-Total\",\"SB-Partial\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Small Business%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"SB\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "SB",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"SB-Total\",\"SB-Partial\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"SB-Total\",\"SB-Partial\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "or(and(or(set_aside_type.ilike.sba,set_aside_type.ilike.sbp),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs,set_aside_type.ilike.vsa,set_aside_type.ilike.vss)),and(or(set_aside_type.ilike.sb,set_aside_type.ilike.sb%total,set_aside_type.ilike.sb%partial,set_aside_type.ilike.%smallbusiness%,set_aside_type.ilike.%small_business%,set_aside_type.ilike.%totalsmall%,set_aside_type.ilike.%total_small%),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs,set_aside_type.ilike.vsa,set_aside_type.ilike.vss,set_aside_type.ilike.8an,set_aside_type.ilike.wosbss,set_aside_type.ilike.edwosbss,set_aside_type.ilike.hzc,set_aside_type.ilike.hzs,set_aside_type.ilike.isbee,set_aside_type.ilike.bi,set_aside_type.ilike.biciv,set_aside_type.ilike.iee,set_aside_type.ilike.none,set_aside_type.ilike.no%set%aside%,set_aside_type.ilike.%unrestricted%,set_aside_type.ilike.%full%and%open%,set_aside_type.ilike.%full%open%,set_aside_type.ilike.%open%competition%,set_aside_type.ilike.%other%than%small%,set_aside_type.ilike.%wosb%,set_aside_type.ilike.%women%owned%,set_aside_type.ilike.%sdvosb%,set_aside_type.ilike.%service%disabled%,set_aside_type.ilike.%hub%zone%,set_aside_type.ilike.hz,set_aside_type.ilike.%8a%,set_aside_type.ilike.%8_a_%,set_aside_type.ilike.%8 a%,set_aside_type.ilike.%8-a%,set_aside_type.ilike.%indian%small%business%,set_aside_type.ilike.%indian%economic%enterprise%,set_aside_type.ilike.%buy%indian%,set_aside_type.ilike.%emerging%small%business%,set_aside_type.ilike.vosb,set_aside_type.ilike.%veteran%)))"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"SBA\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "SBA",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"SB-Total\",\"SB-Partial\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"SB-Total\",\"SB-Partial\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%SBA%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"Service-Disabled Veteran-Owned\"]": {
+   "setAsides": [
+    "sdvosb"
+   ],
+   "open": {
+    "mapSetAside": null,
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_code.ilike.%SDVOSBC%,set_aside_code.ilike.%SDVOSBS%,set_aside_description.ilike.%SERVICE-DISABLED VETERAN%,set_aside_description.ilike.%SERVICE DISABLED VETERAN%,set_aside_description.ilike.%SDVOSB%"
+     }
+    ]
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"SDVOSB\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"SDVOSB\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Service-Disabled Veteran-Owned%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"SDVOSB_ONLY\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "SDVOSB_ONLY",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"SDVOSB\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"SDVOSB\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "or(and(or(set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb)),and(or(set_aside_type.ilike.%sdvosb%,set_aside_type.ilike.%service%disabled%),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.vsa,set_aside_type.ilike.vss,set_aside_type.ilike.sba,set_aside_type.ilike.sbp,set_aside_type.ilike.8an,set_aside_type.ilike.wosbss,set_aside_type.ilike.edwosbss,set_aside_type.ilike.hzc,set_aside_type.ilike.hzs,set_aside_type.ilike.isbee,set_aside_type.ilike.bi,set_aside_type.ilike.biciv,set_aside_type.ilike.iee,set_aside_type.ilike.none,set_aside_type.ilike.no%set%aside%,set_aside_type.ilike.%unrestricted%,set_aside_type.ilike.%full%and%open%,set_aside_type.ilike.%full%open%,set_aside_type.ilike.%open%competition%,set_aside_type.ilike.%other%than%small%,set_aside_type.ilike.%wosb%,set_aside_type.ilike.%women%owned%)))"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"SDVOSBC\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "SDVOSBC",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"SDVOSB\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"SDVOSB\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%SDVOSBC%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"SDVOSB\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "SDVOSB",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%SDVOSB%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "or(and(or(set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb)),and(or(set_aside_type.ilike.%sdvosb%,set_aside_type.ilike.%service%disabled%),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.vsa,set_aside_type.ilike.vss,set_aside_type.ilike.sba,set_aside_type.ilike.sbp,set_aside_type.ilike.8an,set_aside_type.ilike.wosbss,set_aside_type.ilike.edwosbss,set_aside_type.ilike.hzc,set_aside_type.ilike.hzs,set_aside_type.ilike.isbee,set_aside_type.ilike.bi,set_aside_type.ilike.biciv,set_aside_type.ilike.iee,set_aside_type.ilike.none,set_aside_type.ilike.no%set%aside%,set_aside_type.ilike.%unrestricted%,set_aside_type.ilike.%full%and%open%,set_aside_type.ilike.%full%open%,set_aside_type.ilike.%open%competition%,set_aside_type.ilike.%other%than%small%,set_aside_type.ilike.%wosb%,set_aside_type.ilike.%women%owned%))),or(and(or(set_aside_type.ilike.vsa,set_aside_type.ilike.vss),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs)),and(or(set_aside_type.ilike.vosb,set_aside_type.ilike.%veteran%),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs,set_aside_type.ilike.sba,set_aside_type.ilike.sbp,set_aside_type.ilike.8an,set_aside_type.ilike.wosbss,set_aside_type.ilike.edwosbss,set_aside_type.ilike.hzc,set_aside_type.ilike.hzs,set_aside_type.ilike.isbee,set_aside_type.ilike.bi,set_aside_type.ilike.biciv,set_aside_type.ilike.iee,set_aside_type.ilike.none,set_aside_type.ilike.no%set%aside%,set_aside_type.ilike.%unrestricted%,set_aside_type.ilike.%full%and%open%,set_aside_type.ilike.%full%open%,set_aside_type.ilike.%open%competition%,set_aside_type.ilike.%other%than%small%,set_aside_type.ilike.%wosb%,set_aside_type.ilike.%women%owned%,set_aside_type.ilike.%sdvosb%,set_aside_type.ilike.%service%disabled%,set_aside_type.ilike.%hub%zone%,set_aside_type.ilike.hz,set_aside_type.ilike.%8a%,set_aside_type.ilike.%8_a_%,set_aside_type.ilike.%8 a%,set_aside_type.ilike.%8-a%,set_aside_type.ilike.%indian%small%business%,set_aside_type.ilike.%indian%economic%enterprise%,set_aside_type.ilike.%buy%indian%,set_aside_type.ilike.%emerging%small%business%))),and(set_aside_type.ilike.vsb,not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined))"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"Veteran Owned\"]": {
+   "setAsides": [
+    "vosb"
+   ],
+   "open": {
+    "mapSetAside": null,
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_code.ilike.%VSA%,set_aside_code.ilike.%VSS%,set_aside_description.ilike.%VETERAN-OWNED%,set_aside_description.ilike.%VETERAN OWNED%,set_aside_description.ilike.%VOSB%"
+     }
+    ]
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"VOSB\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"VOSB\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Veteran Owned%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"VOSB\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "VOSB",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"VOSB\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"VOSB\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "or(and(or(set_aside_type.ilike.vsa,set_aside_type.ilike.vss),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs)),and(or(set_aside_type.ilike.vosb,set_aside_type.ilike.%veteran%),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs,set_aside_type.ilike.sba,set_aside_type.ilike.sbp,set_aside_type.ilike.8an,set_aside_type.ilike.wosbss,set_aside_type.ilike.edwosbss,set_aside_type.ilike.hzc,set_aside_type.ilike.hzs,set_aside_type.ilike.isbee,set_aside_type.ilike.bi,set_aside_type.ilike.biciv,set_aside_type.ilike.iee,set_aside_type.ilike.none,set_aside_type.ilike.no%set%aside%,set_aside_type.ilike.%unrestricted%,set_aside_type.ilike.%full%and%open%,set_aside_type.ilike.%full%open%,set_aside_type.ilike.%open%competition%,set_aside_type.ilike.%other%than%small%,set_aside_type.ilike.%wosb%,set_aside_type.ilike.%women%owned%,set_aside_type.ilike.%sdvosb%,set_aside_type.ilike.%service%disabled%,set_aside_type.ilike.%hub%zone%,set_aside_type.ilike.hz,set_aside_type.ilike.%8a%,set_aside_type.ilike.%8_a_%,set_aside_type.ilike.%8 a%,set_aside_type.ilike.%8-a%,set_aside_type.ilike.%indian%small%business%,set_aside_type.ilike.%indian%economic%enterprise%,set_aside_type.ilike.%buy%indian%,set_aside_type.ilike.%emerging%small%business%)))"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"VSA\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "VSA",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"VOSB\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"VOSB\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%VSA%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"8(a)\"]": {
+   "setAsides": [
+    "8a"
+   ],
+   "open": {
+    "mapSetAside": null,
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_code.ilike.%8A%,set_aside_code.ilike.%8AN%,set_aside_description.ilike.%8_A_%,set_aside_description.ilike.%8A COMP%,set_aside_description.ilike.%8A SOLE%"
+     }
+    ]
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"8(a)\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"8(a)\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%8 a%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"8A\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "8A",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"8(a)\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"8(a)\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "or(and(set_aside_type.ilike.8an,not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs,set_aside_type.ilike.vsa,set_aside_type.ilike.vss,set_aside_type.ilike.sba,set_aside_type.ilike.sbp)),and(or(set_aside_type.ilike.%8a%,set_aside_type.ilike.%8_a_%,set_aside_type.ilike.%8 a%,set_aside_type.ilike.%8-a%),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs,set_aside_type.ilike.vsa,set_aside_type.ilike.vss,set_aside_type.ilike.sba,set_aside_type.ilike.sbp,set_aside_type.ilike.wosbss,set_aside_type.ilike.edwosbss,set_aside_type.ilike.hzc,set_aside_type.ilike.hzs,set_aside_type.ilike.isbee,set_aside_type.ilike.bi,set_aside_type.ilike.biciv,set_aside_type.ilike.iee,set_aside_type.ilike.none,set_aside_type.ilike.no%set%aside%,set_aside_type.ilike.%unrestricted%,set_aside_type.ilike.%full%and%open%,set_aside_type.ilike.%full%open%,set_aside_type.ilike.%open%competition%,set_aside_type.ilike.%other%than%small%,set_aside_type.ilike.%wosb%,set_aside_type.ilike.%women%owned%,set_aside_type.ilike.%sdvosb%,set_aside_type.ilike.%service%disabled%,set_aside_type.ilike.%hub%zone%,set_aside_type.ilike.hz)))"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"8(A)\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "8(A)",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%8 A%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%8 A%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"HUBZone\"]": {
+   "setAsides": [
+    "hubzone"
+   ],
+   "open": {
+    "mapSetAside": null,
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_code.ilike.%HZC%,set_aside_code.ilike.%HZS%,set_aside_description.ilike.%HUBZONE%"
+     }
+    ]
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"HUBZone\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"HUBZone\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%HUBZone%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"HZ\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "HZ",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"HUBZone\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"HUBZone\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "or(and(or(set_aside_type.ilike.hzc,set_aside_type.ilike.hzs),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs,set_aside_type.ilike.vsa,set_aside_type.ilike.vss,set_aside_type.ilike.sba,set_aside_type.ilike.sbp,set_aside_type.ilike.8an,set_aside_type.ilike.wosbss,set_aside_type.ilike.edwosbss)),and(or(set_aside_type.ilike.%hub%zone%,set_aside_type.ilike.hz),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs,set_aside_type.ilike.vsa,set_aside_type.ilike.vss,set_aside_type.ilike.sba,set_aside_type.ilike.sbp,set_aside_type.ilike.8an,set_aside_type.ilike.wosbss,set_aside_type.ilike.edwosbss,set_aside_type.ilike.isbee,set_aside_type.ilike.bi,set_aside_type.ilike.biciv,set_aside_type.ilike.iee,set_aside_type.ilike.none,set_aside_type.ilike.no%set%aside%,set_aside_type.ilike.%unrestricted%,set_aside_type.ilike.%full%and%open%,set_aside_type.ilike.%full%open%,set_aside_type.ilike.%open%competition%,set_aside_type.ilike.%other%than%small%,set_aside_type.ilike.%wosb%,set_aside_type.ilike.%women%owned%,set_aside_type.ilike.%sdvosb%,set_aside_type.ilike.%service%disabled%)))"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"HZC\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "HZC",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"HUBZone\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"HUBZone\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%HZC%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"Women Owned\"]": {
+   "setAsides": [
+    "wosb"
+   ],
+   "open": {
+    "mapSetAside": null,
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_code.ilike.%WOSB%,set_aside_code.ilike.%WOSBSS%,set_aside_description.ilike.%WOMEN-OWNED%,set_aside_description.ilike.%WOMEN OWNED%,set_aside_description.ilike.%WOSB%"
+     }
+    ]
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"WOSB\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"WOSB\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Women Owned%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"WOSB\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "WOSB",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"WOSB\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"WOSB\")),set_aside_enriched.in.(\"EDWOSB\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"EDWOSB\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "or(and(or(set_aside_type.ilike.wosbss,set_aside_type.ilike.edwosbss),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs,set_aside_type.ilike.vsa,set_aside_type.ilike.vss,set_aside_type.ilike.sba,set_aside_type.ilike.sbp,set_aside_type.ilike.8an)),and(or(set_aside_type.ilike.%wosb%,set_aside_type.ilike.%women%owned%),not.or(set_aside_type.ilike.tbd,set_aside_type.ilike.to be determined,set_aside_type.ilike.vsb,set_aside_type.ilike.sdvosbc,set_aside_type.ilike.sdvosbs,set_aside_type.ilike.vsa,set_aside_type.ilike.vss,set_aside_type.ilike.sba,set_aside_type.ilike.sbp,set_aside_type.ilike.8an,set_aside_type.ilike.hzc,set_aside_type.ilike.hzs,set_aside_type.ilike.isbee,set_aside_type.ilike.bi,set_aside_type.ilike.biciv,set_aside_type.ilike.iee,set_aside_type.ilike.none,set_aside_type.ilike.no%set%aside%,set_aside_type.ilike.%unrestricted%,set_aside_type.ilike.%full%and%open%,set_aside_type.ilike.%full%open%,set_aside_type.ilike.%open%competition%,set_aside_type.ilike.%other%than%small%)))"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"EDWOSB\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "EDWOSB",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"EDWOSB\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"EDWOSB\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%EDWOSB%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"Other Than Small Business\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "Other Than Small Business",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Other Than Small Business%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Other Than Small Business%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"Full and Open\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "Full and Open",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Full and Open%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Full and Open%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"Full & Open\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "Full & Open",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Full & Open%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Full & Open%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"unrestricted\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "unrestricted",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%unrestricted%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%unrestricted%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"No set-aside\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "No set-aside",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%No set-aside%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%No set-aside%"
+     }
+    ]
+   }
+  },
+  "[\"8a IT\",\"SB\"]": {
+   "setAsides": [
+    "8a"
+   ],
+   "open": {
+    "mapSetAside": "SB",
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_code.ilike.%8A%,set_aside_code.ilike.%8AN%,set_aside_description.ilike.%8_A_%,set_aside_description.ilike.%8A COMP%,set_aside_description.ilike.%8A SOLE%"
+     }
+    ]
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_enriched.in.(\"8(a)\"),and(set_aside_enriched.is.null,set_aside_type.in.(\"8(a)\"))"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "or",
+      "expr": "set_aside_type.ilike.%8_A_%,set_aside_type.ilike.%8A COMP%,set_aside_type.ilike.%8A SOLE%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"women contracts\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "women contracts",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%women contracts%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%women contracts%"
+     }
+    ]
+   }
+  },
+  "[\"IT services\",\"veteran contracts\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "veteran contracts",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%veteran contracts%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%veteran contracts%"
+     }
+    ]
+   }
+  },
+  "[\"women contracts IT services\",null]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": null,
+    "ops": []
+   },
+   "recompete": {
+    "ops": []
+   },
+   "forecast": {
+    "ops": []
+   }
+  },
+  "[\"veteran contracts IT services\",null]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": null,
+    "ops": []
+   },
+   "recompete": {
+    "ops": []
+   },
+   "forecast": {
+    "ops": []
+   }
+  },
+  "[\"IT services\",\"women's health services\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "women's health services",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%women's health services%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%women's health services%"
+     }
+    ]
+   }
+  },
+  "[\"women's health services\",null]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": null,
+    "ops": []
+   },
+   "recompete": {
+    "ops": []
+   },
+   "forecast": {
+    "ops": []
+   }
+  },
+  "[\"IT services\",\"Veterans Affairs contracts\"]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": "Veterans Affairs contracts",
+    "ops": []
+   },
+   "recompete": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Veterans Affairs contracts%"
+     }
+    ]
+   },
+   "forecast": {
+    "ops": [
+     {
+      "op": "ilike",
+      "col": "set_aside_type",
+      "val": "%Veterans Affairs contracts%"
+     }
+    ]
+   }
+  },
+  "[\"Veterans Affairs contracts\",null]": {
+   "setAsides": [],
+   "open": {
+    "mapSetAside": null,
+    "ops": []
+   },
+   "recompete": {
+    "ops": []
+   },
+   "forecast": {
+    "ops": []
+   }
+  }
+ }
+}
