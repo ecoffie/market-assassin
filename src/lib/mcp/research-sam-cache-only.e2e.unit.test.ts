@@ -66,10 +66,17 @@ describe('research tools under samCacheOnly reach no live SAM', () => {
     expect(live.calls, `${tool} reached live SAM: ${live.calls.join(', ')}`).toEqual([]);
   }, 15000);
 
-  it('the trap works: without samCacheOnly, lookup_sam_entity by name does reach the live client', async () => {
+  it('hosted MCP (no flag): a company lookup reaches no live SAM either', async () => {
     live.calls.length = 0;
     const { runMcpTool } = await import('./tool-registry');
     await withinTest(runMcpTool('lookup_sam_entity', { name: 'Ridgeline Digital' }, { userEmail: 'mcp@example.com' }));
-    expect(live.calls.length).toBeGreaterThan(0);
+    await withinTest(runMcpTool('lookup_sam_entity', { uei: 'ABC123DEF456' }, { userEmail: 'mcp@example.com' }));
+    expect(live.calls).toEqual([]);
   }, 15000);
+
+  it('the trap works: the live client is recorded when something does call it', async () => {
+    live.calls.length = 0;
+    await (await import('@/lib/sam/entity-api')).getEntityByUEI('ABC123DEF456').catch(() => null);
+    expect(live.calls).toEqual(['getEntityByUEI']);
+  });
 });

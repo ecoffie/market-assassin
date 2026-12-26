@@ -105,8 +105,8 @@ export interface McpToolContext {
   /**
    * Ask Mindy research mode (Eric, 2026-11-25: "we have sam cache no need to make live calls"): tools that would reach
    * live SAM serve Mindy's SAM cache instead, and say so in _meta. MCP transports never set it, so hosted MCP
-   * behaviour is unchanged. Wired: lookup_sam_entity, find_opportunities (company anchor), get_solicitation_incumbent,
-   * get_solicitation_documents.
+   * behaviour is unchanged. Wired: get_solicitation_incumbent, get_solicitation_documents, extract_compliance_matrix.
+   * Company lookups need no flag: they read `sam_entities` for every caller.
    */
   samCacheOnly?: boolean;
 }
@@ -392,25 +392,24 @@ const AWARD_DETAIL_TOOL_DEF = {
   function: {
     name: 'get_award_detail',
     description:
-      'Full USASpending detail for one federal award: obligated→ceiling (the real prize size), the ' +
-      'parent IDV/vehicle you must hold to compete, period of performance (recompete timing), recipient, ' +
-      'NAICS/PSC, funding account. Pass a contract number (PIID) OR a generated_internal_id. Do NOT pass a ' +
-      'SAM solicitation/RFQ number — use get_solicitation_incumbent for those. Returns grounded=false when ' +
-      'no award matches — do not invent figures. ' +
+      'One federal award as reported to USASpending: obligated→ceiling (the real prize size), the ' +
+      'parent IDV/vehicle you must hold to compete, period of performance (recompete timing), recipient and ' +
+      'NAICS/PSC. Read from Mindy\'s stored copy, never a live lookup: _meta.as_of dates the row, and a blank field is not reported, never zero. ' +
+      'Pass a contract number (PIID) OR a generated_internal_id. Do NOT pass a ' +
+      'SAM solicitation/RFQ number — use get_solicitation_incumbent for those. A miss means "not in the copy as of <date>": the copy holds contracts nearing their end date, not every award, so never say the award does not exist; ' +
+      'do not invent figures. ' +
       'USE THIS for "is this contract/order still active?" and "when does it end?": returns status ' +
       '(active | expired | not_started | unknown, computed against today from the period-of-performance end), ' +
-      'days_until_end, and, when expired or ending within 180 days, a successor probe (likely follow-on awards ' +
-      'from the same awarding office PIID prefix with the same NAICS or PSC starting near the old end date, each ' +
-      'with its evidence; or state none_found with exactly what was checked). If you only have a description ' +
+      'and days_until_end. Follow-on awards are not searched: successor.state is not_checked, never "none found". If you only have a description ' +
       '("the Navy ID card order in Millington"), first find the PIID with search_past_contracts (keyword + agency, ' +
       'e.g. keyword "identification card"), then call this. ' +
       'parent_award: when the award is an order under a vehicle, compact parent-vehicle context (PIID, recipient, ' +
-      'NAICS/PSC, description, period), or status "unknown" if the parent could not be fetched; null for standalone contracts. ' +
+      'NAICS/PSC, description, period), or status "unknown" if the copy does not hold the parent; null for standalone contracts. ' +
       'record_checks: Mindy compares record fields against each other (NAICS/PSC vs the work described, place of performance ' +
       'vs the site named, placeholder recipients, filler offer counts) and lists issues as recorded vs likely, plus the ' +
       'fields passed through unverified. No automated conflict does not show the codes, place, or dates are right for the work ' +
       'described; USAspending records contain errors — report an issue and never repeat an unverified value as confirmed. ' +
-      'When award is null but announced_award is present, the award exists (announced by DoD; not yet in the federal award ' +
+      'When award is null but announced_award is present, the award exists (announced by DoD; not in our copy of the award ' +
       'record): present announced_award as the award (contractor(s), announced_amount_usd, announcement_date, buying command, ' +
       'description). Its amount is the value announced on the award date (often a maximum or ceiling), not money obligated. ' +
       'A multiple_award row\'s shared_ceiling_usd is one ceiling shared by every listed contractor, never one firm\'s amount. ' +
@@ -499,11 +498,12 @@ const SAM_ENTITY_TOOL_DEF = {
   function: {
     name: 'lookup_sam_entity',
     description:
-      'Live SAM.gov registration for a contractor: UEI/CAGE, legal name, registration status, NAICS, ' +
+      'SAM.gov registration for a contractor, from Mindy\'s dated copy: UEI/CAGE, legal name, registration status, NAICS, ' +
       'certifications (8(a), HUBZone, …), location, AND the company\'s registered points of contact ' +
       '(government-business / electronic-business / past-performance POC NAMES). The "is this vendor real, ' +
       'registered, set-aside eligible, and who is registered on their SAM profile?" check. Pass a UEI for an ' +
       'exact entity, or a company name to search (the top match is auto-enriched with its POC block). ' +
+      'State the as_of date. A miss means "not in the copy as of <date>", never "not registered". ' +
       'IMPORTANT: SAM redacts POC email/phone on the public API — you get POC NAMES only, never invent an ' +
       'email/phone. Set-aside eligibility depends on the CURRENT status shown, not past awards.',
     parameters: {
@@ -1096,7 +1096,7 @@ const PAST_CONTRACTS_TOOL_DEF = {
         limit: { type: 'number', description: 'Max awards returned (default 25, max 100).' },
         keyword: { type: 'string', description: 'Phrase matched against award description / award id / recipient (USASpending keyword search, exact phrase). Use the formal wording ("identification card", not "ID card"). With piid_prefix, matched against description and recipient of that office\'s awards.' },
         piid_prefix: { type: 'string', description: 'Contract-number (PIID) prefix, e.g. an office DoDAAC "W912EQ" or "N00189". Only awards whose PIID starts with it are returned.' },
-        include_status: { type: 'boolean', description: 'Also return status_checks for the top 3 matches: active/expired, days to end, end date, and a likely-successor check (candidates with evidence, or checked-none-found). Use for "is it still active" and "who replaced it".' },
+        include_status: { type: 'boolean', description: 'Also return status_checks for the top 3 matches: active/expired, days to end, and end date. Use for "is it still active". Follow-on awards are not searched (successor.state is not_checked, never "none found").' },
       },
     },
   },
@@ -2563,7 +2563,7 @@ async function dispatchMcpTool(
       name: typeof args.name === 'string' ? args.name : undefined,
       state: typeof args.state === 'string' ? args.state : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined,
-    }, { cacheOnly: ctx.samCacheOnly === true })) as unknown as Record<string, unknown>;
+    })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
@@ -2694,7 +2694,7 @@ async function dispatchMcpTool(
         ? (args.states as unknown[]).filter((s): s is string => typeof s === 'string')
         : typeof args.states === 'string' ? args.states : undefined,
       stage: typeof args.stage === 'string' ? args.stage : undefined,
-    }, { samCacheOnly: ctx.samCacheOnly === true })) as unknown as Record<string, unknown>;
+    })) as unknown as Record<string, unknown>;
     // Result contract: report the coerced arguments the tool DID apply, so a string `states`
     // (schema: array) or a normalized `stage` ("market research" -> MARKET_RESEARCH) is not
     // reported as ignored. An unrecognizable stage stays reported (the enum check flags it).

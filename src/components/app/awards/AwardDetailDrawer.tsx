@@ -3,12 +3,12 @@
 /**
  * AwardDetailDrawer (#53) — ONE reusable Contract Summary panel, dropped wherever
  * an award/incumbent/recompete appears (Eric: "tie this data into all facets of
- * Mindy"). Self-fetching from the #50 award-detail API; shows the real
+ * Mindy"). Self-fetching from the award-detail API, which reads Mindy's stored copy (never USASpending live); shows the real
  * obligated→ceiling, the parent vehicle (can you bid?), period of performance,
  * and the incumbent detail. Used by Expiring Contracts, task orders, My Pursuits,
  * etc. — consistent look, one place to improve.
  *
- * Pass EITHER an awardId (generated_internal_id) to fetch live, OR a partial
+ * Pass EITHER an awardId (generated_internal_id) to fetch, OR a partial
  * `seed` of fields you already have (so the drawer renders instantly and only
  * fetches the gaps).
  */
@@ -38,12 +38,16 @@ export interface AwardDetailData {
   pscDescription: string;
   fundingAccount: string | null;
   usaSpendingUrl: string;
+  /** When this row was last loaded. null = unknown. */
+  asOf?: string | null;
+  /** What the copy cannot settle about this answer (e.g. another award may share the contract number). */
+  copyNote?: string | null;
   /** The matching DoD announcement beside a Defense award (same decision as MCP get_award_detail's dod_announcement). */
   announcement?: AwardAnnouncement | null;
 }
 
 /**
- * A DoD-announced award that USASpending has not published yet (/api/app/award-detail?announced=1, the shared
+ * A DoD-announced award that Mindy's copy of the award record does not hold (/api/app/award-detail?announced=1, the shared
  * resolveAnnouncedForContract decision the MCP get_award_detail tool also uses). Never a "no record" zero.
  */
 export interface AnnouncedAwardPayload {
@@ -77,7 +81,7 @@ export default function AwardDetailDrawer({
   email: string | null;
   className?: string;
 }) {
-  const [state, setState] = useState<'loading' | 'error' | 'unchecked' | 'unavailable' | AwardDetailData | { announced: AnnouncedAwardPayload } | { choice: AwardChoicePayload }>('loading');
+  const [state, setState] = useState<'loading' | 'error' | 'unavailable' | { missing: string } | AwardDetailData | { announced: AnnouncedAwardPayload } | { choice: AwardChoicePayload }>('loading');
   // #3465: the award the user picked when the contract number names several awards (opened by its full id).
   // A choice belongs to the contract number it was made for: kept with that key, it stops applying the moment the
   // piid (or award id) changes on a mounted drawer, so a stale choice never shows another PIID's award (Reviewer B on
@@ -89,16 +93,17 @@ export default function AwardDetailDrawer({
   const effectiveId = awardId || chosenId;
 
   const load = useCallback(async () => {
-    // A PIID lookup also asks for a DoD-announced award, in case USASpending has not published it yet.
+    // A PIID lookup also asks for a DoD-announced award, in case the copy does not hold the award.
     const q = effectiveId ? `id=${encodeURIComponent(effectiveId)}` : piid ? `piid=${encodeURIComponent(piid)}&announced=1` : '';
     if (!q) { setState('error'); return; }
     setState('loading');
     try {
       const res = await authedFetch(`/api/app/award-detail?${q}`, email);
       const data = await res.json().catch(() => null);
-      if (data?.success && data.detail) setState({ ...(data.detail as AwardDetailData), announcement: data.announcement ?? null });
+      if (data?.success && data.detail) setState({ ...(data.detail as AwardDetailData), announcement: data.announcement ?? null, asOf: data.as_of ?? null, copyNote: data.copy_note ?? null });
       else if (data?.success && data.announced) setState({ announced: data.announced as AnnouncedAwardPayload });
-      else if (data?.announced_check === 'unavailable') setState('unchecked');
+      // "Not in the copy as of <date>", worded once by the route.
+      else if (data?.not_in_copy && typeof data.error === 'string') setState({ missing: data.error });
       else if (isAwardChoice(data)) setState({ choice: data });
       else if (res.status === 503 || data?.unavailable) setState('unavailable');
       else setState('error');
@@ -110,12 +115,12 @@ export default function AwardDetailDrawer({
   useEffect(() => { load(); }, [load]);
 
   if (state === 'loading') {
-    return <div className={`rounded-lg border border-hairline bg-ground-deep/50 p-3 text-xs text-faint ${className}`}>Loading award detail from USASpending…</div>;
+    return <div className={`rounded-lg border border-hairline bg-ground-deep/50 p-3 text-xs text-faint ${className}`}>Loading award detail…</div>;
   }
   if (state === 'error') {
     return (
       <div className={`rounded-lg border border-hairline bg-ground-deep/50 p-3 text-xs text-faint ${className}`}>
-        Live spend detail isn’t on file for this award number.
+        This award’s detail couldn’t be loaded.
         {fallbackUrl && <> <a href={fallbackUrl} target="_blank" rel="noreferrer" className="text-amber-400 hover:text-amber-300" onClick={(e) => e.stopPropagation()}>Look it up on USASpending ↗</a></>}
       </div>
     );
@@ -123,15 +128,15 @@ export default function AwardDetailDrawer({
   if (state === 'unavailable') {
     return (
       <div className={`rounded-lg border border-hairline bg-ground-deep/50 p-3 text-xs text-faint ${className}`} data-testid="award-detail-unavailable">
-        USASpending couldn’t be reached right now, so this award’s detail is unknown. <button type="button" className="text-amber-400 hover:text-amber-300" onClick={(e) => { e.stopPropagation(); load(); }}>Try again</button>
+        This award’s detail couldn’t be read right now, so it is unknown. <button type="button" className="text-amber-400 hover:text-amber-300" onClick={(e) => { e.stopPropagation(); load(); }}>Try again</button>
         {fallbackUrl && <> · <a href={fallbackUrl} target="_blank" rel="noreferrer" className="text-amber-400 hover:text-amber-300" onClick={(e) => e.stopPropagation()}>Look it up on USASpending ↗</a></>}
       </div>
     );
   }
-  if (state === 'unchecked') {
+  if ('missing' in state) {
     return (
-      <div className={`rounded-lg border border-hairline bg-ground-deep/50 p-3 text-xs text-faint ${className}`} data-testid="award-announced-unchecked">
-        This award isn’t on USASpending, and announced Defense awards couldn’t be checked right now.
+      <div className={`rounded-lg border border-hairline bg-ground-deep/50 p-3 text-xs text-faint ${className}`} data-testid="award-not-in-copy">
+        {state.missing}
         {fallbackUrl && <> <a href={fallbackUrl} target="_blank" rel="noreferrer" className="text-amber-400 hover:text-amber-300" onClick={(e) => e.stopPropagation()}>Look it up on USASpending ↗</a></>}
       </div>
     );
@@ -150,7 +155,7 @@ export default function AwardDetailDrawer({
         <div>
           <div className="text-[10px] uppercase tracking-wider text-faint">Parent vehicle (IDV)</div>
           <div className="text-sm font-medium text-white truncate">{d.parentIdvPiid || d.parentIdvId || '—'}</div>
-          <div className="text-[10px] text-slate-600">{(d.parentIdvId || d.parentIdvPiid) ? 'get on this to compete' : 'standalone award'}</div>
+          <div className="text-[10px] text-slate-600">{(d.parentIdvId || d.parentIdvPiid) ? 'get on this to compete' : 'none on this record'}</div>
         </div>
         <div>
           <div className="text-[10px] uppercase tracking-wider text-faint">Period of performance</div>
@@ -159,8 +164,9 @@ export default function AwardDetailDrawer({
         </div>
         <div>
           <div className="text-[10px] uppercase tracking-wider text-faint">Incumbent</div>
-          <div className="text-sm font-medium text-white truncate">{[d.recipientCity, d.recipientState].filter(Boolean).join(', ') || '—'}</div>
+          <div className="text-sm font-medium text-white truncate">{d.recipientName || '—'}</div>
           <div className="text-[10px] text-slate-600">
+            {[d.recipientCity, d.recipientState].filter(Boolean).join(', ')}{d.recipientCity && d.recipientCongressionalDistrict ? ' · ' : ''}
             {d.recipientCongressionalDistrict ? `CD ${d.recipientState}-${d.recipientCongressionalDistrict}` : ''}
             {d.fundingAccount ? `${d.recipientCongressionalDistrict ? ' · ' : ''}${d.fundingAccount.slice(0, 22)}` : ''}
           </div>
@@ -174,6 +180,7 @@ export default function AwardDetailDrawer({
         </div>
       )}
       {d.announcement && <AwardAnnouncementSection block={d.announcement} />}
+      <div className="mt-2 text-[11px] text-faint" data-testid="award-as-of">As of {d.asOf ? d.asOf.slice(0, 10) : 'an unknown date'}.{d.copyNote ? ` ${d.copyNote}` : ''}</div>
       {d.usaSpendingUrl && (
         <a href={d.usaSpendingUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[11px] text-amber-400 hover:text-amber-300">Full Contract Summary on USASpending ↗</a>
       )}
@@ -297,7 +304,7 @@ export function AwardAnnouncementSection({ block }: { block: AwardAnnouncement }
 
 const fmtUsd = (n: number | null | undefined) => (n == null ? null : `$${Math.round(n).toLocaleString('en-US')}`);
 
-/** One DoD-announced award, labelled as announced and not yet in the federal award record. */
+/** One DoD-announced award, labelled as announced and not in the copy of the award record. */
 export function AnnouncedAwardCard({ payload, className = '' }: { payload: AnnouncedAwardPayload; className?: string }) {
   const a = payload.award;
   return (

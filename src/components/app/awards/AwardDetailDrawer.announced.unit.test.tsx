@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The app's award drawer shows a DoD-announced award that USASpending has not published yet, labelled
- * "Announced by DoD; not yet in the federal award record", and says plainly when the announcements could not be checked.
- * Never a "no record" zero.
+ * The app's award drawer shows a DoD-announced award that the award copy does not hold, labelled
+ * "Announced by DoD; not in our copy of the award record". An award it does not hold reads "Not in the copy as of
+ * <date>", never a "no record" zero; a stored one is dated.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
@@ -22,7 +22,7 @@ const award = {
   modification_number: null, description: 'cloud services', work_locations: null, completion_date: '2027-09-29', competed: false,
   offers_received: null, obligated_at_award_usd: null, parse_status: 'parsed',
 };
-const LABEL = 'Announced by DoD; not yet in the federal award record';
+const LABEL = 'Announced by DoD; not in our copy of the award record';
 
 let root: Root;
 let host: HTMLDivElement;
@@ -61,11 +61,22 @@ describe('AwardDetailDrawer — announced awards', () => {
     expect(host.textContent).not.toContain('$903,000,000');
   });
 
-  it('announcements could not be checked: says so, not "no record"', async () => {
-    reply(404, { success: false, announced_check: 'unavailable', error: 'x' });
+  it('an award not in the copy: shows the route\'s dated sentence, not "no record"', async () => {
+    const error = 'Not in the copy as of 2026-12-08. Announced Defense awards could not be checked right now.';
+    reply(404, { success: false, not_in_copy: true, as_of: '2026-12-08', announced_check: 'unavailable', error });
     act(() => root.render(<AwardDetailDrawer piid="SP470126D0035" email="u@example.com" />));
     await flush();
-    expect(host.querySelector('[data-testid="award-announced-unchecked"]')?.textContent).toContain('couldn’t be checked right now');
+    expect(host.querySelector('[data-testid="award-not-in-copy"]')?.textContent).toContain(error);
+  });
+
+  it('a stored award: dated, names the holder, and shows no $0 for a field the row does not hold', async () => {
+    const detail = { obligated: null, ceiling: 0, ceilingSource: 'not_reported', parentIdvId: null, parentIdvPiid: null, popStart: '2023-09-01', popEnd: '2027-08-31', popPotentialEnd: '2027-08-31', recipientName: 'CITADEL FEDERAL SOLUTIONS LLC', recipientCity: '', recipientState: '', recipientCongressionalDistrict: '', naicsDescription: '', pscDescription: '', fundingAccount: null, usaSpendingUrl: '' };
+    reply(200, { success: true, detail, as_of: '2026-12-08T09:20:00+00:00', copy_note: 'Another award may share the number.' });
+    act(() => root.render(<AwardDetailDrawer piid="36C24823P1623" email="u@example.com" />));
+    await flush();
+    expect(host.querySelector('[data-testid="award-as-of"]')?.textContent).toBe('As of 2026-12-08. Another award may share the number.');
+    expect(host.textContent).toContain('CITADEL FEDERAL SOLUTIONS LLC');
+    expect(host.textContent).not.toMatch(/\$0|USASpending couldn/);
   });
 
   it('an award id lookup does not ask for announcements', async () => {

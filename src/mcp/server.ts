@@ -295,18 +295,19 @@ server.registerTool(
     title: 'Get Award Detail (USASpending)',
     annotations: { readOnlyHint: true, openWorldHint: true },
     description:
-      'Full USASpending detail for one federal award: obligated→ceiling (the real prize size), the ' +
-      'parent IDV/vehicle you must hold to compete, period of performance (recompete timing), recipient, ' +
-      'NAICS/PSC, funding account. Pass a contract number (PIID) OR a generated_internal_id. Returns ' +
-      'grounded=false when no award matches — do not invent figures. Also returns status (active | expired | ' +
-      'not_started | unknown vs today), days_until_end, and a successor probe (likely follow-ons with evidence, ' +
-      'or none_found with what was checked) when expired or ending within 180 days. parent_award gives compact parent ' +
+      'One federal award as reported to USASpending: obligated→ceiling (the real prize size), the ' +
+      'parent IDV/vehicle you must hold to compete, period of performance (recompete timing), recipient and ' +
+      'NAICS/PSC. Read from Mindy\'s stored copy, never a live lookup: _meta.as_of dates the row, and a blank field is not reported, never zero. ' +
+      'Pass a contract number (PIID) OR a generated_internal_id. A miss means "not in the copy as of <date>": the copy holds contracts nearing their end date, not every award, so never say the award does not exist; ' +
+      'do not invent figures. Also returns status (active | expired | ' +
+      'not_started | unknown vs today) and days_until_end. Follow-on awards are not searched: successor.state is ' +
+      'not_checked, never "none found". parent_award gives compact parent ' +
       'vehicle context (PIID, recipient, NAICS/PSC, description, period) when the award is an order under a vehicle, or ' +
-      'status "unknown" if the parent could not be fetched (null for standalone contracts). record_checks lists which fields ' +
+      'status "unknown" if the copy does not hold the parent (null for standalone contracts). record_checks lists which fields ' +
       'Mindy compared (codes vs work, place of performance vs site, placeholder recipients and offer counts), any issues as ' +
       'recorded vs likely, and the fields passed through unverified; no automated conflict does not show codes, place, or ' +
       'dates are right for the work described. When award is null but announced_award is ' +
-      'present, the award exists (announced by DoD; not yet in the federal award record): present it as the award ' +
+      'present, the award exists (announced by DoD; not in our copy of the award record): present it as the award ' +
       '(contractor(s), amount, date, buying command, description); the amount is the value announced on the award date ' +
       '(often a maximum or ceiling), not money obligated; a multiple_award shared_ceiling_usd is shared by every listed ' +
       'contractor. When parse_status is "partial", state which fields are not stated rather than asserting them as fact. ' +
@@ -423,10 +424,11 @@ server.registerTool(
     title: 'Lookup SAM Entity (SAM.gov)',
     annotations: { readOnlyHint: true, openWorldHint: true },
     description:
-      'Live SAM.gov registration for a contractor: UEI/CAGE, legal name, registration status, NAICS, ' +
+      'SAM.gov registration for a contractor, from Mindy\'s dated copy: UEI/CAGE, legal name, registration status, NAICS, ' +
       'certifications (8(a), HUBZone, …), location. Pass a UEI for an exact entity, or a company name to ' +
-      'search. The "is this vendor real, registered, and set-aside eligible?" check. Set-aside eligibility ' +
-      'depends on the CURRENT status shown, not past awards.',
+      'search. The "is this vendor real, registered, and set-aside eligible?" check. State the as_of date; a miss ' +
+      'means "not in the copy as of <date>", never "not registered". Set-aside eligibility depends on the status ' +
+      'shown, not past awards.',
     inputSchema: {
       uei: z.string().optional().describe('12-char SAM UEI for an exact lookup.'),
       name: z.string().optional().describe('Company legal name to search (when no UEI given).'),
@@ -903,7 +905,7 @@ server.registerTool(
       limit: z.number().int().min(1).max(100).optional().describe('Max awards (default 25).'),
       keyword: z.string().optional().describe('Phrase matched against award description / id / recipient (exact phrase).'),
       piid_prefix: z.string().optional().describe('Contract-number prefix, e.g. office DoDAAC "W912EQ".'),
-      include_status: z.boolean().optional().describe('Also return status_checks (active/expired, days to end, likely successor) for the top 3 matches.'),
+      include_status: z.boolean().optional().describe('Also return status_checks (active/expired, days to end, end date) for the top 3 matches. Follow-on awards are not searched.'),
     },
   },
   async ({ state, state_scope, congressional_district, district_basis, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status }) => {

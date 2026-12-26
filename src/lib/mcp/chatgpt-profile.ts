@@ -134,7 +134,7 @@ export const CHATGPT_TOOL_COPY: Readonly<Record<string, ChatgptToolCopy>> = {
   lookup_sam_entity: {
     title: 'SAM.gov Registration',
     description:
-      'Check a company\'s live SAM.gov registration: UEI and CAGE code, legal name, registration status, NAICS codes, small-business certifications (such as 8(a), HUBZone, WOSB and SDVOSB), location, and the names of its registered points of contact. Search by UEI for an exact match, or by company name with an optional state. SAM.gov does not publish contact emails or phone numbers, so only names are returned. Set-aside eligibility depends on the current status shown, not on past awards.',
+      'Check a company\'s SAM.gov registration in Mindy\'s dated copy: UEI and CAGE code, legal name, registration status, NAICS codes, small-business certifications (such as 8(a), HUBZone, WOSB and SDVOSB), location, and the names of its registered points of contact. Search by UEI for an exact match, or by company name with an optional state. SAM.gov does not publish contact emails or phone numbers, so only names are returned. Set-aside eligibility depends on the current status shown, not on past awards.',
     openWorldHint: true,
   },
   assess_market_depth: {
@@ -194,7 +194,7 @@ export const CHATGPT_TOOL_COPY: Readonly<Record<string, ChatgptToolCopy>> = {
   get_award_detail: {
     title: 'Award Detail',
     description:
-      'Full USASpending detail for one federal award: obligated amount versus ceiling, the parent vehicle needed to compete, period of performance, recipient, NAICS and PSC, and whether it is still active with days until it ends. Give a contract number (PIID) or a USASpending award ID, never a SAM.gov solicitation number (use get_solicitation_incumbent for those). An expired or soon-ending award also gets a likely-successor check that lists what was checked. Mindy checks the record against itself and flags suspect fields: report a flagged value as an issue, never as fact. When no award matches, it says so; do not invent figures. A DoD-announced award not yet in the federal record shows the announced amount, which is often a ceiling, not money obligated.',
+      'One federal award as reported to USASpending, read from Mindy\'s dated copy: obligated amount versus ceiling, the parent vehicle needed to compete, period of performance, recipient, NAICS and PSC, and whether it is still active with days until it ends. Give a contract number (PIID) or a USASpending award ID, never a SAM.gov solicitation number (use get_solicitation_incumbent for those). Follow-on awards are not searched here. Mindy checks the record against itself and flags suspect fields: report a flagged value as an issue, never as fact. When an award is not in the copy, it says so with the copy\'s date; the copy holds contracts nearing their end date, not every award, so that is not proof the award does not exist. Do not invent figures. A DoD-announced award missing from the copy shows the announced amount, which is often a ceiling, not money obligated.',
     openWorldHint: true,
   },
   search_contractors: {

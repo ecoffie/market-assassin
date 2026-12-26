@@ -27,6 +27,7 @@ import {
 import { mcpFlags } from '@/lib/mcp/flags';
 
 import { getAwardDetail } from './award-detail';
+import { computeAwardStatus } from '@/lib/usaspending/award-status';
 
 export interface PastContractsToolInput {
   state?: string;
@@ -518,11 +519,15 @@ export async function searchPastContracts(
           // #3465: pass the row's own generated id. A task-order PIID can name many awards, and the PIID alone now
           // (correctly) returns no single award, so status would read 'unknown' for exactly these rows.
           const d = await getAwardDetail(row.generatedId ? { id: row.generatedId, piid: row.awardId } : { piid: row.awardId });
+          // An award outside the copy still has the end date this search returned with it.
+          const s = d._meta?.grounded === false && row.endDate
+            ? computeAwardStatus({ popStart: row.startDate || null, popEnd: row.endDate, popPotentialEnd: null })
+            : d;
           return {
             award_id: row.awardId,
-            status: d.status,
-            days_until_end: d.days_until_end,
-            end_date: d.status_basis?.end_date_used ?? null,
+            status: s.status,
+            days_until_end: s.days_until_end,
+            end_date: s.status_basis?.end_date_used ?? null,
             successor: d.successor,
           };
         } catch (err) {

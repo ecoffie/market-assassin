@@ -226,7 +226,7 @@ export function composeProfileSetup(run: RecipeRun): ReadinessItem[] {
 
   if (!sam || sam.state === 'skipped') items.push({ item: 'sam_registration', status: 'unknown', detail: 'No UEI or company name to look up yet.' });
   else if (sam.state !== 'ok' || lookup === 'lookup_failed') items.push({ item: 'sam_registration', status: 'unavailable', detail: 'SAM.gov lookup could not be completed; this is not a finding that the company is unregistered.' });
-  else if (!entity) items.push({ item: 'sam_registration', status: lookup === 'not_found' ? 'missing' : 'unknown', detail: lookup === 'not_found' ? 'No SAM.gov registration found for this UEI or name.' : 'Several or no exact matches; the registration was not identified.' });
+  else if (!entity) items.push({ item: 'sam_registration', status: lookup === 'not_found' ? 'missing' : 'unknown', detail: lookup === 'not_found' ? 'Not in Mindy\'s copy of SAM.gov (legal and DBA names); that is not evidence it is unregistered.' : 'Several or no exact matches; the registration was not identified.' });
   else {
     const active = entity.registrationStatus === 'Active';
     // The expiry is Mindy's stored copy, not a live check: a customer who renewed after it was taken still reads the

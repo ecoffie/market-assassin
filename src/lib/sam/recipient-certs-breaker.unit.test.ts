@@ -28,7 +28,7 @@ vi.mock('@/lib/supabase/server-clients', () => ({
   }),
 }));
 
-import { drainCertBackfill, isSamKeysUnavailableError, refreshCertForUeiDetailed } from './recipient-certs';
+import { drainCertBackfill, isSamKeysUnavailableError, refreshCertForUeiDetailed } from './recipient-certs-loader';
 
 const QUOTA = () => new Error('SAM entity lookup unavailable: all API keys are rate-limited (429).');
 

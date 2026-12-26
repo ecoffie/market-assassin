@@ -10,7 +10,7 @@
  * /api/app/uei-confirm (only an offered UEI, never an overwrite); "Not us" is remembered server-side and never offered
  * again. Any failure to suggest falls back to the manual flow below. Never silent: nothing saves without a tap.
  *
- * Flow: type UEI → format check → confirm against the SAM entity mirror (/api/app/uei-check, cache first) → the
+ * Flow: type UEI → format check → confirm against Mindy's copy of SAM.gov (/api/app/uei-check) → the
  * customer sees the legal name and confirms → saved through the Vault write path (PUT /api/app/vault/identity).
  * Nothing is saved without that confirmation. When SAM cannot be checked, nothing is saved: the outcome loop marks a
  * pursuit "won" on UEI equality, so an unconfirmed typo of someone else's valid UEI could read "Awarded to you".
@@ -18,7 +18,7 @@
 import { useEffect, useId, useState } from 'react';
 import { authedFetch } from '../authHeaders';
 import {
-  EMPTY_MEMORY, memoryKey, normalizeUei, parseMemory, recordDismissal, shouldShowUeiPrompt, ueiFormatError,
+  EMPTY_MEMORY, memoryKey, normalizeUei, notInCopy, parseMemory, recordDismissal, shouldShowUeiPrompt, ueiFormatError,
   type UeiPromptMemory,
 } from '@/lib/identity/uei-prompt';
 
@@ -110,7 +110,7 @@ export function UeiPrompt({ email, context, now = Date.now }: UeiPromptProps) {
       if (r.status === 429) { setPhase({ kind: 'enter', error: 'Too many checks for now. Try again in a little while.' }); return; }
       const j = r.ok ? await r.json() : null;
       if (j?.resolution === 'found') setPhase({ kind: 'confirm', uei, legalName: j.legal_name ?? null, asOf: j.as_of ?? null });
-      else if (j?.resolution === 'not_found') setPhase({ kind: 'enter', error: 'SAM.gov has no registration with that UEI. Check it and try again.' });
+      else if (j?.resolution === 'not_found') setPhase({ kind: 'enter', error: `${notInCopy(j.as_of)} Check it and try again. A newer registration may not show yet.` });
       else if (j?.resolution === 'malformed') setPhase({ kind: 'enter', error: j.error || 'That is not a UEI.' });
       else setPhase({ kind: 'unavailable', uei });
     } catch {

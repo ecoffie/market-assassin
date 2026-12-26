@@ -1,15 +1,10 @@
 /**
- * get_award_detail: a contract number with no USAspending award (Defense awards publish ~90 days late) returns the
+ * get_award_detail: a contract number the award copy does not hold returns the
  * announced award's data. `award` stays null; no record field is invented; customer text uses only the plain DoD qualifier.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const resolve = vi.fn();
-const fetchDetail = vi.fn();
-vi.mock('@/lib/usaspending/award-detail', () => ({
-  resolvePiidToIdChecked: (...a: unknown[]) => resolve(...a),
-  fetchAwardDetailChecked: (...a: unknown[]) => fetchDetail(...a),
-}));
+const read = vi.fn();
 const flags = vi.hoisted(() => ({ aiHint: false }));
 vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: flags }));
 
@@ -36,14 +31,13 @@ const sourceWith = (rows: DodAwardDbRow[] | Error): DodAwardsSource & { calls: s
 
 beforeEach(() => {
   flags.aiHint = false;
-  resolve.mockReset().mockResolvedValue({ state: 'not_found' });
-  fetchDetail.mockReset();
+  read.mockReset().mockResolvedValue({ state: 'not_in_copy', asOf: '2026-12-08' });
 });
 
 describe('get_award_detail announced fallback', () => {
-  it('SP470126D0035: none_found on USAspending returns the announced award block', async () => {
+  it('SP470126D0035: a miss in the copy returns the announced award block', async () => {
     const src = sourceWith([SAP]);
-    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: src });
+    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, read, announcedSource: src });
     expect(r.award).toBeNull();
     expect(r._meta.grounded).toBe(false);
     expect(r.status).toBe('unknown');
@@ -65,39 +59,38 @@ describe('get_award_detail announced fallback', () => {
 
   it('the hint presents the data as the award with the DoD qualifier and no internal pipeline wording', async () => {
     flags.aiHint = true;
-    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: sourceWith([SAP]) });
+    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, read, announcedSource: sourceWith([SAP]) });
     expect(r._ai_hint?.summary).toContain('SAP National Security Services');
     expect(r._ai_hint?.summary).toContain('$903,000,000');
     expect(r._ai_hint?.summary).toContain('2026-09-30');
-    expect(r._ai_hint?.summary).toContain('announced by DoD; not yet in the federal award record');
-    expect(r._ai_hint?.how_to_use).toContain('announced by DoD; not yet in the federal award record');
+    expect(r._ai_hint?.summary).toContain('announced by DoD; not in our copy of the award record');
+    expect(r._ai_hint?.how_to_use).toContain('announced by DoD; not in our copy of the award record');
     const text = `${r._ai_hint?.summary} ${r._ai_hint?.how_to_use} ${r._ai_hint?.key_caveats.join(' ')}`;
     expect(text).not.toMatch(/email|war\.gov|press release|pipeline|ingest|scrap/i);
   });
 
   it('a multiple award reports one shared ceiling for all listed firms', async () => {
     const multi: DodAwardDbRow = { ...SAP, contractors: [{ name: 'Alpha', small_business: false, location: null }, { name: 'Beta', small_business: true, location: null }], multiple_award: true, amount_usd: 250000000 };
-    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: sourceWith([multi]) });
+    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, read, announcedSource: sourceWith([multi]) });
     expect(r.announced_award?.announced_amount_usd).toBeNull();
     expect(r.announced_award?.shared_ceiling_usd).toBe(250000000);
     expect(r.announced_award?.contractors.map((c) => c.name)).toEqual(['Alpha', 'Beta']);
   });
 
-  it('a USAspending award wins: no announced lookup at all', async () => {
-    resolve.mockResolvedValue({ state: 'found', value: 'G' });
-    fetchDetail.mockResolvedValue({ state: 'found', value: { awardId: 'SP470126D0035', recipientName: 'SAP', popEnd: '2033-09-29', popPotentialEnd: '2033-09-29' } });
+  it('a stored award wins: no announced lookup at all', async () => {
+    read.mockResolvedValue({ state: 'found', matched: 1, asOf: '2026-12-08', note: null, award: { awardId: 'SP470126D0035', recipientName: 'SAP', popEnd: '2033-09-29', popPotentialEnd: '2033-09-29' } });
     const src = sourceWith([SAP]);
-    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: src });
+    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, read, announcedSource: src });
     expect(r.award).not.toBeNull();
     expect(r.announced_award).toBeUndefined();
     expect(r._meta.announced_award_check).toBeUndefined();
     expect(src.calls).toHaveLength(0);
   });
 
-  it('USAspending unreachable: the response stays degraded and no announcement is checked', async () => {
-    resolve.mockResolvedValue({ state: 'unavailable', reason: 'resolve HTTP 503' });
+  it('the award table is unreadable: the response stays degraded and no announcement is checked', async () => {
+    read.mockResolvedValue({ state: 'unavailable', reason: 'statement timeout' });
     const src = sourceWith([SAP]);
-    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: src });
+    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, read, announcedSource: src });
     expect(r._meta.degraded).toBe(true);
     expect(r.announced_award).toBeUndefined();
     expect(r._meta.announced_award_check).toBe('not_checked');
@@ -107,7 +100,7 @@ describe('get_award_detail announced fallback', () => {
   it('only a modification on file: listed as a related action, never shown as the award', async () => {
     const mod: DodAwardDbRow = { ...SAP, action: 'modification', modification_number: 'P00004', amount_usd: 12500000 };
     flags.aiHint = true;
-    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: sourceWith([mod]) });
+    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, read, announcedSource: sourceWith([mod]) });
     expect(r.announced_award).toBeUndefined();
     expect(r.related_announced_actions).toHaveLength(1);
     expect(r.related_announced_actions?.[0]).toMatchObject({ action: 'modification', announced_amount_usd: 12500000 });
@@ -116,10 +109,10 @@ describe('get_award_detail announced fallback', () => {
   });
 
   it('not announced either: no block, check says none_found; an unreachable table says unavailable', async () => {
-    const none = await getAwardDetail({ piid: 'FA861526C9999' }, { now: NOW, announcedSource: sourceWith([]) });
+    const none = await getAwardDetail({ piid: 'FA861526C9999' }, { now: NOW, read, announcedSource: sourceWith([]) });
     expect(none.announced_award).toBeUndefined();
     expect(none._meta.announced_award_check).toBe('none_found');
-    const down = await getAwardDetail({ piid: 'FA861526C9999' }, { now: NOW, announcedSource: sourceWith(new Error('relation "public.dod_contract_awards" does not exist')) });
+    const down = await getAwardDetail({ piid: 'FA861526C9999' }, { now: NOW, read, announcedSource: sourceWith(new Error('relation "public.dod_contract_awards" does not exist')) });
     expect(down.announced_award).toBeUndefined();
     expect(down._meta.announced_award_check).toBe('unavailable');
   });
@@ -136,7 +129,7 @@ describe('get_award_detail announced fallback', () => {
       primary_contract_number: 'N00024-26-F-6263',
     };
     flags.aiHint = true;
-    const r = await getAwardDetail({ piid: 'N0002425D6211' }, { now: NOW, announcedSource: sourceWith([orderRow]) });
+    const r = await getAwardDetail({ piid: 'N0002425D6211' }, { now: NOW, read, announcedSource: sourceWith([orderRow]) });
     expect(r.announced_award).toBeUndefined();
     expect(r.related_announced_actions).toHaveLength(1);
     expect(r.related_announced_actions?.[0]).toMatchObject({
@@ -154,7 +147,7 @@ describe('get_award_detail announced fallback', () => {
   it('a partially parsed row preserves parse_status and flags unstated fields in _ai_hint', async () => {
     const partial: DodAwardDbRow = { ...SAP, parse_status: 'partial', amount_usd: null, contractors: [] };
     flags.aiHint = true;
-    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: sourceWith([partial]) });
+    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, read, announcedSource: sourceWith([partial]) });
     expect(r.announced_award?.parse_status).toBe('partial');
     expect(r._ai_hint?.summary).toMatch(/partial/i);
     expect(r._ai_hint?.summary).toContain('contractor');
@@ -167,7 +160,7 @@ describe('get_award_detail announced fallback', () => {
 
   it('an unparsed row is excluded from lookup results', async () => {
     const unparsed: DodAwardDbRow = { ...SAP, parse_status: 'unparsed' };
-    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, announcedSource: sourceWith([unparsed]) });
+    const r = await getAwardDetail({ piid: 'SP470126D0035' }, { now: NOW, read, announcedSource: sourceWith([unparsed]) });
     expect(r.announced_award).toBeUndefined();
     expect(r.related_announced_actions).toBeUndefined();
     expect(r._meta.announced_award_check).toBe('none_found');

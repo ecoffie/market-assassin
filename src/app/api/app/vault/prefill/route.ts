@@ -28,7 +28,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
-import { getEntityByUEI } from '@/lib/sam/entity-api';
+import type { SAMEntity } from '@/lib/sam/entity-api';
 import { resolveLegalNamePatch, normalizeLegalName, type LegalNameWriter } from '@/lib/vault/legal-name';
 import { resolveUei, ueiMessage } from '@/lib/sam/resolve-uei';
 import { registrationPurposeReadiness } from '@/lib/sam/registration-purpose';
@@ -236,7 +236,7 @@ Draft an initial capability profile that accurately reflects the NAICS MIX above
 }
 
 // ---- Map SAM Entity → vault Identity shape ------------------------
-function mapEntityToIdentity(entity: Awaited<ReturnType<typeof getEntityByUEI>>) {
+function mapEntityToIdentity(entity: SAMEntity | null) {
   if (!entity) return null;
 
   const certs: string[] = [];
@@ -293,7 +293,7 @@ export async function GET(request: NextRequest) {
   // "No SAM.gov registration found — check the UEI or register at sam.gov first." So when OUR
   // key was throttled, an already-registered company was instructed to go re-register. That is
   // an evidence failure rendered as a world fact, on the ONBOARDING path — the first thing a
-  // new user does. Existence now comes from the local mirror; live SAM only enriches.
+  // new user does. The company now comes from `sam_entities` only.
   const [resolved, awards] = await Promise.all([
     resolveUei(uei),
     fetchUSASpendingAwardsByUei(uei, 25),
@@ -313,11 +313,10 @@ export async function GET(request: NextRequest) {
   }
   const entity = resolved.entity;
   if (!entity) {
-    // A REAL not_found — both sources answered and neither has it. Only here is
-    // "register at sam.gov first" honest advice.
+    // Not in the copy as of a date. That does not establish "unregistered", so never "register first".
     return NextResponse.json({
-      success: false, resolution: 'not_found',
-      error: `No SAM.gov registration found for UEI ${uei}. Check the UEI or register at sam.gov first.`,
+      success: false, resolution: 'not_found', as_of: resolved.asOf,
+      error: ueiMessage(resolved),
     }, { status: 404 });
   }
 
@@ -429,7 +428,7 @@ export async function POST(request: NextRequest) {
       }
       // P0-I: the posted legal_name is CLIENT-SUPPLIED (the confirm form was only pre-filled
       // from SAM, and the user may have edited it). It is stamped `sam` only when it equals
-      // SAM's legalBusinessName for this UEI (cache-first — the GET just fetched it). Differs →
+      // SAM's legalBusinessName for this UEI (the same `sam_entities` row the GET showed). Differs →
       // the user changed it (user_entered). Lookup failed / no entity → provenance UNKNOWN,
       // never assumed to be SAM.
       if ('legal_name' in cleanIdentity) {
@@ -437,7 +436,7 @@ export async function POST(request: NextRequest) {
         delete cleanIdentity.legal_name;
         let writer: LegalNameWriter = 'unverified';
         try {
-          const entity = await getEntityByUEI(uei);
+          const { entity } = await resolveUei(uei);
           if (entity?.legalBusinessName) {
             writer = normalizeLegalName(entity.legalBusinessName).toLowerCase() === normalizeLegalName(requested).toLowerCase()
               ? 'sam' : 'vault_edit';

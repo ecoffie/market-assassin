@@ -32,7 +32,7 @@ describe('certBackfillQueue — seed cap raised + windowed walk (no plateau)', (
   // backfill plateaued at ~983 firms because the seed was LIMIT 3000 and, once the top ~983 were fresh,
   // the queue went empty. Fix: raise the cap AND walk the seed in windows so a resolved front doesn't
   // starve the 49K firms behind it.
-  const src = readFileSync(join(__dirname, 'recipient-certs.ts'), 'utf8');
+  const src = readFileSync(join(__dirname, 'recipient-certs-loader.ts'), 'utf8');
   it('seed cap is 50000, not the old 3000', () => {
     expect(src).toContain('LIMIT 50000');
     expect(src).not.toContain('LIMIT 3000');

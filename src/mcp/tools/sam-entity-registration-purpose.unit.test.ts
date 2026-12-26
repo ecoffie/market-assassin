@@ -6,17 +6,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mockByUei = vi.fn();
-const mockLocalUei = vi.fn();
 
-vi.mock('@/lib/sam/entity-api', async () => {
-  const actual = await vi.importActual<typeof import('@/lib/sam/entity-api')>('@/lib/sam/entity-api');
-  return { ...actual, searchEntities: vi.fn(), getEntityByUEI: (u: string) => mockByUei(u) };
-});
-vi.mock('@/lib/sam/entity-local-fallback', () => ({
-  lookupLocalEntitiesByName: async () => ({ status: 'absent' }),
+vi.mock('@/lib/sam/entity-local-fallback', async (orig) => ({
+  ...(await orig<object>()),
+  samCopyDate: async () => null,
   lookupLocalEntityByUEI: async (u: string) => {
-    const hit = await mockLocalUei(u);
-    return hit ? { status: 'found', hit } : { status: 'absent' };
+    const entity = await mockByUei(u);
+    return entity ? { status: 'found', hit: { entity, asOf: null } } : { status: 'absent' };
   },
 }));
 vi.mock('@/lib/sam/registered-poc', () => ({
@@ -41,8 +37,6 @@ function raw(code: string | undefined, desc: string | undefined, naics: unknown[
 
 beforeEach(() => {
   mockByUei.mockReset();
-  mockLocalUei.mockReset();
-  mockLocalUei.mockResolvedValue(null);
 });
 
 describe('lookup_sam_entity registration_readiness', () => {

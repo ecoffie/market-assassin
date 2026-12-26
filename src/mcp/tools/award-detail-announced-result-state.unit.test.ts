@@ -1,17 +1,12 @@
 /**
- * get_award_detail result state when there is no USAspending record (post-merge Codex finding on #3192).
+ * get_award_detail result state when the copy holds no award record (post-merge Codex finding on #3192).
  * An announced award comes back with grounded=false (no record was fetched). Through the shared result contract that
  * read as result_state "none_found", which Ask Mindy treats as a verified zero, while the award sat in the response.
  * Each case runs the tool result through `annotateResultContract`, the step `runMcpTool` applies.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const resolve = vi.fn();
-const fetchDetail = vi.fn();
-vi.mock('@/lib/usaspending/award-detail', () => ({
-  resolvePiidToIdChecked: (...a: unknown[]) => resolve(...a),
-  fetchAwardDetailChecked: (...a: unknown[]) => fetchDetail(...a),
-}));
+const read = vi.fn();
 vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: { aiHint: false } }));
 
 import { getAwardDetail } from './award-detail';
@@ -32,18 +27,17 @@ const source = (rows: DodAwardDbRow[] | Error): DodAwardsSource => ({
   search: async () => [],
 });
 const run = async (piid: string, rows: DodAwardDbRow[] | Error) => {
-  const r = await getAwardDetail({ piid }, { now: NOW, announcedSource: source(rows) });
+  const r = await getAwardDetail({ piid }, { now: NOW, announcedSource: source(rows), read });
   return annotateResultContract(r as unknown as Record<string, unknown>, { piid }, null) as unknown as typeof r & {
     _meta: typeof r._meta & { result_state: string; ignored_args: unknown[] };
   };
 };
 
 beforeEach(() => {
-  resolve.mockReset().mockResolvedValue({ state: 'not_found' });
-  fetchDetail.mockReset();
+  read.mockReset().mockResolvedValue({ state: 'not_in_copy', asOf: '2026-12-08' });
 });
 
-describe('get_award_detail result state without a USAspending record', () => {
+describe('get_award_detail result state without a stored record', () => {
   it('an announced award is returned: result_state "results", never a verified zero', async () => {
     const r = await run('SP470126D0035', [AWARD]);
     expect(r.announced_award?.contract_number).toBe('SP4701-26-D-0035');
@@ -69,15 +63,16 @@ describe('get_award_detail result state without a USAspending record', () => {
     expect(isVerifiedNone(r._meta)).toBe(false);
   });
 
-  it('no record and no announcement: still a verified zero', async () => {
+  it('no record and no announcement: partial, never a verified zero (the copy does not hold every award)', async () => {
     const r = await run('FA861526C9999', []);
     expect(r._meta.announced_award_check).toBe('none_found');
-    expect(r._meta.result_state).toBe('none_found');
-    expect(isVerifiedNone(r._meta)).toBe(true);
+    expect(r._meta.result_state).toBe('partial');
+    expect(r._meta.incomplete_reason).toBe('not_in_copy');
+    expect(isVerifiedNone(r._meta)).toBe(false);
   });
 
-  it('USAspending unreachable: unavailable, as before (no announcement checked)', async () => {
-    resolve.mockResolvedValue({ state: 'unavailable', reason: 'resolve HTTP 503' });
+  it('the award table is unreadable: unavailable (no announcement checked)', async () => {
+    read.mockResolvedValue({ state: 'unavailable', reason: 'statement timeout' });
     const r = await run('SP470126D0035', [AWARD]);
     expect(r._meta.announced_award_check).toBe('not_checked');
     expect(r._meta.result_state).toBe('unavailable');

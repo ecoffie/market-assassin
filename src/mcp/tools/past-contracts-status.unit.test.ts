@@ -32,6 +32,12 @@ describe('include_status', () => {
     expect(r.status_checks).toEqual([{ award_id: 'N0018921F3006', status: 'expired', days_until_end: -105, end_date: '2026-07-31', successor: { state: 'candidates', candidates: [{ award_id: 'N0018926FD111' }] } }]);
     expect(r._meta.applied_filters).toMatchObject({ include_status: true });
   });
+  it('an award outside the copy keeps the end date the search returned, instead of "unknown"', async () => {
+    searchMock.mockResolvedValue(result([{ ...row('N0018921F3006'), startDate: '2021-08-01', endDate: '2022-07-31' }]));
+    detailMock.mockResolvedValue({ award: null, status: 'unknown', days_until_end: null, status_basis: null, successor: null, _meta: { grounded: false } });
+    const r = await searchPastContracts({ keyword: 'x', include_status: true });
+    expect(r.status_checks![0]).toMatchObject({ status: 'expired', end_date: '2022-07-31', successor: null });
+  });
   it('checks at most STATUS_CHECK_MAX awards and isolates a failed check', async () => {
     searchMock.mockResolvedValue(result(['A1', 'A2', 'A3', 'A4', 'A5'].map(row)));
     detailMock.mockImplementation(async ({ piid }: { piid: string }) => {

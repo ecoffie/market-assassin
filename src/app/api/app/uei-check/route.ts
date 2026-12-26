@@ -5,15 +5,13 @@
  * Read-only. The save goes through the existing Vault write path (PUT /api/app/vault/identity), so Coach Mode,
  * provenance and capability re-embedding behave exactly as in the Vault.
  *
- * Cache first (CLAUDE.md rule 6): the confirmation reads the SAM entity mirror through lookupSamEntity({cacheOnly}),
- * and calls live SAM only when the mirror has no row (or cannot be read), at most 20 live checks per account per hour.
- * `not_found` needs both sources to agree; an unreadable source is `unavailable`, never "not registered".
+ * Postgres only: the confirmation reads the one company row through lookupSamEntity (`sam_entities`). `not_found` means
+ * "not in the copy as of <as_of>", never "not registered"; an unreadable table is `unavailable`.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { getAppSupabase, resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { lookupSamEntity } from '@/mcp/tools/sam-entity';
-import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { normalizeUei, ueiFormatError } from '@/lib/identity/uei-prompt';
 
 export const dynamic = 'force-dynamic';
@@ -52,15 +50,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, uei, resolution: 'malformed' as UeiCheckResolution, error: formatError });
   }
 
-  let result = await lookupSamEntity({ uei }, { cacheOnly: true });
-  const mirrorFailed = result._meta.lookup_status === 'lookup_failed';
-  if (!result.entity) {
-    // The mirror has no row (or could not be read): one live check, rate-limited (shared SAM key quota).
-    const rl = await checkRateLimit(`uei-check:${auth.email!.toLowerCase()}`, 20, 3600);
-    if (!rl.allowed) return rateLimitResponse(rl);
-    result = await lookupSamEntity({ uei });
-  }
-
+  const result = await lookupSamEntity({ uei });
   const entity = result.entity;
   if (entity) {
     return NextResponse.json({
@@ -72,8 +62,6 @@ export async function GET(request: NextRequest) {
       as_of: result._meta.as_of ?? null,
     });
   }
-  // not_found only when BOTH sources answered and agree (src/lib/sam/resolve-uei.ts contract).
-  const resolution: UeiCheckResolution =
-    mirrorFailed || result._meta.lookup_status === 'lookup_failed' || result._meta.degraded ? 'unavailable' : 'not_found';
-  return NextResponse.json({ success: true, uei, resolution, legal_name: null });
+  const resolution: UeiCheckResolution = result._meta.lookup_status === 'not_found' ? 'not_found' : 'unavailable';
+  return NextResponse.json({ success: true, uei, resolution, legal_name: null, as_of: result._meta.as_of ?? null });
 }

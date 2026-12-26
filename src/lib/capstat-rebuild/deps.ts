@@ -1,6 +1,6 @@
 /**
  * The production I/O for a rebuild run, shared by the route and the acceptance script so both exercise the SAME
- * reads: SAM cache first, the firm's awards from the warehouse, the upload from the owner's Vault, one
+ * reads: the SAM company row, the firm's awards from the warehouse, the upload from the owner's Vault, one
  * sensitive-class LLM write. The caller supplies `save` (the route saves through create_document; the acceptance
  * script captures the model without writing).
  */
@@ -11,14 +11,11 @@ import { fetchFirmAwardHistory } from './firm-awards';
 import { uploadedStatementFrom } from './upload-claims';
 import type { RebuildDeps } from './run';
 
-/** Cache first (shared SAM key quota): the local mirror, then live SAM only on a mirror miss. */
+/** The company row from `sam_entities`. Null = not in the copy; an unreadable table is 'unavailable'. */
 export async function samCacheFirst(uei: string): ReturnType<RebuildDeps['sam']> {
   try {
-    const cached = await lookupSamEntity({ uei }, { cacheOnly: true });
-    if (cached.entity) return cached.entity;
-    const live = await lookupSamEntity({ uei });
-    if (live.entity) return live.entity;
-    return live._meta?.lookup_status === 'lookup_failed' ? 'unavailable' : null;
+    const r = await lookupSamEntity({ uei });
+    return r.entity ?? (r._meta.lookup_status === 'lookup_failed' ? 'unavailable' : null);
   } catch {
     return 'unavailable';
   }

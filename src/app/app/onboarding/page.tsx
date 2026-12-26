@@ -635,7 +635,7 @@ export default function OnboardingPage() {
       const d = await res.json();
       if (!res.ok || !d.success) {
         setScanPhase('idle');
-        setError(d.error || `No SAM.gov registration found for ${uei}. Check it, or describe your business instead.`);
+        setError(d.error || `We could not read a SAM.gov record for ${uei} right now. Try again, or describe your business instead.`);
         return;
       }
       const identity = d.identity || {};

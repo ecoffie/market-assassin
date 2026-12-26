@@ -6,6 +6,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { resolvePiidToIdChecked, fetchAwardDetailChecked, resolvePiidToId } from '@/lib/usaspending/award-detail';
 import { classifyBillingOutcome } from '@/lib/mcp/credit-integrity';
+import { awardRow, awardTable } from '@/lib/awards/__fixtures__/fake-award-table';
+import { getAwardDetail } from './award-detail';
+
+vi.mock('@/lib/supabase/server-clients', async (orig) => ({
+  ...(await orig<object>()),
+  getReadClient: (await import('@/lib/awards/__fixtures__/fake-award-table')).fakeReadClient,
+}));
+vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: { aiHint: true } }));
 
 const PIID = '36C24823P1623';
 const GID = 'CONT_AWD_36C24823P1623_3600_-NONE-_-NONE-';
@@ -64,51 +72,35 @@ describe('fetchAwardDetailChecked', () => {
 });
 
 describe('get_award_detail — the tool result and its billing', () => {
-  async function runTool(seq: Response[] | ((n: number) => Response)) {
-    vi.resetModules();
-    let n = 0;
-    vi.stubGlobal('fetch', vi.fn(async () => {
-      const r = typeof seq === 'function' ? seq(n) : seq[Math.min(n, seq.length - 1)];
-      n += 1;
-      return r;
-    }));
-    const { getAwardDetail } = await import('./award-detail');
-    const out = await getAwardDetail({ piid: PIID }, { now: new Date('2026-11-25T00:00:00Z') });
-    vi.unstubAllGlobals();
-    return { out, calls: n };
-  }
+  const nothingAnnounced = { byContractNumbers: async () => [], search: async () => [] };
+  const run = () => getAwardDetail({ piid: PIID }, { now: new Date('2026-11-25T00:00:00Z'), announcedSource: nothingAnnounced });
 
-  it('upstream down on both tries → degraded, ungrounded, NOT billable as "no result"', async () => {
-    const { out } = await runTool(() => json(503, {}));
-    expect(out._meta).toMatchObject({ grounded: false, degraded: true });
+  it('an unreadable award table → degraded, ungrounded, NOT billable as "no result"', async () => {
+    awardTable.reset(); awardTable.error = { message: 'statement timeout' };
+    const out = await run();
+    expect(out._meta).toMatchObject({ grounded: false, degraded: true, resolution: 'unavailable' });
+    expect(out._meta).not.toHaveProperty('as_of');
     expect(classifyBillingOutcome(out)).toBe('nonbillable_system_failure');
   });
-  it('a transient failure is retried once and the award is returned (the 82-second case)', async () => {
-    // try 1: contracts 503, IDV empty → unavailable; try 2: contracts hit, then detail 200.
-    const { out } = await runTool([json(503, {}), empty, hit, DETAIL]);
-    expect(out._meta).toMatchObject({ grounded: true, degraded: false });
+  it('a stored award is returned, not degraded', async () => {
+    awardTable.reset([awardRow()]);
+    const out = await run();
+    expect(out._meta).toMatchObject({ grounded: true, degraded: false, as_of: '2026-12-08T09:20:00+00:00' });
     expect(out.award?.recipientName).toBe('CITADEL FEDERAL SOLUTIONS LLC');
   });
   it('with AI hints on, a masked recipient is never named as the holder', async () => {
-    vi.stubEnv('MCP_ENABLE_AI_HINT', 'true');
-    try {
-      const placeholder = 'MISCELLANEOUS FOREIGN AWARDEES';
-      const { out } = await runTool([hit, json(200, {
-        piid: PIID,
-        recipient: { recipient_name: placeholder },
-        period_of_performance: { end_date: '2027-08-31' },
-      })]);
-      expect(out.award).toMatchObject({ recipientName: placeholder, recipientMasked: true });
-      expect(out._ai_hint?.summary).toContain('actual holder is unknown');
-      expect(out._ai_hint?.summary).not.toContain(placeholder);
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    const placeholder = 'MISCELLANEOUS FOREIGN AWARDEES';
+    awardTable.reset([awardRow({ incumbent_name: placeholder })]);
+    const out = await run();
+    expect(out.award).toMatchObject({ recipientName: placeholder, recipientMasked: true });
+    expect(out._ai_hint?.summary).toContain('actual holder is unknown');
+    expect(out._ai_hint?.summary).not.toContain(placeholder);
   });
-
-  it('a confirmed miss is still a billable no_result (the tool did the research)', async () => {
-    const { out } = await runTool(() => empty);
-    expect(out._meta).toMatchObject({ grounded: false, degraded: false });
+  it('a miss says "not in the copy as of <date>"; its billing is unchanged by this read', async () => {
+    awardTable.reset([awardRow({ piid: 'OTHER', contract_id: 'OTHER' })]);
+    const out = await run();
+    expect(out._meta).toMatchObject({ grounded: false, degraded: false, resolution: 'not_found', result_state: 'partial' });
+    expect(out._ai_hint?.summary).toMatch(/Not in the copy as of 2026-12-08\./);
     expect(classifyBillingOutcome(out)).toBe('billable_no_result');
   });
 });

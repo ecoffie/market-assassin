@@ -19,7 +19,7 @@ import jordon from './__fixtures__/sam-cert-N4BAZDMM7DV7.json';
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: () => ({}) }) }));
 
 const { transformEntity } = await import('./entity-api');
-const { interpretSbaCertifications, certFlag, downgradeOnExtractConflict } = await import('./certification-status');
+const { interpretSbaCertifications, certFlag } = await import('./certification-status');
 
 const AS_OF = '2026-11-09';
 beforeAll(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(`${AS_OF}T12:00:00Z`)); });
@@ -196,34 +196,6 @@ describe('SAM\'s single-blank placeholder vs withheld entries', () => {
     ], AS_OF);
     expect(rec(rs, '8(a)').status).toBe('active');
     expect(rec(rs, 'HUBZone').status).toBe('not_established');
-  });
-});
-
-describe('stale or conflicting evidence — stored SAM extract vs live placeholder', () => {
-  const placeholder = interpretSbaCertifications([{ sbaBusinessTypeCode: null, sbaBusinessTypeDesc: null }], AS_OF);
-
-  it('extract shows 8(a) while live SAM shows only the placeholder → 8(a) not_established, flag absent', () => {
-    const { records, downgraded } = downgradeOnExtractConflict(placeholder, { '8(a)': true });
-    expect(downgraded).toEqual(['8(a)']);
-    expect(rec(records, '8(a)')).toMatchObject({ status: 'not_established' });
-    expect(rec(records, '8(a)').reasons).toContain('conflicts_with_stored_sam_extract');
-    expect(certFlag(records, '8(a)')).toBeUndefined();
-    expect(certFlag(records, 'HUBZone')).toBe(false); // untouched program keeps SAM's negative
-  });
-
-  it('the extract can only weaken a negative — never overwrite an active SAM read', () => {
-    const active = interpretSbaCertifications([
-      { sbaBusinessTypeCode: 'XX', sbaBusinessTypeDesc: 'SBA Certified HUBZone Firm', certificationEntryDate: '2024-04-05', certificationExitDate: '2024-03-18' },
-    ], AS_OF);
-    const { records } = downgradeOnExtractConflict(active, { HUBZone: false, '8(a)': true });
-    expect(rec(records, 'HUBZone').status).toBe('active');
-    // 8(a) here is a not_listed from a COMPLETE readable list, not the placeholder → unchanged
-    expect(rec(records, '8(a)').status).toBe('not_listed');
-  });
-
-  it('extract silent or negative → SAM\'s placeholder negative stands', () => {
-    const { downgraded } = downgradeOnExtractConflict(placeholder, { '8(a)': false, HUBZone: undefined });
-    expect(downgraded).toEqual([]);
   });
 });
 

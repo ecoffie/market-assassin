@@ -124,6 +124,23 @@ export function marketWideMatches(mapped: number | null | undefined, unmapped: n
   return null;
 }
 
+type GapRow = { p_domain: string; p_gap_kind: string; p_token: string; p_reason: string; p_surface: string; p_hits: number };
+
+function writeRows(db: RpcClient, rows: GapRow[]): Promise<void> {
+  const work = Promise.all(rows.map((r) => Promise.resolve(db.rpc('log_coverage_gap', r)).then(
+    (res) => {
+      const err = (res as { error?: { code?: string; message?: string } | null })?.error;
+      if (err && isMissingObject(err) && !disabled) {
+        disabled = true;
+        console.warn('[coverage] gap log not migrated yet; logging disabled for this instance');
+      }
+    },
+    () => { /* network failure: demand logging is best-effort */ },
+  ))).then(() => undefined, () => undefined);
+  try { after(work); } catch { /* no request scope (script / test): the plain promise still runs */ }
+  return work;
+}
+
 /**
  * Record one served forecast request and the coverage gaps it reported. Never awaited by callers; never throws.
  * Inside a request scope the write is handed to Next's after(), so it completes after the response instead of being
@@ -143,18 +160,37 @@ export function logCoverageGaps(
     const rows = [{ p_domain: domain, ...REQUEST_ROW, p_reason: servedReason(servedRows), p_surface: surface, p_hits: 1 }, ...increments, ...requestGapRows(domain, surface, increments)];
     const db = client ?? defaultClient();
     if (!db) return Promise.resolve();
-    const work = Promise.all(rows.map((r) => Promise.resolve(db.rpc('log_coverage_gap', r)).then(
-      (res) => {
-        const err = (res as { error?: { code?: string; message?: string } | null })?.error;
-        if (err && isMissingObject(err) && !disabled) {
-          disabled = true;
-          console.warn('[coverage] gap log not migrated yet; logging disabled for this instance');
-        }
-      },
-      () => { /* network failure: demand logging is best-effort */ },
-    ))).then(() => undefined, () => undefined);
-    try { after(work); } catch { /* no request scope (script / test): the plain promise still runs */ }
-    return work;
+    return writeRows(db, rows);
+  } catch {
+    return Promise.resolve();
+  }
+}
+
+/** Record types a request reads from a Postgres copy. A key the copy does not hold is saved for the next ingest. */
+export type MissedKeyDomain = 'award' | 'entity';
+export type MissedKeySurface = 'mcp' | 'app';
+
+/**
+ * The public identifier to save, or null. Only a well-formed UEI, contract number or USAspending award id gets through:
+ * normalizeGapToken redacts long digit runs, so these keys have their own strict shapes. A typed company name is never a
+ * key (it could be a person's name). Both shapes need a letter AND a digit: digits alone could be a phone number, letters
+ * alone a name.
+ */
+export function missedKeyToken(domain: MissedKeyDomain, key: string): string | null {
+  const k = String(key ?? '').trim().toUpperCase();
+  if (domain === 'entity') return /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{12}$/.test(k) ? k : null;
+  if (/^CONT_(AWD|IDV)_[A-Z0-9_-]{4,70}$/.test(k)) return k;
+  return /^(?=.*[A-Z])(?=.*\d)[A-Z0-9-]{6,40}$/.test(k) ? k : null;
+}
+
+/** Save one missed key. Fire-and-forget like logCoverageGaps: never throws, never delays the answer, no user identity. */
+export function saveMissedKey(domain: MissedKeyDomain, key: string, surface: MissedKeySurface, client?: RpcClient | null): Promise<void> {
+  try {
+    if (disabled || demandLoggingSuppressed()) return Promise.resolve();
+    const token = missedKeyToken(domain, key);
+    const db = token ? client ?? defaultClient() : null;
+    if (!token || !db) return Promise.resolve();
+    return writeRows(db, [{ p_domain: domain, p_gap_kind: 'record', p_token: token, p_reason: 'not_in_copy', p_surface: surface, p_hits: 1 }]);
   } catch {
     return Promise.resolve();
   }

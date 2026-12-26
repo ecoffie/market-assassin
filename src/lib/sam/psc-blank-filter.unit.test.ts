@@ -9,23 +9,15 @@ vi.mock('./utils', () => ({
   getAllDistinctSAMKeys: vi.fn(() => []),
 }));
 
-vi.mock('@/lib/sam/entity-local-fallback', () => ({
-  lookupLocalEntitiesByName: vi.fn(async () => ({ hits: [], status: 'ok' as const })),
-  lookupLocalEntityByUEI: vi.fn(async () => ({ entity: null, status: 'ok' as const, hit: null })),
+const storedEntity = vi.fn();
+vi.mock('@/lib/sam/entity-local-fallback', async (orig) => ({
+  ...(await orig<object>()),
+  lookupLocalEntityByUEI: async () => ({ status: 'found' as const, hit: { entity: storedEntity(), asOf: null } }),
 }));
 
 vi.mock('@/lib/mcp/flags', () => ({
   mcpFlags: { aiHint: false },
 }));
-
-const getEntityByUEI = vi.fn();
-vi.mock('./entity-api', async () => {
-  const actual = await vi.importActual<typeof import('./entity-api')>('./entity-api');
-  return {
-    ...actual,
-    getEntityByUEI: (...args: unknown[]) => getEntityByUEI(...args),
-  };
-});
 
 const { transformEntity } = await import('./entity-api');
 const { lookupSamEntity } = await import('../../mcp/tools/sam-entity');
@@ -54,7 +46,7 @@ function entityWithPsc(pscList: Array<{ pscCode: string; pscDescription: string 
 
 describe('transformEntity + lookup_sam_entity blank PSC contract', () => {
   beforeEach(() => {
-    getEntityByUEI.mockReset();
+    storedEntity.mockReset();
   });
 
   it('transformEntity turns a sole blank PSC object into an empty array', () => {
@@ -74,7 +66,7 @@ describe('transformEntity + lookup_sam_entity blank PSC contract', () => {
 
   it('MCP lookup_sam_entity drops blank PSC rows on the response boundary', async () => {
     // Simulate a path that still carries a blank PSC object into the MCP layer.
-    getEntityByUEI.mockResolvedValue({
+    storedEntity.mockReturnValue({
       ueiSAM: 'N1N9JPDYHVC7',
       cageCode: '1ABC2',
       legalBusinessName: 'CYRUS TEST CO',

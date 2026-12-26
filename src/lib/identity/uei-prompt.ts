@@ -22,6 +22,11 @@ export function ueiFormatError(raw: unknown): string | null {
   return null;
 }
 
+/** A UEI Mindy's copy does not hold: what was checked, never "not registered". */
+export function notInCopy(asOf: string | null | undefined): string {
+  return `Not in the copy of SAM.gov as of ${asOf ? asOf.slice(0, 10) : 'an unknown date'}.`;
+}
+
 /** Dismissal memory: ask at most twice. After the first dismissal, ask once more after this many days. */
 export const UEI_PROMPT_REASK_DAYS = 7;
 export const UEI_PROMPT_MAX_DISMISSALS = 2;

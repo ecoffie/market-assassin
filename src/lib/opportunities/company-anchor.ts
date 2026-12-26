@@ -9,8 +9,7 @@
  *
  * NOT A NEW PROFILE SYSTEM. The anchor is a thin, typed PROJECTION of the canonical
  * registration record that `lookup_sam_entity` already returns (`src/mcp/tools/sam-entity.ts`):
- *   sam_api_cache (CACHE-FIRST, via makeSAMRequest) → live SAM Entity API → local sam_entities
- *   mirror. Nothing here fetches on its own; the resolver calls lookupSamEntity.
+ *   the `sam_entities` row. Nothing here fetches on its own; the resolver calls lookupSamEntity.
  *
  * The seam other workstreams consume (multi-state / acquisition stage):
  *   - `CompanyAnchor`              — resolved codes, size-by-NAICS, certs, location, provenance
@@ -22,8 +21,8 @@
  * TRUTH RULES
  *   - Size is PER NAICS. SAM's tri-state map ('Y' | 'N' | 'E', absent = SAM said nothing) is
  *     carried verbatim. Company-wide "small" is never inferred from any one NAICS.
- *   - A local-registry (mirror) record does not carry per-NAICS size or PSCs today, so those
- *     stay EMPTY + `size_source:'unavailable'` — unknown, never "not small" / "no PSCs".
+ *   - A `sam_entities` row carries per-NAICS size where the extract stated it, and no registered PSCs today. What
+ *     the row lacks stays EMPTY (`size_source:'unavailable'`) — unknown, never "not small" / "no PSCs".
  *   - Certifications keep provenance: 8(a)/HUBZone are SBA-certified (authoritative only when
  *     the record came from the Entity API); SDVOSB/WOSB/VOSB are SAM SELF-IDENTIFIED.
  */
@@ -171,12 +170,12 @@ export async function resolveCompanyAnchor(
       uei,
       anchor: anchorFromSamEntity(res.entity, { source, as_of: res._meta.as_of ?? null }),
       note: source === 'local_registry'
-        ? 'Registration served from Mindy\'s local SAM mirror (as of the date shown). Per-NAICS size and registered PSCs are not carried by the mirror, so size-based eligibility is UNKNOWN.'
+        ? 'Registration from Mindy\'s copy of SAM.gov (as of the date shown). It does not carry registered PSCs; size-based eligibility is UNKNOWN for any NAICS where size_by_naics has no entry.'
         : null,
     };
   }
   if (status === 'not_found') {
-    return { status: 'not_found', uei, anchor: null, note: `No SAM registration found for UEI ${uei} in live SAM or the local mirror.` };
+    return { status: 'not_found', uei, anchor: null, note: res._meta.source_note ?? `UEI ${uei} is not in Mindy's copy of SAM.gov. That is not evidence the company is unregistered.` };
   }
   return {
     status: 'lookup_failed',
