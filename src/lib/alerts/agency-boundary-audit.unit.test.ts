@@ -21,8 +21,8 @@ const run = (rows: DeliveryRow[]) => auditAgencyBoundary(profiles, rows, buyers,
 describe('auditAgencyBoundary', () => {
   it('counts deliveries outside a confirmed list, split at the fix date', () => {
     const r = run([row('c@example.com', '2026-01-09', ['navy', 'gsa', 'nist']), row('c@example.com', '2026-01-10', ['gsa', 'noaa'])]);
-    expect(r['daily alert'].before).toEqual({ customers: 1, deliveries: 1, judged: 3, outside: 2, unjudged: 0, customersOutside: 1 });
-    expect(r['daily alert'].after).toEqual({ customers: 1, deliveries: 1, judged: 2, outside: 0, unjudged: 0, customersOutside: 0 });
+    expect(r['daily alert'].before).toEqual({ customers: 1, deliveries: 1, judged: 3, outside: 2, unjudged: 0, customersOutside: 1, plays: 0, signals: 0 });
+    expect(r['daily alert'].after).toEqual({ customers: 1, deliveries: 1, judged: 2, outside: 0, unjudged: 0, customersOutside: 0, plays: 0, signals: 0 });
     expect(boundaryVerdict(r['daily alert'].after)).toBe('pass');
     expect(boundaryVerdict(r['daily alert'].before)).toBe('fail');
   });
@@ -100,7 +100,7 @@ describe('auditAgencyBoundary', () => {
   it('matches a customer across email case', () => {
     const mixed = [{ user_email: 'Mixed.Case@Example.com', agencies: AG, agencies_source: 'user_confirmed' }];
     const r = auditAgencyBoundary(mixed, [row('mixed.case@example.com', '2026-01-11', ['navy', 'gsa']), row(' MIXED.CASE@example.com ', '2026-01-11', ['navy'])], buyers, '2026-01-10');
-    expect(r['daily alert'].after).toEqual({ customers: 1, deliveries: 2, judged: 3, outside: 2, unjudged: 0, customersOutside: 1 });
+    expect(r['daily alert'].after).toEqual({ customers: 1, deliveries: 2, judged: 3, outside: 2, unjudged: 0, customersOutside: 1, plays: 0, signals: 0 });
     const lower = [{ user_email: 'mixed.case@example.com', agencies: AG, agencies_source: 'user_confirmed' }];
     expect(auditAgencyBoundary(lower, [row('MIXED.CASE@EXAMPLE.COM', '2026-01-11', ['navy'])], buyers, '2026-01-10')['daily alert'].after.outside).toBe(1);
   });
@@ -121,6 +121,30 @@ describe('auditAgencyBoundary', () => {
 
     it('a malformed extras payload is ignored', () => {
       expect(briefing([{ noticeId: 'gsa' }], null, 1)).toMatchObject({ judged: 1, unjudged: 0 });
+    });
+  });
+
+  describe('teaming plays and market signals', () => {
+    const items = [{ sourceId: 'gsa', agency: 'GENERAL SERVICES ADMINISTRATION' }];
+    const weekly = (plays: unknown, signals?: unknown) => run([{ user_email: 'c@example.com', at: '2026-01-11', surface: 'weekly briefing', items, count: 1, plays, signals }])['weekly briefing'].after;
+
+    it('one linked to a kept opportunity is judged inside', () => {
+      const r = weekly([{ sourceId: 'gsa', strategyName: 'p' }], [{ sourceId: 'gsa', headline: 's' }]);
+      expect(r).toMatchObject({ judged: 3, outside: 0, unjudged: 0, plays: 1, signals: 1 });
+      expect(boundaryVerdict(r)).toBe('pass');
+    });
+    it('one linked to an opportunity outside the list fails, and counts the customer', () => {
+      expect(boundaryVerdict(weekly([{ sourceId: 'navy' }]))).toBe('fail');
+      expect(weekly([], [{ sourceId: 'navy' }])).toMatchObject({ outside: 1, customersOutside: 1, plays: 0, signals: 1 });
+    });
+    it('one with no link is unjudged whatever its wording says, so the surface cannot pass', () => {
+      const r = weekly([{ strategyName: 'Navy Partnership' }, { strategyName: 'GSA Partnership' }], [{ headline: 'GSA news' }]);
+      expect(r).toMatchObject({ judged: 1, outside: 0, unjudged: 3, plays: 2, signals: 1 });
+      expect(boundaryVerdict(r)).toBe('unmeasured');
+    });
+    it('a link to an unknown opportunity is unjudged, and a malformed payload is ignored', () => {
+      expect(weekly([{ sourceId: 'gone' }])).toMatchObject({ judged: 1, unjudged: 1 });
+      expect(weekly({ not: 'a list' }, [null, 'x'])).toMatchObject({ judged: 1, unjudged: 0, plays: 0, signals: 0 });
     });
   });
 
