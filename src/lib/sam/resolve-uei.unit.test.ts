@@ -1,150 +1,67 @@
 /**
- * WEBINAR ACCEPTANCE TESTS — the scenarios a live audience will actually hit.
- *
- * The governing rule: an UPSTREAM failure must NEVER be rendered as "invalid UEI" or
- * "not found". Existence comes from the local mirror; live SAM only enriches.
- *
- * Every test here maps to something that can happen on stage on Wednesday.
+ * resolveUei reads `sam_entities` only. Three answers: found (dated), not in the copy (dated, UEI saved for the next
+ * ingest), and unavailable. An unreadable table is never "invalid UEI" and never "not registered".
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const mockLocal = vi.fn();
-const mockLive = vi.fn();
-vi.mock('./entity-local-fallback', () => ({ localEntityByUEI: (u: string) => mockLocal(u) }));
-vi.mock('./entity-api', () => ({ getEntityByUEI: (u: string) => mockLive(u) }));
+// Dates here are fixed: the clock is frozen so they never age.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T12:00:00Z') });
+
+const h = vi.hoisted(() => ({ looked: vi.fn(), copyDate: vi.fn(), saved: vi.fn() }));
+vi.mock('./entity-local-fallback', async (orig) => ({ ...(await orig<object>()), lookupLocalEntityByUEI: h.looked, samCopyDate: h.copyDate }));
+vi.mock('@/lib/coverage/log-gap', () => ({ saveMissedKey: h.saved }));
 
 const { resolveUei, ueiMessage, isWellFormedUei } = await import('./resolve-uei');
 
-const LOCAL_HIT = {
-  entity: { ueiSAM: 'C126Y284ZBC6', legalBusinessName: 'JAM SYSTEMS LLC', registrationStatus: 'Active' },
-  asOf: '2026-08-24',
-};
-const LIVE_HIT = { ueiSAM: 'C126Y284ZBC6', legalBusinessName: 'JAM SYSTEMS LLC', registrationStatus: 'Active' };
+const UEI = 'C126Y284ZBC6';
+const HIT = { status: 'found', hit: { entity: { ueiSAM: UEI, legalBusinessName: 'JAM SYSTEMS LLC', registrationStatus: 'Active' }, asOf: '2026-08-24T02:00:00Z' } };
 
-beforeEach(() => { mockLocal.mockReset(); mockLive.mockReset(); });
+beforeEach(() => { h.looked.mockReset(); h.saved.mockReset(); h.copyDate.mockReset(); h.copyDate.mockResolvedValue('2026-11-30T04:00:00Z'); });
 
-describe('WEBINAR: an attendee types their own UEI', () => {
-  it('SAM is healthy → found, live, not degraded', async () => {
-    mockLocal.mockResolvedValue(LOCAL_HIT); mockLive.mockResolvedValue(LIVE_HIT);
-    const r = await resolveUei('C126Y284ZBC6');
-    expect(r.resolution).toBe('found');
-    expect(r.source).toBe('live');
-    expect(r.degraded).toBe(false);
-  });
-
-  it('⚠️ THE DEFECT: SAM is DOWN but the company is in our mirror → STILL FOUND', async () => {
-    mockLocal.mockResolvedValue(LOCAL_HIT);
-    mockLive.mockRejectedValue(new Error('SAM entity lookup unavailable: all API keys are rate-limited (429)'));
-    const r = await resolveUei('C126Y284ZBC6');
-    expect(r.resolution).toBe('found');          // NOT not_found
-    expect(r.source).toBe('local');
-    expect(r.degraded).toBe(true);
-    expect(r.entity?.legalBusinessName).toBe('JAM SYSTEMS LLC');
-    // and the message dates the record rather than implying a live check
+describe('resolveUei', () => {
+  it('a stored company is a normal answer, dated by its row', async () => {
+    h.looked.mockResolvedValue(HIT);
+    const r = await resolveUei(`  ${UEI.toLowerCase()} `);
+    expect(h.looked).toHaveBeenCalledWith(UEI);
+    expect(r).toMatchObject({ resolution: 'found', asOf: '2026-08-24T02:00:00Z', entity: { legalBusinessName: 'JAM SYSTEMS LLC' } });
+    expect(r).not.toHaveProperty('degraded');
     expect(ueiMessage(r)).toContain('2026-08-24');
+    expect(h.saved).not.toHaveBeenCalled();
   });
 
-  it('SAM keys all DEAD (401) → still found from local', async () => {
-    mockLocal.mockResolvedValue(LOCAL_HIT);
-    mockLive.mockRejectedValue(new Error('all API keys were rejected by SAM (401)'));
-    expect((await resolveUei('C126Y284ZBC6')).resolution).toBe('found');
+  it('a missing company says "not in the copy as of <date>" and saves the UEI', async () => {
+    h.looked.mockResolvedValue({ status: 'absent' });
+    const r = await resolveUei(UEI);
+    expect(r).toMatchObject({ resolution: 'not_found', entity: null, asOf: '2026-11-30T04:00:00Z' });
+    expect(ueiMessage(r)).toContain('Not in the copy of SAM.gov as of 2026-11-30.');
+    expect(ueiMessage(r)).not.toMatch(/not registered|does not exist|invalid/i);
+    expect(h.saved).toHaveBeenCalledWith('entity', UEI, 'app');
   });
 
-  it('a BRAND NEW registration (live has it, mirror does not) → found', async () => {
-    mockLocal.mockResolvedValue(null); mockLive.mockResolvedValue(LIVE_HIT);
-    const r = await resolveUei('C126Y284ZBC6');
-    expect(r.resolution).toBe('found');
-    expect(r.source).toBe('live');
-  });
-});
-
-describe('NEVER render an upstream failure as absence or invalidity', () => {
-  it('BOTH sources fail → unavailable, never not_found', async () => {
-    mockLocal.mockRejectedValue(new Error('mirror down'));
-    mockLive.mockRejectedValue(new Error('SAM down'));
-    const r = await resolveUei('C126Y284ZBC6');
-    expect(r.resolution).toBe('unavailable');
-    expect(r.resolution).not.toBe('not_found');
-    expect(r.resolution).not.toBe('malformed');
+  it('an unknown copy date is said to be unknown, never today', async () => {
+    h.looked.mockResolvedValue({ status: 'absent' }); h.copyDate.mockResolvedValue(null);
+    expect(ueiMessage(await resolveUei(UEI))).toContain('as of an unknown date');
   });
 
-  it('mirror unreachable + live says no → unavailable (we did NOT establish absence)', async () => {
-    mockLocal.mockRejectedValue(new Error('PostgREST unreachable'));
-    mockLive.mockResolvedValue(null);
-    expect((await resolveUei('C126Y284ZBC6')).resolution).toBe('unavailable');
-  });
-
-  it('live fails + mirror says no → unavailable, NOT not_found', async () => {
-    mockLocal.mockResolvedValue(null);
-    mockLive.mockRejectedValue(new Error('SAM 500'));
-    const r = await resolveUei('C126Y284ZBC6');
-    expect(r.resolution).toBe('unavailable');
-    expect(r.degraded).toBe(true);
-  });
-
-  it('the unavailable MESSAGE blames us, not the user', async () => {
-    mockLocal.mockRejectedValue(new Error('x')); mockLive.mockRejectedValue(new Error('y'));
-    const msg = ueiMessage(await resolveUei('C126Y284ZBC6'));
+  it.each([
+    ['reported unreadable', () => h.looked.mockResolvedValue({ status: 'unavailable', detail: 'db down' })],
+    ['thrown', () => h.looked.mockRejectedValue(new Error('db down'))],
+  ])('an unreadable table (%s) is unavailable: our problem, and nothing is saved', async (_l, arrange) => {
+    arrange();
+    const r = await resolveUei(UEI);
+    expect(r).toMatchObject({ resolution: 'unavailable', entity: null });
+    const msg = ueiMessage(r);
     expect(msg).toMatch(/problem on our side/i);
-    expect(msg).not.toMatch(/invalid/i);
-    expect(msg).not.toMatch(/not registered/i);
-    expect(msg).not.toMatch(/does not exist/i);
+    expect(msg).not.toMatch(/invalid|not registered|does not exist|not in the copy/i);
+    expect(h.saved).not.toHaveBeenCalled();
   });
 
-  it('never claims "invalid UEI" for ANY upstream failure', async () => {
-    for (const [l, v] of [
-      [Promise.reject(new Error('a')), Promise.reject(new Error('b'))],
-      [Promise.resolve(null), Promise.reject(new Error('c'))],
-      [Promise.reject(new Error('d')), Promise.resolve(null)],
-    ] as const) {
-      mockLocal.mockReturnValue(l.catch((e: Error) => { throw e; }));
-      mockLive.mockReturnValue(v.catch((e: Error) => { throw e; }));
-      const r = await resolveUei('C126Y284ZBC6').catch(() => null);
-      expect(r?.resolution).not.toBe('malformed');
-    }
-  });
-});
-
-describe('a genuine not_found is still possible (we did not over-correct)', () => {
-  it('both sources answer, both say no → not_found', async () => {
-    mockLocal.mockResolvedValue(null); mockLive.mockResolvedValue(null);
-    const r = await resolveUei('ZZZZZZZZZZZZ');
-    expect(r.resolution).toBe('not_found');
-    expect(r.degraded).toBe(false);
-  });
-});
-
-describe('malformed is a CLIENT fact — knowable without any upstream', () => {
-  it.each([['TOOSHORT', 8], ['', 0], ['THIRTEENCHARS', 13]])('%s → malformed', async (v) => {
-    const r = await resolveUei(v);
-    expect(r.resolution).toBe('malformed');
-    expect(mockLive).not.toHaveBeenCalled();   // never burns a SAM call on a bad shape
+  it.each(['TOOSHORT', '', 'THIRTEENCHARS'])('%s → malformed without a read', async (v) => {
+    expect((await resolveUei(v)).resolution).toBe('malformed');
+    expect(h.looked).not.toHaveBeenCalled();
   });
 
   it('accepts I and O — rejecting a real UEI is worse than accepting a fake one', () => {
     expect(isWellFormedUei('IIIIOOOO1234')).toBe(true);
-  });
-
-  it('is case-insensitive and trims', async () => {
-    mockLocal.mockResolvedValue(LOCAL_HIT); mockLive.mockResolvedValue(LIVE_HIT);
-    expect((await resolveUei('  c126y284zbc6  ')).resolution).toBe('found');
-  });
-});
-
-describe('provenance is never misrepresented', () => {
-  it('a local hit is dated and flagged degraded — never presented as live', async () => {
-    mockLocal.mockResolvedValue(LOCAL_HIT);
-    mockLive.mockRejectedValue(new Error('down'));
-    const r = await resolveUei('C126Y284ZBC6');
-    expect(r.source).toBe('local');
-    expect(r.asOf).toBe('2026-08-24');
-    expect(r.degraded).toBe(true);
-  });
-
-  it('a live hit carries no stale asOf', async () => {
-    mockLocal.mockResolvedValue(LOCAL_HIT); mockLive.mockResolvedValue(LIVE_HIT);
-    const r = await resolveUei('C126Y284ZBC6');
-    expect(r.asOf).toBeNull();
-    expect(r.degraded).toBe(false);
   });
 });

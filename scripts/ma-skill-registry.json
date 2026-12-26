@@ -59,7 +59,7 @@
       "src/lib/contractor/history-by-uei.ts"
     ],
     "unitTests": [
-      "src/mcp/tools/sam-entity-empty-success.unit.test.ts",
+      "src/mcp/tools/sam-entity-stored-row.unit.test.ts",
       "src/lib/sam/entity-local-fallback-parity.unit.test.ts",
       "src/lib/sam/entity-failover.unit.test.ts",
       "src/lib/sam/resolve-uei.unit.test.ts",

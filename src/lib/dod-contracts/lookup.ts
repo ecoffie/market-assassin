@@ -512,6 +512,8 @@ export const SHARED_CONTRACT_NUMBER_NOTE =
 
 /** How every surface labels an announced award (app award drawer, MCP get_award_detail). */
 export const ANNOUNCED_NOT_PUBLISHED_LABEL = 'Announced by DoD; not yet in the federal award record';
+/** The single-award read is a partial copy: a miss there does not show the government has not published the award. */
+export const ANNOUNCED_NOT_IN_COPY_LABEL = 'Announced by DoD; not in our copy of the award record';
 
 /**
  * What a contract-number lookup means when the federal award record (USAspending) has nothing: the ONE decision shared by

@@ -2,8 +2,12 @@
  * #3465 Spec v2, every surface: get_award_detail, /api/app/award-detail, search_past_contracts include_status and the
  * recompete detail enrichment never present one of several awards that share a contract number. Fixtures only.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@/lib/supabase/server-clients', async (orig) => ({
+  ...(await orig<object>()),
+  getReadClient: (await import('@/lib/awards/__fixtures__/fake-award-table')).fakeReadClient,
+}));
 vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: { aiHint: true } }));
 const searchMock = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/usaspending/awards-search', async (orig) => ({
@@ -24,6 +28,7 @@ vi.mock('@/lib/dod-contracts/lookup', async (orig) => ({
 }));
 
 import { NextRequest } from 'next/server';
+import { awardTable, storedFromSearch } from '@/lib/awards/__fixtures__/fake-award-table';
 import { getAwardDetail } from './award-detail';
 import { searchPastContracts } from './past-contracts';
 import { GET } from '@/app/api/app/award-detail/route';
@@ -35,6 +40,8 @@ import {
 } from '@/lib/usaspending/__fixtures__/shared-piid/fake-usaspending';
 
 const now = new Date('2026-12-14T12:00:00Z');
+const STORED = storedFromSearch([...rowsFor(SHARED_A), ...rowsFor(SHARED_B), ...rowsFor(UNIQUE)]);
+beforeEach(() => { awardTable.reset(STORED); });
 const countingSource = () => {
   const s = { calls: 0, byContractNumbers: async () => { s.calls++; return []; }, search: async () => [] };
   return s;
@@ -43,7 +50,7 @@ const countingSource = () => {
 describe('get_award_detail on a shared contract number', () => {
   it('returns no award, lists every candidate, asks, and is not charged', async () => {
     const src = countingSource();
-    const r = await getAwardDetail({ piid: SHARED_A }, { now, fetcher: fakeUsaspending().fetcher, announcedSource: src });
+    const r = await getAwardDetail({ piid: SHARED_A }, { now, announcedSource: src });
     expect(r.award).toBeNull();
     expect(r.candidates).toHaveLength(19);
     expect(r.candidates_total).toBe(19);
@@ -60,63 +67,49 @@ describe('get_award_detail on a shared contract number', () => {
   });
 
   it('with the parent vehicle it returns that award (Illumina) and bills as a normal answer', async () => {
-    const { fetcher, detailCalls } = fakeUsaspending();
-    const r = await getAwardDetail({ piid: SHARED_A, parent_piid: '75N92020D00022' }, { now, fetcher, announcedSource: countingSource() });
+    const r = await getAwardDetail({ piid: SHARED_A, parent_piid: '75N92020D00022' }, { now, announcedSource: countingSource() });
     expect(r.award?.recipientName).toBe('ILLUMINA, INC.');
     expect(r._meta).toMatchObject({ grounded: true, resolution: 'found', resolved_id: ILLUMINA_ID, piid_matches: 19 });
     expect(r.queried).toEqual({ piid: SHARED_A, parent_piid: '75N92020D00022' });
     expect(r.candidates).toBeUndefined();
-    expect(detailCalls).toEqual([ILLUMINA_ID]);
     expect(classifyBillingOutcome(r)).toBe('billable_success');
   });
 
   it('the fresh-v4 record (General & Mechanical Services) resolves with its parent', async () => {
-    const r = await getAwardDetail({ piid: SHARED_B, parent_piid: '75N99022A00018' }, { now, fetcher: fakeUsaspending().fetcher, announcedSource: countingSource() });
+    const r = await getAwardDetail({ piid: SHARED_B, parent_piid: '75N99022A00018' }, { now, announcedSource: countingSource() });
     expect(r.award?.recipientName).toMatch(/GENERAL AND MECHANICAL SERVICES/);
     expect(r._meta.resolved_id).toBe(GM_ID);
   });
 
-  it('a capped search: no award, not charged, no announced fallback', async () => {
-    const src = countingSource();
-    const r = await getAwardDetail({ piid: SHARED_A, recipient: 'Illumina' }, { now, fetcher: fakeUsaspending({ alwaysHasNext: true }).fetcher, announcedSource: src });
-    expect(r.award).toBeNull();
-    expect(r._meta.resolution).toBe('capped');
-    expect(r._meta.incomplete_reason).toBe('piid_search_capped');
-    expect(isBillable(classifyBillingOutcome(r))).toBe(false);
-    expect(src.calls).toBe(0);
-  });
-
-  it('a confirmed miss still runs the announced-award fallback; an outage does not', async () => {
+  it('a miss in the copy still runs the announced-award fallback; an outage does not', async () => {
     const miss = countingSource();
-    const r = await getAwardDetail({ piid: 'ZZ0000ZZ0000' }, { now, fetcher: fakeUsaspending().fetcher, announcedSource: miss });
+    const r = await getAwardDetail({ piid: 'ZZ0000ZZ0000' }, { now, announcedSource: miss });
     expect(r._meta.resolution).toBe('not_found');
     expect(miss.calls).toBe(1);
     const down = countingSource();
-    const d = await getAwardDetail({ piid: UNIQUE }, { now, fetcher: fakeUsaspending({ failGroup: 'idvs' }).fetcher, announcedSource: down });
+    awardTable.error = { message: 'statement timeout' };
+    const d = await getAwardDetail({ piid: UNIQUE }, { now, announcedSource: down });
     expect(d._meta).toMatchObject({ degraded: true, resolution: 'unavailable', announced_award_check: 'not_checked' });
     expect(down.calls).toBe(0);
   });
 
   it('a unique contract number behaves as before', async () => {
-    const r = await getAwardDetail({ piid: UNIQUE }, { now, fetcher: fakeUsaspending().fetcher, announcedSource: countingSource() });
+    const r = await getAwardDetail({ piid: UNIQUE }, { now, announcedSource: countingSource() });
     expect(r._meta).toMatchObject({ grounded: true, resolution: 'found', piid_matches: 1 });
     expect(r.candidates).toBeUndefined();
   });
 });
 
 describe('/api/app/award-detail matches the MCP tool', () => {
-  const realFetch = globalThis.fetch;
-  afterEach(() => { globalThis.fetch = realFetch; });
   const get = (qs: string) => GET(new NextRequest(`https://getmindy.ai/api/app/award-detail?${qs}`));
 
   it('a shared number answers 409 with the same candidates, and no announced fallback', async () => {
-    globalThis.fetch = fakeUsaspending().fetcher;
     const before = announcedSource.calls;
     const res = await get(`piid=${SHARED_A}&announced=1`);
     expect(res.status).toBe(409);
     const body = await res.json();
     expect(body).toMatchObject({ success: false, ambiguous: true, capped: false, piid_matches: 19, candidates_total: 19 });
-    const tool = await getAwardDetail({ piid: SHARED_A }, { now, fetcher: fakeUsaspending().fetcher, announcedSource: countingSource() });
+    const tool = await getAwardDetail({ piid: SHARED_A }, { now, announcedSource: countingSource() });
     expect(body.candidates.map((c: { generatedId: string }) => c.generatedId).sort())
       .toEqual(tool.candidates!.map((c) => c.generatedId).sort());
     expect(announcedSource.calls).toBe(before);
@@ -127,7 +120,7 @@ describe('/api/app/award-detail matches the MCP tool', () => {
       ...rowsFor(SHARED_A)[0],
       generated_internal_id: `CONT_AWD_${SHARED_A}_7529_EXTRA${String(i).padStart(3, '0')}_7529`,
     }));
-    globalThis.fetch = fakeUsaspending({ noise: extra }).fetcher;
+    awardTable.reset([...STORED, ...storedFromSearch(extra)]);
     const res = await get(`piid=${SHARED_A}`);
     expect(res.status).toBe(409);
     const body = await res.json();
@@ -137,14 +130,12 @@ describe('/api/app/award-detail matches the MCP tool', () => {
   });
 
   it('narrowing params resolve the same award as the tool', async () => {
-    globalThis.fetch = fakeUsaspending().fetcher;
     const res = await get(`piid=${SHARED_B}&parent_piid=75N99022A00018`);
     expect(res.status).toBe(200);
     expect((await res.json()).detail.generatedId).toBe(GM_ID);
   });
 
-  it('filters that remove every award of a number USAspending has answer 409 with the match count, and no announced fallback (Reviewer A on #3471)', async () => {
-    globalThis.fetch = fakeUsaspending().fetcher;
+  it('filters that remove every award of a number the copy has answer 409 with the match count, and no announced fallback (Reviewer A on #3471)', async () => {
     const before = announcedSource.calls;
     const res = await get(`piid=${SHARED_B}&recipient=NO%20SUCH%20VENDOR&announced=1`);
     expect(res.status).toBe(409);
@@ -152,20 +143,11 @@ describe('/api/app/award-detail matches the MCP tool', () => {
     expect(announcedSource.calls).toBe(before);
   });
 
-  it('an upstream 5xx on the award detail is 503 (retry), not 404 plus the announced fallback (Reviewer B P3 on #3471)', async () => {
-    const base = fakeUsaspending().fetcher;
-    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) =>
-      /\/api\/v2\/awards\//.test(String(url)) ? new Response('{}', { status: 502 }) : base(url, init)) as typeof fetch;
+  it('an unreadable table is 503, never "not in the copy", with no announced fallback', async () => {
+    awardTable.error = { message: 'statement timeout' };
     const before = announcedSource.calls;
-    const res = await get(`id=${encodeURIComponent(ILLUMINA_ID)}&piid=${SHARED_A}&announced=1`);
-    expect(res.status).toBe(503);
-    expect(await res.json()).toMatchObject({ success: false, unavailable: true });
+    const res = await get(`piid=${UNIQUE}&announced=1`);
     expect(announcedSource.calls).toBe(before);
-  });
-
-  it('an outage is 503, not "could not resolve"', async () => {
-    globalThis.fetch = fakeUsaspending({ failGroup: 'contracts' }).fetcher;
-    const res = await get(`piid=${UNIQUE}`);
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ success: false, unavailable: true });
   });
@@ -179,17 +161,13 @@ describe('search_past_contracts include_status passes the row\'s own award id', 
       awards: [{ awardId: SHARED_A, generatedId: ILLUMINA_ID, recipientName: r0['Recipient Name'], recipientUei: r0['Recipient UEI'], awardAmount: 1, description: '', startDate: r0['Start Date'], endDate: '2031-01-01', agency: 'HHS', subAgency: 'NIH', awardingOffice: '', naicsCode: '', naicsDescription: '', pscCode: '', pscDescription: '', recipientState: '', popState: '', awardType: 'C' }],
       total: 1, degraded: false, requestsFired: 1, stateScope: 'pop', textFilters: {},
     });
-    const realFetch = globalThis.fetch;
-    globalThis.fetch = fakeUsaspending().fetcher;
-    try {
-      const r = await searchPastContracts({ keyword: 'x', include_status: true });
-      expect(r.status_checks?.[0]).toMatchObject({ award_id: SHARED_A, status: 'active' });
-      // Same award the MCP tool returns for that id.
-      const tool = await getAwardDetail({ id: ILLUMINA_ID }, { now, fetcher: fakeUsaspending().fetcher, announcedSource: countingSource() });
-      expect(tool.award?.recipientName).toBe('ILLUMINA, INC.');
-    } finally {
-      globalThis.fetch = realFetch;
-    }
+    // The clock is real here, so the stored row ends far out.
+    awardTable.reset(STORED.map((r) => (r.contract_id === ILLUMINA_ID ? { ...r, period_of_performance_current_end: '2031-06-30' } : r)));
+    const r = await searchPastContracts({ keyword: 'x', include_status: true });
+    expect(r.status_checks?.[0]).toMatchObject({ award_id: SHARED_A, status: 'active', end_date: '2031-06-30' });
+    // Same award the MCP tool returns for that id.
+    const tool = await getAwardDetail({ id: ILLUMINA_ID }, { now, announcedSource: countingSource() });
+    expect(tool.award?.recipientName).toBe('ILLUMINA, INC.');
   });
 });
 
@@ -243,7 +221,7 @@ describe('recompete detail enrichment never stamps or mis-fills a shared number'
 
 describe('_ai_hint on a narrowing that excludes every award (P3 from both #3471 reviewers)', () => {
   it('repeats the disambiguation instead of claiming no award matched', async () => {
-    const r = await getAwardDetail({ piid: SHARED_B, parent_piid: 'NOPE00000' }, { now, fetcher: fakeUsaspending().fetcher, announcedSource: countingSource() });
+    const r = await getAwardDetail({ piid: SHARED_B, parent_piid: 'NOPE00000' }, { now, announcedSource: countingSource() });
     expect(r._meta.incomplete_reason).toBe('narrowing_excluded_all');
     expect(r._ai_hint?.summary).toBe(r.disambiguation);
     expect(r._ai_hint?.summary).not.toMatch(/No USASpending award matched/);

@@ -1,6 +1,6 @@
 /**
- * Research mode's samCacheOnly switch (Agent 1 RM-2; Eric 2026-11-25: zero live SAM calls). Set only by Ask Mindy on
- * research turns; MCP transports never set it, so hosted MCP is unchanged.
+ * Company lookups have no live mode, so lookup_sam_entity and the find_opportunities company anchor take no flag.
+ * ctx.samCacheOnly (set by Ask Mindy on research turns) still governs the tools that read NOTICE text from live SAM.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -14,22 +14,18 @@ import { findOpportunitiesTool } from '@/mcp/tools/find-opportunities';
 
 beforeEach(() => lookup.mockClear());
 
-describe('ctx.samCacheOnly', () => {
-  it('lookup_sam_entity runs cache-only when research mode sets it', async () => {
-    await runMcpTool('lookup_sam_entity', { name: 'EFS Digital' }, { userEmail: 'research@test', samCacheOnly: true }).catch(() => null);
-    expect(lookup).toHaveBeenCalledWith(expect.objectContaining({ name: 'EFS Digital' }), { cacheOnly: true });
+describe('company lookups take no cache-only flag', () => {
+  it.each([{ samCacheOnly: true }, {}])('lookup_sam_entity is called the same way whatever the context says: %j', async (ctx) => {
+    await runMcpTool('lookup_sam_entity', { name: 'EFS Digital' }, { userEmail: 'mcp@test', ...ctx }).catch(() => null);
+    expect(lookup.mock.calls).toEqual([[expect.objectContaining({ name: 'EFS Digital' })]]);
   });
-  it('hosted MCP (no flag) keeps the default live-first behaviour', async () => {
-    await runMcpTool('lookup_sam_entity', { name: 'EFS Digital' }, { userEmail: 'mcp@test' }).catch(() => null);
-    expect(lookup).toHaveBeenCalledWith(expect.objectContaining({ name: 'EFS Digital' }), { cacheOnly: false });
-  });
-  it('find_opportunities with a uei resolves the company anchor cache-only', async () => {
+  it('find_opportunities with a uei resolves the company through the same read', async () => {
     const empty = { data: [], count: 0, error: null };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const chain: any = new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? (r: (v: unknown) => unknown) => r(empty) : () => chain), apply: () => chain });
     vi.doMock('@supabase/supabase-js', () => ({ createClient: () => ({ from: () => chain, rpc: () => chain }) }));
-    await findOpportunitiesTool({ query: 'advertising', uei: 'C9K6EE9JVDK7', limit_per_horizon: 1 }, { samCacheOnly: true }).catch(() => null);
-    expect(lookup).toHaveBeenCalledWith(expect.objectContaining({ uei: 'C9K6EE9JVDK7' }), { cacheOnly: true });
+    await findOpportunitiesTool({ query: 'advertising', uei: 'C9K6EE9JVDK7', limit_per_horizon: 1 }).catch(() => null);
+    expect(lookup.mock.calls[0]).toEqual([expect.objectContaining({ uei: 'C9K6EE9JVDK7' })]);
   });
 });
 
@@ -54,8 +50,7 @@ describe('ctx.samCacheOnly reaches the incumbent and documents tools', () => {
   });
   it('the registry passes the flag to get_solicitation_incumbent and get_solicitation_documents', () => {
     const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'tool-registry.ts'), 'utf8') as string;
-    expect(src.match(/samCacheOnly: ctx\.samCacheOnly === true/g)?.length).toBeGreaterThanOrEqual(3);
-    expect(src).toMatch(/cacheOnly: ctx\.samCacheOnly === true/);
+    expect(src.match(/samCacheOnly: ctx\.samCacheOnly === true/g)?.length).toBeGreaterThanOrEqual(2);
   });
   it('documents: research mode stops before the live SAM download and names the limitation', () => {
     const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'sam', 'solicitation-documents.ts'), 'utf8') as string;

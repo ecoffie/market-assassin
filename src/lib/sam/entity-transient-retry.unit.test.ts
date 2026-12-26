@@ -1,7 +1,5 @@
 /**
- * lookup_sam_entity retries live SAM once on a TRANSIENT failure before falling back to the local registry
- * (Ask Mindy Backend Spec, Tools: "retry live SAM.gov before using the mirror"). Before this, one 5xx or network
- * blip sent the lookup straight to the local copy, labelled degraded, although SAM would have answered a moment later.
+ * The live SAM client (used by the scheduled loaders only) retries once on a TRANSIENT failure.
  * Exactly one retry (the SAM key quota is shared); a 4xx is an answer and is never retried.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,14 +10,7 @@ vi.mock('./utils', () => ({
   makeSAMRequest: (...a: unknown[]) => makeSAMRequest(...a),
   getAllDistinctSAMKeys: vi.fn(() => ['k1']),
 }));
-vi.mock('@/lib/sam/entity-local-fallback', () => ({
-  lookupLocalEntitiesByName: vi.fn(async () => ({ hits: [], status: 'ok' as const })),
-  lookupLocalEntityByUEI: vi.fn(async () => ({ status: 'not_found' as const })),
-}));
-vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: { aiHint: false } }));
-
 const { searchEntities, isTransientSamError } = await import('./entity-api');
-const { lookupSamEntity } = await import('../../mcp/tools/sam-entity');
 
 const ok = { data: { entityData: [{ entityRegistration: { ueiSAM: 'N1N9JPDYHVC7', legalBusinessName: 'CYRUS TEST CO', registrationStatus: 'A' } }], totalRecords: 1 }, error: null, fromCache: false };
 const err = (status: number) => ({ data: null, error: { status, message: `HTTP ${status}`, retryable: status >= 500, fallbackAvailable: true }, fromCache: false });
@@ -56,15 +47,5 @@ describe('transient SAM failures are retried once', () => {
     expect([500, 502, 503, 504].every(isTransientSamError)).toBe(true);
     expect([400, 401, 404, 429].some(isTransientSamError)).toBe(false);
     expect(isTransientSamError(undefined)).toBe(false);
-  });
-});
-
-describe('through lookup_sam_entity', () => {
-  it('a blip followed by success is a live, non-degraded answer', async () => {
-    makeSAMRequest.mockResolvedValueOnce(err(503)).mockResolvedValueOnce(ok);
-    const r = await lookupSamEntity({ uei: 'N1N9JPDYHVC7' });
-    expect(r._meta.degraded).toBe(false);
-    expect(r.entity?.ueiSAM).toBe('N1N9JPDYHVC7');
-    expect(r._meta.lookup_status).toBe('found');
   });
 });

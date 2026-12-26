@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-12-26 | Company and award lookups on a request | `lookup_sam_entity`, the UEI check, entity lookup, market scanner and profile prefill called live SAM.gov while someone waited, so one account could spend the shared quota; every award open called USAspending. They now read `sam_entities` and one stored award row. A miss is dated and its key saved, an unreadable table is unavailable, and there is no flag that turns the live call back on. | `readAward` → `src/lib/awards/award-row.ts` | `src/lib/serving/request-reads-postgres.unit.test.ts` fails on main (10 modules) and passes here. No production read checked. | PR |

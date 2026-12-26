@@ -6,10 +6,9 @@ const h = vi.hoisted(() => ({
   flag: true,
   limited: false,
   scope: { kind: 'own', email: 'pro@example.com' } as Record<string, unknown>,
-  samCalls: [] as Array<{ cacheOnly: boolean }>,
-  cached: null as unknown,
-  live: null as unknown,
-  liveStatus: 'not_found',
+  samCalls: [] as unknown[][],
+  stored: null as unknown,
+  lookupStatus: 'not_found',
   uploadOwner: [] as string[],
   executeArgs: [] as unknown[],
   llm: vi.fn(),
@@ -25,10 +24,7 @@ vi.mock('@/lib/vault/rate-limits', () => ({ checkVaultLimit: async () => (h.limi
 vi.mock('@/lib/chat/chat-acting-scope', async (orig) => ({ ...(await orig<typeof import('@/lib/chat/chat-acting-scope')>()), resolveChatActingScope: async () => h.scope }));
 vi.mock('@/lib/chat/generate-document-tool', () => ({ makeGenerateDocumentTool: (deps: { epoch?: Record<string, string> }) => (h.toolDeps.push(deps), { execute: async (a: unknown) => { h.executeArgs.push(a); return { ok: true, files: [{ format: 'pdf', document_id: 'd1' }] }; } }) }));
 vi.mock('@/mcp/tools/sam-entity', () => ({
-  lookupSamEntity: async (_i: unknown, o: { cacheOnly?: boolean } = {}) => {
-    h.samCalls.push({ cacheOnly: !!o.cacheOnly });
-    return o.cacheOnly ? { entity: h.cached } : { entity: h.live, _meta: { lookup_status: h.liveStatus } };
-  },
+  lookupSamEntity: async (...a: unknown[]) => { h.samCalls.push(a); return { entity: h.stored, _meta: { lookup_status: h.stored ? 'found' : h.lookupStatus } }; },
 }));
 vi.mock('@/lib/capstat-rebuild/firm-awards', () => ({ fetchFirmAwardHistory: async () => ({ history: { state: 'known', awards: [] }, totalAwards: 0 }) }));
 vi.mock('@/lib/llm/call-llm', () => ({ callLLM: (...a: unknown[]) => h.llm(...a) }));
@@ -47,7 +43,7 @@ const req = (body: Record<string, unknown>) => new NextRequest('http://localhost
 describe('POST /api/app/recipes/capability-statement-rebuild', () => {
   beforeEach(() => {
     h.authed = true; h.flag = true; h.limited = false; h.scope = { kind: 'own', email: 'pro@example.com' };
-    h.samCalls = []; h.cached = ENTITY; h.live = null; h.liveStatus = 'not_found'; h.uploadOwner = []; h.executeArgs = []; h.del = false; h.order = []; h.toolDeps = [];
+    h.samCalls = []; h.stored = ENTITY; h.lookupStatus = 'not_found'; h.uploadOwner = []; h.executeArgs = []; h.del = false; h.order = []; h.toolDeps = [];
     h.llm.mockReset(); h.llm.mockResolvedValue({ text: JSON.stringify({ value_statement: [], competencies: [{ text: 'Registered under NAICS 541512.', cites: ['sam.naics.541512'] }], differentiators: [] }) });
   });
 
@@ -62,28 +58,26 @@ describe('POST /api/app/recipes/capability-statement-rebuild', () => {
     expect(h.executeArgs).toEqual([]);
   });
 
-  it('happy path: SAM from the cache (no live call), one LLM write (sensitive data class), saved via create_document, notes returned', async () => {
+  it('happy path: the stored SAM row, one LLM write (sensitive data class), saved via create_document, notes returned', async () => {
     const { POST } = await import('./route');
     const res = await POST(req({}));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toMatchObject({ success: true, title: 'Example Systems LLC Capability Statement', files: [{ format: 'pdf', document_id: 'd1' }] });
     expect(body.notes.history).toBe('Thin federal award history (0 awards found)');
-    expect(h.samCalls).toEqual([{ cacheOnly: true }]);
+    expect(h.samCalls).toEqual([[{ uei: 'ZZTEST000001' }]]);
     expect(h.llm).toHaveBeenCalledTimes(1);
     expect(h.llm.mock.calls[0]![0]).toMatchObject({ dataClass: 'sensitive', tool: 'capstat_rebuild', json: true });
     expect((h.executeArgs[0] as { doc_model: { kind: string } }).doc_model.kind).toBe('capability_statement');
   });
 
-  it('SAM: live only on a mirror miss; a live failure is 503 (never "not registered"); a true miss is 404', async () => {
+  it('an unreadable company table is 503 (never "not registered"); a company not in the copy is 404; one read each', async () => {
     const { POST } = await import('./route');
-    h.cached = null; h.live = ENTITY;
-    expect((await POST(req({}))).status).toBe(200);
-    expect(h.samCalls).toEqual([{ cacheOnly: true }, { cacheOnly: false }]);
-    h.live = null; h.liveStatus = 'lookup_failed';
+    h.stored = null; h.lookupStatus = 'lookup_failed';
     expect((await POST(req({}))).status).toBe(503);
-    h.liveStatus = 'not_found';
+    h.lookupStatus = 'not_found';
     expect((await POST(req({}))).status).toBe(404);
+    expect(h.samCalls).toHaveLength(2);
   });
 
   it("coach acting for a client: the upload is read from the CLIENT's Vault", async () => {

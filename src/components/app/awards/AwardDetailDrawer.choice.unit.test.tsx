@@ -48,11 +48,11 @@ describe('AwardDetailDrawer — shared contract numbers', () => {
     expect(urls().some((u) => u.includes('CONT_A'))).toBe(false);
   });
 
-  it('a 503 from the route reads "couldn\'t be reached", with a retry, not "not on file"', async () => {
+  it('a 503 from the route reads "could not be read", with a retry, not "not on file"', async () => {
     authedFetch.mockResolvedValue({ status: 503, json: async () => ({ success: false, unavailable: true, error: 'USASpending could not be reached. Try again.' }) });
     act(() => root.render(<AwardDetailDrawer awardId="CONT_X" email="u@example.com" />));
     await flush();
-    expect(host.querySelector('[data-testid="award-detail-unavailable"]')?.textContent).toContain('couldn’t be reached');
+    expect(host.querySelector('[data-testid="award-detail-unavailable"]')?.textContent).toContain('couldn’t be read');
     expect(host.textContent).not.toContain('isn’t on file');
   });
 });

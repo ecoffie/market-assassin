@@ -2,8 +2,8 @@
  * Reviewer A/B on #3471: get_award_detail's new narrowing args through the REAL metered path — runMeteredTool →
  * the real tool registry (forwards piid, parent_piid, agency, recipient, recipient_uei) → getAwardDetail →
  * classifyBillingOutcome → debit. Only the credit store, payer, paywall and ambassador store are mocked, and
- * USAspending is the captured shared-PIID fixture. A question the caller still has to answer (ambiguous, or a filter
- * that removed every award of a number USAspending has) debits nothing; a resolved award debits the tool price.
+ * the stored rows are the captured shared-PIID fixture. A question the caller still has to answer (ambiguous, or a filter
+ * that removed every award of a number the copy has) debits nothing; a resolved award debits the tool price.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -40,6 +40,10 @@ vi.mock('@/lib/dod-contracts/lookup', async (orig) => ({
   defaultDodAwardsSource: () => ({ byContractNumbers: async () => { announced.calls++; return []; }, search: async () => [] }),
 }));
 vi.mock('@/lib/search-history', () => ({ recordSearchAxes: vi.fn() }));
+vi.mock('@/lib/supabase/server-clients', async (orig) => ({
+  ...(await orig<object>()),
+  getReadClient: (await import('@/lib/awards/__fixtures__/fake-award-table')).fakeReadClient,
+}));
 vi.mock('@/lib/usaspending/freshness', async (orig) => ({
   ...(await orig<typeof import('@/lib/usaspending/freshness')>()),
   fetchUsaSpendingLastUpdated: vi.fn(async () => '2026-12-14'),
@@ -48,16 +52,16 @@ vi.mock('@/lib/usaspending/freshness', async (orig) => ({
 import { runMeteredTool } from '@/lib/mcp/metered';
 import { creditsFor } from '@/lib/mcp/tool-registry';
 import * as credits from '@/lib/mcp/credits';
-import { ILLUMINA_ID, SHARED_A, SHARED_B, fakeUsaspending } from '@/lib/usaspending/__fixtures__/shared-piid/fake-usaspending';
+import { awardTable, storedFromSearch } from '@/lib/awards/__fixtures__/fake-award-table';
+import { ILLUMINA_ID, SHARED_A, SHARED_B, rowsFor } from '@/lib/usaspending/__fixtures__/shared-piid/fake-usaspending';
 
 const ctx = { userEmail: 'u@x.com', apiKeyId: 'k1' };
-const realFetch = globalThis.fetch;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-14T12:00:00Z'));
-  vi.clearAllMocks(); announced.calls = 0; globalThis.fetch = fakeUsaspending().fetcher;
+  vi.clearAllMocks(); announced.calls = 0; awardTable.reset(storedFromSearch([...rowsFor(SHARED_A), ...rowsFor(SHARED_B)]));
 });
-afterEach(() => { globalThis.fetch = realFetch; vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const resultOf = (o: any) => o.result ?? o;
 
@@ -69,7 +73,7 @@ describe('get_award_detail through runMeteredTool (real registry forwarding, rea
     expect(resultOf(out)._meta.resolution).toBe('ambiguous');
   });
 
-  it('a filter that removes every award of a number USAspending has debits nothing, says how many matched, and skips announcements', async () => {
+  it('a filter that removes every award of a number the copy has debits nothing, says how many matched, and skips announcements', async () => {
     const out = await runMeteredTool('get_award_detail', { piid: SHARED_B, recipient: 'NO SUCH VENDOR CORP' }, ctx);
     expect(out).toMatchObject({ ok: true, creditsCharged: 0 });
     expect(credits.debitCredits).not.toHaveBeenCalled();
@@ -86,7 +90,7 @@ describe('get_award_detail through runMeteredTool (real registry forwarding, rea
     expect(price).toBeGreaterThan(0);
     expect(out).toMatchObject({ ok: true, creditsCharged: price });
     expect(credits.debitCredits).toHaveBeenCalledTimes(1);
-    expect(resultOf(out)._meta).toMatchObject({ resolution: 'found', resolved_id: ILLUMINA_ID });
+    expect(resultOf(out)._meta).toMatchObject({ resolution: 'found', resolved_id: ILLUMINA_ID, result_state: 'results' });
   });
 
   it('agency and recipient_uei are forwarded too', async () => {

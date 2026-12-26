@@ -4,7 +4,7 @@ const afterCalls = vi.hoisted(() => ({ n: 0, scope: true }));
 vi.mock('next/server', () => ({
   after: vi.fn(() => { if (!afterCalls.scope) throw new Error('after() outside a request scope'); afterCalls.n++; }),
 }));
-import { logCoverageGaps, gapIncrements, normalizeGapToken, REDACTED, MAX_GAPS_PER_CALL, REQUEST_ROW, servedReason, marketWideMatches, requestGapRows, withoutDemandLogging, __resetCoverageLoggerForTests } from './log-gap';
+import { missedKeyToken, saveMissedKey, logCoverageGaps, gapIncrements, normalizeGapToken, REDACTED, MAX_GAPS_PER_CALL, REQUEST_ROW, servedReason, marketWideMatches, requestGapRows, withoutDemandLogging, __resetCoverageLoggerForTests } from './log-gap';
 
 const okClient = () => ({ rpc: vi.fn().mockResolvedValue({ data: null, error: null }) });
 
@@ -171,5 +171,29 @@ describe('requestGapRows — one indicator row per reason', () => {
   });
   it('no gap → no indicator rows', () => {
     expect(requestGapRows('forecast', 'mcp', [])).toEqual([]);
+  });
+});
+
+describe('saveMissedKey — a key the copy does not hold is saved for the next ingest', () => {
+  it('saves a UEI and an award key as one row each, with no user identity', async () => {
+    const db = okClient();
+    await saveMissedKey('entity', ' fcjcduzv7rm3 ', 'app', db);
+    await saveMissedKey('award', 'CONT_AWD_36C24823P1623_3600_-NONE-_-NONE-', 'mcp', db);
+    expect(db.rpc.mock.calls).toEqual([
+      ['log_coverage_gap', { p_domain: 'entity', p_gap_kind: 'record', p_token: 'FCJCDUZV7RM3', p_reason: 'not_in_copy', p_surface: 'app', p_hits: 1 }],
+      ['log_coverage_gap', { p_domain: 'award', p_gap_kind: 'record', p_token: 'CONT_AWD_36C24823P1623_3600_-NONE-_-NONE-', p_reason: 'not_in_copy', p_surface: 'mcp', p_hits: 1 }],
+    ]);
+  });
+  it('never saves something that could be a name, a phone number or an email', async () => {
+    const db = okClient();
+    for (const k of ['JOHNQSMITHJR', '555-123-4567', '155512345678', 'someone@example.com', 'Jane Smith', '']) {
+      expect(missedKeyToken('award', k), k).toBeNull();
+      expect(missedKeyToken('entity', k), k).toBeNull();
+      await saveMissedKey('award', k, 'app', db);
+    }
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+  it('a failed write never throws into the request', async () => {
+    await expect(saveMissedKey('entity', 'FCJCDUZV7RM3', 'app', { rpc: vi.fn().mockRejectedValue(new Error('down')) })).resolves.toBeUndefined();
   });
 });

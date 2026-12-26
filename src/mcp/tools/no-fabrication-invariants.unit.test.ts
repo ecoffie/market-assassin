@@ -35,10 +35,10 @@ describe('honest-null invariant — grounded is gated on a real result, never fa
     });
     it(`${t.file}: degraded (upstream error) is a SEPARATE signal from empty`, () => {
       // Both flags must exist as distinct concepts so "the API errored" is never reported as "this
-      // firm has no history". A tool with a live upstream must set degraded=true on an error; a
-      // static-data tool has no degraded state (only grounded/empty).
+      // firm has no history". A tool with an upstream (live, or the stored table it reads) must set
+      // degraded on an error; a static-data tool has no degraded state (only grounded/empty).
       expect(src).toMatch(/degraded:/);
-      if (t.hasUpstream) expect(src, `${t.file} has a live upstream → must flag degraded on error`).toMatch(/degraded\s*=\s*true/);
+      if (t.hasUpstream) expect(src, `${t.file} has a live upstream → must flag degraded on error`).toMatch(/degraded\s*=\s*(true|[\w.]+ === '(lookup_failed|unavailable)')/);
     });
     it(`${t.file}: _meta always ships grounded + degraded`, () => {
       expect(src).toMatch(/_meta:\s*{[\s\S]*grounded[\s\S]*degraded/);

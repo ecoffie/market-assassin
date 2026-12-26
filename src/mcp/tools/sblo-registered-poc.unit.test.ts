@@ -171,11 +171,11 @@ describe('get_sblo_contact: registered SAM POC fallback (cache-only)', () => {
   });
 });
 
-describe('lookup_sam_entity: local fallback keeps points of contact', () => {
-  it('live SAM throws, mirror row has no POCs, cache supplies them (labelled, dated)', async () => {
+describe('lookup_sam_entity: the stored copy keeps points of contact', () => {
+  it('the row has no POCs, cache supplies them (labelled, dated)', async () => {
     const r = await lookupSamEntity({ name: 'Concord Professional Services' });
     expect(r._meta.source).toBe('local_registry');
-    expect(r._meta.degraded).toBe(true);
+    expect(r._meta.degraded).toBe(false);
     expect(r.entity?.ueiSAM).toBe(CONCORD_UEI);
     expect(r.entity?.pointsOfContact?.map((p) => p.name)).toEqual(expect.arrayContaining(['Geoff Haas', 'Daniel Reed', 'Chris Rud']));
     expect(r._meta.points_of_contact_source).toBe('sam_api_cache');

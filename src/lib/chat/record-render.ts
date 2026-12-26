@@ -588,7 +588,8 @@ function successorCore(s: Rec): string {
   }
   if (state === 'none_found') return `successor checked, none found${s.note ? ` (${clip(str(s.note), 120)})` : ''}`;
   if (state === 'unavailable') return 'successor check unavailable (source error, not a none)';
-  return 'successor not checked (award still active or not near its end)';
+  // Follow-ons are not searched on a request, so an EXPIRED award also reads not_checked: never call it "still active".
+  return /^Award is active/.test(str(s.note)) ? 'successor not checked (award still active or not near its end)' : 'successor not checked';
 }
 
 /**

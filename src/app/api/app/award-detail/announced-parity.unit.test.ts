@@ -1,17 +1,15 @@
 /**
  * Track B1 step 4: the app's award detail (/api/app/award-detail?announced=1) and the MCP get_award_detail tool show the
- * SAME announced Defense award for the same contract numbers, labelled "announced, not yet in the federal award record",
+ * SAME announced Defense award for the same contract numbers, labelled "announced, not in our copy of the award record",
  * never a confirmed zero. Both run resolveAnnouncedForContract (rule 9).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { DodAwardDbRow, DodAwardsSource } from '@/lib/dod-contracts/lookup';
 
-// USAspending has nothing for these contract numbers (DoD publishes them ~90 days early).
-vi.mock('@/lib/usaspending/award-detail', () => ({
-  resolvePiidToId: vi.fn(async () => null),
-  fetchAwardDetail: vi.fn(async () => null),
-  resolvePiidToIdChecked: vi.fn(async () => ({ state: 'not_found' })),
-  fetchAwardDetailChecked: vi.fn(),
+// The award copy has none of these contract numbers.
+vi.mock('@/lib/supabase/server-clients', async (orig) => ({
+  ...(await orig<object>()),
+  getReadClient: (await import('@/lib/awards/__fixtures__/fake-award-table')).fakeReadClient,
 }));
 const source = vi.hoisted(() => ({ current: null as DodAwardsSource | null }));
 vi.mock('@/lib/dod-contracts/lookup', async (orig) => ({
@@ -20,9 +18,10 @@ vi.mock('@/lib/dod-contracts/lookup', async (orig) => ({
 }));
 vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: { aiHint: false } }));
 
+import { awardRow, awardTable } from '@/lib/awards/__fixtures__/fake-award-table';
 import { GET } from './route';
 import { getAwardDetail } from '@/mcp/tools/award-detail';
-import { ANNOUNCED_NOT_PUBLISHED_LABEL } from '@/lib/dod-contracts/lookup';
+import { ANNOUNCED_NOT_IN_COPY_LABEL } from '@/lib/dod-contracts/lookup';
 
 const row = (over: Partial<DodAwardDbRow>): DodAwardDbRow => ({
   id: 'a'.repeat(32), announcement_id: 'b'.repeat(32), announcement_date: '2026-09-30', component: 'DEFENSE LOGISTICS AGENCY', ordinal: 1,
@@ -62,7 +61,7 @@ const app = async (piid: string, announced = true) => {
   return { status: res.status, body: await res.json() };
 };
 
-beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-11T15:00:00Z')); source.current = fake([SAP, MULTI, MOD]); });
+beforeEach(() => { awardTable.reset([awardRow()]); vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-11T15:00:00Z')); source.current = fake([SAP, MULTI, MOD]); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('announced awards: app and connector show the same award', () => {
@@ -72,7 +71,7 @@ describe('announced awards: app and connector show the same award', () => {
       const m = await getAwardDetail({ piid });
       expect(a.status).toBe(200);
       expect(a.body).toMatchObject({ success: true, detail: null });
-      expect(a.body.announced.label).toBe(ANNOUNCED_NOT_PUBLISHED_LABEL);
+      expect(a.body.announced.label).toBe(ANNOUNCED_NOT_IN_COPY_LABEL);
       expect(a.body.announced.result_state).toBe('results');
       expect(m._meta.result_state).toBe('results');
       expect(a.body.announced.award).toEqual(JSON.parse(JSON.stringify(m.announced_award)));
@@ -104,9 +103,14 @@ describe('announced awards: app and connector show the same award', () => {
     expect(m._meta.result_state).toBe('unavailable');
   });
 
-  it('nothing announced: both stay a plain not-found', async () => {
+  it('nothing announced: both say "not in the copy as of <date>", never that the award does not exist', async () => {
     const a = await app('W912DY20C0001');
+    const m = await getAwardDetail({ piid: 'W912DY20C0001' });
     expect(a.status).toBe(404);
+    expect(a.body).toMatchObject({ success: false, not_in_copy: true, as_of: '2026-12-08T09:20:00+00:00' });
+    expect(a.body.error).toMatch(/^Not in the copy as of 2026-12-08\. .*does not mean the award does not exist/);
+    expect(m._meta.source_note).toBe(a.body.error);
+    expect(m._meta.as_of).toBe(a.body.as_of);
     expect(a.body.announced).toBeUndefined();
     expect(a.body.announced_check).toBeUndefined();
   });

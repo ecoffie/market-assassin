@@ -1,33 +1,15 @@
 /**
- * LOCAL SAM REGISTRY FALLBACK — identity should not depend on SAM having a good day.
+ * THE company read: one row per UEI in `sam_entities`, loaded on a schedule from the SAM extract.
  *
- * DEFECT-7, traced 2026-08-24 from a live research session. A user asked Mindy to look up a
- * plainly-registered company (active awards visible in the same conversation) and got "SAM
- * registration lookup failed, third try, by UEI and by name both."
+ * Every request that needs a company (the MCP tool, the UEI check, chat, Vault prefill) reads it here. Request code
+ * never calls SAM.gov (src/lib/serving/request-reads-postgres.unit.test.ts). A row is a normal answer dated by
+ * `synced_at`. A field the row does not hold stays blank. A stale or missing row is fixed in the ingest, never by a
+ * live call on the request.
  *
- * THE MEASURED CAUSE, in order:
- *   1. Of the four production keys: SAM_API_KEY = 401 API_KEY_INVALID (dead), _1 and _2 = 429
- *      (quota exhausted), _BACKUP = a duplicate. Every usable key was unusable.
- *   2. The 429 fail-over loop broke on `status !== 429`, so landing on the DEAD key looked
- *      like a real answer and it stopped trying.
- *   3. That non-429 error fell into a `return { entities: [] }` — an empty list
- *      INDISTINGUISHABLE from "this company is not registered in SAM".
+ * Three answers, never two (DEFECT-7, 2026-08-24): found, absent from the copy, and unreadable. An unreadable table is
+ * `unavailable`, never "this company is not registered".
  *
- * So an outage on our side was reported to a paying user as a fact about the world. That is
- * the same class as `count ?? 0`: an EVIDENCE failure rendered as a WORLD fact.
- *
- * ⚠️ THE ARCHITECTURAL POINT (Eric): local normalized registry FIRST, live SAM only when
- * freshness or detail requires it. We hold ~910K SAM entities locally — the failing lookup had
- * 8 matching rows sitting in `sam_entities` the whole time. Live SAM should ENRICH or REFRESH
- * the record, never be the single point of failure for basic identity.
- *
- * ⚠️ The freshness column is `synced_at`, NOT `updated_at`. The first version of this file
- * named `updated_at`, and PostgREST fails the ENTIRE query on one unknown column — so the
- * fallback reported "nothing found" while the rows were right there. Errors are logged now.
- *
- * ⚠️ HONEST PROVENANCE: a local hit is a CACHED registration, not a live one. Every record
- * returned here is stamped `source:'local'` with its `as_of` date so a caller can say "as of
- * <date>" rather than implying it re-checked SAM this second. Never present cached data as live.
+ * The freshness column is `synced_at`, NOT `updated_at`: PostgREST fails the ENTIRE query on one unknown column.
  */
 import { createClient } from '@supabase/supabase-js';
 import { legalNameSearchStem } from '@/lib/contractor/legal-name-stem';
@@ -56,7 +38,8 @@ function db() {
 const LOCAL_ENTITY_COLUMNS =
   'uei, cage_code, legal_business_name, dba_name, physical_city, physical_state, physical_zip, '
   + 'physical_country, primary_naics, naics_codes, certifications, certification_records, '
-  + 'registration_status, registration_expiry, exclusion_flag, sam_url, entity_url, points_of_contact, synced_at';
+  + 'registration_status, registration_expiry, exclusion_flag, sam_url, entity_url, points_of_contact, '
+  + 'naics_small_business, synced_at';
 
 /**
  * Shape a `sam_entities` row into the same SAMEntity the live API returns.
@@ -140,6 +123,14 @@ function toSamEntity(r: Record<string, unknown>): SAMEntity {
         .map((p) => ({ name: str(p.name).trim(), title: str(p.title), phone: str(p.phone), email: str(p.email), type: str(p.type) }))
     : [];
 
+  // SAM's per-NAICS size representation, verbatim ({"561720":"Y"|"N"|"E"}). A missing key = SAM did not say.
+  const sizeByNaics = Object.fromEntries(
+    Object.entries((r.naics_small_business && typeof r.naics_small_business === 'object' ? r.naics_small_business : {}) as Record<string, unknown>)
+      .filter((e): e is [string, 'Y' | 'N' | 'E'] => e[1] === 'Y' || e[1] === 'N' || e[1] === 'E'),
+  );
+
+  const registrationStatus = deriveRegistrationStatus(str(r.registration_status) || null, str(r.registration_expiry) || null);
+
   return {
     ueiSAM: str(r.uei),
     cageCode: str(r.cage_code),
@@ -149,10 +140,8 @@ function toSamEntity(r: Record<string, unknown>): SAMEntity {
     // Honest provenance: derived from registration_expiry when present, so an
     // Active flag with a past expiry never reads Active (157k-row class, 2026-11-18).
     // Still AS OF `synced_at` — the caller receives `as_of` alongside it.
-    registrationStatus: deriveRegistrationStatus(
-      str(r.registration_status) || null,
-      str(r.registration_expiry) || null,
-    ),
+    registrationStatus,
+    ...(registrationStatus === 'Unknown' ? {} : { isActive: /^active$/i.test(registrationStatus) }),
     registrationExpirationDate: str(r.registration_expiry) || undefined,
     ...(typeof r.exclusion_flag === 'boolean' ? { hasExclusions: r.exclusion_flag } : {}),
     physicalAddress: {
@@ -170,6 +159,7 @@ function toSamEntity(r: Record<string, unknown>): SAMEntity {
     ...(certState('SDVOSB') !== undefined ? { hasSDVOSB: certState('SDVOSB') } : {}),
     ...(certState('WOSB') !== undefined ? { hasWOSB: certState('WOSB') } : {}),
     ...(certs.length ? { businessTypes: certs } : {}),
+    ...(Object.keys(sizeByNaics).length ? { certifications: { naicsSmallBusiness: sizeByNaics } } : {}),
     certificationStatus,
     ...(str(r.sam_url) ? { samUrl: str(r.sam_url) } : {}),
     ...(pocs.length ? { pointsOfContact: pocs } : {}),
@@ -207,6 +197,54 @@ export async function lookupLocalEntityByUEI(uei: string): Promise<LocalEntityLo
     status: 'found',
     hit: { entity: toSamEntity(row), asOf: typeof row.synced_at === 'string' ? row.synced_at : null },
   };
+}
+
+/** When the copy was last loaded: the newest `synced_at`. Null = unknown (never "today"). Read only on a miss. */
+export async function samCopyDate(): Promise<string | null> {
+  const sb = db();
+  if (!sb) return null;
+  const { data, error } = await sb.from('sam_entities').select('synced_at').order('synced_at', { ascending: false, nullsFirst: false }).limit(1);
+  if (error) {
+    console.error('[sam-local-fallback] copy date query failed:', error.message);
+    return null;
+  }
+  const v = (data?.[0] as { synced_at?: unknown } | undefined)?.synced_at;
+  return typeof v === 'string' ? v : null;
+}
+
+/** The one sentence for a company the copy does not hold. It says what was checked, never "not registered". */
+export function notInSamCopy(asOf: string | null): string {
+  return `Not in the copy of SAM.gov as of ${asOf ? asOf.slice(0, 10) : 'an unknown date'}.`;
+}
+
+/** Companies by registered NAICS and/or CAGE, active registrations only. */
+export async function lookupLocalEntitiesByCode(
+  by: { naics?: string; cage?: string; state?: string; cert?: string },
+  limit = 10,
+): Promise<{ status: 'found'; hits: LocalEntityHit[] } | { status: 'absent' } | { status: 'unavailable'; detail: string }> {
+  const sb = db();
+  if (!sb) return { status: 'unavailable', detail: 'Supabase client unavailable' };
+  const naics = String(by.naics ?? '').trim();
+  const cage = String(by.cage ?? '').trim().toUpperCase();
+  if (!naics && !cage) return { status: 'absent' };
+  let q = sb.from('sam_entities').select(LOCAL_ENTITY_COLUMNS).eq('registration_status', 'Active')
+    // Stored Active with a past expiry is not active (registration-status.ts).
+    .or(`registration_expiry.is.null,registration_expiry.gte.${new Date().toISOString().slice(0, 10)}`);
+  if (naics) q = q.contains('naics_codes', [naics]);
+  if (cage) q = q.eq('cage_code', cage);
+  if (by.cert) q = q.contains('certifications', [by.cert]);
+  const st = String(by.state ?? '').trim().toUpperCase();
+  if (/^[A-Z]{2}$/.test(st)) q = q.eq('physical_state', st);
+  const { data, error } = await q.limit(Math.min(Math.max(limit, 1), 25));
+  if (error) {
+    console.error('[sam-local-fallback] code query failed:', error.message);
+    return { status: 'unavailable', detail: error.message };
+  }
+  const hits = ((data || []) as unknown as Record<string, unknown>[]).map((row) => ({
+    entity: toSamEntity(row),
+    asOf: typeof row.synced_at === 'string' ? row.synced_at : null,
+  }));
+  return hits.length ? { status: 'found', hits } : { status: 'absent' };
 }
 
 /** Look a UEI up in the local mirror. Null = absent OR unavailable (legacy callers). */

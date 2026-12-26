@@ -26,10 +26,7 @@ import {
   getExpiringContracts,
 } from '@/lib/sam/contract-awards';
 
-import {
-  searchEntities,
-  findTeamingPartners,
-} from '@/lib/sam/entity-api';
+import { lookupLocalEntitiesByCode } from '@/lib/sam/entity-local-fallback';
 
 import { saveSnapshot, readSnapshot, freshMeta, degradedMeta, isUpstreamOutage } from '@/lib/resilience/last-good';
 
@@ -676,11 +673,12 @@ async function getWhoToTalkTo(
     // Contracting Officers (placeholder - would need office search)
     const contractingOfficers: Contact[] = [];
 
-    // Teaming partners from SAM.gov
+    // Teaming partners from Mindy's copy of SAM.gov (`sam_entities`)
     const teamingPartners: Contact[] = [];
     try {
-      const partners = await findTeamingPartners(naics, undefined, state, 5);
-      partners.forEach((p) => {
+      const found = await lookupLocalEntitiesByCode({ naics, state }, 5);
+      if (found.status === 'unavailable') throw new Error(found.detail);
+      (found.status === 'found' ? found.hits : []).forEach(({ entity: p }) => {
         const govPoc = p.pointsOfContact?.find((poc) => poc.type === 'Government');
         teamingPartners.push({
           agency: p.legalBusinessName,

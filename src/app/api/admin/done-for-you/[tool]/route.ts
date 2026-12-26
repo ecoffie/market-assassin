@@ -44,7 +44,7 @@ async function rebuildNoSave(callerEmail: string) {
     });
     deps.sam = async (u) => {
       try {
-        const r = await lookupSamEntity({ uei: u }, { cacheOnly: true });
+        const r = await lookupSamEntity({ uei: u });
         return r.entity ?? (r._meta?.lookup_status === 'lookup_failed' ? 'unavailable' : null);
       } catch { return 'unavailable'; }
     };

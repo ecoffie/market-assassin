@@ -13,7 +13,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { reportCronOutcome } from '@/lib/cron-self-report';
-import { certBackfillQueue, drainCertBackfill } from '@/lib/sam/recipient-certs';
+import { certBackfillQueue, drainCertBackfill } from '@/lib/sam/recipient-certs-loader';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';

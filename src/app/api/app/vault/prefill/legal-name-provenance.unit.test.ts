@@ -31,8 +31,11 @@ function from(name: string) {
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from }) }));
 vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: async (_r: unknown, e: string) => ({ authenticated: true, email: e }) }));
 vi.mock('@/lib/app/workspace', () => ({ resolveActiveWorkspace: async () => ({ workspaceId: null, asClient: false }), clientNotificationEmail: () => '' }));
-vi.mock('@/lib/sam/entity-api', () => ({
-  getEntityByUEI: async () => { if (entity.throws) throw new Error('SAM down'); return entity.value; },
+vi.mock('@/lib/sam/entity-local-fallback', async (orig) => ({
+  ...(await orig<object>()),
+  samCopyDate: async () => null,
+  lookupLocalEntityByUEI: async () => (entity.throws ? { status: 'unavailable', detail: 'down' }
+    : entity.value ? { status: 'found', hit: { entity: entity.value, asOf: null } } : { status: 'absent' }),
 }));
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
@@ -54,7 +57,7 @@ describe('prefill legal_name provenance', () => {
     await post('Acme Holdings');
     expect(idRows[0]).toMatchObject({ legal_name: 'Acme Holdings', legal_name_source: 'user_entered' });
   });
-  it('SAM lookup failure → provenance unknown (NULL), never sam', async () => {
+  it('unreadable company table → provenance unknown (NULL), never sam', async () => {
     entity.throws = true;
     await post('Acme Federal Services LLC');
     expect(idRows[0]).toMatchObject({ legal_name: 'Acme Federal Services LLC', legal_name_source: null });

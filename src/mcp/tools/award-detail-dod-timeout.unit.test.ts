@@ -4,12 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const resolve = vi.fn();
-const fetchDetail = vi.fn();
-vi.mock('@/lib/usaspending/award-detail', () => ({
-  resolvePiidToIdChecked: (...a: unknown[]) => resolve(...a),
-  fetchAwardDetailChecked: (...a: unknown[]) => fetchDetail(...a),
-}));
+const read = vi.fn();
 vi.mock('@/lib/mcp/flags', () => ({ mcpFlags: { aiHint: false } }));
 vi.mock('@/lib/usaspending/award-detail-context', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/usaspending/award-detail-context')>()),
@@ -37,24 +32,22 @@ const hung: DodAwardsSource = { byContractNumbers: () => new Promise(() => {}), 
 describe('get_award_detail: a hung DoD check reads unavailable inside the time box', () => {
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    resolve.mockReset();
-    fetchDetail.mockReset();
+    read.mockReset();
   });
 
   it('announcement beside a record', async () => {
-    resolve.mockResolvedValue({ state: 'found', value: RECORD.generatedId });
-    fetchDetail.mockResolvedValue({ state: 'found', value: { ...RECORD } });
+    read.mockResolvedValue({ state: 'found', matched: 1, asOf: '2026-12-08', note: null, award: { ...RECORD } });
     const t0 = Date.now();
-    const r = await getAwardDetail({ piid: RECORD.awardId }, { now: NOW, announcedSource: hung });
+    const r = await getAwardDetail({ piid: RECORD.awardId }, { now: NOW, read, announcedSource: hung });
     expect(Date.now() - t0).toBeLessThan(DOD_CHECK_TIMEOUT_MS + 2_000);
     expect(r.award).toBeTruthy();
     expect(r.dod_announcement?.check).toBe('unavailable');
   }, 10_000);
 
-  it('announced award when USAspending has no record', async () => {
-    resolve.mockResolvedValue({ state: 'not_found', matched: 0 });
+  it('announced award when the copy has no record', async () => {
+    read.mockResolvedValue({ state: 'not_in_copy', asOf: '2026-12-08' });
     const t0 = Date.now();
-    const r = await getAwardDetail({ piid: 'N0002426C9997' }, { now: NOW, announcedSource: hung });
+    const r = await getAwardDetail({ piid: 'N0002426C9997' }, { now: NOW, read, announcedSource: hung });
     expect(Date.now() - t0).toBeLessThan(DOD_CHECK_TIMEOUT_MS + 2_000);
     expect(r._meta.announced_award_check).toBe('unavailable');
     expect(r._meta.result_state).toBe('unavailable');
@@ -67,9 +60,8 @@ describe('get_award_detail: a hung DoD check reads unavailable inside the time b
       if (opts?.signal) signals.push(opts.signal);
       return hung;
     });
-    resolve.mockResolvedValue({ state: 'found', value: RECORD.generatedId });
-    fetchDetail.mockResolvedValue({ state: 'found', value: { ...RECORD } });
-    const r = await getAwardDetail({ piid: RECORD.awardId }, { now: NOW });
+    read.mockResolvedValue({ state: 'found', matched: 1, asOf: '2026-12-08', note: null, award: { ...RECORD } });
+    const r = await getAwardDetail({ piid: RECORD.awardId }, { now: NOW, read });
     expect(r.dod_announcement?.check).toBe('unavailable');
     expect(defaultSource).toHaveBeenCalled();
     expect(signals.length).toBe(defaultSource.mock.calls.length);

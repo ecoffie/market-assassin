@@ -52,22 +52,15 @@ describe('an upstream failure NEVER renders as an empty result', () => {
   });
 });
 
-describe('local registry fallback keeps identity available during a SAM outage', () => {
+describe('identity comes from the stored copy, so a SAM outage cannot touch it', () => {
   const fb = () => code(read('src/lib/sam/entity-local-fallback.ts'));
   const tool = () => code(read('src/mcp/tools/sam-entity.ts'));
 
-  it('the tool falls back to the local mirror on a live failure', () => {
+  it('the tool reads the stored rows, and calls degraded only what could not be read', () => {
     const c = tool();
     expect(c).toContain('lookupLocalEntityByUEI');
     expect(c).toContain('lookupLocalEntitiesByName');
-  });
-
-  it('a local hit is reported HONESTLY — degraded stays true, source is local', () => {
-    const c = tool();
-    expect(c).toContain("source: usedLocal ? 'local_registry' : 'sam_live'");
-    // `degraded` must NOT be reset to false just because the fallback succeeded: the data is
-    // cached, and the caller has to be able to say "as of <date>".
-    expect(c).not.toMatch(/usedLocal\s*=\s*true;[\s\S]{0,80}degraded\s*=\s*false/);
+    expect(c).toContain("const degraded = lookupStatus === 'lookup_failed'");
   });
 
   it('uses the REAL freshness column (synced_at, not updated_at)', () => {

@@ -50,18 +50,8 @@ export {
   getLowCompetitionContractsUSASpending
 } from './usaspending-fallback';
 
-// Entity Management API
-export {
-  searchEntities,
-  getEntityByUEI,
-  getEntityByCAGE,
-  verifySAMStatus,
-  getCertifications,
-  searchByCertification,
-  getEntityNAICS,
-  findTeamingPartners
-} from './entity-api';
-
+// Entity Management API: types only. The live client (entity-api.ts) is for loaders, imported there directly; a request
+// reads companies from `sam_entities` (entity-local-fallback.ts).
 export type {
   SAMEntity,
   EntitySearchParams,

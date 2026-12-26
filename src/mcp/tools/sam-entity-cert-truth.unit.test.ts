@@ -2,7 +2,7 @@
  * lookup_sam_entity certification truth — what the ASSISTANT actually receives.
  *
  * Real SAM v3 responses (2026-11-09, POCs removed) go through the REAL transformEntity; only
- * the network edges (live SAM, the stored-extract read) are mocked. Every result is checked
+ * the database read is mocked (the tool makes no live SAM call). Every result is checked
  * through both serializers that ship it:
  *   Claude  — src/app/mcp/[transport]/route.ts: JSON.stringify(result) + structuredContent
  *   ChatGPT — src/app/chatgpt/mcp/route.ts: projectChatgptResult(tool, result)
@@ -19,22 +19,11 @@ import jordon from '@/lib/sam/__fixtures__/sam-cert-N4BAZDMM7DV7.json';
 
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: () => ({}) }) }));
 
+/** The stored company row, as the one reader returns it. */
 const mockByUei = vi.fn();
-const mockLocalUei = vi.fn();
-vi.mock('@/lib/sam/entity-api', async () => {
-  const actual = await vi.importActual<typeof import('@/lib/sam/entity-api')>('@/lib/sam/entity-api');
-  return { ...actual, getEntityByUEI: (u: string) => mockByUei(u), searchEntities: vi.fn() };
-});
-vi.mock('@/lib/sam/entity-local-fallback', () => ({
-  lookupLocalEntitiesByName: async () => ({ status: 'absent' }),
-  lookupLocalEntityByUEI: async (u: string) => {
-    try {
-      const hit = await mockLocalUei(u);
-      return hit ? { status: 'found', hit } : { status: 'absent' };
-    } catch (e) {
-      return { status: 'unavailable', detail: String(e) };
-    }
-  },
+vi.mock('@/lib/sam/entity-local-fallback', async (orig) => ({
+  ...(await orig<object>()),
+  lookupLocalEntityByUEI: async (u: string) => ({ status: 'found', hit: { entity: await mockByUei(u), asOf: '2026-11-01T00:00:00Z' } }),
 }));
 
 const { transformEntity } = await import('@/lib/sam/entity-api');
@@ -43,7 +32,7 @@ const { projectChatgptResult } = await import('@/lib/mcp/chatgpt-profile');
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-09T12:00:00Z')); });
 afterAll(() => { vi.useRealTimers(); });
-beforeEach(() => { mockByUei.mockReset(); mockLocalUei.mockReset(); mockLocalUei.mockResolvedValue(null); });
+beforeEach(() => { mockByUei.mockReset(); });
 
 const live = (fx: { entity: unknown }) => transformEntity(fx.entity as Record<string, unknown>);
 
@@ -68,9 +57,6 @@ describe('AMS TH2ZULPHFJS8 — four blank SAM entries', () => {
       expect(out.certification_note).toMatch(/UNKNOWN, not "not certified"/);
       expect(out.certification_note).toMatch(/8\(a\), HUBZone, WOSB, EDWOSB/);
     }
-    // 4 blanks are not the placeholder → no extract read was needed
-    expect(r._meta.certification_cross_check).toBe('not_needed');
-    expect(mockLocalUei).not.toHaveBeenCalled();
   });
 
   it('cert_provenance never lists 8(a)/HUBZone as held — and never as SBA-negative', async () => {
@@ -109,76 +95,10 @@ describe('Jordon N4BAZDMM7DV7 — exit then re-entry', () => {
   });
 });
 
-describe('placeholder negatives vs the stored SAM extract (conflicting / stale evidence)', () => {
+describe('SAM\'s single all-null placeholder', () => {
   const placeholderFirm = () => transformEntity({
     entityRegistration: { ueiSAM: 'PLACEHOLDER01', legalBusinessName: 'PLACEHOLDER CO', registrationStatus: 'Active' },
     coreData: { businessTypes: { businessTypeList: [], sbaBusinessTypeList: [{ sbaBusinessTypeCode: null, sbaBusinessTypeDesc: null }] } },
-  });
-  const extractWith = (status: 'active' | 'inactive') => ({
-    asOf: '2026-08-25',
-    entity: { ueiSAM: 'PLACEHOLDER01', certificationStatus: [{ program: '8(a)', status, basis: 'sam_extract', reasons: [] }] },
-  });
-
-  it('extract shows current 8(a) → 8(a) not_established, flag removed, note names it', async () => {
-    mockByUei.mockResolvedValue(placeholderFirm());
-    mockLocalUei.mockResolvedValue(extractWith('active'));
-    const r = await lookupSamEntity({ uei: 'PLACEHOLDER01' });
-    const { claude, chatgpt } = shipped(r);
-    for (const out of [claude, chatgpt]) {
-      expect(out.entity.has8a).toBeUndefined();
-      expect(out.entity.hasHUBZone).toBe(false);
-      expect(out.certification_note).toMatch(/did not establish 8\(a\)/);
-    }
-    expect(r._meta.certification_cross_check).toBe('checked');
-  });
-
-  it('extract agrees (no 8(a)) → SAM\'s negative stands', async () => {
-    mockByUei.mockResolvedValue(placeholderFirm());
-    mockLocalUei.mockResolvedValue(extractWith('inactive'));
-    const r = await lookupSamEntity({ uei: 'PLACEHOLDER01' });
-    expect(r.entity?.has8a).toBe(false);
-    expect(r.certification_note).toBeUndefined();
-    expect(r._meta.certification_cross_check).toBe('checked');
-  });
-
-  it('extract unreachable → FAIL SAFE: placeholder negatives become not_established on BOTH hosts', async () => {
-    mockByUei.mockResolvedValue(placeholderFirm());
-    mockLocalUei.mockRejectedValue(new Error('db down'));
-    const r = await lookupSamEntity({ uei: 'PLACEHOLDER01' });
-    const { claude, chatgpt, text } = shipped(r);
-    expect(text).not.toMatch(/"has(8a|HUBZone)":false/);
-    for (const out of [claude, chatgpt]) {
-      expect(out.entity.has8a).toBeUndefined();
-      expect(out.entity.hasHUBZone).toBeUndefined();
-      expect(out.certification_status.find((c: { program: string }) => c.program === '8(a)').reasons)
-        .toContain('extract_cross_check_unavailable');
-      expect(out.certification_note).toMatch(/UNKNOWN/);
-    }
-    expect(r._meta.certification_cross_check).toBe('unavailable');
-    expect(r._meta.degraded).toBe(false); // registration lookup itself succeeded
-  });
-
-  it('the fail-safe never weakens a negative from a COMPLETE list (Jordon 8(a)) even if the check cannot run', async () => {
-    mockByUei.mockResolvedValue(live(jordon));
-    mockLocalUei.mockRejectedValue(new Error('db down'));
-    const r = await lookupSamEntity({ uei: 'N4BAZDMM7DV7' });
-    expect(r.entity?.has8a).toBe(false);
-    expect(r._meta.certification_cross_check).toBe('not_needed');
-  });
-
-  it('cross-check covers every program the extract knows: HUBZone and WOSB, not just 8(a)', async () => {
-    mockByUei.mockResolvedValue(placeholderFirm());
-    mockLocalUei.mockResolvedValue({
-      asOf: '2026-08-25',
-      entity: { ueiSAM: 'PLACEHOLDER01', certificationStatus: [
-        { program: 'HUBZone', status: 'active', basis: 'sam_extract', reasons: [] },
-        { program: 'WOSB', status: 'active', basis: 'sam_extract', reasons: [] },
-      ] },
-    });
-    const r = await lookupSamEntity({ uei: 'PLACEHOLDER01' });
-    expect(r.entity?.hasHUBZone).toBeUndefined();
-    expect(r.entity?.hasWOSB).toBeUndefined();
-    expect(r.entity?.has8a).toBe(false);
   });
 
   it('a placeholder negative is labelled as SAM evidence, never as non-certification', async () => {
@@ -199,6 +119,6 @@ describe('response contract stays usable for existing clients', () => {
       ueiSAM: 'GHFYLESVE2V5', isActive: true,
       certifications: expect.objectContaining({ sbaBusinessTypes: expect.any(Array), certificationExpirations: expect.any(Array) }),
     }));
-    expect(r._meta).toMatchObject({ grounded: true, degraded: false, source: 'sam_live', lookup_status: 'found' });
+    expect(r._meta).toMatchObject({ grounded: true, degraded: false, source: 'local_registry', lookup_status: 'found' });
   });
 });

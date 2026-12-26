@@ -17,7 +17,7 @@
  */
 import 'dotenv/config';
 import { createClient } from '@supabase/supabase-js';
-import { refreshCertForUei } from '../src/lib/sam/recipient-certs';
+import { refreshCertForUei } from '../src/lib/sam/recipient-certs-loader';
 
 const args = process.argv.slice(2);
 const flag = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };

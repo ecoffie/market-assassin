@@ -8,6 +8,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
+// Dates here are fixed: the clock is frozen so they never age.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T12:00:00Z') });
+
 const fetchMock = vi.fn();
 vi.mock('../authHeaders', () => ({ authedFetch: (...a: unknown[]) => fetchMock(...a) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -88,12 +91,13 @@ describe('UeiPrompt', () => {
     expect(t.q('uei-prompt')!.textContent).toMatch(/UEI saved/);
   });
 
-  it('a UEI SAM does not know is not saved', async () => {
-    routes({ check: () => json(200, { success: true, resolution: 'not_found' }) });
+  it('a UEI the copy does not hold is dated, never "not registered", and not saved', async () => {
+    routes({ check: () => json(200, { success: true, resolution: 'not_found', as_of: '2026-11-30T04:00:00Z' }) });
     const t = await mount();
     await t.type('ABC123DEF456');
     await t.click('uei-prompt-check');
-    expect(t.q('uei-prompt-error')!.textContent).toMatch(/no registration/);
+    expect(t.q('uei-prompt-error')!.textContent).toMatch(/^Not in the copy of SAM\.gov as of 2026-11-30\./);
+    expect(t.q('uei-prompt-error')!.textContent).not.toMatch(/not registered|no registration/i);
     expect(t.q('uei-prompt-save')).toBeNull();
   });
 

@@ -191,8 +191,7 @@ export function interpretSbaCertifications(list: unknown, asOf?: string): Certif
   // records for 71% of them (100% at 3–4). Those blanks are real certifications SAM withheld
   // (AMS TH2ZULPHFJS8: four blanks, four active SBA certifications) → not_established.
   // The residue the placeholder rule gets wrong (≈201 firms whose extract shows current 8(a))
-  // is caught where it matters: lookup_sam_entity cross-checks the stored extract
-  // (`downgradeOnExtractConflict` in mcp/tools/sam-entity.ts).
+  // does not reach a customer: requests read the stored extract, never this live response.
   const isBlankEntry = (x: unknown) =>
     x == null || x === ''
     || (typeof x === 'object' && !str((x as Record<string, unknown>).sbaBusinessTypeCode)
@@ -256,60 +255,6 @@ export function interpretSbaCertifications(list: unknown, asOf?: string): Certif
       reasons: placeholderOnly ? ['sam_placeholder_entry'] : [],
     };
   });
-}
-
-/**
- * Stale/conflicting evidence. A live `not_listed` that rests ONLY on SAM's placeholder entry is
- * contradicted when Mindy's stored SAM extract shows that program for the same UEI. Neither
- * source wins: the negative becomes not_established. This can only WEAKEN a negative — it never
- * turns the extract into a positive claim (the extract's HUBZone dates are known-unreliable).
- * `extractShows[p] === true` means the extract lists program p as certified. `'conflicting'`
- * means the extract's own two columns disagree about p (listed in `certifications` while
- * certification_records says expired — the Jordon pattern, where SBA showed HUBZone ACTIVE).
- * That is contradictory evidence, not agreement with SAM's placeholder, so it weakens the
- * negative too (measured 2026-11-09: 97 8(a) + 4 HUBZone placeholder firms). It never
- * becomes a positive.
- */
-export function downgradeOnExtractConflict(
-  records: CertificationRecord[],
-  extractShows: Partial<Record<CertProgram, boolean | 'conflicting' | undefined>>,
-): { records: CertificationRecord[]; downgraded: CertProgram[] } {
-  const downgraded: CertProgram[] = [];
-  const out = records.map((r) => {
-    if (r.status !== 'not_listed' || !r.reasons.includes('sam_placeholder_entry')) return r;
-    const shown = extractShows[r.program];
-    if (shown !== true && shown !== 'conflicting') return r;
-    downgraded.push(r.program);
-    return {
-      ...r,
-      status: 'not_established' as const,
-      source_label: shown === 'conflicting'
-        ? 'SAM.gov listed no certification, and Mindy\'s stored SAM extract holds contradictory records for it'
-        : 'SAM.gov listed no certification, but Mindy\'s stored SAM extract shows one',
-      reasons: shown === 'conflicting'
-        ? [...r.reasons, 'conflicts_with_stored_sam_extract', 'stored_extract_fields_conflict']
-        : [...r.reasons, 'conflicts_with_stored_sam_extract'],
-    };
-  });
-  return { records: out, downgraded };
-}
-
-/**
- * FAIL SAFE: when the extract cross-check could not run, a negative that rests only on SAM's
- * placeholder has nothing behind it but an empirical rule — so it becomes not_established.
- * Negatives from a complete readable list or a passed exit date are untouched.
- */
-export function downgradeUncheckedPlaceholderNegatives(records: CertificationRecord[]): CertificationRecord[] {
-  return records.map((r) =>
-    r.status === 'not_listed' && r.reasons.includes('sam_placeholder_entry')
-      ? {
-          ...r,
-          status: 'not_established' as const,
-          source_label: 'SAM.gov listed no certification, and the stored-extract cross-check could not run',
-          reasons: [...r.reasons, 'extract_cross_check_unavailable'],
-        }
-      : r,
-  );
 }
 
 /** Tri-state flag: true / false / undefined (= unknown — callers must leave the field ABSENT). */

@@ -5,19 +5,27 @@
  * GET /api/entity-lookup?name=xxx&state=FL
  * GET /api/entity-lookup?naics=541512&certs=SDVOSB
  *
- * Returns SAM.gov entity registration data
+ * Returns SAM.gov registration data from `sam_entities` (Postgres only, no live SAM call). Rows are dated by `asOf`; a
+ * miss is "not in the copy as of <date>"; an unreadable table is 503, never an empty result.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import type { SAMEntity } from '@/lib/sam/entity-api';
 import {
-  searchEntities,
-  getEntityByUEI,
-  verifySAMStatus,
-  getCertifications,
-  findTeamingPartners
-} from '@/lib/sam/entity-api';
+  lookupLocalEntitiesByCode, lookupLocalEntitiesByName, notInSamCopy, samCopyDate, type LocalEntityHit,
+} from '@/lib/sam/entity-local-fallback';
 import { resolveUei, ueiMessage } from '@/lib/sam/resolve-uei';
 import { registrationPurposeReadiness } from '@/lib/sam/registration-purpose';
+
+/** certs param → the label stored in sam_entities.certifications. */
+const CERT_LABEL: Record<string, string> = { '8a': '8(a)', SDVOSB: 'SDVOSB', WOSB: 'WOSB', HUBZone: 'HUBZone' };
+
+const certFlags = (e: SAMEntity) => ({ has8a: e.has8a, hasSDVOSB: e.hasSDVOSB, hasWOSB: e.hasWOSB, hasHUBZone: e.hasHUBZone });
+
+const unreadable = (detail: string | null) =>
+  NextResponse.json({ success: false, resolution: 'unavailable', error: ueiMessage({ resolution: 'unavailable', entity: null, asOf: null, detail }) }, { status: 503 });
+
+type Found = { status: 'found'; hits: LocalEntityHit[] } | { status: 'absent' } | { status: 'unavailable'; detail: string };
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -28,25 +36,38 @@ export async function GET(request: NextRequest) {
   const naics = searchParams.get('naics');
   const state = searchParams.get('state');
   const certs = searchParams.get('certs'); // 8a, SDVOSB, WOSB, HUBZone
-  const limit = parseInt(searchParams.get('limit') || '25');
+  const limit = parseInt(searchParams.get('limit') || '25') || 25;
   const mode = searchParams.get('mode') || 'search'; // search, verify, teaming
 
   try {
     // Mode: verify - quick SAM status check
     if (mode === 'verify' && uei) {
-      const status = await verifySAMStatus(uei);
+      const r = await resolveUei(uei);
+      if (r.resolution === 'unavailable') return unreadable(r.detail);
+      if (r.resolution === 'malformed') return NextResponse.json({ success: false, resolution: 'malformed', error: ueiMessage(r) }, { status: 400 });
+      const e = r.entity;
       return NextResponse.json({
         success: true,
         mode: 'verify',
         uei,
-        ...status
+        asOf: r.asOf,
+        // Absent from the copy is unknown, never `false`.
+        ...(e ? {
+          isRegistered: true,
+          isActive: e.isActive,
+          status: e.registrationStatus,
+          expirationDate: e.registrationExpirationDate,
+          registrationPurpose: registrationPurposeReadiness(e.purposeOfRegistrationCode, e.purposeOfRegistration),
+        } : { isRegistered: null, isActive: null, status: 'Not in copy', notice: ueiMessage(r) }),
       });
     }
 
     // Mode: teaming - find potential partners
     if (mode === 'teaming' && naics) {
-      const certType = certs as '8a' | 'SDVOSB' | 'WOSB' | 'HUBZone' | undefined;
-      const partners = await findTeamingPartners(naics, certType, state || undefined, limit);
+      if (certs && !CERT_LABEL[certs]) return NextResponse.json({ success: false, error: `certs must be one of ${Object.keys(CERT_LABEL).join(', ')}` }, { status: 400 });
+      const found: Found = await lookupLocalEntitiesByCode({ naics, state: state || undefined, cert: certs ? CERT_LABEL[certs] : undefined }, Math.min(limit, 10));
+      if (found.status === 'unavailable') return unreadable(found.detail);
+      const partners = found.status === 'found' ? found.hits.map((h) => h.entity) : [];
 
       return NextResponse.json({
         success: true,
@@ -62,12 +83,7 @@ export async function GET(request: NextRequest) {
           city: p.physicalAddress?.city,
           status: p.registrationStatus,
           isActive: p.isActive,
-          certifications: {
-            has8a: p.has8a,
-            hasSDVOSB: p.hasSDVOSB,
-            hasWOSB: p.hasWOSB,
-            hasHUBZone: p.hasHUBZone
-          },
+          certifications: certFlags(p),
           naicsCodes: p.naicsList?.slice(0, 5).map(n => n.naicsCode) || []
         }))
       });
@@ -76,11 +92,6 @@ export async function GET(request: NextRequest) {
     // Mode: search - find entities
     // Direct UEI lookup
     if (uei) {
-      // ⚠️ P0 (2026-08-25): this used to call live SAM ALONE, so `null` — whether the UEI
-      // genuinely did not exist OR SAM was down — became HTTP 404 "Entity not found". A user
-      // typing their OWN UEI during a SAM outage was told their company does not exist, while
-      // 910,123 entities sat in our local mirror. Existence now comes from the LOCAL registry;
-      // live SAM only enriches. See src/lib/sam/resolve-uei.ts.
       const resolved = await resolveUei(uei);
 
       if (resolved.resolution === 'malformed') {
@@ -92,39 +103,23 @@ export async function GET(request: NextRequest) {
       // 503, NOT 404 — we failed to look, which is not the same as looking and finding nothing.
       // A 404 here is what told users their company was not registered.
       if (resolved.resolution === 'unavailable') {
-        return NextResponse.json({
-          success: false, resolution: 'unavailable', degraded: true,
-          error: ueiMessage(resolved), detail: resolved.detail,
-        }, { status: 503 });
+        return unreadable(resolved.detail);
       }
       if (resolved.resolution === 'not_found' || !resolved.entity) {
         return NextResponse.json({
-          success: false, resolution: 'not_found',
+          success: false, resolution: 'not_found', asOf: resolved.asOf,
           error: ueiMessage(resolved),
         }, { status: 404 });
       }
 
       const entity = resolved.entity;
 
-      // Certifications are ENRICHMENT — their failure must not sink an established identity.
-      let certData: Awaited<ReturnType<typeof getCertifications>> | null = null;
-      try {
-        certData = await getCertifications(uei);
-      } catch (err) {
-        console.warn('[entity-lookup] certifications unavailable (identity still resolved)', err);
-      }
-
       return NextResponse.json({
         success: true,
         mode: 'detail',
         resolution: 'found',
-        // HONEST PROVENANCE: a local hit is a CACHED registration, not a live check.
-        // `degraded` tells the caller live SAM was unreachable; `asOf` dates the record so
-        // the UI can say "as of <date>" instead of implying it re-checked SAM this second.
-        source: resolved.source,
-        degraded: resolved.degraded,
+        // The record's own date, so the UI can say "as of <date>".
         asOf: resolved.asOf,
-        notice: resolved.degraded ? ueiMessage(resolved) : null,
         entity: {
           uei: entity.ueiSAM,
           cageCode: entity.cageCode,
@@ -133,7 +128,6 @@ export async function GET(request: NextRequest) {
           status: entity.registrationStatus,
           isActive: entity.isActive,
           expirationDate: entity.registrationExpirationDate,
-          daysUntilExpiration: entity.daysUntilExpiration,
           entityStructure: entity.entityStructure,
           // SAM purpose of registration: Z1 (assistance only) carries a `warning`; absent → 'unknown'.
           registrationPurpose: registrationPurposeReadiness(entity.purposeOfRegistrationCode, entity.purposeOfRegistration),
@@ -144,7 +138,7 @@ export async function GET(request: NextRequest) {
             zip: entity.physicalAddress?.zipCode,
             country: entity.physicalAddress?.countryCode
           },
-          certifications: certData,
+          certifications: certFlags(entity),
           naicsCodes: entity.naicsList?.map(n => ({
             code: n.naicsCode,
             description: n.naicsDescription,
@@ -173,22 +167,25 @@ export async function GET(request: NextRequest) {
       }, { status: 400 });
     }
 
-    const result = await searchEntities({
-      legalBusinessName: name || undefined,
-      cageCode: cageCode || undefined,
-      naicsCode: naics || undefined,
-      stateCode: state || undefined,
-      registrationStatus: 'Active',
-      size: limit
-    });
+    // A name searches legal and DBA names; otherwise by NAICS and/or CAGE among active registrations.
+    const result: Found = name
+      ? await lookupLocalEntitiesByName(name, limit, state || undefined)
+      : await lookupLocalEntitiesByCode({ naics: naics || undefined, cage: cageCode || undefined, state: state || undefined }, limit);
+    if (result.status === 'unavailable') return unreadable(result.detail);
+    const hits = (result.status === 'found' ? result.hits : [])
+      // A name search keeps every filter the caller gave (it used to be one SAM query).
+      .filter(({ entity: e }) => !name || (e.isActive
+        && (!naics || !!e.naicsList?.some((n) => n.naicsCode === naics))
+        && (!cageCode || e.cageCode === cageCode.toUpperCase())));
 
     return NextResponse.json({
       success: true,
       mode: 'search',
       params: { name, naics, state, limit },
-      totalCount: result.totalCount,
-      fromCache: result.fromCache,
-      entities: result.entities.map(e => ({
+      returned: hits.length,
+      ...(result.status === 'found' ? {} : { notice: notInSamCopy(await samCopyDate()) }),
+      entities: hits.map(({ entity: e, asOf }) => ({
+        asOf,
         uei: e.ueiSAM,
         cageCode: e.cageCode,
         name: e.legalBusinessName,
@@ -198,12 +195,7 @@ export async function GET(request: NextRequest) {
         status: e.registrationStatus,
         isActive: e.isActive,
         expirationDate: e.registrationExpirationDate,
-        certifications: {
-          has8a: e.has8a,
-          hasSDVOSB: e.hasSDVOSB,
-          hasWOSB: e.hasWOSB,
-          hasHUBZone: e.hasHUBZone
-        },
+        certifications: certFlags(e),
         primaryNaics: e.naicsList?.find(n => n.isPrimary)?.naicsCode || e.naicsList?.[0]?.naicsCode
       }))
     });
