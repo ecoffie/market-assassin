@@ -2,12 +2,6 @@
   "note": "RATCHET: fingerprints of known violations. Fixing one must remove its entry; editing one invalidates it.",
   "entries": [
     {
-      "fingerprint": "1487aea2db71df68",
-      "file": "src/app/api/admin/qualify-customers/route.ts",
-      "table": "briefing_log",
-      "limit": 10000
-    },
-    {
       "fingerprint": "1c6807dc17116683",
       "file": "src/app/api/admin/upgrade-intent/route.ts",
       "table": "stripe_customers",
@@ -140,12 +134,6 @@
       "limit": 5000
     },
     {
-      "fingerprint": "b4cce9fd0caa73da",
-      "file": "src/app/api/admin/qualify-customers/route.ts",
-      "table": "purchases",
-      "limit": 2000
-    },
-    {
       "fingerprint": "b93f480ecd7efe8e",
       "file": "src/app/api/enterprise/change-history/route.ts",
       "table": "recompete_opportunities",
@@ -156,6 +144,12 @@
       "file": "src/app/api/recompete/route.ts",
       "table": "recompete_opportunities",
       "limit": 20000
+    },
+    {
+      "fingerprint": "c253b7a298f79763",
+      "file": "src/app/api/admin/qualify-customers/route.ts",
+      "table": "purchases",
+      "limit": 2000
     },
     {
       "fingerprint": "c7a4658392c96b8e",

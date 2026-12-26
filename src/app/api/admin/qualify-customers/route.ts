@@ -134,7 +134,7 @@ export async function GET(request: NextRequest) {
     // First, fetch purchases and smaller tables
     const [
       purchasesRes,
-      sentBriefings,
+      briefingLogsRes,
       subscriptionsRes,
       pipelineRes,
       feedbackRes,
@@ -237,7 +237,7 @@ export async function GET(request: NextRequest) {
     }
 
     const briefingsByEmail = new Map<string, number>();
-    for (const b of sentBriefings) {
+    for (const b of briefingLogsRes) {
       const email = b.user_email?.toLowerCase();
       if (!email) continue;
       briefingsByEmail.set(email, (briefingsByEmail.get(email) || 0) + 1);
